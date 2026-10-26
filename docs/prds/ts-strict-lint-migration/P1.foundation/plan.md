@@ -452,22 +452,50 @@ N/A
 
 ## Baseline Measurements
 
-Task 0·1·2·4에서 채운다. 원자료는 커밋하지 않는다.
+Task 0·1·2·4에서 채운다. 원자료는 커밋하지 않는다(`logs/baseline/`).
 
-| ID   | 항목                                                           | scripts | harness | 루트 설정 | 환경·명령·비고             |
-| ---- | -------------------------------------------------------------- | ------- | ------- | --------- | -------------------------- |
-| B0   | 호스트 기준선(Node·pnpm·format:check·test)                     | —       | —       | —         | (사용자)                   |
-| B0c  | 컨테이너 기준선(Node·pnpm·format:check·test·test:harness 건수) | —       | —       | —         |                            |
-| B0ci | CI 러너의 실제 Node 24.x(≥24.12.0, job 로그)                   | —       | —       | —         | 푸시 전이면 "미측정(사유)" |
-| B1   | tsc 오류 수 / Check·Total time / Memory                        |         |         |           |                            |
-| B2   | `noPropertyAccessFromIndexSignature` 증분                      |         |         |           |                            |
-| B3   | ESLint 시간 1·3·10·전체(타입 인식/비타입, 중앙값)              |         |         |           |                            |
-| B4   | 규칙별 위반(묶음별 합계, 상위 규칙)                            |         |         |           |                            |
-| B5   | knip 이슈 유형별(분류 포함)                                    |         |         |           |                            |
-| B6   | jscpd clones·duplicatedLines·percentage                        |         |         |           |                            |
-| B7   | harness 이름 위반·`.mjs` 참조 파일·kebab이 아닌 모듈 수        | —       |         | —         |                            |
-| B8   | unrs 바인딩 로드(컨테이너/호스트)                              | —       | —       | —         |                            |
-| B9   | 호스트 tsc 시간·메모리, jscpd 1회(Defender)                    | —       | —       | —         | (사용자)                   |
+측정 환경(2026-10-26): 컨테이너(Docker on WSL2), 커밋 `c61d2f9`, Node v24.22.1, pnpm 11.2.2, Task 2의 정확 버전 도구. 시간은 캐시 없이 3회 중앙값. 대상은 `scripts`(154파일) · `harness`(46파일) · 루트 설정 4개(`eslint.config.ts`·`eslint.untyped.config.ts`·`vitest.config.js`·`vitest.harness.config.js`).
+
+| ID   | 항목                                                           | scripts            | harness     | 루트 설정         | 환경·명령·비고                                                                   |
+| ---- | -------------------------------------------------------------- | ------------------ | ----------- | ----------------- | -------------------------------------------------------------------------------- |
+| B0   | 호스트 기준선(Node·pnpm·format:check·test)                     | —                  | —           | —                 | 사용자 보고: Node ≥ 24.12.0, install·format:check·test 전부 통과(상세 수치 없음) |
+| B0c  | 컨테이너 기준선(Node·pnpm·format:check·test·test:harness 건수) | —                  | —           | —                 | v24.22.1·11.2.2, format:check 통과, test 104/1,093, test:harness 35/279          |
+| B0ci | CI 러너의 실제 Node 24.x(≥24.12.0, job 로그)                   | —                  | —           | —                 | 미측정(브랜치 미푸시)                                                            |
+| B1   | tsc 오류 수 / Check·Total time / Memory                        | 2,411(142파일)     | 684(44파일) | 2(설정 1개)       | 합계 3,097. Check 2.72s · Total 5.31s · 295MB                                    |
+| B2   | `noPropertyAccessFromIndexSignature` 증분                      | +61                | +9          | 0                 | 합계 +70, 전부 TS4111                                                            |
+| B3   | ESLint 시간 1·3·10·전체(타입 인식/비타입, 중앙값)              | —                  | —           | —                 | 타입 인식 12.9/10.7/13.3/45.8s, 비타입 2.6/2.9/5.4/19.5s                         |
+| B4   | 규칙별 위반(묶음별 합계, 상위 규칙)                            | 8,432              | 1,966       | 4                 | 합계 10,402, 규칙 106개, fatal 0, 억제 1                                         |
+| B5   | knip 이슈 유형별(분류 포함)                                    | 파일 2 · export 46 | export 24   | 파일 1 · 의존성 4 | 범위 밖 파일 19 별도. 5.8s                                                       |
+| B6   | jscpd clones·duplicatedLines·percentage                        | 22 · 376(내부)     | 0(내부)     | —                 | 합계 36 · 1,869 · 5.18%, harness↔scripts 14 · 1,493. 1.3s                        |
+| B7   | harness 이름 위반·`.mjs` 참조 파일·kebab이 아닌 모듈 수        | —                  | 0 · 44 · 0  | —                 | 테스트 36개 전부 KEBAB 통과                                                      |
+| B8   | unrs 바인딩 로드(컨테이너/호스트)                              | —                  | —           | —                 | 컨테이너 정상. 호스트 미측정(사용자 결정: Windows 는 개발 완료 후 마지막에)      |
+| B9   | 호스트 tsc 시간·메모리, jscpd 1회(Defender)                    | —                  | —           | —                 | 미측정(같은 사용자 결정)                                                         |
+
+### 측정 상세
+
+- **B1 tsc**(`tsc -p tsconfig.json --noEmit --extendedDiagnostics`): 루트 2건은 `vitest.harness.config.js` 10·12행 TS18048이고 두 ESLint 설정 파일은 0건. 상위 오류 코드: TS7006 1,465 · TS2353 392 · TS2339 315 · TS7005 197 · TS2345 134 · TS7031 133 · TS18047 122 · TS7034 84 · TS2322 79 · TS2532 44(암묵 any 계열이 절반). Files 978(라이브러리 포함), JS 36,387줄, Types 37,405, Instantiations 36,888, Total time 3회 5.44/4.97/5.31s. 측정 전 추정 3초에서 10초 범위 안.
+- **B2**: 증분 70건이 전부 TS4111이라 채택하면 인덱스 시그니처 접근 70곳을 `obj['key']`로 바꾸게 된다. 채택 여부는 사용자 판단으로 남긴다.
+- **B3 ESLint**(`eslint -c <설정> --no-cache --concurrency off --stats -f json`): 표본은 1개 `scripts/summary.mjs`, 3개는 여기에 `scripts/feeds.mjs`·`scripts/lib/derive.mjs`, 10개는 `scripts/lib`의 5개·`harness/wiki-documents/document-state.mjs`·테스트 1개 추가, 전체는 204파일.
+  - 타입 인식은 파일 수와 관계없이 10초 이상이다. `projectService`가 파일 1개를 검사해도 프로젝트 전체 프로그램을 만든다. 전체 45.8s(3회 45.8/36.7/49.1s)는 추정 10초에서 40초를 넘는다.
+  - "커밋 훅용 린트 3초 이하" 가설(비타입): 1·3개는 충족(2.6s·2.9s), 10개는 미충족(5.4s). 스테이징 파일이 적을 때만 성립한다.
+  - `TIMING=all` 상위 10(타입 인식 전체): import-x/namespace 5,970ms(14.7%) · unicorn/consistent-boolean-name 3,405ms(8.4%) · @typescript-eslint/no-floating-promises 2,909ms(7.2%) · no-misused-promises 2,686ms · no-unsafe-argument 1,683ms · no-deprecated 1,631ms · no-unsafe-enum-assignment 1,481ms · import-x/named 1,293ms · no-unsafe-assignment 698ms · no-confusing-void-expression 452ms.
+  - 상위 3개 단독 측정(같은 parser·무시 경로, 그 규칙만 켬, 전체 대상): 모든 규칙 끔 8.8s(파싱·타입 프로그램 고정 비용), import-x/namespace 11.7s, consistent-boolean-name 11.9s, no-floating-promises 12.4s. 규칙 하나가 2.9초에서 3.6초를 더한다. `.mjs` 상태 측정이라 Phase 3 이후 `.ts`에서 다시 잰다.
+- **B4 위반**(타입 인식 전체 결과): 플러그인별 @typescript-eslint 7,452 · unicorn 2,824 · vitest 115 · 코어 9 · import-x 2.
+  - 상위 규칙: no-unsafe-member-access 2,631 · no-unsafe-assignment 1,403 · no-unsafe-call 1,346 · unicorn/name-replacements 1,152 · no-unsafe-argument 586 · restrict-template-expressions 572 · no-unsafe-return 549 · unicorn/single-line-block-comment-style 377.
+  - `no-unsafe-*` 합계 6,515(scripts 5,376 · harness 1,139). `.mjs`에는 타입 정보가 없어 과대 측정이다.
+  - unicorn 전체 2,824. Prettier 충돌 후보 4개 합계 28(number-literal-case 27 · no-nested-ternary 1 · empty-brace-spaces 0 · template-indent 0). `unicorn/filename-case` 162(scripts 126 · harness 36). 끌 후보: name-replacements 1,152 · single-line-block-comment-style 377 · no-null 216 · expiring-todo-comments 0 · no-abusive-eslint-disable 0.
+  - 활성 unicorn recommended 규칙 338개(정적 집계 336과 2개 차이. Phase 4 판정표가 실제 값을 기준으로 삼는다).
+  - 억제 1건: `scripts/lib/__tests__/derive.test.mjs:337` `unicorn/prefer-structured-clone`(근거 주석 있음). R11 원장의 첫 대상이다.
+- **B5 knip**(`knip --reporter json --no-exit-code`, 3회 6.2/5.8/5.5s, 추정 3초에서 15초 범위 안):
+  - 미사용 파일 22: 범위 밖 19(`.claude`·`.devcontainer`·`sas-devc`, knip 설정이 아직 없어 잡힌다. Phase 5 설정에서 제외), 루트 1(`eslint.untyped.config.ts`, knip ESLint 플러그인이 기본 설정 이름만 인식), scripts 테스트 도우미 2. 그중 `draft-id-collision-vault.mjs`는 실제 소비처 0(PRD 단계에서 찾은 범위 밖 결함, knip이 잡음), `atomic-stress.mjs`는 하위 프로세스 경로 문자열로 쓰여 오탐.
+  - 미사용 devDependencies 4: 전부 "배선 전"(secretlint·preset·jscpd·lint-staged). "인라인 미추적(CI heredoc)" 0, "실제 미사용" 0. jiti는 사용 중으로 판정된다.
+  - 미사용 export 70: scripts 테스트 도우미 45, harness `test-utils` 24, scripts 프로덕션 1(`scripts/check-doc-ids.mjs`의 `main`).
+  - PRD 단계의 다른 범위 밖 결함("`__tests__` 사이를 건너뛰는 도우미 import 1건")은 knip이 잡지 않는다. 경계 규칙(`import-x/no-restricted-paths`, Phase 4)이 맡는다.
+- **B6 jscpd**(`--min-lines 8 --min-tokens 80`, 3회 1.45/1.16/1.32s, 추정 수 초 범위 안): 197파일 36,059줄 중 36 clones · 1,869줄(5.18%).
+  - harness↔scripts 14건 1,493줄은 `harness/test-utils`가 `scripts/__tests__/helpers`를 복사한 것이다(seed-example-vault·polluted-vault·payload-builders·tmp-git-vault).
+  - scripts 내부 22건 376줄. 양쪽 모두 테스트·도우미인 중복이 98.9%(1,848줄), 프로덕션은 `scripts/lib/generator.mjs` 내부 21줄 1건뿐이다.
+- **B7 harness**: `*.test.mjs` 36개를 `.test.ts`로 바꿔 KEBAB 초안 정규식에 대입하면 36개 모두 통과(위반 0). tracked 46파일 중 `.mjs` 문자열을 담은 파일 44개. 비테스트 모듈 10개 모두 kebab.
+- **B8**: 컨테이너에서는 `allowBuilds: { unrs-resolver: false }` 상태로 import-x 규칙(namespace·named 등)이 204파일에서 fatal 0으로 돌았다. 플랫폼 바인딩은 optionalDependencies로 설치된다.
 
 ## Notes
 
