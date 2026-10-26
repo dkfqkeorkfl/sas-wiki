@@ -14,50 +14,56 @@
 
 ## 2. 도구와 버전
 
-| 도구                                              | 버전(조사일)                          | 용도·메모                                                                                                                                                                             |
-| ------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node                                              | `engines >=24.12.0`, 컨테이너 24.22.1 | 24.12부터 type stripping stable. 호스트 `node -v`가 24.12 이상이어야 한다(R9 기준선)                                                                                                  |
-| TypeScript                                        | **6.0.3 정확 고정**(2026-04-16)       | typescript-eslint 8.72.0 peer `<6.1.0`. TS 7은 프로그래밍 API가 없어 불가. 갱신 봇에서 `>=6.1`을 무시하고 파서 옵션 `onUnsupportedTypeScriptVersion: 'error'`로 범위 밖이면 린트 실패 |
-| `@types/node`                                     | 24.19.2 정확 고정(Phase 1에서 재확인) | 런타임 메이저와 맞춤. 최신 26.x는 쓰지 않는다                                                                                                                                         |
-| ESLint                                            | 10.13.0(2026-10-16)                   | flat config. 9.x는 EOL. 설정에는 `eslint/config`의 `defineConfig`를 쓴다(`tseslint.config()`는 deprecated)                                                                            |
-| typescript-eslint                                 | 8.72.0(2026-10-19) 계열 정확 고정     | `strictTypeChecked`·`stylisticTypeChecked`, `projectService`. 두 프리셋은 semver 비안정이라 마이너에서도 규칙이 바뀔 수 있다                                                          |
-| eslint-plugin-unicorn                             | 정확 버전은 Phase 1에서 고정          | `recommended`에서 불필요한 규칙만 끈다(확정). 메이저 릴리스가 잦다(최근 12주 7개)                                                                                                     |
-| eslint-plugin-import-x                            | 4.17.1                                | `recommended` 프리셋 전체가 아니라 필요한 규칙만 개별 활성. `no-extraneous-dependencies`는 `includeTypes: true`와 테스트·설정 파일의 devDependencies 허용이 필요                      |
-| `@vitest/eslint-plugin`                           | 정확 버전은 Phase 1에서 고정          | 테스트 파일 규칙                                                                                                                                                                      |
-| `@eslint-community/eslint-plugin-eslint-comments` | 4.8.1                                 | 억제 주석 통제                                                                                                                                                                        |
-| `eslint-config-prettier`                          | 10.1.8(2025-07-18 마지막)             | 도입 여부는 **미결**(unicorn 서식 4종을 직접 끌 수도 있다)                                                                                                                            |
-| lint-staged                                       | 17.6.0                                | Node `>=22.22.1` 요구. engines 상향과 같은 시점에 도입                                                                                                                                |
-| secretlint                                        | 13.0.7                                | pre-commit. pnpm devDependency, 이력 스캔 불가                                                                                                                                        |
-| gitleaks                                          | v8.30.1 CLI                           | CI 전체 이력. MIT 무료. "기능 완료, 보안 패치만" 상태. 대체안 Betterleaks v1(v2는 RC라 제외)                                                                                          |
-| knip                                              | 6.43.0                                | 설치 스크립트 없음                                                                                                                                                                    |
-| jscpd                                             | 5.4.2                                 | Rust 재작성, Windows 바이너리 있음, 설치 스크립트 없음. 마이너 간 동작 변경이 있어 정확 고정 + 갱신 쿨다운                                                                            |
-| Prettier, husky, vitest                           | 현행 유지(vitest 4.x)                 | vitest 5.x 상향은 이번 범위 밖                                                                                                                                                        |
-| Biome, oxlint, rslint                             | 채택하지 않음                         | 확정                                                                                                                                                                                  |
+| 도구                                              | 버전(조사일)                          | 용도·메모                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Node                                              | `engines >=24.12.0`, 컨테이너 24.22.1 | 24.12부터 type stripping stable. 호스트 `node -v`가 24.12 이상이어야 한다(R9 기준선)                                                                                                                                                                                           |
+| TypeScript                                        | **6.0.3 정확 고정**(2026-04-16)       | typescript-eslint 8.72.0 peer `<6.1.0`. TS 7은 프로그래밍 API가 없어 불가. 갱신 봇에서 `>=6.1`을 무시하고 파서 옵션 `onUnsupportedTypeScriptVersion: 'error'`로 범위 밖이면 린트 실패(실제 옵션 이름은 파서 문서의 `warnOnUnsupportedTypeScriptVersion` 등을 Phase 4에서 확인) |
+| `@types/node`                                     | 24.19.2 정확 고정(Phase 1 설치)       | 런타임 메이저와 맞춤. 최신 26.x는 쓰지 않는다                                                                                                                                                                                                                                  |
+| ESLint                                            | 10.13.0(2026-10-16)                   | flat config. 9.x는 EOL. 설정에는 `eslint/config`의 `defineConfig`를 쓴다(`tseslint.config()`는 deprecated)                                                                                                                                                                     |
+| typescript-eslint                                 | 8.72.0(2026-10-19) 계열 정확 고정     | `strictTypeChecked`·`stylisticTypeChecked`, `projectService`. 두 프리셋은 semver 비안정이라 마이너에서도 규칙이 바뀔 수 있다                                                                                                                                                   |
+| eslint-plugin-unicorn                             | 79.0.0 정확 고정                      | `recommended`에서 불필요한 규칙만 끈다(확정). 메이저 릴리스가 잦다(최근 12주 7개). 79.0.0 `recommended`의 활성 규칙은 338개(정적 집계 336)                                                                                                                                     |
+| eslint-plugin-import-x                            | 4.17.1                                | `recommended` 프리셋 전체가 아니라 필요한 규칙만 개별 활성. `no-extraneous-dependencies`는 `includeTypes: true`와 테스트·설정 파일의 devDependencies 허용이 필요                                                                                                               |
+| `@vitest/eslint-plugin`                           | 1.6.28 정확 고정                      | 테스트 파일 규칙                                                                                                                                                                                                                                                               |
+| `@eslint/js`                                      | 10.0.1 정확 고정                      | `js.configs.recommended`를 쓰므로 직접 의존성으로 선언                                                                                                                                                                                                                         |
+| jiti                                              | 2.7.0 정확 고정                       | `eslint.config.ts` 로딩용(ESLint는 jiti 2.2.0 이상 요구)                                                                                                                                                                                                                       |
+| `@eslint-community/eslint-plugin-eslint-comments` | 4.8.1                                 | 억제 주석 통제                                                                                                                                                                                                                                                                 |
+| `eslint-config-prettier`                          | 10.1.8(2025-07-18 마지막)             | 도입 여부는 **미결**(unicorn 서식 4종을 직접 끌 수도 있다)                                                                                                                                                                                                                     |
+| lint-staged                                       | 17.6.0                                | Node `>=22.22.1` 요구. engines 상향과 같은 시점에 도입                                                                                                                                                                                                                         |
+| secretlint                                        | 13.0.7(preset-recommend 동일)         | pre-commit. pnpm devDependency, 이력 스캔 불가. 설치 시점에 13.1.0은 `minimumReleaseAge`(1일) 미경과라 13.0.7을 설치                                                                                                                                                           |
+| gitleaks                                          | v8.30.1 CLI                           | CI 전체 이력. MIT 무료. "기능 완료, 보안 패치만" 상태. 대체안 Betterleaks v1(v2는 RC라 제외)                                                                                                                                                                                   |
+| knip                                              | 6.43.0                                | 설치 스크립트 없음                                                                                                                                                                                                                                                             |
+| jscpd                                             | 5.4.2                                 | Rust 재작성, Windows 바이너리 있음, 설치 스크립트 없음. 마이너 간 동작 변경이 있어 정확 고정 + 갱신 쿨다운                                                                                                                                                                     |
+| Prettier, husky, vitest                           | 현행 유지(vitest 4.x)                 | vitest 5.x 상향은 이번 범위 밖                                                                                                                                                                                                                                                 |
+| Biome, oxlint, rslint                             | 채택하지 않음                         | 확정                                                                                                                                                                                                                                                                           |
 
-pnpm 11 보안 기본값: `strictDepBuilds: true`(기본), `minimumReleaseAge` 기본 1440분이다. 설치 스크립트가 있는 `eslint-plugin-import-x` → `unrs-resolver`의 postinstall 때문에 `allowBuilds` 한 줄이 필요할 가능성이 높아 Phase 1 첫 설치에서 확인한다. `minimumReleaseAge`를 명시 설정하면 strict 모드가 같이 켜지는 점도 주의한다.
+pnpm 11 보안 기본값: `strictDepBuilds: true`(기본), `minimumReleaseAge` 기본 1440분이다. `minimumReleaseAge`를 명시 설정하면 strict 모드가 같이 켜지는 점도 주의한다. Phase 1 첫 설치 결과(2026-10-26):
+
+- 설치 스크립트가 있는 전이 의존성은 `eslint-plugin-import-x` → `unrs-resolver` 하나였다. postinstall(napi-postinstall)은 바인딩이 없을 때만 다시 받는 레거시 npm용이라 `pnpm-workspace.yaml`에 `allowBuilds: { unrs-resolver: false }`로 거부했다. 플랫폼 바인딩은 optionalDependencies로 설치되고, 컨테이너에서는 import-x 규칙이 정상 동작했다. 호스트 Windows 로드 확인은 개발 완료 후 마지막 Windows 검증에서 한다.
+- pnpm 11.2.2는 루트 `engines` 불일치를 경고만 하고 설치한다. 그래서 `engineStrict: true`로 Node 24.12 미만 설치를 막는다.
+- 새 도구만 `pnpm add -E`로 정확 고정했다. 기존 의존성 13개의 정확 고정과 `savePrefix: ''`는 후속 후보다.
 
 ## 3. tsconfig (기본안)
 
-| 옵션                                                                    | 값                                                        | 비고                                                                                |
-| ----------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `strict`                                                                | true                                                      | 필수                                                                                |
-| `noEmit`                                                                | true                                                      | 실행은 Node 타입 제거, tsc는 검사만                                                 |
-| `module` / `moduleResolution`                                           | `nodenext`                                                | `node10`·`classic`은 TS 6.0에서 deprecated                                          |
-| `target` / `lib`                                                        | `es2024` + ESNext.Array/Collection/Error/Iterator/Promise | Node 공식 권장 `esnext`에서의 의도적 이탈(8절)                                      |
-| `types`                                                                 | `["node"]`                                                | TS 6 기본값이 `[]`. 테스트는 `vitest`를 명시 import하므로 `vitest/globals` 불필요   |
-| `erasableSyntaxOnly`                                                    | true                                                      | enum·runtime namespace·parameter property를 오류화(Node가 변환하지 못함)            |
-| `verbatimModuleSyntax`                                                  | true                                                      | Node 실행에 필수                                                                    |
-| `rewriteRelativeImportExtensions` / `allowImportingTsExtensions`        | 둘 다 설정                                                | `.ts` 지정자 import. 앞의 옵션을 켜면 뒤의 옵션 기본값이 true                       |
-| `isolatedModules`                                                       | true                                                      | Node의 변환 모델과 일치                                                             |
-| `skipLibCheck`                                                          | true                                                      | 의존성 갱신 시 불안정 방지                                                          |
-| `noUncheckedIndexedAccess`                                              | true                                                      | 측정 증분 +39(제품 9 / 테스트 30). 정규식 그룹 접근은 헬퍼 한 곳으로 모으면 좋다    |
-| `exactOptionalPropertyTypes`                                            | true(단계적)                                              | +2                                                                                  |
-| `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noImplicitReturns` | true                                                      | 증분 0. `no-fallthrough`와의 정본은 **미결**                                        |
-| `noPropertyAccessFromIndexSignature`                                    | 보류                                                      | +61(`process.env.X` 점 표기가 TS4111). `strict`에 포함되지 않음. 채택 여부 **미결** |
-| `noUnusedLocals` / `noUnusedParameters`                                 | false                                                     | `@typescript-eslint/no-unused-vars`가 정본                                          |
-| `forceConsistentCasingInFileNames`                                      | true                                                      | R-B2b의 import 경로 대소문자 정본(Windows 호스트 대응)                              |
-| `allowJs` / `checkJs`                                                   | 전환 후 끔                                                | 전환 전 측정용으로만 쓴다                                                           |
-| `resolveJsonModule`                                                     | 불필요                                                    | JSON은 `readFileSync + JSON.parse`로 읽는다                                         |
+| 옵션                                                                    | 값                                       | 비고                                                                                                                                                |
+| ----------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strict`                                                                | true                                     | 필수                                                                                                                                                |
+| `noEmit`                                                                | true                                     | 실행은 Node 타입 제거, tsc는 검사만                                                                                                                 |
+| `module` / `moduleResolution`                                           | `nodenext`                               | `node10`·`classic`은 TS 6.0에서 deprecated                                                                                                          |
+| `target` / `lib`                                                        | `es2025` + `ESNext.Array`·`ESNext.Error` | Node 공식 권장 `esnext`에서의 의도적 이탈(8절). `ESNext.Collection`은 Node 24에 없는 `Map.prototype.getOrInsert`를 선언해 뺀다(Phase 1 사용자 결정) |
+| `types`                                                                 | `["node"]`                               | TS 6 기본값이 `[]`. 테스트는 `vitest`를 명시 import하므로 `vitest/globals` 불필요                                                                   |
+| `erasableSyntaxOnly`                                                    | true                                     | enum·runtime namespace·parameter property를 오류화(Node가 변환하지 못함)                                                                            |
+| `verbatimModuleSyntax`                                                  | true                                     | Node 실행에 필수                                                                                                                                    |
+| `rewriteRelativeImportExtensions` / `allowImportingTsExtensions`        | 둘 다 설정                               | `.ts` 지정자 import. 앞의 옵션을 켜면 뒤의 옵션 기본값이 true                                                                                       |
+| `isolatedModules`                                                       | true                                     | Node의 변환 모델과 일치                                                                                                                             |
+| `skipLibCheck`                                                          | true                                     | 의존성 갱신 시 불안정 방지                                                                                                                          |
+| `noUncheckedIndexedAccess`                                              | true                                     | 측정 증분 +39(제품 9 / 테스트 30). 정규식 그룹 접근은 헬퍼 한 곳으로 모으면 좋다                                                                    |
+| `exactOptionalPropertyTypes`                                            | true(단계적)                             | +2                                                                                                                                                  |
+| `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noImplicitReturns` | true                                     | 증분 0. `no-fallthrough`와의 정본은 **미결**                                                                                                        |
+| `noPropertyAccessFromIndexSignature`                                    | 보류                                     | Phase 1 실측 +70(scripts 61 · harness 9, 전부 TS4111, `process.env.X` 점 표기 등). `strict`에 포함되지 않음. 채택 여부 **미결**                     |
+| `noUnusedLocals` / `noUnusedParameters`                                 | false                                    | `@typescript-eslint/no-unused-vars`가 정본                                                                                                          |
+| `forceConsistentCasingInFileNames`                                      | true                                     | R-B2b의 import 경로 대소문자 정본(Windows 호스트 대응)                                                                                              |
+| `allowJs` / `checkJs`                                                   | 전환 후 끔                               | 전환 전 측정용으로만 쓴다                                                                                                                           |
+| `resolveJsonModule`                                                     | 불필요                                   | JSON은 `readFileSync + JSON.parse`로 읽는다                                                                                                         |
 
 `@tsconfig/node24`는 `erasableSyntaxOnly`·`verbatimModuleSyntax`가 없어 `extends`하지 않고 값만 참고한다.
 
@@ -66,13 +72,14 @@ pnpm 11 보안 기본값: `strictDepBuilds: true`(기본), `minimumReleaseAge` �
 ## 4. 린트 구성 (기본안)
 
 - 단일 기본 설정 모듈에서 파생: ① 타입 인식 전체(푸시·CI) ② `tseslint.configs.disableTypeChecked`를 적용한 비타입 파생(커밋). `eslint -c`로 지정하며 드리프트를 막는다.
-- 파일 그룹별(제품 `.ts`, 테스트 `.ts`, 설정 파일) 규칙을 `files`로 나눈다. 설정 파일은 가능한 한 `.ts`로 두는 것이 방향이지만(`vitest*.config.ts`, `knip.config.ts`), `eslint.config`의 형식이 미결이라 `.mjs`가 남으면 코어 규칙이 그대로 적용되는 그룹으로 따로 둔다. 완화는 `__tests__/*.test.ts`에만 두고 `test-utils`는 완화하지 않는다.
+- 파일 그룹별(제품 `.ts`, 테스트 `.ts`, 설정 파일) 규칙을 `files`로 나눈다. 설정 파일은 가능한 한 `.ts`로 둔다(`eslint.config.ts`·`eslint.untyped.config.ts`는 Phase 1에서 도입, `vitest*.config.ts`·`knip.config.ts`는 이후). `.mjs`·`.js`가 남으면 코어 규칙이 그대로 적용되는 그룹으로 따로 둔다. 완화는 `__tests__/*.test.ts`에만 두고 `test-utils`는 완화하지 않는다.
 - 프리셋이 자동으로 끄는 코어 규칙(`no-unused-vars`, `no-array-constructor`, `no-implied-eval`, `no-unused-expressions`, `no-useless-constructor`, `no-throw-literal`, `prefer-promise-reject-errors`, `require-await`, `no-return-await`, `dot-notation`, `no-empty-function`)은 `files: ['**/*.ts']` 범위에서만 적용된다. `.mjs`·`.js`에는 코어 규칙이 남는다. 프리셋에 없는 확장 규칙(`no-shadow`, `consistent-return`, `default-param-last`, `no-use-before-define`, `no-magic-numbers` 등)을 켜려면 코어를 직접 꺼야 한다.
 - `no-undef`는 TS 프로젝트에서 쓰지 않는다(공식 권고).
-- unicorn은 `recommended`를 쓰고 불필요한 규칙을 끄며, 끈 규칙은 판정표에 사유와 함께 기록한다. 서식 규칙(`empty-brace-spaces`, `number-literal-case`, `no-nested-ternary`, `template-indent`)은 Prettier가 정본이다. `recommended`가 기존 관행과 부딪힐 수 있는 규칙은 `single-line-block-comment-style`(한 줄 `/** … */`), `name-replacements`(`env`·`tmp`·`utils` 등, 계약 고정 이름 `test-utils`와 충돌), `no-null`(API payload의 `null` 129곳)이며, 최종 끌 목록은 Phase 1 기준선 위반 수를 보고 확정한다.
+- unicorn은 `recommended`를 쓰고 불필요한 규칙을 끄며, 끈 규칙은 판정표에 사유와 함께 기록한다. 서식 규칙(`empty-brace-spaces`, `number-literal-case`, `no-nested-ternary`, `template-indent`)은 Prettier가 정본이다. `recommended`가 기존 관행과 부딪힐 수 있는 규칙은 `single-line-block-comment-style`(한 줄 `/** … */`), `name-replacements`(`env`·`tmp`·`utils` 등, 계약 고정 이름 `test-utils`와 충돌), `no-null`(API payload의 `null` 129곳)이며, 최종 끌 목록은 Phase 1 기준선 위반 수를 보고 Phase 4에서 확정한다. Phase 1 기준선(`.mjs` 상태, 타입 인식 전체): `name-replacements` 1,152 · `single-line-block-comment-style` 377 · `no-null` 216 · 서식 4종 합계 28(`number-literal-case` 27 · `no-nested-ternary` 1) · `expiring-todo-comments` 0 · `no-abusive-eslint-disable` 0 · `filename-case` 162.
 - 코어 `no-duplicate-imports`는 끄고 import-x `no-duplicates`를 쓴다(타입 import 구분). import-x의 `named`·`namespace`·`default`·`export`는 tsc가 대신하므로 끈다.
 - `no-restricted-paths` zones와 이름 규칙 설정은 [naming-rules.md](naming-rules.md).
-- 설정 파일 형식(`eslint.config.ts` + jiti 2.2.0 이상 대 `eslint.config.mjs` 유지)은 **미결**. Node 네이티브 TS 설정 로딩은 unstable 플래그라 기본은 안정 경로다.
+- 설정 파일 형식: `eslint.config.ts` + jiti 2.7.0(Phase 1 사용자 결정). 비타입 파생은 `eslint.untyped.config.ts`가 기본 설정의 named export `typed`를 import해 `disableTypeChecked`와 다른 플러그인의 타입 인식 활성 규칙(`unicorn/no-non-function-verb-prefix` 하나) off를 덧붙인다. Node 네이티브 TS 설정 로딩은 unstable 플래그라 쓰지 않는다.
+- 에이전트 쪽 제약: 전역 ECC `config-protection` 훅이 `eslint.config.ts`(와 `.prettierrc*` 등)의 수정을 막는다(처음 생성만 허용). `eslint.untyped.config.ts`·`tsconfig.json`은 대상이 아니다. Phase 4에서 규칙 판정을 이 파일에 쓸 때의 처리 방식은 **미결**(사용자 판단).
 
 ### 규칙 판정표와 가드 (R4 산출물)
 
@@ -126,7 +133,19 @@ pnpm 11 보안 기본값: `strictDepBuilds: true`(기본), `minimumReleaseAge` �
 
 한계: pre-commit(secretlint)과 CI(gitleaks)의 룰 집합이 달라 엔트로피 기반 일반 키는 CI에서만 잡힐 수 있고, 그때는 이미 커밋된 뒤라 폐기·회전이 필요하다(미실측). wiki front matter의 UUIDv7 `id:`가 오탐을 낼지는 한 번 실행해 봐야 안다. CI의 linux_x64 sha256은 단일 출처로만 확인했으므로 구현 시 다시 계산해 고정한다.
 
-## 7. 측정 계획 (Phase 1에서 실행, 이 PRD 작성 중에는 실행하지 않음)
+## 7. 측정 계획과 Phase 1 실측
+
+Phase 1 실측 요약(2026-10-26, 컨테이너, 캐시 없이 3회 중앙값, 상세는 Phase 1 plan의 「Baseline Measurements」):
+
+- tsc(`allowJs`·`checkJs`, `.mjs` 상태): 오류 3,097(scripts 2,411 · harness 684 · 루트 설정 2), Check 2.72초 · Total 5.31초 · 메모리 295MB. 추정 3초에서 10초 범위 안.
+- ESLint: 타입 인식 1·3·10·전체(204파일) 12.9/10.7/13.3/45.8초, 비타입 2.6/2.9/5.4/19.5초. 타입 인식 전체는 추정 10초에서 40초를 넘는다. 커밋 훅 3초 가설은 비타입 3파일까지만 충족한다. 규칙 단독 측정에서 고정 비용(파싱·타입 프로그램)이 8.8초, 상위 규칙(import-x/namespace·unicorn/consistent-boolean-name·no-floating-promises)이 하나당 2.9초에서 3.6초를 더한다.
+- 위반 10,402(규칙 106개). `no-unsafe-*` 6,515는 `.mjs`라 과대 측정이다. 기존 억제 주석 1건.
+- knip 5.8초(추정 3초에서 15초 범위 안): 범위 밖 폴더 파일 19, 미사용 파일 3(설정 진입점 1 · 소비처 0 도우미 1 · 하위 프로세스 경로 오탐 1), 미사용 devDependencies 4(전부 배선 전), 미사용 export 70.
+- jscpd 1.3초: 36 clones · 1,869줄(5.18%). 98.9%가 테스트·도우미이고 harness↔scripts 복사가 1,493줄이다.
+- harness 이름 위반 0, `.mjs` 문자열을 담은 harness 파일 44, kebab이 아닌 모듈 0.
+- 호스트 Windows 측정(1번·5번의 호스트 부분)은 사용자 결정으로 개발 완료 후 마지막에 한다. 4번 커버리지 기준선 저장은 개명 직전 커밋이 기준이라 Phase 2 시작 시점에, 5번의 jscpd baseline 파일과 6번 시크릿 이력 스캔은 게이트와 함께 Phase 5로 넘겼다.
+
+원래 측정 계획:
 
 1. 기준선: `tsc --noEmit --extendedDiagnostics`(Check time·I/O·Memory)를 호스트 Windows와 컨테이너 각각에서.
 2. 콜드 typed lint: `eslint <스테이징 1·3·10개 파일>`을 캐시 없이 각 3회, 중앙값. 규칙별로는 `TIMING=1 eslint …` 상위 10개 규칙(TS 내부 캐시 때문에 첫 타입 인식 규칙이 항상 가장 느리게 보이므로 규칙을 하나씩 따로 돌려 비교).
@@ -135,13 +154,14 @@ pnpm 11 보안 기본값: `strictDepBuilds: true`(기본), `minimumReleaseAge` �
 5. knip: 도입 시 `warn`으로 위반 수, `.ts` 지정자 해석, CI 인라인 import 오탐을 실측한다. jscpd: baseline 생성, 호스트 Windows 첫 실행(Defender 영향).
 6. secretlint/gitleaks: 이 저장소 전체 이력 1회 실행으로 오탐(UUIDv7 front matter 등)과 소요 시간 측정(커밋 약 238개, `.git` 약 209MB).
 7. `checkJs` 위반 규모 측정을 harness에도 적용(보호 해제 후). 현재까지 scripts 154개 `.mjs`에서 측정: strict 해제 394건 → strict 658건 → implicit any까지 2,368건.
-8. 추정치(실측 전): tsc 3~~10초, knip 3~~15초, jscpd 수 초 이내, 타입 인식 ESLint 전체 10~~40초, gitleaks 수 초~~수십 초. 푸시의 test 외 추가분은 약 30~90초대 가설이다.
+8. 추정치(실측 전): tsc 3초에서 10초, knip 3초에서 15초, jscpd 수 초 이내, 타입 인식 ESLint 전체 10초에서 40초, gitleaks 수 초에서 수십 초. 푸시의 test 외 추가분은 약 30초에서 90초대 가설이다.
 
 ## 8. 표준·관행에서의 이탈 목록
 
 | 항목                             | 표준                    | 이 프로젝트                                                 | 사유                                                                                                |
 | -------------------------------- | ----------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `target` / `lib`                 | Node 공식 권장 `esnext` | `es2024` 계열 명시                                          | `esnext`는 Node 24에 없는 API(`Temporal`, `Map.prototype.getOrInsert` 등)를 타입으로 허용한다(실측) |
+| `target` / `lib`                 | Node 공식 권장 `esnext` | `es2025` + `ESNext.Array`·`ESNext.Error` 명시               | `esnext`는 Node 24에 없는 API(`Temporal`, `Map.prototype.getOrInsert` 등)를 타입으로 허용한다(실측) |
+| engines 강제                     | `engines` 선언만        | `engineStrict: true`                                        | pnpm 11.2.2는 루트 `engines` 불일치를 경고만 하고 설치한다(실측). 24.12 미만 설치를 막는다          |
 | 정본·보조 원칙                   | 같은 이유면 보조 끔     | `verbatimModuleSyntax` + `consistent-type-imports` 둘 다 켬 | ESLint는 `--fix`가 되고 tsc는 실패만 시킨다(autofix 가치)                                           |
 | 미사용 변수                      | tsc `noUnused*`         | tsc 옵션 끄고 `@typescript-eslint/no-unused-vars` 정본      | typescript-eslint 공식 문서가 린트 쪽을 권고                                                        |
 | unicorn                          | 기본 프리셋             | `recommended`에서 일부 끔                                   | 서식(Prettier 정본)과 기존 관행(한 줄 블록 주석, `null`, `test-utils` 이름)과의 충돌                |
