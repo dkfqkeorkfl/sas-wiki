@@ -1,0 +1,277 @@
+# 엄격한 TypeScript 전환과 린트·품질 게이트 도입
+
+## Problem Statement
+
+sas-wiki는 `.mjs` 207여 개로 쓰여 있고 타입 검사와 린트가 없다. 코드의 86%가 테스트(테스트·헬퍼 126파일 25,649줄, 제품 28파일 4,143줄)인데도 규칙을 도구로 강제하지 못해, 이름 규칙 위반과 계획 단계 식별자 같은 관행 위반이 사람과 LLM의 주의력에 의존해 쌓인다. LLM이 린트 억제 주석으로 문제를 우회해도 그 근거가 한곳에 모이지 않는다.
+
+## Evidence
+
+- 저장소에는 TypeScript·ESLint·knip·jscpd·시크릿 검사가 없고, 커밋 훅은 `check-doc-ids` 하나, 푸시 훅은 `pnpm run test` 하나다(`package.json`, `.husky/`).
+- 이름 규칙(R-B2a)을 정규식으로 옮겨 `scripts` 테스트 103개에 대입하면 27개만 통과하고 76개가 위반이다(대부분 kebab 주제). `.plumbing`·`.smoke`·`.verify` 접미사 17개와 계획 식별자 5개(`build.p3~p6-plumbing`, `build.v3p1-plumbing`)가 포함된다. `scripts/__tests__/helpers`에 도우미 21개(+`scripts/lib/__tests__/helpers` 1개)가 있다.
+- 기존 PRD(wiki-document-harness)와 그 계약은 "린트·커스텀 룰 도입, TypeScript 전환, 작업과 무관한 전수 개명"을 하지 않기로 했고, 별도 린트 도입은 이후 분야로 남겨 두었다. 이 PRD가 그 제외를 해제한다.
+- 부모 규칙 문서(`convention-harness-unification/rules.md`)가 저장소에 없어 이름 규칙의 정본이 없다.
+- 전환 가능성 근거(조사일 2026-10-26, 자세한 내용은 [research.md](research.md)): Node 24.12부터 타입 제거가 stable이고, 컨테이너 Node는 24.22.1이다. `checkJs`로 측정한 기준선은 strict 해제 394건, strict 켠 최종 2,368건(주석을 달 위치 수)이다.
+- 기준선: `pnpm test`가 수집하는 104파일 1,093건(scripts 테스트 103개 + `vitest.config.js`의 `documentGuardTests`로 자동 수집되는 harness 가드 테스트 1개)과 수동 `test:harness` 35파일 279건이 통과하며 coverage 하한은 86/76/92/89다.
+
+## Proposed Solution
+
+기능은 그대로 두고 코드베이스 전체를 `.ts`로 전환한다. 실행은 Node 내장 타입 제거(`node x.ts`), 타입 검사는 `tsc --noEmit`이다. 린트는 ESLint flat config와 typescript-eslint `strictTypeChecked`·`stylisticTypeChecked`를 정본으로 하고 unicorn(`recommended`에서 불필요한 규칙만 끔), import-x, `@vitest/eslint-plugin`, eslint-comments를 보조로 쓴다. 같은 코드를 같은 이유로 잡는 규칙은 정본만 켜고, 범위가 다르면 둘 다 켠다. 그 판정은 표로 고정하고 가드 테스트로 지킨다. 계약의 이름 규칙은 일괄 개명 뒤 린트와 가드 테스트로 자동 검사한다. 린트 억제 주석은 사용자 컨펌으로 등록하는 예외 원장과 대조한다. 커밋은 가벼운 검사(포맷·비타입 린트·시크릿·문서 ID·원장), 푸시는 무거운 검사(테스트·tsc·타입 인식 린트·knip·jscpd), CI는 전부 더해 실행한다.
+
+세부 합의는 보조 문서가 소유한다: [naming-rules.md](naming-rules.md)(이름 규칙 정본), [exception-ledger.md](exception-ledger.md)(R11 원장), [toolchain.md](toolchain.md)(도구·설정·게이트).
+
+## Key Hypothesis
+
+We believe 엄격한 TypeScript와 정본·보조 원칙의 린트, 이름 규칙 자동 검사, 억제 예외 원장을 도입하면 규칙 위반과 우회를 사람의 주의력이 아니라 도구가 먼저 잡아 줄 것이다. 대상은 sas-wiki 유지보수자와 그와 함께 일하는 LLM 에이전트다.
+We'll know we're right when 기존 테스트와 산출물이 전환 전후 동일하고(건수 감소 0, `cache/*.json` 동일), `tsc --noEmit`과 린트가 0 에러이며, 이름 규칙 위반 0, 원장에 없는 억제 0 상태가 훅과 CI에서 강제될 때다.
+
+## What We're NOT Building
+
+- 기능 변경, `cache/*.json` 산출물 형식 변경 - 이번 PRD는 동일성 유지가 목표다.
+- `.claude/`, `.devcontainer/`, `sas-devc` 서브모듈, `wiki/` 문서 내용 변경 - 범위 밖이다.
+- Windows CI 잡(`windows-latest`) - 사용자가 하지 않기로 확정했다. 호스트 검증은 사용자의 1회 기준선 실행으로 대신한다.
+- Biome·oxlint·rslint 병행 또는 대체 - 타입 인식 범위, 플러그인 호환, 억제 방언 이원화 때문이다. 린트 시간이 병목이 되면 재평가한다.
+- TypeScript 7 이행 - typescript-eslint가 `<6.1.0`만 지원하고 TS 7에는 프로그래밍 API가 없다. TS 7.1과 typescript-eslint 지원 확인 후 재평가한다.
+- vitest 5.x 상향, `dependabot.yml`·`actionlint`·`commitlint` 도입, 경로 상수 집중화 리팩터링 - 이번 전환과 섞지 않는다.
+- `--no-verify`·`HUSKY=0` 같은 훅 우회 차단 - `.claude/settings.json`이 이미 막고 있어 범위 밖이다.
+- 원장의 시각 위조나 보호 경로 우회를 완벽히 막는 것 - 목표는 우회 확률을 낮추고 억제 근거를 한곳에 모으는 것이다.
+- 계약 R-B2a 문장(일반 테스트의 주제는 camelCase)을 현실에 맞게 개정하는 것 - 개정하지 않고 코드를 규칙에 맞춘다.
+
+## Success Metrics
+
+| Metric        | Target                                                                                              | How Measured                                             |
+| ------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 기능 동일성   | 기존 테스트 건수 감소 0(scripts 1,093 / harness 279 이상), 전량 통과                                | 전환 단계마다 `pnpm test`, `pnpm run test:harness`       |
+| 산출물 동일성 | `cache/*.json` 전후 동일(`sourceCommit` 등 가변 필드 제외)                                          | 전환 직전 기준 산출물과 비교                             |
+| 커버리지      | statements/branches/functions/lines 하한 86/76/92/89 유지, 개명 커밋 직후 파일별 4개 수치 완전 일치 | `pnpm run test:coverage`, `json-summary` 대조            |
+| 타입          | `tsc --noEmit` 에러 0, 전체 파일 `.ts`                                                              | 푸시 훅, CI                                              |
+| 린트          | ESLint 에러 0, `--max-warnings 0`                                                                   | 푸시 훅(타입 인식), 커밋 훅(비타입), CI                  |
+| 이름 규칙     | 위반 0(린트+가드)                                                                                   | `consistent-test-filename`, `filename-case`, 가드 테스트 |
+| 규칙 표       | 활성 규칙과 판정표 불일치 0, 규칙 우주·프리셋 드리프트 잠금 통과(G1~G7)                             | 가드 테스트                                              |
+| 억제          | 원장에 없는 억제 0, 근거 문구 불일치 0, 원장만 있고 주석 없는 항목 0                                | 원장 검사기                                              |
+| 남은 `.mjs`   | 허용 목록 밖 `.mjs` 참조 0                                                                          | `git ls-files` 기반 가드                                 |
+| 데드코드·중복 | knip `files`·`dependencies`·`unlisted` 0, jscpd 신규 중복 0                                         | knip, jscpd baseline                                     |
+| 커밋 훅 시간  | 중앙값 3초 이하는 가설. Phase 1 측정으로 확정                                                       | `eslint` 비타입 설정 3회 중앙값                          |
+
+## Open Questions
+
+- [ ] `eslint.config`를 `.ts`(+jiti 2.2.0 이상)로 둘지 `.mjs`로 유지할지 (Phase 1 plan)
+- [ ] unicorn `recommended`에서 끌 규칙의 최종 목록. 후보는 `expiring-todo-comments`·`no-abusive-eslint-disable`(명시 off), 서식 4종, `single-line-block-comment-style`, `name-replacements`, `no-null`이며 기준선 위반 수를 보고 확정 (Phase 1·4)
+- [ ] 서식 4종을 `eslint-config-prettier`로 끌지 판정표에 직접 기록해 끌지 (Phase 4)
+- [ ] `noPropertyAccessFromIndexSignature` 채택 여부. 측정 증분 +61건이며 `strict`에 포함되지 않아 기본은 보류 (Phase 1)
+- [ ] `no-fallthrough`(코어)와 `noFallthroughCasesInSwitch`(tsc) 중 정본 (Phase 4)
+- [ ] 테스트에서 완화할 `no-unsafe-*` 규칙 목록과 `test-utils` 제외 여부, `no-unsafe-type-assertion` 사용 여부, `no-floating-promises`의 `ignoreVoid` 허용 여부 (Phase 3 실측 후)
+- [ ] JSDoc이 드러낸 잠재 불일치 제품 51건을 타입에 맞출지 버그로 분리해 보고할지 (Phase 3, 사용자 판단)
+- [ ] 이름 규칙의 세부 해석: 금지 낱말 목록, R-B2b "단일 소스" 판정과 하네스 대상 이름 예외, R-B2c 사례 ID·주석 인용 포함 여부, R-N13 `scripts/lib`의 위치 성격과 소비처 2개 이상 import 그래프 가드의 적용 위치, R-N14 `__fixtures__` 하위 폴더, R-N15 자식 프로세스 드라이버 예외, R-N17 범위 규칙, 폴더 kebab 강제를 가드로 할지 `eslint-plugin-check-file`로 할지 ([naming-rules.md](naming-rules.md))
+- [ ] 원장: 억제 분류 범위(prettier-ignore·knip 태그·`.skip`/`.todo` 포함 여부), 끌 수 없는 규칙 목록, 근거 문구 정규화 범위, 변경 커밋 서명 요구, 원장·규칙 판정표의 파일 형식과 위치, 분야 폴더 이름, 보호 해제 중 만든 초기 원장·판정표를 믿을 절차 ([exception-ledger.md](exception-ledger.md))
+- [ ] 범위 밖에서 발견된 사소한 결함의 기록 위치: 일부 테스트 주석이 이 저장소에 없는 eslint·lint-staged 설정을 근거로 들고 있음, 정적 소비처가 0개인 테스트 도우미 1개, `__tests__` 사이를 건너뛰는 도우미 import 1건. PRD·plan은 완료 후 아카이빙되므로 기록 위치를 사용자 피드백으로 정한다(knip 도입 시 확인 대상)
+- [ ] 호스트(Windows) 기준선: 사용자가 `node -v`(24.12 이상)와 `pnpm install && pnpm run format:check && pnpm test`를 실행한 결과. 실패 항목은 이 PRD에서 고칠지 후속으로 미룰지 그때 정한다. 알려진 위험은 `GIT_CONFIG_GLOBAL=/dev/null` 단언의 Windows 동작 (Phase 1 시작 전)
+- [ ] harness 쪽 이름 위반 수·참조 수·`checkJs` 위반 규모는 보호 해제 후 측정 (Phase 2·3)
+- [ ] 이 저장소가 개인 계정인지(`gitleaks-action` 라이선스 판단용). CLI 직접 실행 방식에서는 필요 없다
+
+---
+
+## Users & Context
+
+**Primary User**
+
+- **Who**: sas-wiki 유지보수자 1인과 이 저장소에서 작업하는 LLM 에이전트.
+- **Current behavior**: 테스트로만 회귀를 막고, 규칙은 문서와 리뷰에 의존한다. 호스트는 Windows, 개발은 컨테이너(Linux)에서 한다.
+- **Trigger**: 새 파일·테스트를 만들 때 이름 규칙을 어기거나, LLM이 린트 오류를 억제 주석으로 넘길 때.
+- **Success state**: 위반이 커밋 전에 도구로 잡히고, 불가피한 예외는 근거와 함께 한곳에 모인다.
+
+**Job to Be Done**
+When 코드를 고치거나 LLM에게 맡길 때, I want to 타입·린트·이름 규칙이 자동으로 검사되기를, so I can 규칙 위반과 근거 없는 우회를 사람이 일일이 찾지 않고도 막는다.
+
+**Non-Users**
+위키 독자와 문서 작성자는 이 전환의 직접 사용자가 아니다. 문서 작성 흐름(`check-doc-ids` 등)은 동작이 바뀌지 않아야 한다.
+
+---
+
+## Solution Detail
+
+### Core Capabilities (MoSCoW)
+
+| Priority | Capability                                                                                   | Rationale                                 |
+| -------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Must     | `.mjs`→`.ts` 전환(Node 내장 타입 제거 실행, `tsc --noEmit`, 엄격 옵션)                       | 타입 안전과 린트의 전제                   |
+| Must     | ESLint + typescript-eslint strict 계열 정본, 보조 플러그인, 규칙 판정표와 가드 테스트(G1~G7) | 정본·보조 원칙을 도구로 고정              |
+| Must     | 이름 규칙 일괄 개명(테스트 76개, 도우미, `scripts/lib` kebab 13개·CLI)과 자동 검사           | 계약 규칙을 코드에 맞추고 재발 방지       |
+| Must     | 커밋·푸시·CI 게이트 분리(lint-staged, secretlint, knip, jscpd, gitleaks)                     | 가벼운 검사는 커밋, 무거운 검사는 푸시·CI |
+| Must     | R11 예외 원장과 검사기, 에러 메시지·AGENTS.md 안내                                           | LLM 우회 확률을 낮추고 근거를 한곳에 모음 |
+| Must     | 동일성 안전망(테스트 건수·산출물·coverage 하한)                                              | 기능 변경 없음 보증                       |
+| Should   | 호스트(Windows)·컨테이너 양쪽 동작 확인(사용자 1회 기준선)                                   | node_modules 분리 환경에서 훅·pnpm 동작   |
+| Should   | `.git-blame-ignore-revs`로 기계적 커밋 무시                                                  | 개명·치환 커밋이 blame을 흐리지 않게      |
+| Could    | CI에 Node 24.12.0 하한 잡 추가                                                               | 하한 보증(단일 잡 원칙과 상충하면 생략)   |
+| Won't    | Windows CI, Biome·oxlint 병행, TS 7, vitest 5                                                | NOT Building 참조                         |
+
+### MVP Scope
+
+Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.mjs`가 섞이거나 게이트가 없는 상태가 남는다. 최소 단위는 "전체 `.ts` 전환 + 타입·린트 통과 + 게이트 활성"이다.
+
+### User Flow
+
+개발자나 LLM이 코드를 고친다 → 커밋 시 포맷·비타입 린트·시크릿·문서 ID·원장 검사 → 푸시 시 테스트·`tsc`·타입 인식 린트·knip·jscpd → CI가 전부 다시 돌리고 coverage·빌드·산출물 쌍 검증·전체 이력 시크릿 스캔 → 억제가 필요하면 LLM이 근거를 단 주석을 쓰고 사용자에게 원장 등록을 요청 → 사용자가 제한 시각과 함께 등록 → 그 시각 안에 커밋.
+
+---
+
+## Technical Approach
+
+**Feasibility**: HIGH(전환·린트·게이트 자체는 표준 도구의 조합이며 조사로 확인됨). 규모 위험은 MEDIUM(위반 수는 기준선 측정 전, 타입 인식 린트 속도는 추정).
+
+**Architecture Notes**
+
+- 실행은 Node 24.12+ 내장 타입 제거다. tsconfig는 `strict` + `erasableSyntaxOnly` + `verbatimModuleSyntax` + `module/moduleResolution: nodenext` + `rewriteRelativeImportExtensions` + `noEmit`이며, `target/lib`는 Node 공식 권장(`esnext`)에서 의도적으로 벗어나 es2024 계열로 명시한다(Node 24에 없는 API를 타입이 허용하지 않게). `types: ["node"]`는 필수다. 추가 엄격 옵션은 [toolchain.md](toolchain.md)에 둔다.
+- TypeScript는 6.0.3에 정확 고정한다(typescript-eslint peer가 `<6.1.0`). typescript-eslint는 8.72.0 계열, strict 계열 프리셋은 마이너에서도 규칙이 바뀔 수 있어 정확 고정한다.
+- 린트의 기본값은 업계 표준·관행(공식 문서와 유지보수 저장소)이다. 표준에서 벗어나는 곳은 사유를 판정표나 문서에 한 줄로 남긴다. 현재 이탈은 `target: es2024` 등 [toolchain.md](toolchain.md)에 열거한다.
+- 정본 판정 순서는 전용성 → 타입 인식 → 유지 상태 → 수정 가능성 → 메시지 품질 → 비용이다. 컴파일러와 린터가 겹치면 tsc가 정본이고 린트 규칙을 끈다. 단 공식 문서가 린트 쪽을 권하면 컴파일러 옵션을 끈다(`no-unused-vars`). `verbatimModuleSyntax`와 `consistent-type-imports`는 autofix 가치 때문에 둘 다 켜는 예외로 둔다.
+- 원장 시간 검사는 pre-commit에서 스테이징 diff와 현재 시각으로만 한다. CI는 원장 항목 존재와 근거 문구 일치만 본다. git 이력 재판정은 하지 않는다(rebase·squash·shallow clone에 약함). 검사기는 ESLint 밖의 별도 스크립트이고, ESLint `--cache`는 게이트에서 쓰지 않는다.
+- 커밋 단계 ESLint는 `tseslint.configs.disableTypeChecked`를 적용한 파생 설정(비타입 인식)만 돌리고, 타입 인식 규칙은 푸시와 CI에서 돌린다.
+- 시크릿은 pre-commit에 secretlint(pnpm devDependency), CI 전체 이력에 gitleaks CLI(직접 내려받아 sha256 검증)를 쓴다. 대체안은 Betterleaks v1이다.
+- 호스트(Windows)와 컨테이너는 named volume으로 `node_modules`를 분리한 채 유지한다. 각 환경에서 `pnpm install`이 선행돼야 훅이 동작한다(안 하면 127).
+- harness 변환은 사용자가 보호를 잠시 풀어 주는 phase(2~5)에서만 하고, Phase 6에서 복구한 뒤 차단 동작을 확인한다. 보호 훅 파일 자체는 계속 보호한다.
+- 원장 검사기와 판정표 가드의 도입 순서: Phase 4에서 만들고 Phase 5에서 훅·CI에 배선한다. 보호 해제 중에 만든 초기 원장·판정표는 신뢰할 수 없으므로 사용자가 내용을 확인한 뒤 적용하고, Phase 6에서 보호를 복구한 상태로 같은 검사가 통과하는지 다시 확인한다(상세 절차는 미결 참조). 원장은 개명·타입 커밋 이후에 도입한다.
+- 가드 테스트의 실행 경로: 판정표 가드(G1~G7)와 이름 규칙 가드는 `.guard` 종류로 두어 `pnpm run test`의 자동 수집 집합(현재 `vitest.config.js`의 `documentGuardTests` 방식)에 넣는다. 가드 자체의 회귀 시험(가짜 설정 주입)만 수동 `test:harness`에 둔다. 푸시·CI에서 `test:harness`를 제외한 기존 결정(H3)은 유지한다.
+
+**Technical Risks**
+
+| Risk                                                                                                                                                                                                                                                   | Likelihood       | Mitigation                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.mjs` 참조 199개(테스트·CI 인라인 스크립트·`package.json` scripts·`.husky/*`·`vitest*.config` 포함) 중 이름·글롭 자기참조 테스트(약 8~20개)가 개명 뒤 조용히 비어서 통과, `.husky/pre-commit`의 `node scripts/check-doc-ids.mjs`는 개명 커밋에서 깨짐 | M                | 준비 커밋에서 확장자 무관 또는 단일 상수로 바꾸고 `length > 0` 단언 추가, 개명 커밋에서 훅·`package.json`·CI를 같이 갱신, 남은 `.mjs` 가드                      |
+| 개명 커밋이 git에서 add/delete로 보여 이력이 끊김                                                                                                                                                                                                      | M                | 개명 + 경로 지정자 기계 치환만 한 커밋(최저 유사도 80%, 50% 미만 0건 시뮬레이션), 주석·문서 문자열 정리는 별도 커밋, 커밋 SHA를 `.git-blame-ignore-revs`에 추가 |
+| 순수 rename 커밋은 실행도 훅 통과도 못 함                                                                                                                                                                                                              | H(재정의로 해소) | "개명 + 경로 지정자 기계 치환, 타입 작업 없음"으로 재정의, 훅은 마지막에 도입                                                                                   |
+| `.js` 지정자는 tsc가 통과시키고 Node만 실패                                                                                                                                                                                                            | M                | `.ts` 확장자 강제 린트·가드, `vitest*.config` import 갱신                                                                                                       |
+| 엄격 규칙 첫 적용 위반 규모(implicit any 위치 2,368, `noUncheckedIndexedAccess` +39 등)                                                                                                                                                                | H                | Phase 1 기준선 측정, lib→기능→테스트→하네스 순서로 통과시키며 점진 적용                                                                                         |
+| strict 프리셋·unicorn 마이너/메이저 변동으로 규칙이 몰래 늘어남                                                                                                                                                                                        | M                | 정확 고정, 갱신은 린트 도구 묶음 1건, 자동 병합 금지, 가드 G5(규칙 우주)·G6(프리셋 드리프트)                                                                    |
+| 타입 인식 린트가 느려 커밋 훅을 못 쓰게 됨                                                                                                                                                                                                             | M                | 커밋은 비타입 파생 설정, 측정 후 이동(R7), 푸시·CI는 캐시 없이 전체                                                                                             |
+| 호스트 Windows에서 훅·pnpm·테스트 실패(`GIT_CONFIG_GLOBAL=/dev/null` 단언 등)                                                                                                                                                                          | M                | 사용자 1회 기준선 실행 후 이 PRD에서 고칠지 후속으로 미룰지 결정                                                                                                |
+| 보호 해제 기간 동안 원장·판정표 신뢰                                                                                                                                                                                                                   | M                | 해제는 필요한 phase에만, 가드 활성화는 보호 복구 후, 초기 원장은 사용자 확인 후 적용                                                                            |
+| 스택 브랜치 rebase로 원장·개명 커밋 파손                                                                                                                                                                                                               | M                | 베이스(스택 상위) 브랜치 쪽 파일을 건드리는 수정을 최소화하고, 시간 검사를 pre-commit 한정으로 하며, 원장은 개명·타입 커밋 이후에 도입                          |
+| 새 devDependency의 설치 스크립트(`unrs-resolver` postinstall)가 pnpm 11 `strictDepBuilds`에 막힘                                                                                                                                                       | M                | Phase 1 첫 설치에서 확인하고 `allowBuilds` 한 줄 추가                                                                                                           |
+
+---
+
+## Implementation Phases
+
+<!--
+  STATUS: pending | in-progress | complete
+  PARALLEL: phases that can run concurrently (e.g., "with 3" or "-")
+  DEPENDS: phases that must complete first (e.g., "1, 2" or "-")
+  PRP: link to generated plan file once created
+-->
+
+| #   | Phase          | Description                                                              | Status  | Parallel | Depends | PRP Plan |
+| --- | -------------- | ------------------------------------------------------------------------ | ------- | -------- | ------- | -------- |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | pending | -        | -       | -        |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | pending | -        | 1       | -        |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | pending | -        | 2       | -        |
+| 4   | rules          | 규칙 판정표와 가드, 이름 규칙 자동화, R11 원장과 검사기                  | pending | -        | 3       | -        |
+| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                          | pending | -        | 3, 4    | -        |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending | -        | 5       | -        |
+
+### Phase Details
+
+**Phase 1: foundation**
+
+- **Goal**: 전환과 린트가 가능한 기반을 만들고, 이후 결정에 필요한 측정치를 얻는다.
+- **Scope**: 사용자의 호스트 기준선 실행(`node -v` 24.12+, `pnpm install && pnpm run format:check && pnpm test`) 결과 확인. `engines`를 `>=24.12.0`으로, CI Node를 `node-version: 24`로 상향. tsconfig(전환 전 측정용 `allowJs`·`checkJs` 포함), `typescript@6.0.3`·`@types/node`·ESLint·typescript-eslint·보조 플러그인·lint-staged·secretlint·knip·jscpd 설치(게이트는 끔, 정확 버전 고정). `allowBuilds` 필요 여부 확인. 기준선 측정: `tsc --extendedDiagnostics`, 타입 인식·비타입 린트 시간, unicorn `recommended` 위반 수(끌 규칙 후보 근거), `noPropertyAccessFromIndexSignature`, knip·jscpd warn 수. harness 쪽 측정은 보호 해제 후.
+- **Success signal**: 기능 변경 없이 도구가 설치되고, 호스트·컨테이너 기준선 결과와 위 측정치가 phase plan에 기록된다. 게이트는 아직 켜지지 않는다.
+
+**Phase 2: rename-convert**
+
+- **Goal**: 이름 규칙 위반을 일괄 개명하고 확장자를 `.ts`로 바꾼다. 모든 커밋이 실행 가능하다.
+- **Scope**: (0) 준비 커밋: 이름·글롭 자기참조 테스트를 확장자 무관 또는 단일 상수로 바꾸고 `length > 0` 단언 추가. (1) 개명 + 경로 지정자(import/export/`new URL`/동적 import의 따옴표 리터럴) 기계 치환 커밋. 개명 대상은 `scripts` 테스트 위반 76개, `__tests__/helpers` 도우미 22개(2개 이상 테스트가 쓰면 `test-utils/`, 하나만 쓰면 해당 테스트 안으로), `scripts/lib`의 kebab 모듈 13개와 CLI `check-doc-ids`이며 harness는 보호 해제 후 측정해 포함한다. 수집 glob, `.prettierignore`, CI 인라인 import, `package.json`의 scripts와 단언 테스트, `.husky/*`(현재 `pre-commit`이 `node scripts/check-doc-ids.mjs`를 호출), `vitest*.config`를 같은 커밋에서 갱신한다. 베이스(스택 상위) 브랜치 쪽 파일을 건드리는 수정은 최소화한다. 이 커밋에서 타입 작업은 하지 않는다. (2) 주석·문서 문자열 정리는 별도 커밋. (3) 개명·정리 커밋 SHA를 `.git-blame-ignore-revs`에 추가. 도우미 이동·인라인은 rename 감지를 해치므로 개명 커밋과 분리하는 방안을 plan에서 확정한다.
+- **Success signal**: 전량 테스트 통과, 파일별 coverage 4개 수치가 개명 직전과 정확히 같다. `cache/*.json` 동일. git이 개명을 rename으로 인식한다(유사도 기준). harness 보호 해제 필요.
+
+**Phase 3: strict-types**
+
+- **Goal**: 전체 코드에 엄격 타입을 붙여 `tsc`와 typescript-eslint strict 계열을 통과시킨다.
+- **Scope**: 제품 lib → 기능 → 테스트·`test-utils` → harness 순으로, 한 묶음씩 `tsc --noEmit`과 `strictTypeChecked`·`stylisticTypeChecked`를 통과시킨다. `import type`, `erasableSyntaxOnly` 준수(enum·runtime namespace·parameter property 없음), 기존 CLI 진입 가드 유지, JSON·외부 데이터는 `unknown`으로 받아 검증. 테스트의 불가피한 `no-unsafe-*`만 `files` 범위로 완화(규칙 목록은 실측 후). JSDoc이 드러낸 잠재 불일치 51건의 처리는 사용자 판단. JSDoc 타입 표기는 전환 뒤 제거 대상으로 표시.
+- **Success signal**: `tsc --noEmit` 에러 0, 위 린트 에러 0, 기존 테스트 전량 통과, coverage 하한 유지. harness 보호 해제 필요.
+
+**Phase 4: rules**
+
+- **Goal**: 린트 규칙을 정본·보조 원칙에 따라 확정하고 이름 규칙과 억제 원장을 자동 검사로 만든다.
+- **Scope**: unicorn(`recommended`에서 끌 규칙 확정)·import-x·`@vitest/eslint-plugin`·eslint-comments 활성화와 위반 정리. 규칙별 정본·보조·중복 처리 사유 판정표와 가드 G1~G7. 이름 규칙 자동화([naming-rules.md](naming-rules.md)): `unicorn/filename-case`(경로별), `vitest/consistent-test-filename`·`valid-title`, `import-x/no-restricted-paths`, 파일 트리·import 그래프 가드. R11 원장과 검사기, 에러 메시지·AGENTS.md 안내([exception-ledger.md](exception-ledger.md)). 판정표·원장·검사기는 `harness/` 아래 새 분야 폴더에 두므로 사용자 적용이 필요하다. 새 분야의 `.guard` 테스트가 `pnpm run test`(푸시·CI) 수집 집합에 들어가도록 수집 glob(현재 `harness/wiki-documents/__tests__/` 한정)을 넓히고, 테스트 명령 표를 유지한다: `test`와 `test:coverage`의 수집 집합 동일, `test:harness`와 겹침 없음, 빈 수집 실패 유지.
+- **Success signal**: 활성 규칙과 판정표가 일치하고(G1~G7 통과), 이름 규칙 위반 0, 원장 검사기가 정상·위반 사례를 모두 판정한다. harness 보호 해제 필요.
+
+**Phase 5: gates**
+
+- **Goal**: 가벼운 검사는 커밋, 무거운 검사는 푸시·CI로 나눠 자동 강제한다.
+- **Scope**: pre-commit(lint-staged: Prettier, 비타입 ESLint, secretlint; 이어서 `check-doc-ids`, 원장 검사는 glob과 무관하게 항상), pre-push(`pnpm run test`, `tsc --noEmit`, 타입 인식 ESLint, knip, jscpd), CI(pre-push 전부 + 원장 항목 존재·근거 일치 검사(시간 검사 없음) + coverage + build + prod 산출물 쌍 검증 + 전체 이력 gitleaks, 인라인 검증 스크립트는 `scripts/` 파일로 이동 권장). knip은 `rules`를 warn으로 시작해 위반 수를 측정한 뒤 `files`·`dependencies`·`unlisted`부터 error로 승격, jscpd는 baseline 방식(`--fail-on-new-clones`)으로 시작. 측정 결과 커밋이 느리면 해당 규칙을 푸시로 이동한다. 훅은 로컬 바이너리를 직접 호출한다.
+- **Success signal**: 훅과 CI가 문서화된 대로 동작하고, 고의 위반 사례(타입 오류, 이름 위반, 원장 없는 억제, 시크릿 패턴)가 해당 게이트에서 실패한다. 원장 검사기와 판정표 가드는 이 phase에서 배선하되, 보호 복구 뒤의 재확인은 Phase 6에서 한다. harness 보호 해제 필요.
+
+**Phase 6: cleanup**
+
+- **Goal**: 전환의 잔여물을 없애고 보호를 복구한다.
+- **Scope**: 남은 `.mjs` 참조(허용 목록 밖 0), 낡은 주석·문서 갱신, 기존 계약·가이드의 'TS 전환·린트 도입·전수 개명 제외' 표현 정리, `AGENTS.md` 원장 안내 확인. 사용자가 harness 보호를 복구하고, 에이전트의 쓰기 차단이 실제로 동작하는지 확인한다. 보호 해제 중에 만든 초기 원장·판정표는 사용자가 내용을 재확인하고, 복구된 상태에서 원장 검사와 판정표 가드가 훅·CI에서 통과하는지 확인한다.
+- **Success signal**: 모든 게이트가 보호 복구 상태에서 통과하고 남은 `.mjs` 0, 차단 동작이 확인된다.
+
+### Parallelism Notes
+
+모든 phase가 앞 phase의 결과(파일 이름, 타입, 규칙)를 전제하므로 순차 진행한다. Phase 5는 Phase 3과 4에 모두 의존한다(타입 통과 상태에서 규칙이 확정돼야 게이트가 의미 있다). harness 보호 해제는 Phase 2~5에 걸쳐 필요하며 기간을 최소화한다.
+
+---
+
+## Decisions Log
+
+| Decision              | Choice                                                                                                     | Alternatives                                                | Rationale                                                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 이전 합의의 제외 해제 | wiki-document-harness PRD·계약의 "TypeScript 전환·린트 도입·전수 개명 제외"를 이 PRD에서 해제              | 제외 유지                                                   | 사용자 요청. 이전 PRD가 린트를 "이후 별도 분야"로 남겼다                                                                                                                     |
+| 실행·타입 검사        | Node 내장 타입 제거(24.12+ stable) + `tsc --noEmit`                                                        | 빌드 단계 도입, `tsx`                                       | 빌드 산출물 없이 표준 경로 사용. 사용자 확정                                                                                                                                 |
+| Node 버전             | `engines >=24.12.0`, CI `node-version: 24`(24.x 최신 추적)                                                 | CI를 24.12.0에 정확 고정, `node-version-file: package.json` | 컨테이너가 24.22.1이라 정확 고정은 10개 마이너 뒤처짐. `node-version-file`은 범위를 최신(25·26)으로 해석할 수 있어 배제. 사용자 확정(조사 의견 채택)                         |
+| TypeScript 버전       | 6.0.3 정확 고정                                                                                            | 7.x(latest), 5.9.3                                          | typescript-eslint 8.72.0 peer `<6.1.0`, TS 7은 프로그래밍 API 없음                                                                                                           |
+| tsconfig `target/lib` | es2024 계열 명시, `types: ["node"]`                                                                        | Node 공식 권장 `esnext`                                     | `esnext`는 Node 24에 없는 API(`Temporal` 등)를 타입으로 허용(실측). 표준에서의 의도적 이탈이며 사유를 문서에 기록                                                            |
+| 린트 정본             | ESLint flat config + typescript-eslint strictTypeChecked·stylisticTypeChecked(`projectService`), 정확 고정 | Biome, oxlint(병행 포함), rslint                            | 타입 인식 범위·플러그인 호환·억제 통제. 사용자 확정                                                                                                                          |
+| unicorn 프리셋        | `recommended`에서 불필요한 규칙만 끔(끈 규칙은 판정표에 사유)                                              | `unopinionated`(237규칙)로 시작                             | 사용자 지시. 조사 의견은 `unopinionated`였으나 사용자가 `recommended`를 택함. 끈 목록은 가드로 고정                                                                          |
+| 정본·보조 원칙의 예외 | `verbatimModuleSyntax`와 `consistent-type-imports` 둘 다 켬                                                | 보조 끔                                                     | autofix 가치(ESLint는 `--fix`, tsc는 실패시킴). 사용자 확정(권장 채택)                                                                                                       |
+| 미사용 변수 정본      | `@typescript-eslint/no-unused-vars`, tsc `noUnusedLocals/Parameters` 끔                                    | tsc 정본                                                    | typescript-eslint 공식 문서가 린트 쪽을 권고                                                                                                                                 |
+| 표준·관행 우선        | 기본값은 공식 문서·유지보수 저장소 기준 업계 표준, 벗어나면 사유 기록                                      | 프로젝트 임의 설정                                          | 사용자 지시. 표준과 컨벤션이 충돌하면 임의로 정하지 않고 확인                                                                                                                |
+| 개명 커밋의 의미      | "개명 + 경로 지정자 기계 치환, 타입 작업 없음". 커밋 순서는 개명 → 타입 → 훅·게이트                        | 문자 그대로 순수 rename(R100) 커밋                          | 순수 rename은 import가 `.mjs`로 남아 실행·훅 통과 불가. 시뮬레이션 최저 유사도 80%. 분리 취지 유지. 사용자 확정                                                              |
+| 이름 규칙 개명 범위   | 계약 R-B1·R-B2a 엄격 적용: 테스트 76개, `scripts/lib` kebab 13개·CLI, 도우미                               | 처음 합의한 약 19개만 + 예외 목록, R-B2a 개정               | "일괄 개명 + 자동 검사" 의도와 일치, 예외 부채 없음. 사용자 확정                                                                                                             |
+| 이름 규칙 정본        | 이 PRD의 [naming-rules.md](naming-rules.md)를 새 정본으로 확정                                             | 부모 규칙 문서 복구                                         | 부모 규칙 문서가 저장소에 없음                                                                                                                                               |
+| 커밋 단계 ESLint      | 타입 비인식 파생 설정, 타입 인식은 푸시·CI                                                                 | 커밋에서 strictTypeChecked 전체                             | typescript-eslint 공식: 타입 인식 린트는 빌드 시간에 비례. R7의 "느리면 푸시로 이동"을 사전 적용                                                                             |
+| R11 시간 검사 위치    | pre-commit에서 스테이징 diff + 현재 시각만. CI는 존재·일치만                                               | git 이력(`log -S`/blame)으로 CI 재판정                      | rebase·squash·shallow clone·커밋 날짜 위조에 취약. 이 PRD는 스택 rebase 위험이 있다. 사용자 확정(조사 의견 채택)                                                             |
+| R11 구성              | 한 원장 + 두 검사기(ESLint 안 형식 검사, ESLint 밖 원장 대조), 주석에 ID 태그                              | `noInlineConfig`+생성 설정만 허용                           | `noInlineConfig`는 경고만 내고 줄 단위 예외와 코드 옆 근거를 못 둔다. 시간 검사는 ESLint 캐시를 피해 별도 스크립트                                                           |
+| 시크릿 도구           | pre-commit secretlint, CI 전체 이력 gitleaks CLI(체크섬 검증)                                              | gitleaks 전부, trufflehog, ggshield                         | secretlint는 Windows 호스트 설치 없음, 이력은 gitleaks. gitleaks는 MIT 무료이고 `gitleaks-action` v2는 조직 계정에 라이선스 키 필요해 CLI를 직접 쓴다. 대체안 Betterleaks v1 |
+| knip·jscpd            | knip `rules` warn으로 시작해 승격, jscpd baseline 방식                                                     | 처음부터 error                                              | 위반 수 측정 후 승격(R8)                                                                                                                                                     |
+| 푸시 테스트           | `pnpm run test` 유지, `test:harness`는 푸시·CI에서 제외한 기존 결정 유지                                   | 푸시에 하네스 추가                                          | 기존 결정(H3) 유지                                                                                                                                                           |
+| 호스트·컨테이너       | `node_modules` named volume 분리와 `nodeLinker: hoisted` 유지, Windows CI 없음                             | `windows-latest` CI 잡                                      | 사용자 확정. 호스트 검증은 사용자 1회 기준선 실행으로 대신                                                                                                                   |
+| harness 보호          | 변환 phase에서 사용자가 일시 해제, 종료 후 복구와 차단 확인, 훅 파일은 계속 보호                           | 상시 해제                                                   | 사용자 확정                                                                                                                                                                  |
+| Biome·oxlint          | 채택하지 않음                                                                                              | 병행 또는 대체                                              | [research.md](research.md) 조사 결과. 린트 시간이 병목이 되면 재평가                                                                                                         |
+
+---
+
+## Research Summary
+
+**Market Context**
+
+사용자 대화로 요구를 컨펌받았고 `/prp-prd`의 시장·경쟁 조사 단계는 별도로 수행하지 않았다. 내부 개발 도구 전환이라 경쟁 제품이 없고, 업계 관행은 Technical Context의 조사(Node·TypeScript·typescript-eslint 공식 문서와 유지보수 저장소)로 갈음한다.
+
+**Technical Context**
+
+조사 전문은 [research.md](research.md)(조사일 2026-10-26)에 있으며, 핵심은 다음과 같다.
+
+- Node 24.12부터 타입 제거가 stable이다. `.ts` 확장자 import, `import type`, `erasableSyntaxOnly`가 필요하고 enum·runtime namespace·parameter property는 쓸 수 없으며 Node는 tsconfig를 읽지 않는다.
+- TypeScript 7.0.2가 latest이지만 typescript-eslint 8.72.0이 `<6.1.0`만 지원하고 TS 7에는 프로그래밍 API가 없어 6.0.3으로 고정한다. strict 계열 프리셋은 semver 비안정이라 정확 고정이 필요하다.
+- vitest 4.x + coverage-v8은 `.ts`를 그대로 계측한다. 이름만 바꾼 4개 모듈의 coverage 수치가 완전히 같았다. `coverage.include` 글롭을 `.ts`로 바꾸고 `**/*.d.ts`를 제외해야 한다.
+- `.js` 지정자는 `a.ts`가 있어도 tsc(nodenext)가 통과시키고 Node만 실패한다. 상대 import 확장자를 `.ts`로 강제하는 린트·가드가 필요하다.
+- `.mjs` 문자열을 담은 범위 내 비문서 파일은 199개다(scripts 150, 루트·CI 등 5, harness 약 44). 이름·글롭을 자기참조로 단언하는 테스트는 약 8~20개로 가장 큰 조용한 실패 위험이다.
+- 개명 시뮬레이션에서 "개명 + 경로 지정자 치환"의 git rename 유사도는 최저 80%, 50% 미만 0건이었다(주석·문서까지 전체 치환하면 최저 58%).
+- 이름 규칙 정규식은 `scripts` 테스트 103개 중 27개 통과, 76개 위반이다. R-B1을 엄격 적용하면 `scripts/lib` kebab 모듈 13개와 CLI도 개명 대상이다.
+- `checkJs` 측정(제품·테스트 154개 `.mjs`): strict 해제 394건, strict 658건, implicit any까지 켠 최종 2,368건(주석 위치 수). `noUncheckedIndexedAccess` +39, `exactOptionalPropertyTypes` +2, `noPropertyAccessFromIndexSignature` +61. JSDoc이 드러낸 잠재 불일치 제품 51건.
+- ESLint `--cache`는 타입 인식 규칙에서 낡은 결과를 낸다. `noInlineConfig`는 에러가 아닌 경고만 낸다. 타입 인식 린트는 프로젝트 전체 분석이 필요해 린트 시간이 빌드 시간에 비례한다.
+- 규칙 중복 매트릭스 38쌍을 정리했다. 모든 판정은 정적 판독이며 실행 검증(co-fire 실측)은 하지 않았다.
+- gitleaks는 "기능 완료, 보안 패치만" 상태(MIT)다. secretlint는 이력 스캔이 불가하다. knip 6.43.0, jscpd 5.4.2(Windows 바이너리 있음), lint-staged 17.6.0을 채택한다.
+- 미실측·미확인: 타입 인식 린트 실제 시간, harness 쪽 위반 규모, knip의 `.ts` 해석과 CI 인라인 import 오탐, jscpd의 Windows Defender 영향, secretlint·gitleaks 오탐, 호스트 Windows의 Node·pnpm 버전. 측정 계획은 [toolchain.md](toolchain.md)에 있다.
+
+---
+
+## 보조 문서
+
+- [naming-rules.md](naming-rules.md) - 이름 규칙 정본(R-B1·R-B2a·R-B2b·R-B2c·R-B4·R-N13~N18의 .ts 반영, 강제 수단, 개명 범위, 정규식·import zone 초안)
+- [exception-ledger.md](exception-ledger.md) - R11 린트 억제 예외 원장 설계(흐름, 항목 형식, 검사기 둘, 시간 규칙, 악용 경로와 완화)
+- [toolchain.md](toolchain.md) - 도구·버전, tsconfig, ESLint 구성 원칙, 훅·CI 게이트, 측정 계획
+- [research.md](research.md) - 기술 타당성 리서치 전문(근거 출처 포함)
+
+_Generated: 2026-10-26_
+_Status: DRAFT - needs validation_
