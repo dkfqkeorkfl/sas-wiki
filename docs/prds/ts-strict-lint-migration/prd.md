@@ -159,14 +159,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                              | Status  | Parallel | Depends | PRP Plan |
-| --- | -------------- | ------------------------------------------------------------------------ | ------- | -------- | ------- | -------- |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | pending | -        | -       | -        |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | pending | -        | 1       | -        |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | pending | -        | 2       | -        |
-| 4   | rules          | 규칙 판정표와 가드, 이름 규칙 자동화, R11 원장과 검사기                  | pending | -        | 3       | -        |
-| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                          | pending | -        | 3, 4    | -        |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending | -        | 5       | -        |
+| #   | Phase          | Description                                                              | Status      | Parallel | Depends | PRP Plan                                       |
+| --- | -------------- | ------------------------------------------------------------------------ | ----------- | -------- | ------- | ---------------------------------------------- |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | in-progress | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md) |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | pending     | -        | 1       | -                                              |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | pending     | -        | 2       | -                                              |
+| 4   | rules          | 규칙 판정표와 가드, 이름 규칙 자동화, R11 원장과 검사기                  | pending     | -        | 3       | -                                              |
+| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                          | pending     | -        | 3, 4    | -                                              |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending     | -        | 5       | -                                              |
 
 ### Phase Details
 
