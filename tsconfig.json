@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    // Node 24 가 지원하는 ES2025 전체 + Node 24 에 있는 ESNext 두 조각. ESNext.Collection 은
+    // Node 24 에 없는 Map.prototype.getOrInsert 를 선언하므로 넣지 않는다.
+    "target": "es2025",
+    "lib": ["es2025", "ESNext.Array", "ESNext.Error"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    // 미사용 변수의 정본은 @typescript-eslint/no-unused-vars 다.
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "forceConsistentCasingInFileNames": true,
+    // 전환 전 측정용 임시 값. include 범위의 JS 가 0 이 되는 커밋에서 둘 다 지운다.
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": [
+    "scripts",
+    "harness",
+    "vitest.config.js",
+    "vitest.harness.config.js",
+    "eslint.config.ts",
+    "eslint.untyped.config.ts"
+  ]
+}

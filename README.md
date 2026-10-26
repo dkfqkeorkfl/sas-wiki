@@ -866,7 +866,7 @@ pnpm format:check
 
 `docs/금융 리서치/` 도 prettier 대상에서 제외한다 — 리서치 프롬프트 원고라 prettier 의 마크다운 정리가 원문을 바꾼다(도식에 쓴 단독 `+` 줄을 앞 줄 끝으로 붙이고 표를 다시 정렬하는 등).
 
-이 리포는 eslint 를 쓰지 않는다. 제품은 데이터고 스크립트는 그 데이터를 읽는 도구라는 성격 때문이다.
+TypeScript 전환에 맞춰 ESLint(타입 인식 설정 `eslint.config.ts`, 비타입 설정 `eslint.untyped.config.ts`)를 도입하는 중이다. 아직 git 훅·CI 게이트에는 연결하지 않았다.
 
 ### git 훅과 CI
 
