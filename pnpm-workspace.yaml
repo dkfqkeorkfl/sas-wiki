@@ -3,3 +3,12 @@
 packages:
   - '.'
 nodeLinker: hoisted
+
+# Fail `pnpm install` on a Node older than package.json engines (>=24.12.0, where type
+# stripping is stable). Without this pnpm 11 only warns and installs anyway.
+engineStrict: true
+
+allowBuilds:
+  # unrs-resolver's postinstall (napi-postinstall) only re-installs a missing native binding
+  # for legacy npm. pnpm installs the platform binding from optionalDependencies, so it stays off.
+  unrs-resolver: false

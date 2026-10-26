@@ -225,7 +225,7 @@ export default defineConfig({ ...productConfig, test: { ...productConfig.test /*
      ```
      `<S>`: 실행 시점에 발행 후 1일이 지난 최신 secretlint를 본체·preset 같은 버전으로 쓴다(2026-10-27T00:52Z 이전 13.0.7, 이후 13.1.0). 나머지는 위 버전 그대로다.
   4. 출력의 ignored builds 목록과 `git diff pnpm-workspace.yaml`을 확인한다. placeholder(`set this to true or false`)나 `minimumReleaseAgeExclude` 자동 항목이 생겼으면 멈추고 보고한다(새 빌드 스크립트는 개별 판단, `dangerouslyAllowAllBuilds`·`strictDepBuilds: false` 금지).
-  5. 설치 후 스냅샷: `pnpm list --prod --depth Infinity --json > logs/baseline/prod-deps.after.json` → before와 동일해야 한다(런타임 의존성 해석이 바뀌면 `cache/*.json` 동일성 전제가 흔들린다). 다르면 커밋하지 않고 보고한다.
+  5. 설치 후 스냅샷: `pnpm list --prod --depth Infinity --json > logs/baseline/prod-deps.after.json` → 루트의 `dependencies` 트리(이름·버전·경로)가 before와 동일해야 한다(런타임 의존성 해석이 바뀌면 `cache/*.json` 동일성 전제가 흔들린다). `nodeLinker: hoisted`에서는 루트 `node_modules`로 끌어올린 새 dev 도구의 전이 의존성이 `unsavedDependencies`에 나타나므로 이 키는 비교에서 뺀다(파일 바이트 비교는 이 키 때문에 항상 다르다). 다르면 커밋하지 않고 보고한다.
   6. `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` 세 파일을 한 커밋으로. 커밋 메시지 예: `feat(P1): 타입 검사·린트·품질 도구를 정확 버전으로 설치한다`.
 - **MIRROR**: CONFIG_COMMENT_RATIONALE
 - **IMPORTS**: N/A
