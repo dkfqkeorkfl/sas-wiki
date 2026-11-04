@@ -27,7 +27,7 @@ We'll know we're right when 기존 테스트와 산출물이 전환 전후 동�
 ## What We're NOT Building
 
 - 기능 변경, `cache/*.json` 산출물 형식 변경 - 이번 PRD는 동일성 유지가 목표다.
-- `.claude/`, `.devcontainer/`, `sas-devc` 서브모듈, `wiki/` 문서 내용 변경 - 범위 밖이다.
+- `.claude/`, `.devcontainer/`, `wiki/` 문서 내용 변경과 `sas-devc` 서브모듈 내용 수정 - 범위 밖이다. 서브모듈 고정 커밋 갱신과 공용 하네스 사용은 Phase 4 범위다.
 - Windows CI 잡(`windows-latest`) - 사용자가 하지 않기로 확정했다. 호스트 검증은 사용자의 1회 기준선 실행으로 대신한다.
 - Biome·oxlint·rslint 병행 또는 대체 - 타입 인식 범위, 플러그인 호환, 억제 방언 이원화 때문이다. 린트 시간이 병목이 되면 재평가한다.
 - TypeScript 7 이행 - typescript-eslint가 `<6.1.0`만 지원하고 TS 7에는 프로그래밍 API가 없다. TS 7.1과 typescript-eslint 지원 확인 후 재평가한다.
@@ -67,6 +67,7 @@ We'll know we're right when 기존 테스트와 산출물이 전환 전후 동�
 - [ ] 범위 밖에서 발견된 사소한 결함의 기록 위치: 일부 테스트 주석이 이 저장소에 없는 eslint·lint-staged 설정을 근거로 들고 있음, 정적 소비처가 0개인 테스트 도우미 1개(`scripts/__tests__/helpers/draft-id-collision-vault.mjs`, Phase 1 knip이 검출), `__tests__` 사이를 건너뛰는 도우미 import 1건(knip 대상 아님, `import-x/no-restricted-paths`가 맡음). 같은 성격의 후속 후보로 `build-dev`→`build:dev` 이름 통일, 기존 의존성 13개 정확 고정이 있다. PRD·plan은 완료 후 아카이빙되므로 기록 위치를 사용자 피드백으로 정한다
 - [x] 호스트(Windows) 기준선: 사용자 보고(2026-10-26) Node 24.12 이상, `pnpm install && pnpm run format:check && pnpm test` 전부 통과. 호스트 세부 측정(네이티브 바이너리 로드·Defender·tsc·jscpd 시간)은 사용자 결정으로 개발 완료 후 마지막 Windows 검증에서 한다
 - [x] harness 쪽 이름 위반 수·참조 수·`checkJs` 위반 규모 → Phase 1에서 측정(사용자가 PRD 기간 보호 해제): 이름 위반 0, `.mjs` 문자열을 담은 파일 44, `checkJs` 오류 684(44파일)
+- [ ] common-ts 도입 세부(Phase 4): 공용 도구가 대체하지 못하는 프리셋 변동 잠금(G1~G7 일부)과 소비처 수·`.mjs` 잔여 가드의 처리, 설치 경로(tarball 또는 `install.sh`), `.self` 표지와 `document-rules.guard`의 `harness/enforce/` 이동 여부
 - [ ] 이 저장소가 개인 계정인지(`gitleaks-action` 라이선스 판단용). CLI 직접 실행 방식에서는 필요 없다
 
 ---
@@ -162,14 +163,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                              | Status   | Parallel | Depends | PRP Plan                                       |
-| --- | -------------- | ------------------------------------------------------------------------ | -------- | -------- | ------- | ---------------------------------------------- |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md) |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | pending  | -        | 1       | -                                              |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | pending  | -        | 2       | -                                              |
-| 4   | rules          | 규칙 판정표와 가드, 이름 규칙 자동화, R11 원장과 검사기                  | pending  | -        | 3       | -                                              |
-| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                          | pending  | -        | 3, 4    | -                                              |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending  | -        | 5       | -                                              |
+| #   | Phase          | Description                                                                 | Status      | Parallel | Depends | PRP Plan                                               |
+| --- | -------------- | --------------------------------------------------------------------------- | ----------- | -------- | ------- | ------------------------------------------------------ |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정           | complete    | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                   | in-progress | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과    | pending     | -        | 2       | -                                                      |
+| 4   | rules          | sas-devc 공용 하네스로 규칙·이름·R11 적용, 집행 테스트는 `harness/enforce/` | pending     | -        | 3       | -                                                      |
+| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                             | pending     | -        | 3, 4    | -                                                      |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                          | pending     | -        | 5       | -                                                      |
 
 ### Phase Details
 
@@ -183,7 +184,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 **Phase 2: rename-convert**
 
 - **Goal**: 이름 규칙 위반을 일괄 개명하고 확장자를 `.ts`로 바꾼다. 모든 커밋이 실행 가능하다.
-- **Scope**: (0) 준비 커밋: 이름·글롭 자기참조 테스트를 확장자 무관 또는 단일 상수로 바꾸고 `length > 0` 단언 추가. (1) 개명 + 경로 지정자(import/export/`new URL`/동적 import의 따옴표 리터럴) 기계 치환 커밋. 개명 대상은 `scripts` 테스트 위반 76개, `__tests__/helpers` 도우미 22개(2개 이상 테스트가 쓰면 `test-utils/`, 하나만 쓰면 해당 테스트 안으로), `scripts/lib`의 kebab 모듈 13개와 CLI `check-doc-ids`다. harness는 Phase 1 측정에서 이름 위반이 0이라 개명 대상이 없고 확장자 전환과 참조 갱신만 한다. 개명 전에 직전 커밋의 커버리지 `json-summary`를 기준선으로 저장한다(Phase 1에서 넘긴 측정). 수집 glob, `.prettierignore`, CI 인라인 import, `package.json`의 scripts와 단언 테스트, `.husky/*`(현재 `pre-commit`이 `node scripts/check-doc-ids.mjs`를 호출), `vitest*.config`를 같은 커밋에서 갱신한다. 베이스(스택 상위) 브랜치 쪽 파일을 건드리는 수정은 최소화한다. 이 커밋에서 타입 작업은 하지 않는다. (2) 주석·문서 문자열 정리는 별도 커밋. (3) 개명·정리 커밋 SHA를 `.git-blame-ignore-revs`에 추가. 도우미 이동·인라인은 rename 감지를 해치므로 개명 커밋과 분리하는 방안을 plan에서 확정한다.
+- **Scope**: (0) 준비 커밋: 이름·글롭 자기참조 테스트를 확장자 무관 또는 단일 상수로 바꾸고 `length > 0` 단언 추가. (1) 개명 + 경로 지정자(import/export/`new URL`/동적 import의 따옴표 리터럴) 기계 치환 커밋. 개명 대상은 `scripts` 테스트 위반 76개, `__tests__/helpers` 도우미 21개(2개 이상 테스트가 쓰면 `test-utils/`, 하나만 쓰면 해당 테스트 안으로), `scripts/lib`의 kebab 모듈 13개와 CLI `check-doc-ids`, 그리고 sas-devc 표기에 맞춘 harness 파일 46개(camelCase)다. 부모 저장소 소비처를 위해 개명 다음 커밋에서 `scripts/{summary,feeds,wiki}.mjs` 껍데기를 한시적으로 둔다. 개명 전에 직전 커밋의 커버리지 `json-summary`를 기준선으로 저장한다(Phase 1에서 넘긴 측정). 수집 glob, `.prettierignore`, CI 인라인 import, `package.json`의 scripts와 단언 테스트, `.husky/*`(현재 `pre-commit`이 `node scripts/check-doc-ids.mjs`를 호출), `vitest*.config`를 같은 커밋에서 갱신한다. 베이스(스택 상위) 브랜치 쪽 파일을 건드리는 수정은 최소화한다. 이 커밋에서 타입 작업은 하지 않는다. (2) 주석·문서 문자열 정리는 별도 커밋. (3) 개명·정리 커밋 SHA를 `.git-blame-ignore-revs`에 추가. 도우미 이동·인라인은 rename 감지를 해치므로 개명 커밋과 분리하는 방안을 plan에서 확정한다.
 - **Success signal**: 전량 테스트 통과, 파일별 coverage 4개 수치가 개명 직전과 정확히 같다. `cache/*.json` 동일. git이 개명을 rename으로 인식한다(유사도 기준). harness 보호 해제 필요.
 
 **Phase 3: strict-types**
@@ -195,7 +196,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 **Phase 4: rules**
 
 - **Goal**: 린트 규칙을 정본·보조 원칙에 따라 확정하고 이름 규칙과 억제 원장을 자동 검사로 만든다.
-- **Scope**: unicorn(`recommended`에서 끌 규칙 확정)·import-x·`@vitest/eslint-plugin`·eslint-comments 활성화와 위반 정리. 규칙별 정본·보조·중복 처리 사유 판정표와 가드 G1~G7. 이름 규칙 자동화([naming-rules.md](naming-rules.md)): `unicorn/filename-case`(경로별), `vitest/consistent-test-filename`·`valid-title`, `import-x/no-restricted-paths`, 파일 트리·import 그래프 가드. R11 원장과 검사기, 에러 메시지·AGENTS.md 안내([exception-ledger.md](exception-ledger.md)). 판정표·원장·검사기는 `harness/` 아래 새 분야 폴더에 두므로 사용자 적용이 필요하다. 새 분야의 `.guard` 테스트가 `pnpm run test`(푸시·CI) 수집 집합에 들어가도록 수집 glob(현재 `harness/wiki-documents/__tests__/` 한정)을 넓히고, 테스트 명령 표를 유지한다: `test`와 `test:coverage`의 수집 집합 동일, `test:harness`와 겹침 없음, 빈 수집 실패 유지.
+- **Scope**: **규칙 적용 수단은 sas-devc 공용 하네스(`harness/common-ts`)다.** 서브모듈을 main 으로 갱신하고, 빌드·tarball 로 설치하고, `engines.node`를 `>=24.15.0`으로 올린다. 집행 테스트와 승인 파일은 `harness/enforce/`에 두며 sas-devc `src/harness/`를 작성 예제로 참조한다(sas-devc는 `harness/`가 제공물이라 위치가 다르다). 아래 자체 설계와 어긋나면 sas-devc가 우선한다. unicorn(`recommended`에서 끌 규칙 확정)·import-x·`@vitest/eslint-plugin`·eslint-comments 활성화와 위반 정리. 규칙별 정본·보조·중복 처리 사유 판정표와 가드 G1~G7. 이름 규칙 자동화([naming-rules.md](naming-rules.md)): `unicorn/filename-case`(경로별), `vitest/consistent-test-filename`·`valid-title`, `import-x/no-restricted-paths`, 파일 트리·import 그래프 가드. R11 원장과 검사기, 에러 메시지·AGENTS.md 안내([exception-ledger.md](exception-ledger.md)). 판정표·원장·검사기는 `harness/` 아래 새 분야 폴더에 두므로 사용자 적용이 필요하다. 새 분야의 `.guard` 테스트가 `pnpm run test`(푸시·CI) 수집 집합에 들어가도록 수집 glob(현재 `harness/wiki-documents/__tests__/` 한정)을 넓히고, 테스트 명령 표를 유지한다: `test`와 `test:coverage`의 수집 집합 동일, `test:harness`와 겹침 없음, 빈 수집 실패 유지.
 - **Success signal**: 활성 규칙과 판정표가 일치하고(G1~G7 통과), 이름 규칙 위반 0, 원장 검사기가 정상·위반 사례를 모두 판정한다. harness 보호 해제 필요.
 
 **Phase 5: gates**
@@ -244,6 +245,10 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 | 푸시 테스트           | `pnpm run test` 유지, `test:harness`는 푸시·CI에서 제외한 기존 결정 유지                                   | 푸시에 하네스 추가                                          | 기존 결정(H3) 유지                                                                                                                                                           |
 | 호스트·컨테이너       | `node_modules` named volume 분리와 `nodeLinker: hoisted` 유지, Windows CI 없음                             | `windows-latest` CI 잡                                      | 사용자 확정. 호스트 검증은 사용자 1회 기준선 실행으로 대신                                                                                                                   |
 | harness 보호          | 변환 phase에서 사용자가 일시 해제, 종료 후 복구와 차단 확인, 훅 파일은 계속 보호                           | 상시 해제                                                   | 사용자 확정                                                                                                                                                                  |
+| 공용 하네스           | Phase 4 규칙은 sas-devc `common-ts`로 적용, 어긋나면 sas-devc 우선                                         | 자체 가드·검사기 제작                                       | 사용자 결정(2026-11-04). 같은 규칙을 공용 버전으로 만들어 둠                                                                                                                 |
+| 집행 테스트 위치      | `harness/enforce/`, sas-devc `src/harness/`는 작성 예제                                                    | `harness/<분야>/` 미정                                      | 사용자 지시. sas-devc는 `harness/`가 제공물이라 위치가 다르다                                                                                                                |
+| 하네스 파일 표기      | camelCase, 폴더는 kebab 유지                                                                               | kebab 유지                                                  | 사용자 결정. sas-devc 표기와 통일하고 Phase 2 개명에 합침                                                                                                                    |
+| 부모 소비처           | `scripts/{summary,feeds,wiki}.mjs` 껍데기 한시 유지                                                        | 부모 저장소 동시 갱신                                       | 사용자 결정. 부모 Node ≥ 24.12 필요, 부모 갱신 후 제거                                                                                                                       |
 | Biome·oxlint          | 채택하지 않음                                                                                              | 병행 또는 대체                                              | [research.md](research.md) 조사 결과. 린트 시간이 병목이 되면 재평가                                                                                                         |
 
 ---

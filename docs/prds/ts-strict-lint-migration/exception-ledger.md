@@ -4,6 +4,8 @@
 
 표기: **확정**은 사용자가 정한 것, **기본안**은 조사 권장이며 이의가 없으면 채택, **미결**은 phase plan 또는 사용자 판단이 남은 항목이다.
 
+> **sas-devc 우선(2026-11-04)**: R11은 sas-devc 공용 하네스의 suppression-grants로 구현한다. 이 문서의 목표와 흐름은 유지하되, 항목 형식과 검사기는 공용 구현이 우선한다. 예를 들어 `commitBy` 대신 `approvedAt`+`timeoutSeconds`(최대 3600초)를 쓰고 승인 파일은 `*.grants.json`이다. 위치는 `harness/enforce/`이며 세부는 Phase 4 plan에서 정한다.
+
 ## 1. 흐름 (확정)
 
 1. LLM이 억제 주석을 근거와 함께 쓴다. 예: `// eslint-disable-next-line <규칙> -- [SUP-0001] <근거>`
