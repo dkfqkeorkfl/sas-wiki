@@ -153,7 +153,7 @@ expect(files.length).toBeGreaterThan(0)
 
 **공통**: 커밋은 경로를 명시해 stage 한다(`git add -A`·`commit -a` 금지, `.claude/config/protected-paths.json` 제외). 각 커밋 전 `pnpm test`, `pnpm run test:harness`, `pnpm run format:check` 통과가 조건이다. `test:harness`는 훅·CI가 돌리지 않으므로 빠뜨리면 안 된다. `--no-verify` 금지. 스택 베이스 브랜치(`feat/wiki-document-harness`)에서 온 파일은 경로·확장자 치환과 이 plan 의 항목 외에는 손대지 않는다.
 
-### Task P: sas-devc 공용 하네스 설치 (커밋 CP, 사용자 실행 포함)
+### Task P: sas-devc 공용 하네스 설치 (완료, 커밋 `8bce3cf`)
 
 - **ACTION**: `chore(P2): sas-devc 공용 하네스를 설치한다`. 사용자 결정으로 Phase 2 앞에서 한다. 이 커밋 뒤의 상태를 기준선으로 삼는다.
 - **IMPLEMENT**:
