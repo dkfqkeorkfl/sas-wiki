@@ -422,7 +422,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
-  it('LZ1: 층 ① — `feeds.mjs` stdout 의 키가 **정확히 6키**다', { timeout: 300_000 }, () => {
+  it('LZ1: 층 ① — `feeds.ts` stdout 의 키가 **정확히 6키**다', { timeout: 300_000 }, () => {
     // 🔴 오늘은 5키다(`env` 없음). D22 축자: 캐시 최소 검증의 **유일한 실질 판별축**이 `env` 라서
     //   wire 에도 남긴다 — `SCHEMA_VERSION` 동결로 표지 대조의 구분력이 "1 vs 1" 로 사라졌기 때문이다.
     const result = runCli(FEEDS_CLI, ['--vault', built.vault, '--env', 'dev', '--count=5'])
@@ -497,7 +497,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     //   어느 것도 그 복원을 걸지 못한다(CX8 이 그것을 증명한다).
     // 앵커: 같은 방식으로 `payloads.mjs` 는 **resolve 한다**(경로 오타로 통과하는 것을 배제).
     const anchor = await import(new URL('../lib/payloads.ts', import.meta.url).href)
-    expect(typeof anchor.buildSummary, 'payloads.mjs 앵커').toBe('function')
+    expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
     for (const ext of ['mjs', 'ts']) {
       const outcome = await import(new URL(`../lib/fingerprint.${ext}`, import.meta.url).href).then(
@@ -525,7 +525,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     expect(orphans, '삭제된 모듈의 전용 테스트가 남아 있다').toEqual([])
   })
 
-  it('MD3: `scripts/**/*.mjs` 중 그 내장 모듈을 여는 파일이 0개다', () => {
+  it('MD3: `scripts/**/*.ts` 중 그 내장 모듈을 여는 파일이 0개다', () => {
     const { files } = listTracked(REPO_ROOT)
     const mjs = files.filter((rel) => rel.startsWith('scripts/') && /\.(?:mjs|ts)$/u.test(rel))
     expect(mjs.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①

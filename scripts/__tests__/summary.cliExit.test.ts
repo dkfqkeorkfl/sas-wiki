@@ -405,7 +405,7 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
     expect(existsSync(failPath)).toBe(false)
   })
 
-  it('OT6: `--out` 경로가 원자 쓰기(`lib/atomic.mjs`)에 결속돼 있다 (D47 — 존치가 계약)', async () => {
+  it('OT6: `--out` 경로가 원자 쓰기(`lib/atomic.ts`)에 결속돼 있다 (D47 — 존치가 계약)', async () => {
     // ★ D47: `lib/atomic.mjs` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
     //   소비자에게 보이지 않는다. 여기서는 정적 그래프 + export 실재로 결속만 확인한다 —
     //   경쟁 자체의 관측은 `atomic.concurrency.test.mjs`(pin)가 이미 소유한다.
@@ -476,7 +476,7 @@ const PREBUILD_SPAWN_TIMEOUT = 120_000
 
 describe('중복 id vault 가 서빙을 죽이지 않는다 (PC4 · 🔴RED(flip))', () => {
   it(
-    'PC4: `summary.mjs`·`wiki.mjs` 가 **둘 다 exit 0** 이다 (현행 실측은 둘 다 exit 1)',
+    'PC4: `summary.ts`·`wiki.ts` 가 **둘 다 exit 0** 이다 (현행 실측은 둘 다 exit 1)',
     { timeout: PREBUILD_SPAWN_TIMEOUT },
     async () => {
       // ★ plan 결함 프로브의 직접 반전 — 이 phase 의 존재 이유. 문서 하나가 깨졌다고 위키 전체가

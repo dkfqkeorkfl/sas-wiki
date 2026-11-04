@@ -301,7 +301,7 @@ describe('억제는 명시 인자로만 걸린다 (IW6 · 🔴RED `--ignore` 미
 
 describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
   it(
-    'JS1: 커서 워크 1회 실행이 `lib/feed-survival.mjs` 를 **실제로 로드**한다',
+    'JS1: 커서 워크 1회 실행이 `lib/feedSurvival.ts` 를 **실제로 로드**한다',
     { timeout: WALK_TIMEOUT },
     () => {
       // prettier-ignore

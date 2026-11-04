@@ -106,7 +106,7 @@ const VAULT = makeVault()
 describe('열거 오타는 즉시 비정상 종료한다 (EV1·EV7)', () => {
   // EV2의 wiki arm은 wiki CLI가 `--env` 개념을 잃어 대상 자체가 사라졌다. 새 wiki 계약에서 정상
   // `--file`과 소멸한 `--env`의 거부는 `wiki.file-arg.test.mjs` C-1·C-4가 이어받는다.
-  it('EV1: `feeds.mjs --env Dev` → exit 2 · stderr 가 **유효값을 제시**한다', () => {
+  it('EV1: `feeds.ts --env Dev` → exit 2 · stderr 가 **유효값을 제시**한다', () => {
     // ★★ v3 P2 · §4.2 arm 갱신(규범 P). D15 로 `--count` 가 필수가 되면 **`--count` 누락도 exit 2** 라
     //   두 사유가 **같은 코드**를 낸다 → arm 에 `--count=5` 를 넣지 않으면 이 케이스가 **엉뚱한 사유로
     //   green** 이 된다("env 오타를 잡았다" 가 아니라 "count 가 없어서 죽었다"). 이 케이스가 무는 것은
@@ -121,7 +121,7 @@ describe('열거 오타는 즉시 비정상 종료한다 (EV1·EV7)', () => {
     expect(result.stderr).toContain('prod')
   })
 
-  it('EV7: `feeds.mjs --env ""`(빈 문자열) → exit 2 (경계값)', () => {
+  it('EV7: `feeds.ts --env ""`(빈 문자열) → exit 2 (경계값)', () => {
     // `if (!value)` 류가 빈 값을 "미지정" 으로 흡수하면 `--env=` 오타가 조용히 prod 가 된다 —
     //   EV6(진짜 미지정)과 **다른 입력**임을 못박는다.
     // ★★ v3 P2 · §4.2 arm 갱신(규범 P) — EV1 과 같은 사유다. 이 케이스는 **exit code 만** 문으므로
@@ -156,7 +156,7 @@ describe('두 CLI 의 문구가 하나다 (EV5)', () => {
 })
 
 describe('정상값을 막지 않는다 (EV3 · 🟢pair)', () => {
-  it.each(['dev', 'prod'])('EV3: `feeds.mjs --env %s` → exit 0 · 파싱 가능한 JSON', (env) => {
+  it.each(['dev', 'prod'])('EV3: `feeds.ts --env %s` → exit 0 · 파싱 가능한 JSON', (env) => {
     // ★ 과잉 차단 배제. EV1만 있으면 "무조건 exit 2" 인 구현도 통과한다.
     // ★★ v3 P2 · §4.2 arm 갱신: EV3 의 **주제**(_"정상값을 막지 않는다"_ · pair)는 **살아 있다.**
     //   죽는 것은 _"`feeds.mjs --env dev` 만으로 exit 0"_ 이라는 **arm 의 전제**다 —

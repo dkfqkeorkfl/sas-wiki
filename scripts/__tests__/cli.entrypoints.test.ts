@@ -78,7 +78,7 @@ afterEach(() => {
   cleanup(vault)
 })
 
-describe('summary.mjs CLI smoke', () => {
+describe('summary.ts CLI smoke', () => {
   it('summary → 유효 JSON(docs 에 문서 포함)', async () => {
     const json = JSON.parse(await run(summaryMain, ['--vault', vault, '--env', 'dev']))
 
@@ -97,7 +97,7 @@ describe('summary.mjs CLI smoke', () => {
   )
 })
 
-describe('feeds.mjs CLI smoke', () => {
+describe('feeds.ts CLI smoke', () => {
   it('feeds → 유효 JSON(items 에 그 피드)', async () => {
     const json = JSON.parse(
       await run(feedsMain, ['--vault', vault, '--env', 'dev', '--count', '5']),
@@ -117,7 +117,7 @@ describe('feeds.mjs CLI smoke', () => {
   )
 })
 
-describe('wiki.mjs CLI smoke', () => {
+describe('wiki.ts CLI smoke', () => {
   // 옛 「없는 path → null」 명부 조회와 「`--vault` 누락 → 기본값」은 그 개념이 사라졌고,
   // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `wiki.file-arg.test.mjs` C-2가 이어받았다.
   it('wiki --file → 정확한 3키 JSON과 문서 본문', async () => {

@@ -83,7 +83,7 @@ async function runProducer(cacheDir) {
     writeFileSync(donePath(cacheDir), 'load-error')
     return {
       loadError:
-        loaded.__loadError ?? 'lib/atomic.mjs 에 writeFileAtomic export 가 없다 (P3 Task 6 미구현)',
+        loaded.__loadError ?? 'lib/atomic.ts 에 writeFileAtomic export 가 없다 (P3 Task 6 미구현)',
       writes: 0,
     }
   }

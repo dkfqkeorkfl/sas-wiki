@@ -2,7 +2,7 @@
 
 마크다운 vault(→ [저장소 구조](#저장소-구조) 에서 정의) 와 **git 히스토리**를 입력으로 받아, 위키 화면과 뉴스 피드에 필요한 JSON 을 CLI 로 뱉는 데이터 리포지토리다.
 
-서버가 아니다. `node scripts/<이름>.mjs` 로 실행하면 endpoint CLI 는 stdout 에 JSON 한 줄을 낸다. 빌드 경로는 `summary --out` 이 summary 아티팩트를, `feeds --out` 이 feeds 아티팩트를, 문서 집행 테스트가 검사 리포트를 쓴다 — [산출물](#산출물). 소비자(개발 서버·미래의 실서버)는 프로세스를 띄워 stdout JSON 을 받아간다.
+서버가 아니다. `node scripts/<이름>.ts` 로 실행하면 endpoint CLI 는 stdout 에 JSON 한 줄을 낸다. 빌드 경로는 `summary --out` 이 summary 아티팩트를, `feeds --out` 이 feeds 아티팩트를, 문서 집행 테스트가 검사 리포트를 쓴다 — [산출물](#산출물). 소비자(개발 서버·미래의 실서버)는 프로세스를 띄워 stdout JSON 을 받아간다.
 
 **검사와 생성은 호출 순서로 연결한다.** 일반 `test`가 기능과 실제 문서의 오류를 검사하고, `build`는 summary·feeds를 생성한다. CI는 테스트를 통과한 같은 커밋을 빌드한다. 생성·조회는 전체 작성 규칙과 ID 이력을 다시 감사하지 않는다 — [게이트는 어디서 도는가](#게이트는-어디서-도는가).
 
@@ -32,7 +32,7 @@ pnpm run wiki                # 마크다운 1건 파싱 — 대상 파일은 pac
 스크립트를 직접 불러도 된다. 결과는 같다.
 
 ```bash
-node scripts/feeds.mjs --env dev --count 20
+node scripts/feeds.ts --env dev --count 20
 ```
 
 소비자(개발 서버·미래 서버)는 후자 형태로 부른다. `pnpm run <이름>` 은 소비자와 결합돼 있지 않아 바뀌어도 소비자가 알 수 없는 계약이지만, `node <파일>` 은 파일 경로가 곧 계약이라 깨지면 시끄럽게 깨진다.
@@ -45,10 +45,10 @@ node scripts/feeds.mjs --env dev --count 20
 wiki/**/*.md            문서 원본. 폴더 구조가 곧 위키의 계층이다
   dev/**                개발용 예제 문서 — 이 폴더 아래는 전부 draft 다(아래 dev / prod)
 scripts/
-  summary.mjs           엔드포인트 겸 생성기 — 화면 뼈대 + summary 아티팩트
-  feeds.mjs             엔드포인트 겸 생성기 — 뉴스 피드 + feeds 아티팩트
-  wiki.mjs              엔드포인트 — 마크다운 파일 1건 파싱(판정 없음)
-  check-doc-ids.mjs     커밋 직전 훅 — 문서 id 를 판단해 채우거나 커밋을 막는다(엔드포인트 아님)
+  summary.ts            엔드포인트 겸 생성기 — 화면 뼈대 + summary 아티팩트
+  feeds.ts              엔드포인트 겸 생성기 — 뉴스 피드 + feeds 아티팩트
+  wiki.ts               엔드포인트 — 마크다운 파일 1건 파싱(판정 없음)
+  checkDocIds.ts        커밋 직전 훅 — 문서 id 를 판단해 채우거나 커밋을 막는다(엔드포인트 아님)
   lib/                  순수 함수 부품 (파싱·git 워크·렌더·payload)
   schema/               JSON Schema 6종 — 아래 산출물 참고
 harness/wiki-documents/  문서 검사 정책과 직접 __tests__(가드·회귀·설정 계약)
@@ -206,7 +206,7 @@ wiki/company/삼성전자.md
 화면 뼈대. 사이드바 트리·태그·검색 색인·필터에 필요한 것만 담고 **본문은 담지 않는다**. 기본 실행은 아무 파일도 쓰지 않고 stdout 에 summary payload 한 줄만 낸다.
 
 ```bash
-node scripts/summary.mjs [--vault <dir>] [--env dev|prod]
+node scripts/summary.ts [--vault <dir>] [--env dev|prod]
                          [--out <file>]
 ```
 
@@ -221,7 +221,7 @@ node scripts/summary.mjs [--vault <dir>] [--env dev|prod]
 뉴스 피드. 커서 위치에서 `--count` 건을 git 히스토리에서 직접 계산한다 — 억제 반영·커서 페이징까지 여기서 끝난다.
 
 ```bash
-node scripts/feeds.mjs [--vault <dir>] [--env dev|prod]
+node scripts/feeds.ts [--vault <dir>] [--env dev|prod]
                        --count <n> [--after <cursor>]
                        [--doc <docId>] [--ignore <file>] [--out <file>]
 ```
@@ -243,9 +243,9 @@ node scripts/feeds.mjs [--vault <dir>] [--env dev|prod]
 ```bash
 # 1페이지 → items: bd8bf74279b0, 4eb6ee1c9d6b
 #           nextCursor: "4eb6ee1c9d6b"
-node scripts/feeds.mjs --env dev --count 2
+node scripts/feeds.ts --env dev --count 2
 # 2페이지 — 1페이지 응답의 nextCursor 를 그대로 넘긴다 → items: 0192a9222428, eca3be1e87bd
-node scripts/feeds.mjs --env dev --count 2 --after 4eb6ee1c9d6b
+node scripts/feeds.ts --env dev --count 2 --after 4eb6ee1c9d6b
 ```
 
 커서는 **불투명 문자열**이다. 클라이언트는 파싱·생성·수정·비교하지 않고 받은 값을 그대로 되돌린다 — 값이 마침 item `id` 와 같아도 그 계약은 그대로다.
@@ -261,7 +261,7 @@ CLI 에 없다** — 명부 조회(있는 문서인가) · 비활성 스텁 · �
 소유한다. 이 CLI 는 호출자가 이미 판정해 넘긴 파일 경로를 그대로 믿는다.
 
 ```bash
-node scripts/wiki.mjs --file <경로>
+node scripts/wiki.ts --file <경로>
 ```
 
 | 플래그   | 기본값   | 의미                                                     |
@@ -275,7 +275,7 @@ exit 2 다. vault·env 개념이 사라진 것은 이 CLI 가 더 이상 명부�
 산출 3키와 갈래별 종료 코드는 [wiki 반환값](#wiki-반환값) 절이 소유한다.
 
 ```bash
-node scripts/wiki.mjs --file "$PWD/wiki/KOSPI/삼성전자/삼성전자.md"
+node scripts/wiki.ts --file "$PWD/wiki/KOSPI/삼성전자/삼성전자.md"
 ```
 
 ### 문서 검사
@@ -517,7 +517,7 @@ active 문서는 10키다.
 호출 형태는 하나다.
 
 ```bash
-node scripts/wiki.mjs --file /absolute/path/to/wiki/company/삼성전자.md
+node scripts/wiki.ts --file /absolute/path/to/wiki/company/삼성전자.md
 ```
 
 `--file`에는 절대 경로를 넘긴다. 옛 인자 `--vault`·`--path`·`--env`·`--summary`·`--ignore`는
@@ -878,7 +878,7 @@ TypeScript 전환에 맞춰 ESLint(타입 인식 설정 `eslint.config.ts`, 비�
 | pre-push   | `git push`     | `test`(기능·실제 문서)                                                          |
 | CI         | PR · main push | 포맷 · 테스트(커버리지) · `build` · prod 세트 확인·저장                         |
 
-**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 그 뒤 `git commit` 마다 `.husky/pre-commit` 이 `scripts/check-doc-ids.mjs` 를, `git push` 마다 `.husky/pre-push` 가 `pnpm run test`를 부른다. `test:harness`는 훅·CI에서 자동 실행하지 않는다.
+**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 그 뒤 `git commit` 마다 `.husky/pre-commit` 이 `scripts/checkDocIds.ts` 를, `git push` 마다 `.husky/pre-push` 가 `pnpm run test`를 부른다. `test:harness`는 훅·CI에서 자동 실행하지 않는다.
 
 pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한다. 서브모듈에서 전달된 `GIT_DIR` 등이 임시 Git 저장소를 만드는 테스트에 영향을 주지 않도록 격리하며, 검사 실패 시에는 그대로 push를 차단한다.
 

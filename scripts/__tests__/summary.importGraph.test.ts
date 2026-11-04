@@ -48,7 +48,7 @@ function graph() {
   }
   for (const name of ['importChain', 'staticImportClosure', 'staticRelativeImports']) {
     if (typeof parser[name] !== 'function') {
-      throw new Error(`[RED] static-import-graph.mjs 에 ${name} export 가 아직 없다`)
+      throw new Error(`[RED] staticImportGraph.ts 에 ${name} export 가 아직 없다`)
     }
   }
   return parser
@@ -87,7 +87,7 @@ function describeChain(closure, target) {
 }
 
 describe('정적 import 그래프 — 판정 경로 (IG1·IG6 · 🔴RED 오늘 도달 YES)', () => {
-  it('IG1: `summary.mjs` 의 정적 전이 폐쇄에 `lib/render.mjs` 가 **없다**', () => {
+  it('IG1: `summary.ts` 의 정적 전이 폐쇄에 `lib/render.ts` 가 **없다**', () => {
     // ★ 이 phase 의 핵심 게이트. 위험 실재 앵커는 **IG2′** 다 — 같은 파서가 `derive.mjs` 에서는
     //   도달을 실제로 검출한다. 그 행이 없으면 "항상 빈 집합" 파서가 이 단언을 공허하게 만족시킨다.
     const closure = graph().staticImportClosure(SUMMARY)
@@ -97,7 +97,7 @@ describe('정적 import 그래프 — 판정 경로 (IG1·IG6 · 🔴RED 오늘 
     expect(closure.files, `정적 사슬: ${describeChain(closure, RENDER)}`).not.toContain(RENDER)
   })
 
-  it('IG6: `summary.mjs` 의 정적 폐쇄에 `lib/parse-vault.mjs` 가 **없다** (상류 지목)', () => {
+  it('IG6: `summary.ts` 의 정적 폐쇄에 `lib/parseVault.ts` 가 **없다** (상류 지목)', () => {
     // IG1 과 함께 red → green 으로 움직인다. 여기가 red 인 동안은 "어디를 동적으로 바꿔야 하는지" 가
     //   메시지에 그대로 나온다(재생성 분기에서만 `await import('./lib/parse-vault.mjs')`).
     const closure = graph().staticImportClosure(SUMMARY)
@@ -119,7 +119,7 @@ describe('정적 import 그래프 — 판정 경로 (IG1·IG6 · 🔴RED 오늘 
 //     green 인 채 툴체인이 실제로 로드되는 상태가 성립한다(CX-J′). 런타임 짝은 **TR3** 이다.
 //   앵커: 같은 파서가 `derive.mjs` 에서는 도달을 실제로 검출한다(IG2′) — 아래 describe 가 그것이다.
 describe('정적 import 그래프 — feeds 판정 경로 (FC1 · 🔴RED 오늘 도달 YES)', () => {
-  it('FC1: `feeds.mjs` 의 정적 폐쇄에 `parse-vault`·`render`·`derive` 가 **없다**', () => {
+  it('FC1: `feeds.ts` 의 정적 폐쇄에 `parseVault`·`render`·`derive` 가 **없다**', () => {
     const closure = graph().staticImportClosure(FEEDS)
 
     // 앵커: 폐쇄가 비어 있지 않다(파서가 죽어서 "도달 안 함" 이 된 것이 아니다).
@@ -148,7 +148,7 @@ describe('정적 import 그래프 — feeds 판정 경로 (FC1 · 🔴RED 오늘
 //    남는다. 지키던 것 → 지키게 된 것: 「조회 도구가 렌더 툴체인을 문다(정상)」 → **「파서는 여전히
 //    도달을 검출한다 — 그 증거는 이제 벌크 파생 경로에 있다」**.
 describe('정적 import 그래프 — 위험 실재 앵커 (IG2′ · 🟢pin · 대상 교체)', () => {
-  it('IG2′: `derive.mjs` 의 정적 폐쇄에는 `lib/render.mjs` 가 **있다** (도달을 실제로 검출한다)', () => {
+  it('IG2′: `derive.ts` 의 정적 폐쇄에는 `lib/render.ts` 가 **있다** (도달을 실제로 검출한다)', () => {
     const closure = graph().staticImportClosure(DERIVE)
 
     // 앵커: 폐쇄가 진입점 하나로 끝나지 않는다(파서가 파일을 못 읽어 `[진입점]` 만 돌려준 상태와

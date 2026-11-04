@@ -137,7 +137,7 @@ describe('슬러거 감도 — 리터럴 코퍼스 (AC2 · H8)', () => {
 })
 
 describe('슬러거 오용 배제 — 프로덕션 슬러거는 답이 다르다 (AC3 pin · CX-6J)', () => {
-  it('AC3: `parse.mjs:slugifyHeading` 은 `dev / prod` 를 다르게 슬러그한다', () => {
+  it('AC3: `parse.ts:slugifyHeading` 은 `dev / prod` 를 다르게 슬러그한다', () => {
     // ✅ 오늘도 green. ★ **R-4 가 경고한 "거짓양성 2건" 의 정체를 계약으로 못박는다.**
     //   프로덕션 슬러거는 `-+ → -` 축약이 있어 `dev--prod` 를 `dev-prod` 로 만든다. 그것으로 앵커를
     //   검사하면 README 에 **실재하는** 링크 `#dev--prod` 2건이 MISS 로 뜬다 — 문서는 멀쩡한데

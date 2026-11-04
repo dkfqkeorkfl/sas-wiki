@@ -156,7 +156,7 @@ function seedVault(body) {
 }
 
 describe('seam 선단언 (RF0 · 🟢)', () => {
-  it('RF0: `git.mjs`·`git-walk.mjs` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
+  it('RF0: `git.ts`·`gitWalk.ts` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
     // 이 못이 없으면 모듈·export 부재가 collection error 로 접혀 **테스트 0건이 PASS 로 오보고**된다.
     expectSeamPresent()
   })
@@ -199,7 +199,7 @@ describe('collectGitLog — 적대적 body 가 레코드 경계를 흔들지 못
   )
 })
 
-describe('collectFeedItems — 같은 payload 가 git-walk 경로도 흔들지 못한다 (RF2 · 🔴RED)', () => {
+describe('collectFeedItems — 같은 payload 가 gitWalk 경로도 흔들지 못한다 (RF2 · 🔴RED)', () => {
   it.each(HOSTILE_BODIES)(
     'RF2: %s payload 를 심어도 feed 3건 · 실 sha prefix · body 원문 보존이다 (🔴RED · `US 단독` arm 은 오늘도 green)',
     (_label, payload) => {

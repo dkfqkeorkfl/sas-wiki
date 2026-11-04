@@ -102,11 +102,11 @@ function failingRunner(status) {
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
-  it('CR1: `lib/feed-cursor.mjs` 가 resolve 하고 검증 함수가 **함수**다', async () => {
+  it('CR1: `lib/feedCursor.ts` 가 resolve 하고 검증 함수가 **함수**다', async () => {
     // 앵커: 같은 방식으로 `git-walk.mjs` 는 **resolve 한다** — 동적 import 자체가 죽은 것을 배제한다
     //   (경로 오타·러너 설정 문제로 red 가 나는 것과 "모듈이 없다" 를 가른다).
     const anchor = await import(new URL('../gitWalk.ts', import.meta.url).href)
-    expect(typeof anchor.collectFeedItems, 'git-walk.mjs 앵커').toBe('function')
+    expect(typeof anchor.collectFeedItems, 'gitWalk.ts 앵커').toBe('function')
 
     seam()
   })

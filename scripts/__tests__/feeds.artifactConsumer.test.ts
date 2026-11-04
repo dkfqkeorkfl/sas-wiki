@@ -215,7 +215,7 @@ describe('억제는 서빙 시점에 걸린다 (FC4 · 🟢오늘도 성립 — 
 })
 
 describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E)', () => {
-  it('FC5: `feeds.mjs` 가 억제·페이지 계산을 **재구현하지 않고** `walkCursorPage` 만 문다', () => {
+  it('FC5: `feeds.ts` 가 억제·페이지 계산을 **재구현하지 않고** `walkCursorPage` 만 문다', () => {
     // `ignore.mjs` 헤더가 금지하는 "두 번째 필터 경로" 의 물질화다. 토큰이 `feeds.mjs` 로 넘어오면
     //   우회가 시작된 것이다. ★ v3 P2 — **소유자가 옮겨갔다**: 페이지 계산은 `lib/feed-cursor.mjs`
     //   (`walkCursorPage`)가, 억제 필터는 여전히 `lib/ignore.mjs`(`applyIgnoreFeeds`)가 소유한다.

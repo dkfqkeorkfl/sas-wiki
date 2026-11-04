@@ -63,7 +63,7 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN1: 새 이름이 resolve 하고 두 export 가 함수다', async () => {
     // 앵커: 같은 방식으로 `payloads.mjs` 도 resolve 한다 — 동적 import 자체가 죽은 상태를 배제한다.
     const anchor = await import(new URL('../lib/payloads.ts', import.meta.url).href)
-    expect(typeof anchor.buildSummary, 'payloads.mjs 앵커').toBe('function')
+    expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
     const loaded = await import(new URL('../lib/schemaValidator.ts', import.meta.url).href)
 

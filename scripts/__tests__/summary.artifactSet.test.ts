@@ -197,11 +197,11 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       const chainOrder = ['summary.ts', 'feeds.ts'].map((step) =>
         buildScripts['build-dev'].indexOf(step),
       )
-      expect(chainOrder[0], 'build-dev 체인에 summary.mjs 가 없다').toBeGreaterThanOrEqual(0)
-      expect(chainOrder[1], 'build-dev 체인에 feeds.mjs 가 없다').toBeGreaterThanOrEqual(0)
+      expect(chainOrder[0], 'build-dev 체인에 summary.ts 가 없다').toBeGreaterThanOrEqual(0)
+      expect(chainOrder[1], 'build-dev 체인에 feeds.ts 가 없다').toBeGreaterThanOrEqual(0)
       expect(
         chainOrder[0],
-        '체인 순서 회귀: build-dev 에서 summary.mjs 가 feeds.mjs 보다 뒤에 있다',
+        '체인 순서 회귀: build-dev 에서 summary.ts 가 feeds.ts 보다 뒤에 있다',
       ).toBeLessThan(chainOrder[1])
 
       // 앵커: 실행 **전에는 셋 다 없다**(앞 케이스가 남긴 파일로 통과하는 것을 배제).

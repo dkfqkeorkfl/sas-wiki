@@ -108,7 +108,7 @@ describe('endpoints.feeds — nextCursor 연속 seam (E-F2 🔴RED 신규 필드
   })
 })
 
-describe('endpoints.feeds — 억제는 `ignore.mjs` 한 곳이다 (E-F3 🔴RED SSOT)', () => {
+describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 🔴RED SSOT)', () => {
   it('E-F3: 명시한 억제 목록이 결과에 반영된다(자체 재구현 아님)', async () => {
     const vault = initVault()
     try {

@@ -40,7 +40,7 @@ function moduleOr(name) {
     throw new Error(`[RED] scripts/lib/atomic.ts 가 ${label} (P3 Task 6): ${loaded.__loadError}`)
   }
   if (typeof loaded[name] !== 'function') {
-    throw new Error(`[RED] atomic.mjs 에 ${name} export 가 아직 없다 (P3 Task 6 미구현)`)
+    throw new Error(`[RED] atomic.ts 에 ${name} export 가 아직 없다 (P3 Task 6 미구현)`)
   }
   return loaded[name]
 }

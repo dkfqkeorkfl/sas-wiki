@@ -81,7 +81,7 @@ function feedSubjectLiteral(source) {
 const statsSink = () => ({ unpublishedFeedCommits: [], warnings: [] })
 
 describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 심사하는 곳 (FS1 pin · CX-6D)', () => {
-  it('FS1: subject 접두사 심사 지점이 `feed.mjs` 의 `feed:` 뿐이다', () => {
+  it('FS1: subject 접두사 심사 지점이 `feed.ts` 의 `feed:` 뿐이다', () => {
     // ★ 이것이 픽스처 치환의 **1차 근거**다. 접두사를 읽는 곳이 하나뿐이고 그 하나가 `feed:` 만
     //   본다면, 옛 접두사를 다른 값으로 바꿔도 프로덕션의 판정이 달라질 표면이 없다.
     // ★ 실측(N8): 폐쇄 = 2 지점(정규식 1 + `startsWith` 1) · 둘 다 `scripts/lib/feed.mjs` · 둘 다 `feed`.

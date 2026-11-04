@@ -83,7 +83,7 @@ describe('상수·레거시 (PR5 트립와이어)', () => {
     expect(WIKI_PREFIX).toBe('wiki/')
   })
 
-  it('PR5b: isWikiDocPath 는 git.mjs 가 export 하지 않는다 (레거시 소거 pin · D16)', () => {
+  it('PR5b: isWikiDocPath 는 git.ts 가 export 하지 않는다 (레거시 소거 pin · D16)', () => {
     const exported = Object.keys(gitModule)
 
     // 규범 B: 부재 단언 앞에 **존재** 단언. 모듈이 통째로 비면 부재는 공허하게 참이 된다.

@@ -80,7 +80,7 @@ describe('원자 발행 동시성 — 컨테이너 로컬 fs 하드 게이트 (A
       //    못 봤다" 가 0건으로 통과한다(전형적 공허).
       expect(
         report.producer?.loadError,
-        '생산자가 lib/atomic.mjs 를 로드하지 못했다',
+        '생산자가 lib/atomic.ts 를 로드하지 못했다',
       ).toBeUndefined()
 
       // ② 위험 실재 앵커(규범 B): 생산자가 실제로 N회 갈아끼웠고, 소비자가 실제로 읽었으며,

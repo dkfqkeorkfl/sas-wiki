@@ -53,7 +53,7 @@ const docIdOwners = {
   'wiki-doc.id': wikiDocSchema.properties.id,
 }
 
-describe('doc-id pattern 단일 출처 — 스키마 JSON 은 doc-id.mjs 의 DOC_ID_PATTERN 과 같은 문자열이다', () => {
+describe('doc-id pattern 단일 출처 — 스키마 JSON 은 docId.ts 의 DOC_ID_PATTERN 과 같은 문자열이다', () => {
   // JSON 스키마는 JS 상수를 import 할 수 없어 같은 pattern 문자열을 따로 적는다. 한쪽만 고치면
   // 코드(isDocId)와 스키마 검증이 서로 다른 id 를 받아들이게 되므로 여기서 문자열 일치를 강제한다.
   for (const [label, owner] of Object.entries(docIdOwners)) {

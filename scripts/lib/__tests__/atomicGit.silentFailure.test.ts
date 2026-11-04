@@ -71,7 +71,7 @@ function tmpTarget(name) {
 }
 
 describe('busy-wait 근치 — 소스 트립와이어 (AG1 · 🟢GREEN 회귀 고정 · CX-Q)', () => {
-  it('AG1: `atomic.mjs` 에 busy-wait 루프가 없고 `Atomics.wait` 를 쓰며 **의존성이 늘지 않았다**', () => {
+  it('AG1: `atomic.ts` 에 busy-wait 루프가 없고 `Atomics.wait` 를 쓰며 **의존성이 늘지 않았다**', () => {
     const source = readFileSync(ATOMIC_SOURCE, 'utf8')
 
     expect([...source.matchAll(/while\s*\(\s*Date\.now\(\)\s*</gu)]).toHaveLength(0)

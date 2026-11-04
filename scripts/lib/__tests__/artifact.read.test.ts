@@ -117,7 +117,7 @@ function read(input) {
     )
   }
   if (typeof loaded.readArtifact !== 'function') {
-    throw new Error('[RED] artifact.mjs 에 readArtifact export 가 아직 없다')
+    throw new Error('[RED] artifact.ts 에 readArtifact export 가 아직 없다')
   }
   return loaded.readArtifact(input)
 }

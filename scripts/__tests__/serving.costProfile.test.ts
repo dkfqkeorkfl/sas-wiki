@@ -186,7 +186,7 @@ function testSources() {
 }
 
 describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 **라이브 워크**가 된다)', () => {
-  it('PU4(구 TR1): `feeds.mjs` 조회 실행이 `rev-parse`·`rev-list` 를 **각각 1회 이상** 낸다', () => {
+  it('PU4(구 TR1): `feeds.ts` 조회 실행이 `rev-parse`·`rev-list` 를 **각각 1회 이상** 낸다', () => {
     // ★★ **계약 소멸의 기록**(`prd.md:31-33` 이 요구하는 사유 · tdd §4.2):
     //   _"P1 의 「조회는 git 을 안 부른다」는 그때 참이었고 v3 P2 가 조회를 라이브 워크로 바꾸면서
     //    거짓이 된다"_. 해석 A 의 직접 귀결이다 — `feeds.mjs` 의 조회 경로가 아티팩트 읽기에서
@@ -234,7 +234,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
   //    옮겨 갔으므로, 예전의 양성 단언을 삭제하지 않고 **0건 단언으로 반전**해 이관 성과를 문다.
   //    같은 PATH shim 에서 `feeds.mjs` 가 git 을 실제로 부른다는 양성 대조를 두어, 빈 배열이
   //    관측기 사망이 아니라 `wiki.mjs` 자체의 계약임을 구분한다.
-  it('PU5(구 TR2): `wiki.mjs` 히트 실행은 git 을 **한 번도 부르지 않는다** (🔴축 교체)', () => {
+  it('PU5(구 TR2): `wiki.ts` 히트 실행은 git 을 **한 번도 부르지 않는다** (🔴축 교체)', () => {
     // 앵커 ⓐ: 인자 계약 위반(exit 2)으로 죽은 것이 아니다 — 사유 뒤바뀜 방지(규범 P).
     expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)
     // 앵커 ⓑ: 같은 하네스의 PATH shim 이 `feeds.mjs` 실행에서는 git 을 실제로 관측한다.
@@ -248,7 +248,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
 })
 
 describe('생성기 결속 0 — 정적 그래프 (PU1)', () => {
-  it('PU1: `feeds.mjs`·`wiki.mjs` 의 정적 import 폐포에 `lib/generator.mjs` 가 **0회**다', async () => {
+  it('PU1: `feeds.ts`·`wiki.ts` 의 정적 import 폐포에 `lib/generator.ts` 가 **0회**다', async () => {
     const { staticImportClosure } = await import(
       new URL('../test-utils/staticImportGraph.ts', import.meta.url).href
     )
@@ -266,12 +266,12 @@ describe('생성기 결속 0 — 정적 그래프 (PU1)', () => {
     expect(feedsClosure.files.length, 'feeds.ts').toBeGreaterThan(1)
     expect(feedsClosure.files, 'feeds.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'cliEnv.ts'))
     expect(feedsClosure.files, 'feeds.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'headState.ts'))
-    expect(feedsClosure.files, 'feeds.mjs 가 생성기를 정적으로 문다').not.toContain(generator)
+    expect(feedsClosure.files, 'feeds.ts 가 생성기를 정적으로 문다').not.toContain(generator)
 
     const wikiClosure = staticImportClosure(path.join(SCRIPTS_DIR, 'wiki.ts'))
     expect(wikiClosure.files.length, 'wiki.ts').toBeGreaterThan(1)
     expect(wikiClosure.files, 'wiki.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'parse.ts'))
-    expect(wikiClosure.files, 'wiki.mjs 가 생성기를 정적으로 문다').not.toContain(generator)
+    expect(wikiClosure.files, 'wiki.ts 가 생성기를 정적으로 문다').not.toContain(generator)
   })
 })
 
@@ -297,7 +297,7 @@ describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)
   //    앵커가 「있다고 가정한 것」이 아니라 「짝으로 보장된 것」이다.
   //    지키던 것 → 지키게 된 것: 「조회 도구 wiki 는 렌더를 연다」 → **「관측기는 살아 있다 — 그
   //    증거가 생성 경로로 옮겨갔다」**(부재 단언 4개가 지키는 계약 자체는 무손상).
-  it('TR3′(=PU2): `feeds.mjs` 히트 실행이 렌더·파생·파싱 툴체인을 **실행하지 않는다**', () => {
+  it('TR3′(=PU2): `feeds.ts` 히트 실행이 렌더·파생·파싱 툴체인을 **실행하지 않는다**', () => {
     // ★ 앵커(CX-K 대응): 같은 하네스가 `summary.mjs` 실행에서는 `lib/render.mjs` 를 **실제로
     //   관측한다**. 관측기가 항상 빈 집합을 내면 아래 부재 단언들은 장식이다.
     expect(warm.loadedUrls.length).toBeGreaterThan(0)
@@ -319,7 +319,7 @@ describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)
   //    삭제하는 것이 아니라 **`GIT_WALK === 0` 으로 반전**한다. `loadedUrls.length > 0` 은 로드
   //    관측기가 살아 있음을, `PARSE > 0` 은 「아무것도 안 열었다」가 아니라 「git-walk 만
   //    안 열었다」는 것을 각각 증명한다. `render`·`derive` 0건 계약도 그대로 유지한다.
-  it('TR5′: `wiki.mjs` 히트 실행은 `parse` 만 열고 `render`·`derive`·`git-walk` 는 **안 연다** (🔴축 교체)', () => {
+  it('TR5′: `wiki.ts` 히트 실행은 `parse` 만 열고 `render`·`derive`·`gitWalk` 는 **안 연다** (🔴축 교체)', () => {
     // 앵커: 이 실행의 로드 관측이 살아 있다(빈 로그로 아래 0건이 참이 되는 것을 배제).
     expect(hitWiki.loadedUrls.length).toBeGreaterThan(0)
 
@@ -333,7 +333,7 @@ describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)
 })
 
 describe('짝 가드 — 생성 경로는 반대 방향이다 (PU3 · 🟩pair)', () => {
-  it('PU3(구 TR4): `summary.mjs` 실행은 `parse-vault`·`render`·패키지를 **로드한다**', () => {
+  it('PU3(구 TR4): `summary.ts` 실행은 `parseVault`·`render`·패키지를 **로드한다**', () => {
     // "아예 만들지 못하는 구현" 배제 + **동적 import 가 실제로 열린다는 증거**. PU2 와 정확히 반대
     //   방향이다(P4 REFACTOR 가 찾은 구멍 ① — 되돌림 방향을 한쪽만 보는 CX 를 구조로 막는다).
     //
@@ -353,7 +353,7 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
   //   남긴다」는 계약은 아티팩트를 읽는 소비자(부모 서버) 층으로 옮겨 갔다. `wiki.mjs` 는
   //   절대경로로 받은 마크다운 파일만 파싱하여 아티팩트 부재를 판정할 수 없으므로, 기존
   //   PU6 케이스는 여기서 소멸하고 `wiki.doc-serving.contract.test.ts` 의 **P-6** 이 그 계약을 인수한다.
-  it('PU6b: 아티팩트가 없어도 `feeds.mjs` 는 라이브 워크로 exit 0 이고 파싱 가능한 JSON 을 낸다', () => {
+  it('PU6b: 아티팩트가 없어도 `feeds.ts` 는 라이브 워크로 exit 0 이고 파싱 가능한 JSON 을 낸다', () => {
     // 앵커: 아티팩트가 **있는** 실행도 exit 0 + 파싱 가능 JSON 이다(둘이 같은 계산 경로를 탄다).
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
     expect(() => JSON.parse(hitFeeds.stdout)).not.toThrow()

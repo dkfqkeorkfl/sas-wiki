@@ -131,7 +131,7 @@ describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
     const schemaJson = JSON.parse(readFileSync(FEEDS_SCHEMA_PATH, 'utf8'))
     const schemaEnum = schemaJson.definitions.feedItem.properties.importance.enum
 
-    expect(feedModule.IMPORTANCE, 'feed.mjs 가 IMPORTANCE 를 export 해야 한다(IM3 seam)').toBeDefined() // prettier-ignore
+    expect(feedModule.IMPORTANCE, 'feed.ts 가 IMPORTANCE 를 export 해야 한다(IM3 seam)').toBeDefined() // prettier-ignore
     expect([...feedModule.IMPORTANCE].toSorted()).toEqual(expected)
     expect([...schemaEnum].toSorted()).toEqual(expected)
   })

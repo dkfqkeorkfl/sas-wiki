@@ -392,7 +392,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     expect(diff, diffMessage(`summary 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
   })
 
-  it('SP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.mjs` 소스 == 리터럴 1 (3중 대조)', () => {
+  it('SP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
     // 🔴 왜 지금 red 인가(v3 P1 · D29 · §4.3 ②·④): 계약 번호를 **1 로 리셋**한다 — 소스가 아직 3이다.
     // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다(규범 A ·
     //   `docs-contract.test.mjs` PT4 와 같은 3중 대조).
@@ -456,7 +456,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     expect(diff, diffMessage(`feeds 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
   })
 
-  it('FP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.mjs` 소스 == 리터럴 1 (3중 대조)', () => {
+  it('FP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
     // 🔴 왜 지금 red 인가: SP2 와 같은 리셋이 feeds 절에도 적용된다(v3 P1 · D29 · §4.3 ②·④).
     const fromSource = schemaVersionFromSource()
     expect(fromSource).toHaveLength(1) // 앵커: 정규식이 죽어 빈 배열이 된 것을 배제
@@ -744,7 +744,7 @@ describe('결속 — feeds 플래그표 ↔ CLI 옵션 (LZ8 · 🔴RED(flip) v3 
 
     // ── 앵커 ③(양방향 결속): 표의 모든 행이 실제 옵션이고, 창 옵션은 전부 표에 있다 ──────────
     const options = feedsCliOptions()
-    expect(options.length, '`feeds.mjs` 의 parseArgs options 를 읽지 못했다').toBeGreaterThan(2)
+    expect(options.length, '`feeds.ts` 의 parseArgs options 를 읽지 못했다').toBeGreaterThan(2)
     const ghost = documented.filter((flag) => !options.includes(flag))
     expect(ghost, `표에 있는데 CLI 가 모르는 플래그: ${ghost.join('·')}`).toEqual([])
     const undocumented = options.filter(

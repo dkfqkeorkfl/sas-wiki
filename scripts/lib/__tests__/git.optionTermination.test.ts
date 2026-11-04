@@ -120,7 +120,7 @@ function collectArgv(sha) {
 }
 
 describe('seam 선단언 (OT0 · 🟢)', () => {
-  it('OT0: `git.mjs` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
+  it('OT0: `git.ts` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
     // 이 못이 없으면 모듈·export 부재가 collection error 로 접혀 **테스트 0건이 PASS 로 오보고**된다.
     expectSeamPresent()
   })
