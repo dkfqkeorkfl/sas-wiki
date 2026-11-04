@@ -1,1 +1,1 @@
-node scripts/check-doc-ids.mjs
+node scripts/checkDocIds.ts

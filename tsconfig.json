@@ -23,16 +23,13 @@
     // 미사용 변수의 정본은 @typescript-eslint/no-unused-vars 다.
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "forceConsistentCasingInFileNames": true,
-    // 전환 전 측정용 임시 값. include 범위의 JS 가 0 이 되는 커밋에서 둘 다 지운다.
-    "allowJs": true,
-    "checkJs": true
+    "forceConsistentCasingInFileNames": true
   },
   "include": [
     "scripts",
     "harness",
-    "vitest.config.js",
-    "vitest.harness.config.js",
+    "vitest.config.ts",
+    "vitest.harness.config.ts",
     "eslint.config.ts",
     "eslint.untyped.config.ts"
   ],

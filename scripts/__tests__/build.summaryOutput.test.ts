@@ -1,0 +1,141 @@
+// @vitest-environment node
+//
+// P3 · Task 10 — 배관 (`.gitignore` · 스키마 2종 · `package.json` · 경로 소유권) — tdd §3.11 (PL1~PL5)
+//
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { afterAll, describe, expect, it } from 'vitest'
+
+import { cleanup } from '../test-utils/tmpGitVault.ts'
+import { seedCleanVault } from '../test-utils/pollutedVault.ts'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const SCRIPT_DIR = path.resolve(HERE, '..')
+const REPO_ROOT = path.resolve(HERE, '..', '..')
+const SCHEMA_DIR = path.join(SCRIPT_DIR, 'schema')
+const SUMMARY = path.join(SCRIPT_DIR, 'summary.ts')
+
+/**
+ * 제외 사유 7값 — **우선순위 순서**이기도 하다(OQ-P3-3). 여기 적힌 것이 리터럴 기준이고, 코드 상수와
+ * 리포트 스키마 enum 이 이것을 따라와야 한다(3자 대조 · PL3).
+ */
+const REASON_CODES_LITERAL = [
+  'NO_FRONTMATTER',
+  'MISSING_TYPE',
+  'SCHEMA_VIOLATION',
+  'DUPLICATE_PATH',
+  'DUPLICATE_ID',
+  'ID_TAMPERED',
+  'DELETED_ID_REUSE',
+]
+
+const tmps = []
+afterAll(() => cleanup(...tmps))
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+
+describe('배관 — .gitignore (PL1 · 🔴RED)', () => {
+  it('PL1: `cache` 가 추가되고 `node_modules`·`logs` 는 **여전히** 있다', () => {
+    // 두 번째 단언이 "추가하면서 기존을 지웠다" 를 문다 — 생성물 3종(캐시·리포트·커버리지)이 전부
+    //   워킹트리를 더럽히면 §8.1 항목 8(`git status --porcelain` 이 비어 있어야 한다)이 깨진다.
+    const lines = readFileSync(path.join(REPO_ROOT, '.gitignore'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+
+    expect(lines).toContain('cache')
+    expect(lines).toContain('node_modules')
+    expect(lines).toContain('logs')
+  })
+})
+
+describe('배관 — summary 봉투 스키마 (PL2 · 🔴RED)', () => {
+  it('PL2: `env` 가 required 이고 domain 이 선언돼 있다', () => {
+    const schema = readJson(path.join(SCHEMA_DIR, 'summary.schema.json'))
+
+    expect(schema.required).toContain('env')
+    expect(schema.properties.env.enum).toEqual(['dev', 'prod'])
+    // 앵커: 기존 6키를 밀어내지 않았다(strict 스키마라 누락은 산출물 전체를 죽인다).
+    for (const key of ['schemaVersion', 'generatedAt', 'sourceCommit', 'docs', 'tree', 'tags']) {
+      expect(schema.required).toContain(key)
+    }
+  })
+})
+
+describe('배관 — 사람용 스크립트 (PL4 · pin)', () => {
+  it('PL4: `package.json` 의 `scripts.summary` 가 `node scripts/summary.ts` 그대로다', () => {
+    // ★ `cli-contract.test.mjs:246`(T3)이 이 문자열을 정확 일치로 문다. "생성기 의미로 정리" 를
+    //   스크립트 문자열 변경으로 오해하면 §4 원장 밖 반전이 난다.
+    expect(readJson(path.join(REPO_ROOT, 'package.json')).scripts.summary).toBe(
+      'node scripts/summary.ts',
+    )
+  })
+})
+
+describe('배관 — 산출물 경로 소유권 (PL5 · `--out` 계약)', () => {
+  it('PL5: `--out` 로 지정한 tmp **밖에는** 아무것도 쓰지 않는다', { timeout: 120_000 }, () => {
+    // ★ `logs`·`cache` 가 명시된 경로가 아니라 스크립트 리포 기준이면, 병렬 테스트가 실 리포의
+    //   **고정명 파일 하나**를 두고 경합한다 — 서로의 산출물을 덮어써 무작위로 깨진다.
+    //
+    // v3 P1(§4.10 「재작성」 · PL5): Task 7 이후 기본 summary 실행은 stdout payload 만 내고
+    //   파일을 쓰지 않으므로, 「실 리포가 안 더러워진다」만 보면 자동 참(공허)이 된다. 그러나
+    //   **「산출물 경로 소유권」은 지정한 출력 경로만 쓰는가라는
+    //   관측면으로 살아 있다** — 그래서 경로를 **명시적으로 tmp 안에** 준 실행으로 축을 옮긴다.
+    //
+    // **실 리포의 `cache/`·`logs/` 로 판정하지 않는다.** 그 둘은 공유 가변 상태다 — 기본 `--vault` 로
+    //   도는 다른 스펙(`cli-contract` 의 cwd=repo 케이스)이 같은 스위트에서 그 파일을 정당하게 쓰므로,
+    //   존재 비교는 **이 프로세스가 아닌 남의 쓰기**를 잡아 무작위로 red 가 된다(실측). 대신 세 오배선을
+    //   **각각 결정적으로** 문다. 실 리포로 샌 경우는 ⓐ 가 이미 배제한다 — 지정한 자리에 파일이 없다.
+    //     ⓐ 다른 곳으로 샜다 → 지정한 `--out` 자리에 산출물이 실재하는지 단언
+    //     ⓑ cwd 상대 → 스폰의 cwd 를 별도 tmp 로 두고 그 아래가 **비어 있음**을 단언
+    //     ⓒ 기본 슬롯 폴백 → `<vault>/cache`·`<vault>/logs` 를 **만들지 않았음**을 단언
+    const { vault } = seedCleanVault()
+    const spawnCwd = mkdtempSync(path.join(tmpdir(), 'p3-cwd-'))
+    const outDir = mkdtempSync(path.join(tmpdir(), 'p3-out-'))
+    const reportDir = mkdtempSync(path.join(tmpdir(), 'p3-report-'))
+    tmps.push(vault, spawnCwd, outDir, reportDir)
+
+    const run = (script, extraArgs) =>
+      spawnSync(process.execPath, [script, '--vault', vault, '--env', 'dev', ...extraArgs], {
+        cwd: spawnCwd,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'safe.directory',
+          GIT_CONFIG_VALUE_0: vault,
+          SOURCE_DATE_EPOCH: '1700000000',
+        },
+      })
+
+    const summaryRun = run(SUMMARY, ['--out', path.join(outDir, 'summary.dev.json')])
+
+    // 앵커 ⓐ: 두 실행이 **성공했고** 지정한 자리에 실제로 산출물이 생겼다(부재 단언이 "아무 일도
+    //   안 했다" 로 통과하는 것을 배제한다 — 깨끗한 vault 는 게이트를 통과해야 한다).
+    expect(summaryRun.status, summaryRun.stderr).toBe(0)
+
+    // `--out` 은 **그 경로 하나**만 쓴다(plan Task 7: `publishSet` 을 `--out` 경로 하나로 축소).
+    //   호출자가 지정하지 않은 파일이 함께 생기면 그것이 곧 경로 소유권 위반이다. 열거를 **정확
+    //   일치**로 두는 이유는 규범 N 과 같다 — "안에 들어 있다" 만 물면 잉여 산출물이 통과한다.
+    //   ★ 「형제 경로에 feeds 도 나란히 쓴다」(현행 `generator.mjs:142-152` GN5 sibling 규칙)는
+    //     **Task 7 에서 함께 사라진다**(메인 세션 확정 A). 근거는 plan Task 7 자신이다: `build`
+    //     체인이 `summary --out` 과 `feeds --out` 을 **별도 단계**로 세우고 그 끝에 **`sourceCommit`
+    //     일치 단언 스텝**을 둔다 — 한 프로세스가 둘을 co-derive 한다면 두 값은 구조적으로 항상
+    //     같아 그 스텝이 **공허**하다. 스텝을 굳이 둔 것은 둘이 **별도 프로세스 산출물**이라는 뜻이다.
+    //     sibling 규칙의 존재 이유("publishSet 이 feeds 를 쓰므로 반쪽 세트가 남는다")는 전제가
+    //     소멸하므로 파생 규칙도 승계되지 않는다.
+    expect(readdirSync(outDir).toSorted(), summaryRun.stderr).toEqual(['summary.dev.json'])
+    // 리포트 2형식은 `--out <dir>` 아래에만 생긴다(D5 · 파일명은 스크립트가 정한다).
+    expect(readdirSync(reportDir)).toEqual([])
+
+    // ⓑ cwd 아래에는 아무것도 만들지 않았다.
+    expect(readdirSync(spawnCwd)).toEqual([])
+
+    // ⓒ 경로를 명시했으므로 vault 의 **기본 슬롯으로 폴백하지 않았다**.
+    expect(existsSync(path.join(vault, 'cache'))).toBe(false)
+    expect(existsSync(path.join(vault, 'logs'))).toBe(false)
+  })
+})

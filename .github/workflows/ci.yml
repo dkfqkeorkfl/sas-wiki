@@ -50,8 +50,8 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict'
-          import { readArtifact, SCHEMA_VERSION } from './scripts/lib/artifact.mjs'
-          import { loadSchema, validateItem } from './scripts/lib/schema-validator.mjs'
+          import { readArtifact, SCHEMA_VERSION } from './scripts/lib/artifact.ts'
+          import { loadSchema, validateItem } from './scripts/lib/schemaValidator.ts'
           const expectedSha = process.env.GITHUB_SHA ?? ''
           assert.match(expectedSha, /^[0-9a-f]{40}$/, 'GITHUB_SHA must identify the tested commit')
           const payloads = ['summary', 'feeds'].map(kind => {
