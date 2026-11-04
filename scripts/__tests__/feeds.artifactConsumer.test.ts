@@ -37,10 +37,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { stripCodeComments } from '../test-utils/trackedScan.ts'
 
 const feedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
@@ -111,45 +112,6 @@ function suppress(vault, feedId) {
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const idsOf = (page) => page.items.map((item) => item.id)
 const titlesOf = (page) => page.items.map((item) => item.title)
-
-/**
- * `//`·`/* … *\/` 주석을 **문자열 인식**으로 제거한다 — FC5 의 소유권 토큰 카운트가 주석 속 언급
- * 만으로 채워지는 것을 막는다(실측: `feed-cursor.mjs` 의 `rev-list` 11건 중 10건이 주석, 코드는
- * 1건뿐 — 주석을 안 걷으면 그 코드 토큰을 지워도 카운트가 그대로 10으로 남아 여전히 통과한다).
- */
-function stripComments(text) {
-  let out = ''
-  let quote = null
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index]
-    if (quote) {
-      out += char
-      if (char === '\\') {
-        out += text[index + 1] ?? ''
-        index += 1
-        continue
-      }
-      if (char === quote) quote = null
-      continue
-    }
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char
-      out += char
-      continue
-    }
-    if (char === '/' && text[index + 1] === '/') {
-      while (index < text.length && text[index] !== '\n') index += 1
-      continue
-    }
-    if (char === '/' && text[index + 1] === '*') {
-      const close = text.indexOf('*/', index + 2)
-      index = close === -1 ? text.length : close + 1
-      continue
-    }
-    out += char
-  }
-  return out
-}
 
 describe('feeds 는 async 다 (FC2 · 🔴RED 오늘 동기)', () => {
   it('FC2: `feeds` 가 함수이고 호출 결과가 **Promise** 다', async () => {
@@ -226,21 +188,53 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     // ★ 주석을 걷어낸 텍스트만 센다 — `feed-cursor.mjs` 는 git 문서 인용·설계 근거 주석에서
     //   `rev-list`·`--skip=1` 을 반복 언급한다(원시 카운트로는 11건 중 10건이 주석). 주석을 안
     //   걷으면 실제 코드가 그 토큰을 더는 안 써도(재구현·삭제) 카운트가 조용히 그대로 남는다.
-    const ownerCode = stripComments(owner)
-    const sourceCode = stripComments(source)
+    const ownerCode = stripCodeComments(owner, FEED_CURSOR_SOURCE.pathname)
+    const sourceCode = stripCodeComments(source, FEEDS_SOURCE.pathname)
 
     // 앵커: 그 토큰들은 **소유자 쪽 코드에 실제로 있다**(어디에도 없어서 0 인 것을 배제).
     for (const token of ['applyIgnoreFeeds', 'rev-list', '--skip=1']) {
       expect(count(ownerCode, token)).toBeGreaterThan(0)
       expect(count(sourceCode, token)).toBe(0)
     }
-    // 페이지 슬라이스는 `slice(0, …)` 형태다 — `process.argv.slice(2)`(CLI 배관)와 구분해서 센다.
-    expect([...sourceCode.matchAll(/\.slice\(\s*0/gu)]).toHaveLength(0)
     // 전환의 소스 측 증거 — 정적 결합이 사라진다(짝: TR3′). `pageFeeds` 는 개념째 사라졌다.
     expect(count(sourceCode, 'buildWirePayload')).toBe(0)
     expect(count(sourceCode, 'parseVault.ts')).toBe(0)
     expect(count(sourceCode, 'pageFeeds')).toBe(0)
     expect(count(sourceCode, 'walkCursorPage')).toBeGreaterThan(0)
+  })
+
+  it('FC5b: `feeds()` 가 `walkCursorPage` 의 페이지를 **자르지 않고** 그대로 낸다', async () => {
+    // 페이지 계산의 재구현을 소스 모양으로 세면 `(items.slice as SliceFn)(0, count)` 같은 표기를 놓친다.
+    //   그래서 실제 호출에 결속한다. 워크가 `count` 보다 많은 item 을 돌려주게 해 두면, 어떤 표기로든
+    //   `feeds()` 가 다시 자르는 순간 응답이 그 페이지와 달라진다.
+    const { vault } = seedTwoFeeds()
+    const { items } = await feedsFn()(vault, 'dev', {})
+    const page = { items, nextCursor: 'aaaaaaaaaaaa' }
+    const walkCursorPage = vi.fn(() => page)
+
+    // 앵커: 페이지가 `count` 보다 실제로 크다(같은 크기면 잘라도 응답이 같아 아래 단언이 공허하다).
+    expect(items.length).toBeGreaterThan(1)
+
+    vi.resetModules()
+    vi.doMock('../lib/feedCursor.ts', async (importOriginal) => ({
+      ...(await importOriginal()),
+      walkCursorPage,
+    }))
+    try {
+      const isolated = await import(new URL('../feeds.ts', import.meta.url).href)
+
+      const response = await isolated.feeds(vault, 'dev', { count: 1 })
+
+      // 앵커: 응답이 이 워크를 실제로 탔고 `count` 가 워크로 넘어갔다.
+      expect(walkCursorPage).toHaveBeenCalledOnce()
+      expect(walkCursorPage.mock.calls[0][1].count).toBe(1)
+
+      expect(response.items).toEqual(items)
+      expect(response.nextCursor).toBe(page.nextCursor)
+    } finally {
+      vi.doUnmock('../lib/feedCursor.ts')
+      vi.resetModules()
+    }
   })
 })
 

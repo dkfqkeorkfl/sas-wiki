@@ -27,6 +27,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ID_A, ID_B, ID_C, T1, T2, T3 } from '../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { stripCodeComments } from '../test-utils/trackedScan.ts'
 
 const { walkFeeds } = await import(new URL('../test-utils/walkFeeds.ts', import.meta.url).href)
 
@@ -65,59 +66,6 @@ const NEW_TEST_FILES = [
  * 줄만 잡도록, 가드 자신의 술어는 이 이름을 경유한다(자기참조로 스스로를 offender 로 세지 않는다).
  */
 const LEGACY_PREFIX_RE = /uwiki|cwiki/
-
-/**
- * 주석(줄·블록)을 걷어낸 코드만 남긴다 — LG1 은 **테스트 입력**의 레거시 토큰을 문다.
- *
- * 따옴표 상태를 추적하는 문자 스캐너다(정규식 치환이 아니다) — 정규식 두 방을 순서대로 쏘면
- * 두 가지 맹점이 생긴다: ① 문자열·템플릿 리터럴 안의 슬래시-슬래시·슬래시-별표 쌍도 주석으로
- * 오인해 그 뒤의 실제 코드를 지운다. ② 줄 주석 안에 우연히 슬래시-별표 쌍이 있으면(예: 이 함수를
- * 설명하는 주석 자체) 블록 주석 시작으로 오인해 다음 별표-슬래시 쌍까지 실제 코드를 통째로 삼킨다
- * — 이 리포에서 같은 형태의 스캐너가 실제로 16파일 773줄을 이렇게 놓쳤다.
- *
- * 그래서 이 스캐너는 **줄 주석을 블록 주석보다 먼저 판정**한다(순서가 반대면 위 ②를 그대로
- * 물려받는다). 그리고 홑따옴표·겹따옴표·백틱 문자열 안에서는 어떤 주석 판정도 하지 않는다
- * (역슬래시 이스케이프 처리 포함). 미종료 블록 주석은 EOF 까지 소거한다(자바스크립트의 실제
- * 동작과 같다).
- *
- * ★ 남아 있는 한계(정직하게 적어 둔다): **정규식 리터럴은 문자열로 취급하지 않는다.** 그래서
- *   `/…\/\//` 처럼 이스케이프된 슬래시가 연달아 끝나는 정규식은 줄 주석 시작으로 오인된다.
- *   완전한 판별에는 JS 렉서가 필요하고(정규식과 나눗셈은 선행 토큰으로만 갈린다) 그건 이 가드의
- *   몫이 아니다. 위 `NEW_TEST_FILES` 7개에 그런 형태가 **0건**임을 확인하고 남긴 한계다.
- */
-function codeOnly(text) {
-  let out = ''
-  let quote = null
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index]
-    if (quote) {
-      out += char
-      if (char === '\\') {
-        out += text[index + 1] ?? ''
-        index += 1
-        continue
-      }
-      if (char === quote) quote = null
-      continue
-    }
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char
-      out += char
-      continue
-    }
-    if (char === '/' && text[index + 1] === '/') {
-      while (index < text.length && text[index] !== '\n') index += 1
-      continue
-    }
-    if (char === '/' && text[index + 1] === '*') {
-      const close = text.indexOf('*/', index + 2)
-      index = close === -1 ? text.length : close + 1
-      continue
-    }
-    out += char
-  }
-  return out
-}
 
 describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
   it('LK1: 전량 draft vault 는 dev 에서 3건이고 prod 에서 0건이다', () => {
@@ -260,7 +208,7 @@ describe('레거시 토큰 가드 — 신규 파일 한정 (LG1 🔴RED)', () =>
     // 비컨벤션 접두사가 필요한 픽스처는 `chore:` 등 임의값을 쓴다. 예외는 딱 하나 —
     //   "그 토큰이 진단 메시지에 없어야 한다" 를 단언하는 줄(FO8)은 토큰을 적을 수밖에 없다.
     for (const rel of NEW_TEST_FILES) {
-      const code = codeOnly(readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
+      const code = stripCodeComments(readFileSync(path.join(REPO_ROOT, rel), 'utf8'), rel)
       const offenders = code
         .split('\n')
         .filter((line) => LEGACY_PREFIX_RE.test(line))

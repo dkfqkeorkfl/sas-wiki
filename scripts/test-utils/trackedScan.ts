@@ -19,6 +19,8 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
+import ts from 'typescript'
+
 /**
  * 9p 공유 마운트의 소유자 불일치로 git 이 _"detected dubious ownership"_ 로 죽는 것은 **이 스캔이
  * 겨냥한 실패가 아니다.** git 정식 env config(`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`)로 그 한 줄만
@@ -36,15 +38,100 @@ function gitEnv(root) {
   }
 }
 
+/** TS 어휘로 읽는 확장자. 나머지(`.md`·`.yml` 등)는 문자열 개념이 없는 텍스트다. */
+const SCRIPT_FILE_RE = /\.[cm]?[jt]s$/u
+
 /**
- * 줄 수를 **보존하며** C 계열 주석을 걷어낸다 — 따옴표 상태를 추적하는 문자 스캐너다(정규식
- * 치환이 아니다). 정규식 두 방(블록 먼저 → 줄 나중)을 순서대로 쏘면 두 맹점이 생긴다:
+ * 줄 수를 **보존하며** 주석을 걷어낸다 — 주석 제거의 유일한 공용 입구다. 테스트마다 지역 스캐너를
+ * 두지 않는다. 공용만 고치면 지역 사본이 사각지대로 남기 때문이다.
+ *
+ * 스크립트 파일은 TS 토큰으로 읽고, 그 밖의 텍스트는 확장자로 갈라 문자 스캐너로 읽는다. Tier T 가
+ * 확장자를 가리지 않아 두 종류가 같은 호출로 들어온다.
+ *
+ * @param {string} source 파일 내용
+ * @param {string} filePath 파일 경로 — 확장자로 어휘를 고른다
+ * @returns {string} 주석을 걷어낸 내용. 줄 주석은 지우고 블록 주석은 공백으로 덮으며 개행은 남긴다
+ */
+export function stripCodeComments(source, filePath) {
+  return SCRIPT_FILE_RE.test(filePath)
+    ? stripScriptComments(source, filePath)
+    : stripCStyleComments(source)
+}
+
+/**
+ * TS 스캐너의 토큰으로 주석을 가른다. 문자열·템플릿·정규식 안의 주석 모양은 토큰 안에 있으므로
+ * 주석으로 잡히지 않고, 템플릿 보간식 안의 진짜 주석은 주석으로 잡힌다.
+ *
+ * 줄 주석 뒤의 개행은 토큰 밖이라 그대로 남는다. 블록 주석은 개행만 남기고 공백으로 덮는다(H9).
+ * 코드의 `://` 는 진짜 주석이므로 지운다. 문자열 안의 URL 은 토큰이 지킨다.
+ */
+function stripScriptComments(source, filePath) {
+  const { regexStarts, templateStarts } = contextualTokenStarts(source, filePath)
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source) // prettier-ignore
+  let out = ''
+  let copiedTo = 0
+
+  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+    const start = scanner.getTokenStart()
+    if (isSlash(kind) && regexStarts.has(start)) {
+      scanner.reScanSlashToken()
+    } else if (kind === ts.SyntaxKind.CloseBraceToken && templateStarts.has(start)) {
+      scanner.reScanTemplateToken(false)
+    } else if (kind === ts.SyntaxKind.SingleLineCommentTrivia) {
+      out += source.slice(copiedTo, start)
+      copiedTo = scanner.getTokenEnd()
+    } else if (kind === ts.SyntaxKind.MultiLineCommentTrivia) {
+      out += source.slice(copiedTo, start) + blankKeepingLines(scanner.getTokenText())
+      copiedTo = scanner.getTokenEnd()
+    }
+  }
+  return out + source.slice(copiedTo)
+}
+
+const isSlash = (kind) =>
+  kind === ts.SyntaxKind.SlashToken || kind === ts.SyntaxKind.SlashEqualsToken
+
+const blankKeepingLines = (text) =>
+  text
+    .split('\n')
+    .map((line) => ' '.repeat(line.length))
+    .join('\n')
+
+/**
+ * 스캐너 혼자 못 가르는 토큰의 시작 위치를 파서에서 얻는다. `/` 가 정규식인지 나눗셈인지, `}` 가
+ * 보간식의 끝인지 블록의 끝인지는 문맥으로만 갈리며, 그 문맥을 아는 것은 파서다. 직전 토큰으로
+ * 추측하면 `if (ready) /'/u` 처럼 괄호 뒤의 정규식에서 다시 어긋난다.
+ */
+function contextualTokenStarts(source, filePath) {
+  const sourceFile = ts.createSourceFile(filePath, source, {
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+    languageVersion: ts.ScriptTarget.Latest,
+  })
+  const regexStarts = new Set()
+  const templateStarts = new Set()
+
+  const visit = (node) => {
+    if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) {
+      regexStarts.add(node.getStart(sourceFile))
+    } else if (
+      node.kind === ts.SyntaxKind.TemplateMiddle ||
+      node.kind === ts.SyntaxKind.TemplateTail
+    ) {
+      templateStarts.add(node.getStart(sourceFile))
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return { regexStarts, templateStarts }
+}
+
+/**
+ * 비스크립트 텍스트용 문자 스캐너다. 줄 수를 **보존하며** C 계열 주석을 걷어낸다 — 따옴표 상태를
+ * 추적한다(정규식 치환이 아니다). 정규식 두 방(블록 먼저 → 줄 나중)을 순서대로 쏘면 두 맹점이 생긴다:
  *   ① 문자열·템플릿 리터럴 안의 `//`·`/*` 쌍도 주석으로 오인해 그 뒤 실제 코드를 지운다.
  *   ② 줄 주석 안에 우연히 `/*` 가 있으면(URL 등) 블록 주석 시작으로 오인해 다음 `*​/` 까지 실제
  *      코드를 통째로 삼킨다 — 이 리포에서 같은 형태의 스캐너가 실제로 **16파일 773줄**을 이렇게
- *      놓쳤다(선례: `feeds.env-leak.verify.test.mjs`·`docs-contract.test.mjs` 의 `codeOnly`/
- *      `stripComments`. 같은 규칙을 이 파일 안에 지역 구현한다 — 파편화된 스캐너를 한 모듈로
- *      통합하는 것은 이 phase 범위가 아니다).
+ *      놓쳤다.
  *
  * 그래서 이 스캐너는 **줄 주석을 블록 주석보다 먼저 판정**하고, 홑따옴표·겹따옴표·백틱 문자열
  * 안에서는 어떤 주석 판정도 하지 않는다(역슬래시 이스케이프 포함). 미종료 블록 주석은 EOF 까지
@@ -56,10 +143,9 @@ function gitEnv(root) {
  * `!isProductionSource` 필터만 걸어 확장자를 가리지 않는다) — 그런 파일의 산문에 박힌
  * `https://…` 링크가 따옴표 밖에 있어도 이 보호가 계속 막아 준다.
  *
- * ★ 참고 구현(`feeds.envLeak.test.ts` 의 `codeOnly` 등)과의 **의도적 차이 — 줄번호 보존**: 그
- * 구현들은 블록 주석을 통째로 들어내 **줄번호가 밀린다.** 진단 메시지가 `경로:줄` 을 담아야 하는
- * 이 파일에서는 그 자체가 결함이라(H9), 블록 주석은 개행만 남기고 나머지는 공백으로 덮는다 —
- * 삭제가 아니라 **자리보전**이다.
+ * ★ **줄번호 보존**: 블록 주석을 통째로 들어내면 **줄번호가 밀린다.** 진단 메시지가 `경로:줄` 을
+ * 담아야 하는 이 파일에서는 그 자체가 결함이라(H9), 블록 주석은 개행만 남기고 나머지는 공백으로
+ * 덮는다 — 삭제가 아니라 **자리보전**이다.
  *
  * ★ 정규식 리터럴도 문자열처럼 다룬다(따옴표 아님) — 처음엔 안 다뤘다가 **자기 발등을 찍은 실측**으로
  *   추가했다: 이 파일 자신이 속한 배치를 검수하며 이 스캐너로 `legacy-sweep.test.mjs` 를 스캔했더니,
@@ -70,12 +156,9 @@ function gitEnv(root) {
  *   끝난 자리"면 정규식, 식별자·닫는 괄호·리터럴 뒤면 나눗셈)을 쓴다 — 완전한 JS 파서는 아니라 오판할
  *   수 있지만, 오판의 방향은 "정규식을 나눗셈으로 본다"(안전 — 그 뒤 문자를 평범하게 계속 스캔할
  *   뿐 상태가 깨지지 않는다)이지 그 반대가 아니다.
- * ★ 남는 한계(정직하게 적어 둔다): 위 휴리스틱은 완전한 렉서가 아니다 — 세미콜론 없는 코드에서
- *   `a\n/re/.test(x)` 처럼 실제로는 나눗셈인데 줄 시작이라 정규식으로 오판할 수 있는 드문 ASI
- *   경우가 있다(이 리포의 관례상 매우 드물다고 전제한다). 중첩 템플릿 리터럴(`` `a${`b`}c` `` 형태로
- *   같은 따옴표 문자가 보간식 안에서 다시 열리는 경우)도 완전한 렉서 없이는 구분할 수 없는 별도
- *   한계다. 둘 다 오제거(스캔이 좁아지는 방향)이지 넓어지는 방향은 아니다 — 좁아진 만큼은 호출부의
- *   `scannedLines` 하한(LS0)이 방어한다.
+ * ★ 남는 한계(정직하게 적어 둔다): 위 휴리스틱은 렉서가 아니다. 스크립트 파일은 이 경로를 타지
+ *   않으므로 코드 안의 ASI·중첩 템플릿 오판은 여기 해당하지 않고, 산문의 코드 조각에서만 남는다.
+ *   좁아진 만큼은 호출부의 `scannedLines` 하한(LS0)이 방어한다.
  */
 function stripCStyleComments(source) {
   let out = ''
@@ -279,7 +362,7 @@ export function listTracked(repoRoot) {
  * @param {string[]} options.files `listTracked(...).files` 를 그대로 받는다(이미 읽기 가능·텍스트)
  * @param {RegExp} options.pattern 줄 단위 매치 패턴(전역 플래그는 제거하고 쓴다 — lastIndex 오염 방지)
  * @param {string} options.repoRoot 리포 루트
- * @param {boolean} [options.stripComments] true 면 C 계열 주석을 걷어낸 뒤 매치한다
+ * @param {boolean} [options.stripComments] true 면 주석을 걷어낸 뒤 매치한다(`stripCodeComments`)
  * @returns {{ hits: { line: number, path: string, text: string }[], scannedFiles: number, scannedLines: number }}
  */
 export function scanTracked({ files, pattern, repoRoot, stripComments = false }) {
@@ -291,7 +374,7 @@ export function scanTracked({ files, pattern, repoRoot, stripComments = false })
 
   for (const rel of files) {
     const source = readFileSync(path.join(root, rel), 'utf8')
-    const lines = (stripComments ? stripCStyleComments(source) : source).split('\n')
+    const lines = (stripComments ? stripCodeComments(source, rel) : source).split('\n')
     scannedFiles += 1
     scannedLines += lines.length
     for (const [index, text] of lines.entries()) {
