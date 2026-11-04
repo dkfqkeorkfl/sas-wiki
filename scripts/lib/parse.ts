@@ -26,7 +26,7 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
     i += 1
 
     if (rest !== '') {
-      result[key] = parseScalar(rest)
+      setOwnField(result, key, parseScalar(rest))
       continue
     }
 
@@ -43,12 +43,16 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
     }
 
     if (blockLines.length === 0) {
-      result[key] = null
+      setOwnField(result, key, null)
       continue
     }
 
     if (blockLines.every((l) => l.trim().startsWith('- '))) {
-      result[key] = blockLines.map((l) => parseScalar(l.trim().slice(2)))
+      setOwnField(
+        result,
+        key,
+        blockLines.map((l) => parseScalar(l.trim().slice(2))),
+      )
       continue
     }
 
@@ -56,9 +60,13 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
     for (const nestedLine of blockLines) {
       const idx = nestedLine.indexOf(':')
       if (idx === -1) continue
-      nested[nestedLine.slice(0, idx).trim()] = parseScalar(nestedLine.slice(idx + 1).trim())
+      setOwnField(
+        nested,
+        nestedLine.slice(0, idx).trim(),
+        parseScalar(nestedLine.slice(idx + 1).trim()),
+      )
     }
-    result[key] = nested
+    setOwnField(result, key, nested)
   }
 
   return result
@@ -278,6 +286,17 @@ function findFieldLine(markdown, pattern) {
   return found
 }
 
+// 일반 대입(`obj[key] = value`)은 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다.
+// 정의 연산으로 자기 데이터 프로퍼티를 만들고, 같은 키가 다시 오면 뒤의 값으로 덮어쓴다.
+function setOwnField(target, key, value) {
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    value,
+    writable: true,
+  })
+}
+
 function indentOf(line) {
   const match = line.match(/^(\s*)/)
   return match ? match[1].length : 0
@@ -304,7 +323,7 @@ function parseScalar(raw) {
     for (const pair of inner.split(',')) {
       const idx = pair.indexOf(':')
       if (idx === -1) continue
-      obj[pair.slice(0, idx).trim()] = parseScalar(pair.slice(idx + 1).trim())
+      setOwnField(obj, pair.slice(0, idx).trim(), parseScalar(pair.slice(idx + 1).trim()))
     }
     return obj
   }
