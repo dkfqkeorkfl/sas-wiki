@@ -124,6 +124,11 @@ function stripCStyleComments(source) {
   return out
 }
 
+const REGEX_PRECEDING_PUNCTUATION = '([{,;:=!&|?+-*%^~<>'
+const REGEX_PRECEDING_KEYWORD_RE =
+  /(^|[^\w$])(return|typeof|instanceof|delete|void|throw|case|yield|await|in|of|new|else|do)$/u
+const REGEX_KEYWORD_WINDOW = 'instanceof'.length + 1 // 가장 긴 키워드 + 그 앞의 경계 문자 한 글자
+
 /**
  * 직전까지 방출된 코드(`out`)를 보고 다음 `/` 가 **정규식 리터럴의 시작일 가능성이 높은 자리**인지
  * 가른다(나눗셈 연산자와의 표준 휴리스틱 구분 — 완전한 파서 없이 실용적으로 가른다). 직전 유의미
@@ -131,9 +136,6 @@ function stripCStyleComments(source) {
  * `return`/`typeof`/`case` 같은 정규식-선행 키워드로 끝나면 정규식으로 본다. 식별자·숫자·문자열·
  * `)`·`]`·`}` 뒤라면 나눗셈이다.
  */
-const REGEX_PRECEDING_KEYWORD_RE =
-  /(^|[^\w$])(return|typeof|instanceof|delete|void|throw|case|yield|await|in|of|new|else|do)$/u
-const REGEX_KEYWORD_WINDOW = 'instanceof'.length + 1 // 가장 긴 키워드 + 그 앞의 경계 문자 한 글자
 function precedesRegexLiteral(out) {
   // `/` 마다 불리므로 `out` 전체를 훑으면 큰 파일에서 제곱 시간이 든다. 끝에서 필요한 만큼만 본다.
   let end = out.length // 같은 줄의 후행 공백만 건너뛴다 — 개행은 "줄 시작" 신호로 남긴다
@@ -141,7 +143,7 @@ function precedesRegexLiteral(out) {
   if (end === 0) return true // 파일 시작
   const last = out[end - 1]
   if (last === '\n') return true
-  if ('([{,;:=!&|?+-*%^~<>'.includes(last)) return true
+  if (REGEX_PRECEDING_PUNCTUATION.includes(last)) return true
   return REGEX_PRECEDING_KEYWORD_RE.test(out.slice(Math.max(0, end - REGEX_KEYWORD_WINDOW), end))
 }
 
