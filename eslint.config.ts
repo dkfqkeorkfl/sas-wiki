@@ -38,6 +38,7 @@ export const typed = defineConfig([
     },
     rules: {
       'no-undef': 'off',
+      '@typescript-eslint/no-unsafe-type-assertion': 'error',
     },
   },
   {
