@@ -37,6 +37,7 @@ import { feeds } from '../../feeds.ts'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
+import { callableArity } from '../../test-utils/sourceSyntax.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -87,13 +88,14 @@ const parseDeep = (vault) => parseVault(vault, 'dev').wire
 const maxOf = (values) => values.toSorted().at(-1)
 
 describe('deriveGeneratedAt 시그니처 — items 는 인자에서 사라진다 (GA1 · 🔴RED 오늘 2인자)', () => {
-  it('GA1: arity 1 · `parseVault.ts` 안의 모든 `deriveGeneratedAt(...)` 이 인자 1개다', () => {
+  it('GA1: arity 1 · `parseVault.ts` 안의 선언과 모든 호출이 인자 1개다', () => {
     const source = readFileSync(PARSE_VAULT_SOURCE, 'utf8')
-    const occurrences = [...source.matchAll(/deriveGeneratedAt\(([^)]*)\)/gu)].map((m) => m[1])
+    const { calls, parameters } = callableArity(source, 'deriveGeneratedAt')
 
-    // 앵커: 선언 + 호출 최소 2곳을 **실제로 찾았다**(정규식이 죽어서 0건이면 부재 단언이 공허하다).
-    expect(occurrences.length).toBeGreaterThanOrEqual(2)
-    expect(occurrences.map((args) => args.split(',').length)).toEqual(occurrences.map(() => 1))
+    // 앵커: 호출을 **실제로 찾았다**(0건이면 아래 호출 단언이 공허하다).
+    expect(calls.length).toBeGreaterThan(0)
+    expect(parameters).toEqual([1])
+    expect(calls).toEqual(calls.map(() => 1))
     expect(deriveGeneratedAt).toHaveLength(1)
   })
 })

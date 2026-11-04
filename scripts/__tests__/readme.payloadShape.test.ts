@@ -101,6 +101,8 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
+
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
 //   `docs-contract.test.mjs:47` 과 같은 지연 로드 형태를 그대로 쓴다.
 const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
@@ -722,12 +724,9 @@ function flagRows(scope) {
     .map((match) => ({ cells: match[2].split('|').map((cell) => cell.trim()), flag: match[1] }))
 }
 
-/** `feeds.mjs` **소스 텍스트**의 `parseArgs` 옵션 키. 상수를 import 하지 않는다(규범 A). */
+/** `feeds.ts` **소스**의 `parseArgs` 호출 인자에서 읽은 옵션 키. 상수를 import 하지 않는다(규범 A). */
 function feedsCliOptions() {
-  const source = readSource('scripts/feeds.ts')
-  const block = source.match(/options:\s*\{([\s\S]*?)\n {4}\},/)
-  if (block === null) return []
-  return sorted(unique(captures(block[1], /^\s{6}([a-z][a-zA-Z]*):\s*\{/gm)))
+  return sorted(parseArgsOptionKeys(readSource('scripts/feeds.ts')))
 }
 
 describe('결속 — feeds 플래그표 ↔ CLI 옵션 (LZ8 · 🔴RED(flip) v3 P2)', () => {

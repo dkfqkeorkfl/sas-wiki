@@ -7,6 +7,8 @@ import path from 'node:path'
 
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import ts from 'typescript'
+
 import { describe, expect, it } from 'vitest'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
@@ -54,13 +56,29 @@ function observe(check, raw) {
   }
 }
 
+/** 실행 때 남는 상대 지정자. `import type` 은 지워지므로 세지 않는다. */
+function relativeRuntimeImports(text) {
+  const { statements } = ts.createSourceFile('copy.ts', text, ts.ScriptTarget.Latest)
+  return statements
+    .filter((node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+    .filter((node) => !(node.importClause?.isTypeOnly ?? node.isTypeOnly))
+    .map((node) => node.moduleSpecifier?.text ?? '')
+    .filter((specifier) => specifier.startsWith('.'))
+}
+
 /**
  * 두 변종을 tmp 에 써서 로드한다 — **실 소스는 읽기 전용**(규범 F).
  *
- * 상대 import(`./git.mjs`)는 tmp 에서 깨지므로 **절대 file URL 로 치환**한다. 그 치환이 유일한
- * 인위적 변형이고, 양쪽 변종에 **동일하게** 걸리므로 비교를 오염시키지 않는다(A/B 교란 일치와 같은 원리).
+ * 상대 import(`../../scripts/lib/git.ts`)는 tmp 에서 깨지므로 **절대 file URL 로 치환**한다. 그 치환이
+ * 유일한 인위적 변형이고, 양쪽 변종에 **동일하게** 걸리므로 비교를 오염시키지 않는다(A/B 교란 일치와
+ * 같은 원리). 치환되지 않은 상대 의존이 남으면 로드 실패의 사유가 흐려지므로 먼저 던진다.
+ *
+ * 사본 이름은 `.ts` 다. 원문이 타입 표기를 담으므로 `.mjs` 로 저장하면 `:` 하나로 SyntaxError 가 난다.
+ * 두 변종은 같은 `load` 를 지나므로 로딩 경계가 같다.
+ *
+ * @param {(text: string) => string} [decorate] 양쪽 변종에 똑같이 거는 추가 변형
  */
-async function loadVariants() {
+async function loadVariants(decorate = (text) => text) {
   const source = readFileSync(INVARIANTS_PATH, 'utf8')
 
   // VACUOUS 가드: 앵커가 없으면 하네스가 아무것도 변이하지 못한 채 "차이 없음" 을 낸다.
@@ -69,7 +87,14 @@ async function loadVariants() {
     throw new Error(`VACUOUS: statuses 앵커가 ${anchorCount}개다(1개여야 한다)`)
 
   const gitUrl = pathToFileURL(path.join(REPO_ROOT, 'scripts/lib/git.ts')).href
-  const rebase = (text) => text.replace("from '../../scripts/lib/git.ts'", `from '${gitUrl}'`)
+  const rebase = (text) => {
+    const rebased = text.replace("from '../../scripts/lib/git.ts'", () => `from '${gitUrl}'`)
+    const unresolved = relativeRuntimeImports(rebased)
+    if (unresolved.length > 0 || !rebased.includes(gitUrl)) {
+      throw new Error(`VACUOUS: 상대 의존 재작성 실패(남은 지정자: ${unresolved.join(', ')})`)
+    }
+    return rebased
+  }
 
   // 라인 유무와 **무관하게** 두 변종을 결정적으로 만든다 — Task 6 착륙 전후 모두 동작한다.
   const withoutLine = source
@@ -86,15 +111,32 @@ async function loadVariants() {
   const dir = mkdtempSync(path.join(tmpdir(), 'p6-gf-'))
   const load = async (text, name) => {
     const file = path.join(dir, name)
-    writeFileSync(file, rebase(text), 'utf8')
+    writeFileSync(file, decorate(rebase(text)), 'utf8')
     return import(pathToFileURL(file).href)
   }
   return {
     cleanup: () => rmSync(dir, { force: true, recursive: true }),
-    withLine: await load(withLine, 'with-line.mjs'),
-    withoutLine: await load(withoutLine, 'without-line.mjs'),
+    withLine: await load(withLine, 'with-line.ts'),
+    withoutLine: await load(withoutLine, 'without-line.ts'),
   }
 }
+
+describe('합성 사본의 로딩 경계 (GF0)', () => {
+  it('GF0: 타입 표기가 있는 사본도 두 변종 모두 같은 경계로 로드된다', async () => {
+    const typed = (text) => `${text}\nexport const typedProbe: string = 'loaded'\n`
+
+    const variants = await loadVariants(typed)
+    try {
+      expect(variants.withLine.typedProbe).toBe('loaded')
+      expect(variants.withoutLine.typedProbe).toBe('loaded')
+      // 앵커: 재작성한 의존이 실제로 연결돼 함수가 살아 있다.
+      expect(typeof variants.withLine.checkCommitConventions).toBe('function')
+      expect(typeof variants.withoutLine.checkCommitConventions).toBe('function')
+    } finally {
+      variants.cleanup()
+    }
+  })
+})
 
 describe('F-8 — 등가 변이 관측 (GF1 측정 · CX-6O)', () => {
   it('GF1: 그 줄의 유무가 `checkCommitConventions` 의 관측 가능한 행동을 바꾸지 않는다', async () => {

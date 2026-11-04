@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import { constStringArray } from '../test-utils/sourceSyntax.ts'
 const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
   (module) => module,
   (error) => ({ loadError: error }),
@@ -66,10 +67,10 @@ const EN_ENUM_CONTRACTS = [
       ),
     expected: ['deleted', 'draft-excluded', 'invalid-excluded', 'unresolved'],
     fromCode: () => {
-      const fromSource = captures(
+      const fromSource = constStringArray(
         readSource('scripts/lib/feedSurvival.ts'),
-        /'([a-z][a-z-]*)'/g,
-      ).slice(0, 4)
+        'FEED_REF_REASONS',
+      )
       // 앵커: `invalid-excluded` 가 포함된다 — fail-open 사유의 이름이 사라지면 극성 서술이 무너진다.
       expect(fromSource).toContain('invalid-excluded')
       return fromSource
