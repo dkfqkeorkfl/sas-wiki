@@ -133,13 +133,16 @@ function stripCStyleComments(source) {
  */
 const REGEX_PRECEDING_KEYWORD_RE =
   /(^|[^\w$])(return|typeof|instanceof|delete|void|throw|case|yield|await|in|of|new|else|do)$/u
+const REGEX_KEYWORD_WINDOW = 'instanceof'.length + 1 // 가장 긴 키워드 + 그 앞의 경계 문자 한 글자
 function precedesRegexLiteral(out) {
-  const trimmed = out.replace(/[ \t]+$/u, '') // 같은 줄의 후행 공백만 없앤다 — 개행은 "줄 시작" 신호로 남긴다
-  if (trimmed === '') return true // 파일 시작
-  const last = trimmed.at(-1)
+  // `/` 마다 불리므로 `out` 전체를 훑으면 큰 파일에서 제곱 시간이 든다. 끝에서 필요한 만큼만 본다.
+  let end = out.length // 같은 줄의 후행 공백만 건너뛴다 — 개행은 "줄 시작" 신호로 남긴다
+  while (end > 0 && (out[end - 1] === ' ' || out[end - 1] === '\t')) end -= 1
+  if (end === 0) return true // 파일 시작
+  const last = out[end - 1]
   if (last === '\n') return true
   if ('([{,;:=!&|?+-*%^~<>'.includes(last)) return true
-  return REGEX_PRECEDING_KEYWORD_RE.test(trimmed)
+  return REGEX_PRECEDING_KEYWORD_RE.test(out.slice(Math.max(0, end - REGEX_KEYWORD_WINDOW), end))
 }
 
 /**
