@@ -150,10 +150,9 @@ describe('runSummaryGenerator — 캐시 발행 (GN1~GN3 · 🔴RED 미구현)',
   })
 
   it('GN3: 정상 입력을 생성하고 감사 상태를 반환하지 않는다', async () => {
-    // ★ **IG 의 짝 가드**다(tdd §3.2 · §10.3-4 ②). `summary.import-graph.test.mjs`(IG1·IG6)는
-    //   "판정 경로가 렌더 툴체인을 정적으로 물지 않는다" 만 문으므로, **아예 재생성을 못 하는**
-    //   구현도 거기서는 통과한다. 그 구멍을 이 케이스가 막는다 — "IG 와 무관" 이라며 지우면 IG1 이
-    //   장식이 된다.
+    // ★ **IG 의 짝 가드**다. `serving.costProfile.test.ts`(IG1′·IG6′)는 "인자 오류 실행이 렌더 툴체인을
+    //   로드하지 않는다" 만 문으므로, **아예 재생성을 못 하는** 구현도 거기서는 통과한다. 그 구멍을
+    //   이 케이스가 막는다 — "IG 와 무관" 이라며 지우면 IG1′ 이 장식이 된다.
     const vault = freshClean()
 
     const result = await generate({ env: 'dev', vault })

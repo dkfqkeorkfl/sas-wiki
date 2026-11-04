@@ -10,9 +10,10 @@
 //   파일 하나만 파싱하므로 git 호출 0건이 정답이다. 양성 계약은 PU4, 0건 계약과 관측기
 //   생존 대조는 PU5 케이스가 각각 지킨다.
 //
-// ★ 규범 G(이 phase 신설): "열지 않았다" 는 정적 그래프가 아니라 **실행에서** 관측한다. 재생성 분기가
-//   `await import()` 라서 정적 게이트(FC1·WK8)가 green 인 채로 툴체인이 로드되는 상태가 성립한다
-//   (CX-J′ 가 정확히 그 변이다). 계측은 `NODE_V8_COVERAGE`(tdd §2.4 가 실측으로 확정).
+// ★ 규범 G(이 phase 신설): "열지 않았다" 는 소스 구조가 아니라 **실행에서** 관측한다. 재생성 분기가
+//   `await import()` 라서 소스의 정적 import 만 따지면 툴체인이 실제로 로드되는 상태를 놓친다
+//   (CX-J′ 가 정확히 그 변이다). 정적 import 는 프로그램 시작 때 모두 로드되므로 실행 관측이 정적
+//   간선까지 포함하고, `import type` 은 지워져 세지 않는다. 계측은 `NODE_V8_COVERAGE` 다.
 //
 // RED 사유(작성 당시의 이력):
 //   · TR1·TR2 — **RED(flip)**. 당시 `feeds`·`wiki` 는 요청마다 vault 를 재파싱했다(실측: tmp vault
@@ -25,7 +26,7 @@
 // 관측 층(tdd §7.5): **자식 프로세스 계측**(git argv · V8 coverage url)과 **소스 텍스트**뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
-// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 4회만** 하고 각 케이스는
+// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
 //   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
 //   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -60,6 +61,9 @@ const DERIVE = '/lib/derive.ts'
 const PARSE = '/lib/parse.ts'
 const PARSE_VAULT = '/lib/parseVault.ts'
 const GIT_WALK = '/lib/gitWalk.ts'
+const GENERATOR = '/lib/generator.ts'
+const CLI_ENV = '/lib/cliEnv.ts'
+const HEAD_STATE = '/lib/headState.ts'
 const NODE_MODULES = '/node_modules/'
 
 /** Task 9 가 근절하는 심볼 — 리터럴이다. `ctx.runGit`(티어 개념)은 **남는다**(§4.6 · TR6 경계). */
@@ -68,6 +72,7 @@ const SHALLOW_TIER_SYMBOLS = ['deepDocGate', 'walkFeeds', 'buildWirePayload']
 const tmps = []
 afterAll(() => cleanup(...tmps))
 
+let argumentErrorSummary
 let coldFeeds
 let hitFeeds
 let hitWiki
@@ -103,6 +108,9 @@ beforeAll(async () => {
   // `wiki.mjs` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
   // 실행의 git 호출·로드 프로파일을 물 수 있도록 실재하는 문서의 절대경로를 넘긴다.
   hitWiki = runCliWithLoadLog('wiki.ts', ['--file', path.join(control.vault, 'wiki', `${DRIFT_REL}.md`)], { cwd: control.vault }) // prettier-ignore
+  // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 렌더를 여는 것이 계약(PU3)이라,
+  // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
+  argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
 
   // `wiki.mjs` 콜드 arm 을 제거해도 무감시가 되는 자식 계약은 없다. 아티팩트 부재 계약은 부모
   // `wiki.doc-serving.contract.test.ts` P-6 이 관측하고, 자식은 절대경로 문서만 파싱한다.
@@ -247,31 +255,29 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
   })
 })
 
-describe('생성기 결속 0 — 정적 그래프 (PU1)', () => {
-  it('PU1: `feeds.ts`·`wiki.ts` 의 정적 import 폐포에 `lib/generator.ts` 가 **0회**다', async () => {
-    const { staticImportClosure } = await import(
-      new URL('../test-utils/staticImportGraph.ts', import.meta.url).href
-    )
-    const generator = path.join(SCRIPTS_DIR, 'lib', 'generator.ts')
-
+describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
+  it('PU1: `feeds.ts`·`wiki.ts` 조회 실행이 `lib/generator.ts` 를 **로드하지 않는다**', () => {
     // ★★ **「승계」가 아니라 「대체」다 — 앵커 강도가 바뀌었음을 명시한다.**
     //
-    //    지키던 것 → 지키게 된 것: 「`feeds.mjs`·`wiki.mjs` 모두의 폐포가 `cli-env.mjs`·
-    //    `head-state.mjs` 두 실재 모듈을 담는다」 → **「`feeds.mjs` 는 기존 두 앵커를 그대로 담고,
-    //    `wiki.mjs` 는 유일한 의존성 `parse.mjs` 를 담는다」**. `wiki.mjs` 의 정적 폐포는 자기 자신과
-    //    `parse.mjs` 정확히 2파일이라 `length > 1` 은 여유 0으로 통과하고, 비공허성 보증도
-    //    `toContain(parse.mjs)` 한 줄로 줄었다. 따라서 기존 강도로 읽으면 안 되며, 이 양성 앵커가
-    //    읽기 실패로 빈 폐포가 된 상태와 생성기 부재를 구분한다.
-    const feedsClosure = staticImportClosure(path.join(SCRIPTS_DIR, 'feeds.ts'))
-    expect(feedsClosure.files.length, 'feeds.ts').toBeGreaterThan(1)
-    expect(feedsClosure.files, 'feeds.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'cliEnv.ts'))
-    expect(feedsClosure.files, 'feeds.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'headState.ts'))
-    expect(feedsClosure.files, 'feeds.ts 가 생성기를 정적으로 문다').not.toContain(generator)
+    //    지키던 것 → 지키게 된 것: 「`feeds.ts`·`wiki.ts` 모두가 `cliEnv.ts`·`headState.ts` 두 실재
+    //    모듈을 담는다」 → **「`feeds.ts` 는 기존 두 앵커를 그대로 담고, `wiki.ts` 는 유일한 의존성
+    //    `parse.ts` 를 담는다」**. `wiki.ts` 의 비공허성 보증은 `parse.ts` 한 줄뿐이라 기존 강도로
+    //    읽으면 안 된다. 이 양성 앵커가 빈 로드 로그와 생성기 부재를 구분한다.
+    //
+    // 앵커: 같은 관측기가 `feeds.ts --out` 실행에서는 생성기를 실제로 본다. 이 줄이 없으면 아래 두
+    //   0건이 「안 열었다」인지 「좌표가 틀려 못 본다」인지 가를 수 없다.
+    expect(countUrls(warmFeeds, GENERATOR)).toBeGreaterThan(0)
 
-    const wikiClosure = staticImportClosure(path.join(SCRIPTS_DIR, 'wiki.ts'))
-    expect(wikiClosure.files.length, 'wiki.ts').toBeGreaterThan(1)
-    expect(wikiClosure.files, 'wiki.ts').toContain(path.join(SCRIPTS_DIR, 'lib', 'parse.ts'))
-    expect(wikiClosure.files, 'wiki.ts 가 생성기를 정적으로 문다').not.toContain(generator)
+    expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
+    expect(hitFeeds.loadedUrls.length, 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, CLI_ENV), 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, HEAD_STATE), 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, GENERATOR), 'feeds.ts 가 생성기를 로드한다').toBe(0)
+
+    expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)
+    expect(hitWiki.loadedUrls.length, 'wiki.ts').toBeGreaterThan(0)
+    expect(countUrls(hitWiki, PARSE), 'wiki.ts').toBeGreaterThan(0)
+    expect(countUrls(hitWiki, GENERATOR), 'wiki.ts 가 생성기를 로드한다').toBe(0)
   })
 })
 
@@ -329,6 +335,26 @@ describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)
     expect(countUrls(hitWiki, RENDER)).toBe(0)
     expect(countUrls(hitWiki, DERIVE)).toBe(0)
     expect(countUrls(hitWiki, GIT_WALK)).toBe(0)
+  })
+
+  // ★★ **「승계」가 아니라 「대체」다 — 소스 파싱 검사 IG1·IG6 을 이 케이스가 잇는다.**
+  //
+  //    지키던 것 → 지키게 된 것: 「`summary.ts` 의 정적 전이 폐쇄에 `render`·`parseVault` 가 없다」 →
+  //    **「인자 오류로 끝나는 실행이 두 모듈을 로드하지 않는다」**. 정적 import 는 `main()` 이 돌기
+  //    전에 모두 로드되므로, 이 실행의 로드 집합은 `summary.ts` 의 정적 폐쇄를 그대로 담는다.
+  //    `import type` 은 지워져 세지 않으므로 타입 간선은 이 검사의 대상이 아니다. 정상 실행은 PU3 이
+  //    요구하는 대로 두 모듈을 열기 때문에, 이 단언의 대상은 인자 오류 실행뿐이다.
+  it('IG1′·IG6′: `summary.ts` 인자 오류 실행은 `render`·`parseVault` 를 **로드하지 않는다**', () => {
+    // 앵커: 같은 관측기가 정상 실행에서는 두 모듈을 실제로 본다(독립 케이스 PU3 이 그 짝이다).
+    expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
+    expect(countUrls(warm, PARSE_VAULT)).toBeGreaterThan(0)
+
+    // 앵커: 인자 검증까지 도달해 exit 2 로 끝났고, 이 실행의 로드 로그가 살아 있다.
+    expect(argumentErrorSummary.exitCode, argumentErrorSummary.stderr).toBe(2)
+    expect(argumentErrorSummary.loadedUrls.length).toBeGreaterThan(0)
+
+    expect(countUrls(argumentErrorSummary, RENDER)).toBe(0)
+    expect(countUrls(argumentErrorSummary, PARSE_VAULT)).toBe(0)
   })
 })
 

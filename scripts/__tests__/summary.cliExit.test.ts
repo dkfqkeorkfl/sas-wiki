@@ -30,6 +30,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
+import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
 
@@ -129,8 +130,8 @@ const artifactFile = (vault, env = 'dev') => path.join(vault, 'cache', `summary.
 
 describe('종료코드 — 성공 경로 (XC1·XC2 · 🔴RED 미구현)', () => {
   it('XC1: 정상 vault → exit 0 · stdout payload', () => {
-    // ★ **IG 의 짝 가드**다(tdd §3.2 · §10.3-4 ②). `summary.import-graph.test.mjs`(IG1·IG6)가 무는
-    //   것은 구조뿐이라, 판정 경로에서 렌더 툴체인을 뗀 나머지로 **아무것도 계산하지 못하는** 구현도
+    // ★ **IG 의 짝 가드**다. `serving.costProfile.test.ts`(IG1′·IG6′)가 무는 것은 인자 오류 실행의
+    //   로드뿐이라, 판정 경로에서 렌더 툴체인을 뗀 나머지로 **아무것도 계산하지 못하는** 구현도
     //   거기서는 green 이다. 프로세스 경계에서 payload 를 실제로 계산해 냈음을 보는 이 케이스가
     //   그 짝이다.
     const vault = freshClean()
@@ -407,19 +408,22 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
 
   it('OT6: `--out` 경로가 원자 쓰기(`lib/atomic.ts`)에 결속돼 있다 (D47 — 존치가 계약)', async () => {
     // ★ D47: `lib/atomic.mjs` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
-    //   소비자에게 보이지 않는다. 여기서는 정적 그래프 + export 실재로 결속만 확인한다 —
+    //   소비자에게 보이지 않는다. 여기서는 `--out` 실행의 로드 관측 + export 실재로 결속만 확인한다 —
     //   경쟁 자체의 관측은 `atomic.concurrency.test.mjs`(pin)가 이미 소유한다.
-    const { staticImportClosure } = await import(
-      new URL('../test-utils/staticImportGraph.ts', import.meta.url).href
-    )
     const atomicModule = await import(new URL('../lib/atomic.ts', import.meta.url).href)
 
     expect(typeof atomicModule.writeFileAtomic, 'writeFileAtomic export').toBe('function')
 
-    const closure = staticImportClosure(SUMMARY)
-    // 앵커: 폐포가 비어 있지 않다(파서가 죽어 `includes` 가 false 인 것과 구분된다).
-    expect(closure.files.length).toBeGreaterThan(1)
-    expect(closure.files).toContain(path.join(SCRIPT_DIR, 'lib', 'atomic.ts'))
+    const vault = freshClean()
+    const out = freshOut('atomic-load.json')
+
+    const run = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', out], { vault })
+
+    // 앵커: 쓰기까지 끝난 실행이고 로드 로그가 살아 있다(빈 로그로 아래 단언이 깨지는 사유를 가른다).
+    expect(run.exitCode, run.stderr).toBe(0)
+    expect(existsSync(out)).toBe(true)
+    expect(run.loadedUrls.length).toBeGreaterThan(0)
+    expect(run.loadedUrls.filter((url) => url.includes('/lib/atomic.ts')).length).toBeGreaterThan(0)
   })
 })
 

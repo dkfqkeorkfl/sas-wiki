@@ -11,7 +11,7 @@
 //
 // ★ 무거운 것을 정적으로 끌어오지 않는다 — 이 모듈은 import 가 **하나도 없다**. `summary.mjs` 의
 //   판정 경로가 이 파일을 정적으로 물기 때문이고, 그 경로에 파싱·렌더 툴체인이 들어오는 것을
-//   `summary.import-graph.test.mjs`(IG1·IG6)가 막는다.
+//   `serving.costProfile.test.ts`(IG1′·IG6′)가 인자 오류 실행의 로드 관측으로 막는다.
 
 /** `--env` 로 받을 수 있는 값. 순서가 곧 안내 문구의 순서다. */
 const ALLOWED = ['dev', 'prod']

@@ -15,8 +15,8 @@
 //       `lib/feed-cursor.mjs`(`walkCursorPage`)로 옮겨간다.
 //     · FC6 — `from`/`to` 축은 **개념 소멸**(D6)이라 삭제하고 `count`·`after` 만 남긴다.
 //
-// 정적 폐쇄에서 렌더 툴체인이 사라지는 축은 **FC1**(기존 `summary.import-graph.test.mjs`)이,
-//   런타임 로드·git 프로파일은 **PU4·TR3** 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
+// 렌더 툴체인을 로드하지 않는 축과 git 프로파일은 `serving.costProfile.test.ts` 의 **TR3′·PU4** 가
+//   문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
 // RED 사유:
 //   · FC2 — **RED(오늘 동기)**. `feeds.mjs:27` 이 `export function feeds(...)` 다.
@@ -236,7 +236,7 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     }
     // 페이지 슬라이스는 `slice(0, …)` 형태다 — `process.argv.slice(2)`(CLI 배관)와 구분해서 센다.
     expect([...sourceCode.matchAll(/\.slice\(\s*0/gu)]).toHaveLength(0)
-    // 전환의 소스 측 증거 — 정적 결합이 사라진다(짝: FC1·TR3). `pageFeeds` 는 개념째 사라졌다.
+    // 전환의 소스 측 증거 — 정적 결합이 사라진다(짝: TR3′). `pageFeeds` 는 개념째 사라졌다.
     expect(count(sourceCode, 'buildWirePayload')).toBe(0)
     expect(count(sourceCode, 'parseVault.ts')).toBe(0)
     expect(count(sourceCode, 'pageFeeds')).toBe(0)
