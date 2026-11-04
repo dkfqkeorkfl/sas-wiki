@@ -52,6 +52,73 @@ describe('parseFrontmatterYaml', () => {
   })
 })
 
+describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () => {
+  // `object[key] = value` 는 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다. 값이 객체나
+  //   배열이나 null 이면 프로토타입이 교체되고, 문자열이면 키가 조용히 사라진다. 대입 자리마다 값의
+  //   모양이 달라서 입력을 자리별로 나눈다. 한 자리만 고쳐서는 이 묶음이 초록이 되지 않는다.
+  const ownProto = (object) => Object.getOwnPropertyDescriptor(object, '__proto__')?.value
+
+  function expectDataKey(object, value) {
+    expect(Object.getPrototypeOf(object)).toBe(Object.prototype)
+    expect(Object.hasOwn(object, '__proto__')).toBe(true)
+    expect(ownProto(object)).toEqual(value)
+  }
+
+  it('블록 매핑 값: 프로토타입이 그대로이고 `meta` 가 상속되지 않는다', () => {
+    const result = parseFrontmatterYaml('__proto__:\n  meta: {secret: inherited}\nstatus: active')
+
+    expectDataKey(result, { meta: { secret: 'inherited' } })
+    expect(result.meta).toBeUndefined()
+    expect(result.status).toBe('active')
+  })
+
+  it('한 줄 값(flow list): 프로토타입을 배열로 바꾸지 않는다', () => {
+    const result = parseFrontmatterYaml('__proto__: [a, b]\nstatus: active')
+
+    expectDataKey(result, ['a', 'b'])
+    expect(result.length).toBeUndefined()
+    expect(result.status).toBe('active')
+  })
+
+  it('한 줄 값(문자열): 키를 잃지 않는다', () => {
+    const result = parseFrontmatterYaml('__proto__: plain\nstatus: active')
+
+    expectDataKey(result, 'plain')
+    expect(result.status).toBe('active')
+  })
+
+  it('값 없는 키: 프로토타입을 null 로 지우지 않는다', () => {
+    const result = parseFrontmatterYaml('__proto__:\nstatus: active')
+
+    expectDataKey(result, null)
+    expect(result.status).toBe('active')
+  })
+
+  it('블록 리스트 값: 프로토타입을 배열로 바꾸지 않는다', () => {
+    const result = parseFrontmatterYaml('__proto__:\n  - a\n  - b\nstatus: active')
+
+    expectDataKey(result, ['a', 'b'])
+    expect(result.length).toBeUndefined()
+    expect(result.status).toBe('active')
+  })
+
+  it('중첩 매핑 안의 키: `meta` 의 프로토타입을 바꾸지 않는다', () => {
+    const { meta } = parseFrontmatterYaml('meta:\n  __proto__: [a]\n  asOf: 2026-01-01')
+
+    expectDataKey(meta, ['a'])
+    expect(meta.length).toBeUndefined()
+    expect(meta.asOf).toBe('2026-01-01')
+  })
+
+  it('flow 매핑 안의 키: 값 객체의 프로토타입을 바꾸지 않는다', () => {
+    const { meta } = parseFrontmatterYaml('meta: {__proto__: [a], asOf: 2026-01-01}')
+
+    expectDataKey(meta, ['a'])
+    expect(meta.length).toBeUndefined()
+    expect(meta.asOf).toBe('2026-01-01')
+  })
+})
+
 // P2 RED-3 (tdd §6.3) — breadcrumb 의미 반전: **문서 슬러그를 포함**한다.
 //   현행은 폴더만 낸다(`['company']`) → 신 계약은 `['company','삼성전자']`.
 //   경로는 `breadcrumb.join('/')` 로 **유도**한다 — 계약에 문자열 path 필드는 없다(README · 계층).
