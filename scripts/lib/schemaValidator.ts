@@ -39,11 +39,15 @@ function matchesCondition(data, condition) {
   if (!isPlainObject(data)) return false
   if (condition.required) {
     for (const req of condition.required)
-      if (!(req in data) || data[req] === undefined) return false
+      if (!hasOwnField(data, req) || data[req] === undefined) return false
   }
   if (condition.properties) {
     for (const [key, propSchema] of Object.entries(condition.properties)) {
-      if (propSchema.const !== undefined && data[key] !== propSchema.const) return false
+      if (
+        propSchema.const !== undefined &&
+        (!hasOwnField(data, key) || data[key] !== propSchema.const)
+      )
+        return false
     }
   }
   return true
