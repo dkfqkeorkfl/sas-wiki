@@ -138,8 +138,7 @@ expect(files.length).toBeGreaterThan(0)
 ## NOT Building
 
 - 타입 주석, JSDoc 제거, `.ts` 관용 문법 전환 - Phase 3.
-- sas-devc 서브모듈 갱신, common-ts 설치, `harness/enforce/` 집행 테스트, ESLint 설정 변경 - Phase 4.
-- `engines.node`를 `>=24.15.0`으로 올리는 일 - common-ts 도입과 같은 Phase 4.
+- `harness/enforce/` 집행 테스트, 공용 규칙을 켜는 ESLint 설정 변경 - Phase 4.
 - `.source-scan` 종류 부여, 제목·주석의 계획 식별자 정리 - Phase 4(사용자 결정).
 - 역사 서술 주석의 `.mjs` 정리 - Phase 6.
 - harness와 scripts 도우미 중복 제거, 경로 상수 집중화 - 범위 밖.
@@ -153,6 +152,24 @@ expect(files.length).toBeGreaterThan(0)
 ## Step-by-Step Tasks
 
 **공통**: 커밋은 경로를 명시해 stage 한다(`git add -A`·`commit -a` 금지, `.claude/config/protected-paths.json` 제외). 각 커밋 전 `pnpm test`, `pnpm run test:harness`, `pnpm run format:check` 통과가 조건이다. `test:harness`는 훅·CI가 돌리지 않으므로 빠뜨리면 안 된다. `--no-verify` 금지. 스택 베이스 브랜치(`feat/wiki-document-harness`)에서 온 파일은 경로·확장자 치환과 이 plan 의 항목 외에는 손대지 않는다.
+
+### Task P: sas-devc 공용 하네스 설치 (커밋 CP, 사용자 실행 포함)
+
+- **ACTION**: `chore(P2): sas-devc 공용 하네스를 설치한다`. 사용자 결정으로 Phase 2 앞에서 한다. 이 커밋 뒤의 상태를 기준선으로 삼는다.
+- **IMPLEMENT**:
+  1. (사용자) 서브모듈을 `dd5bb4d`로 갱신하고 `pnpm --dir sas-devc install --frozen-lockfile`, 이어서 저장소 루트에서 `./sas-devc/install.sh typescript`. 보호 파일을 덮어쓰고 서브모듈 git 이 소유자 문제로 막혀 있어 에이전트가 대신하지 않는다.
+  2. 결과 검토: `.claude/`·`.devcontainer/`·`.codex/`·`AGENTS.md`·`harness/common-*` 변경 목록. 저장소 고유 내용이 덮였으면 사용자에게 보고한다.
+  3. (사용자) 설치 결과를 먼저 stage 한 뒤, 작업 트리의 `harness/common-hooks/config/protectedPaths.json`에서 `**/harness/**` 항목을 뺀다. 인덱스에는 원본이 남고 해제분은 **커밋하지 않는다.** `common-hooks`·`common-scripts` 보호 항목은 유지한다.
+  4. (사용자) `.prettierignore`에 `harness/common-ts`, `harness/common-hooks`, `harness/common-scripts` 추가. `blocked-edit-fallback` 절차를 따른다.
+  5. `.gitignore`에 `!harness/common-ts/dist/` 추가. `dist`가 무시되므로 이대로면 CI·다른 클론에 패키지 빌드 결과가 없다.
+  6. `tsconfig.json`에서 `harness/common-*` 제외. 서브모듈을 커밋에 포함한다.
+  7. `package.json`: `engines.node`를 `>=24.15.0`으로, `pnpm add -D`로 `harness/common-ts`를 연결하고 lockfile 을 함께 커밋한다. `pnpm-workspace.yaml` 주석의 하한도 고친다.
+- **GOTCHA**:
+  - 설치 뒤 Claude 훅은 `harness/common-hooks/`의 `protectPaths`·`protectCommit`·`protectPush`가 된다. 복합 셸로 쓴 git 호출은 차단되므로 git 명령은 한 번에 하나씩 단독으로 실행한다. 일부 파일 커밋은 stage 뒤 일반 `git commit`으로 한다.
+  - `AGENTS.md`가 sas-devc 판으로 바뀐다.
+  - 호스트 Node 가 24.15 미만이면 `engineStrict`로 설치가 실패한다. 호스트 확인은 마지막 Windows 검증에 넣는다.
+  - 트리 클린 점검의 예외 파일이 `harness/common-hooks/config/protectedPaths.json`으로 바뀐다.
+- **VALIDATE**: 공통 조건, `pnpm exec common-ts --help`류 실행 확인, 보호 해제 뒤 `harness/wiki-documents`에 쓰기 가능, CI 동등 조건으로 `pnpm install --frozen-lockfile`.
 
 ### Task 0: 기준선 저장 (커밋 없음)
 
@@ -326,6 +343,7 @@ EXPECT:
 - TS2307 0건. 남은 옛 지정자 중 정적 import 와 리터럴 동적 `import()`는 tsc 가 잡고, 나머지는 테스트 전량 통과와 남은 `.mjs` 문자열 대조로 잡는다.
 - R 행 199개, 50% 미만 0건. 최저 유사도를 기록한다(실측 74%).
 - `pnpm test` 전후 `cache/` 수정 시각 불변.
+- 설치한 공용 규칙으로 실제 검증: 스크래치 ESLint 설정(`createNamingConfig`, `harness/common-*` 제외)을 `scripts`·`harness`에 돌려 이름 위반 0. 재현 스크립트 대신 이 결과를 근거로 삼는다.
 - 옛 이름 `.ts`를 일시 생성해 MD1·MD2·RN2 실패 확인 후 지운다.
 - tsc 오류 수를 Phase 3 기준선으로 기록한다(예상 약 3,289).
 - 남은 `.mjs` 문자열이 의도적 잔존 목록과 일치한다.
@@ -347,9 +365,9 @@ EXPECT: 모든 커밋에서 통과.
 
 ## Acceptance Criteria
 
-- [ ] 모든 Task 완료, 커밋 C0~C6
+- [ ] 모든 Task 완료, 커밋 CP, C0~C6
 - [ ] C3 게이트 전부 통과
-- [ ] `scripts/`·`harness/`에 껍데기 3개 외 `.mjs` 없음, `.js` 설정 없음
+- [ ] `scripts/`·`harness/wiki-documents`·`harness/test-utils`에 껍데기 3개 외 `.mjs` 없음, `.js` 설정 없음(`harness/common-*`는 공용 산출물이라 제외)
 - [ ] `rename-map.tsv`의 모든 새 경로 존재, 옛 경로 부재(껍데기 3개 제외)
 - [ ] 새 이름이 sas-devc 공용 규칙(`test-filename`, `directory-name-case`, `filename-role-suffix`)을 통과한다
 - [ ] `.git-blame-ignore-revs`의 SHA가 HEAD 조상
@@ -408,6 +426,7 @@ research.md는 결정 전 아카이브다. **어긋나면 이 절과 `rename-map
 | U11 병합                      | merge commit 전제, PR 직전 조상 재확인                                                                                     |
 | U12 Phase 3 타입 커밋         | Phase 3에서 결정                                                                                                           |
 | U13 `atomic.concurrency`      | `scripts/lib/__tests__/`로 이동                                                                                            |
+| sas-devc 설치 (신규)          | Phase 2 앞에서 `install.sh typescript` 실행(Task P). 사용자 결정                                                           |
 | harness 이름 (신규)           | sas-devc와 같은 camelCase. 모듈·도우미 10개, 테스트 36개 개명. `wiki-documents` 폴더는 kebab 유지                          |
 
 ### sas-devc 우선 기준 (2026-11-04 결정)
@@ -424,7 +443,6 @@ research.md는 결정 전 아카이브다. **어긋나면 이 절과 `rename-map
 - Phase 6: `(?:mjs|ts)` 표현을 `ts`로 좁힌다. 합성 데이터 `.mjs`를 허용 목록 후보로 등록한다. 기계적 정리 커밋을 ignore-revs 에 추가한다.
 - 같은 이름의 소스가 없는 테스트 49개(결정 반영 전 매핑 기준)를 `test-targets`의 제외 또는 `targetOverrides`로 등록.
 - `.self` 표지와 `document-rules.guard`의 `harness/enforce/` 이동 여부. 이름이 다시 바뀔 수 있는 harness 테스트는 이 범위뿐이다.
-- 설치 시점: common-ts 패키지는 Phase 4 시작, `install.sh`(훅·`.claude/`)는 Phase 6 보호 복구 때가 권장안이다. `install.sh`를 먼저 돌리면 `**/harness/**` 잠금 정책이 적용되어 harness 수정이 막힐 수 있다(추론).
-- 서브모듈 `e4829e8` → main 갱신, common-ts 빌드·tarball 설치, `engines.node >=24.15.0`, 컨테이너의 서브모듈 git 소유자 차단 처리.
+- `.claude/scripts/protect-paths-hook.mjs`, `.claude/config/protected-paths.json` 등 설치로 쓰지 않게 된 옛 파일 정리. 컨테이너의 서브모듈 git 소유자 차단 처리.
 - `eslint.config.ts` 보호 훅 문제, G1~G7 중 공용 도구가 대체하지 못하는 프리셋 변동 잠금의 처리, `.mjs` 껍데기의 타입 인식 린트 제외.
 - 부모 저장소 경로 갱신 후 껍데기 제거, Phase 6 "남은 `.mjs`" 허용 목록에 껍데기 등록.
