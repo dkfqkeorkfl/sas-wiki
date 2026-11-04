@@ -1,0 +1,19 @@
+{
+    "patterns": [
+        {
+            "id": "numeric-source-reference",
+            "message": "Use a durable named declaration or heading reference.",
+            "regex": "\\.(?:[cm]?[jt]sx?|md):[0-9]+(?:[-,][0-9]+)*"
+        },
+        {
+            "id": "temporary-doc-reference",
+            "message": "Reference maintained public documentation instead of planning or memory notes.",
+            "regex": "docs/(?:prds?|memory)/"
+        },
+        {
+            "id": "work-history-reference",
+            "message": "Describe the lasting behavior instead of implementation history.",
+            "regex": "\\b(?:(?:[Pp][Hh][Aa][Ss][Ee]|[Ss][Tt][Ee][Pp]|[Tt][Aa][Ss][Kk])[\\s_:-]*[0-9]+|[PpWwTt][0-9]+|RED|GREEN|REFACTOR)\\b"
+        }
+    ]
+}

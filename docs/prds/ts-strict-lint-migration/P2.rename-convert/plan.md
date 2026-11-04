@@ -160,7 +160,7 @@ expect(files.length).toBeGreaterThan(0)
   1. (사용자) 서브모듈을 `dd5bb4d`로 갱신하고 `pnpm --dir sas-devc install --frozen-lockfile`, 이어서 저장소 루트에서 `./sas-devc/install.sh typescript`. 보호 파일을 덮어쓰고 서브모듈 git 이 소유자 문제로 막혀 있어 에이전트가 대신하지 않는다.
   2. 결과 검토: `.claude/`·`.devcontainer/`·`.codex/`·`AGENTS.md`·`harness/common-*` 변경 목록. 저장소 고유 내용이 덮였으면 사용자에게 보고한다.
   3. (사용자) 설치 결과를 먼저 stage 한 뒤, 작업 트리의 `harness/common-hooks/config/protectedPaths.json`에서 `**/harness/**` 항목을 뺀다. 인덱스에는 원본이 남고 해제분은 **커밋하지 않는다.** `common-hooks`·`common-scripts` 보호 항목은 유지한다.
-  4. (사용자) `.prettierignore`에 `harness/common-ts`, `harness/common-hooks`, `harness/common-scripts` 추가. `blocked-edit-fallback` 절차를 따른다.
+  4. (사용자) `.prettierignore`에 `harness/common-*` 3개와 설치가 관리하는 `.claude`·`.codex`·`.devcontainer` 추가. sas-devc 는 세미콜론을 써서 우리 포맷과 다르고, 맞춰도 다음 설치가 되돌린다. `blocked-edit-fallback` 절차를 따른다.
   5. `.gitignore`에 `!harness/common-ts/dist/` 추가. `dist`가 무시되므로 이대로면 CI·다른 클론에 패키지 빌드 결과가 없다.
   6. `tsconfig.json`에서 `harness/common-*` 제외. 서브모듈을 커밋에 포함한다.
   7. `package.json`: `engines.node`를 `>=24.15.0`으로, `pnpm add -D`로 `harness/common-ts`를 연결하고 lockfile 을 함께 커밋한다. `pnpm-workspace.yaml` 주석의 하한도 고친다.

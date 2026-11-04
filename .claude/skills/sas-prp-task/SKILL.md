@@ -1,6 +1,6 @@
 ---
 name: sas-prp-task
-description: 특정 phase 의 RGR(RED/GREEN/REFACTOR) 구현 + PRD 반영을 책임진다. plan.md 가 존재하고 사용자가 phase 구현을 요청할 때 호출. PRP 플로우 3단계. RED·GREEN·REFACTOR 는 `sas-tdd-implement` 스킬에 단계별로 위임하고, GREEN 과 REFACTOR 뒤마다 sas-audit-code 스킬로 감사한 뒤, plan 누적 변경을 PRD 에 반영하며 phase Status 를 complete 로 전이한다. REFACTOR 는 phase 의 GREEN 이 모두 끝난 뒤 한 번이다.
+description: 특정 phase 의 RGR 구현과 PRD 반영을 책임진다. plan.md 가 존재하고 사용자가 phase 구현을 요청할 때 호출. GREEN 뒤에는 회귀 없이 mini 감사, phase 당 한 번의 REFACTOR 뒤에는 규모·복잡도에 따라 mini/full 감사와 전체 단위·통합 회귀를 수행한다. plan 누적 변경을 PRD에 반영하고 phase를 complete로 전이한다.
 allowed-tools: Read Edit Bash Skill Agent AskUserQuestion
 ---
 
@@ -29,16 +29,24 @@ REFACTOR 를 한 번 한 뒤, plan 의 누적 변경을 PRD 에 반영하고 pha
 
 ## 책임 경계
 
-| 주체              | 담당                                                                     | 비고           |
-| ----------------- | ------------------------------------------------------------------------ | -------------- |
-| sas-tdd-implement | RED·GREEN·REFACTOR. 위임 우선순위·폴백은 내부 규정을 따른다              | 커밋 불가      |
-| sas-audit-code    | audit --mini. GREEN 뒤와 REFACTOR 뒤. 1차 수단·폴백은 내부 규정을 따른다 | 수정·커밋 불가 |
-| Claude            | 검증·판정·커밋·문서 작성·도구 설치 등 코딩과 리뷰 밖의 일                | 위임 금지      |
+| 주체              | 담당                                                                                                 | 비고           |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
+| sas-tdd-implement | RED·GREEN·REFACTOR. 위임 우선순위·폴백은 내부 규정을 따른다                                          | 커밋 불가      |
+| sas-audit-code    | GREEN 뒤 mini 감사, REFACTOR 뒤 mini/full 감사와 전체 단위·통합 회귀. 실행 경로는 내부 규정을 따른다 | 수정·커밋 불가 |
+| Claude            | 검증·판정·커밋·문서 작성·도구 설치 등 코딩과 리뷰 밖의 일                                            | 위임 금지      |
 
 - RED·GREEN·REFACTOR 는 `sas-tdd-implement` 를 `--red`/`--green`/`--refactor` 플래그로 단계마다 호출해 위임한다. 산출 문서 경로는 주지 않는다. GREEN 이후 추가 수정·개선은 `sas-tdd-implement --green --continue` 로 맡긴다. 다음 작업의 RED 와 병렬로 진행할 때는 「작업 간 병렬」을 따른다.
-- audit 은 `sas-audit-code --mini` 로 GREEN 뒤와 REFACTOR 뒤에 하며 스코프를 명시해 넘긴다. GREEN 뒤는 "아직 커밋하지 않은 GREEN 변경", REFACTOR 뒤는 "이 phase 의 plan 커밋(docs(P{num})) 이후의 모든 커밋과 아직 커밋하지 않은 변경. 중간에 낀 chore·fix 포함".
+- audit 스코프는 GREEN 뒤에는 "아직 커밋하지 않은 GREEN 변경", REFACTOR 뒤에는 "이 phase 의 plan 커밋(docs(P{num})) 이후의 모든 커밋과 아직 커밋하지 않은 변경. 중간에 낀 chore·fix 포함"으로 명시한다. 감사 타입과 회귀 값은 「감사·회귀 정책」을 따른다.
 - 외부 도구 없이 롤백할 수 있는 작은 일은 Claude 가 직접 해도 되지만, 애매하면 위임한다.
 - test·lint·typecheck 같은 외부 도구는 코딩 주체가 개발 중에 쓴다.
+
+## 감사·회귀 정책
+
+- RED·GREEN·REFACTOR 개발 중에는 작업과 직접 영향을 받는 관련 테스트만 실행한다. 해당 작업 검증에 필요한 관련 E2E 시나리오도 포함하되, 전체 회귀는 추가 실행하지 않는다.
+- GREEN 뒤에는 `sas-audit-code --mini --regression none`으로 변경을 감사한다.
+- phase의 모든 GREEN과 REFACTOR가 끝나면, 실행 LLM이 phase 전체 변경의 규모·복잡도·영향 범위를 판단해 mini/full을 선택한다. 기본은 mini이며, 변경 범위가 크거나 여러 기능이 얽히거나 공용 구조·설정의 영향이 넓으면 full을 선택할 수 있다. 파일 수만으로 결정하지 않는다. 매번 사용자에게 묻지 않고 선택한 타입과 근거를 보고한다.
+- phase 마지막 감사는 선택한 타입에 `--regression unit-integration`을 붙여 전체 단위·통합 회귀를 실행한다.
+- 회귀 실패·실행 불가가 있으면 원인을 확인하고 수정 또는 환경 정비 후 재검증한다. 구성되지 않은 트랙은 사유를 기록한다. 결함 수정 후에는 관련 테스트와 수정 영향에 따른 회귀 트랙을 재검증하며, 변경 없이 통과한 전체 스위트를 반복 실행하지 않는다. 수정 전 결과로 수정 후 상태를 통과 처리하지 않는다.
 
 ## 루프 (RGR + PRD 반영)
 
@@ -48,15 +56,15 @@ REFACTOR 를 한 번 한 뒤, plan 의 누적 변경을 PRD 에 반영하고 pha
    · 진행할 수 없다고 돌아오면 사용자에게 보고하고 멈춘다.
 2. 커밋 — type=test, scope=P{num}. 본문에 RED 가 돌려준 인계 사항을 싣는다.
 3. `sas-tdd-implement --green` 호출(입력: plan.md + 보조 문서(있으면) + RED 테스트 + RED 커밋 본문의 인계 사항 + 현재 코드) → 프로덕션 코드. 다음 작업의 RED(1번)와 병렬로 진행할 때는 「작업 간 병렬」을 따른다.
-4. sas-audit-code --mini — GREEN 변경 품질 검사. P3 recipe 가 있으면 sas-visual-judge 로 판정한다.
+4. sas-audit-code --mini --regression none — GREEN 변경 품질 검사. P3 recipe 가 있으면 sas-visual-judge 로 판정한다.
 5. 결함이나 P3 미충족이 있으면 `sas-tdd-implement --green --continue` 로 수정·개선을 맡긴다. 필요하면 plan.md 를 고친다. 결함·미충족이 모두 해소될 때까지 4번부터 반복한다.
 6. 커밋 — type=feat, scope=P{num}. plan 을 고쳤으면 사유를 본문에 적는다.
 
 [REFACTOR] (phase 당 한 번. GREEN 이 모두 끝난 뒤)
 7. `sas-tdd-implement --refactor` 호출(범위: 이 phase 의 커밋들이 바꾼 파일 전체. 지킬 규칙: plan.md 의 패턴·컨벤션. 요구 조건: PRD·plan 의 성능·용량 요구와 하네스) → 정리된 코드 + 보고.
 8. 보고 처리 — 「REFACTOR 보고 처리」.
-9. sas-audit-code --mini — 이 phase 에서 생긴 모든 diff 품질 검사(plan 커밋(docs(P{num})) 이후의 모든 커밋과 아직 커밋하지 않은 변경. 중간에 낀 chore·fix 등 phase 밖 커밋 포함).
-10. 결함이 있으면 수정·개선 — 품질 결함은 `sas-tdd-implement --refactor --continue` 로, 정확성·로직 결함은 `sas-tdd-implement --green --continue` 로 맡긴다. 결함이 모두 해소될 때까지 9번부터 반복한다.
+9. 규모·복잡도·영향 범위에 따라 mini/full과 근거를 정하고 sas-audit-code --mini 또는 --full에 --regression unit-integration을 붙여 호출한다. 이 phase의 모든 diff를 감사하고 전체 단위·통합 회귀를 실행한다(스코프는 「책임 경계」 참조).
+10. 결함이 있으면 수정·개선 — 품질 결함은 `sas-tdd-implement --refactor --continue` 로, 정확성·로직 결함은 `sas-tdd-implement --green --continue` 로 맡긴다. 결함이 모두 해소될 때까지 9번의 감사를 반복한다. 회귀는 「감사·회귀 정책」에 따라 수정으로 영향을 받은 트랙을 재실행하고 그에 맞는 --regression 값을 전달한다.
 11. 커밋 — type=refactor, scope=P{num}. 정리 대상이 없으면 커밋을 생략하고 근거를 PRD 반영 커밋 본문에 남긴다.
 
 [PRD 반영 + COMPLETE]
@@ -92,6 +100,7 @@ phase 에 작업이 여럿이면 각 작업이 위 루프의 [RED → GREEN] 을
 - 해당 phase 의 RED·GREEN + REFACTOR(정리 대상이 있을 때) + PRD 반영·complete 커밋 완료.
 - PRD 표 해당 phase Status = `complete`.
 - PRD ↔ plan 일관성 검증 통과.
+- phase 마지막 감사의 mini/full 선택 근거와 결과가 보고됐고, 전체 단위·통합 회귀가 통과했다(구성되지 않은 트랙은 생략 사유 명시). 이후 수정의 영향에 따른 재검증도 완료됐다.
 
 ## 후속
 
@@ -159,10 +168,10 @@ PRP-Auto: true
 ## 용어
 
 - **plan.md**: phase 의 구현 방법(HOW).
-- **audit --mini**: `sas-audit-code --mini`. 스코프는 「책임 경계」의 audit 항목을 따른다.
+- **phase 감사**: `sas-audit-code`에 감사 타입과 회귀 값을 명시해 호출한다. 스코프는 「책임 경계」, 타입·회귀는 「감사·회귀 정책」을 따른다.
 
 ## 외부 의존
 
 - Skill `sas-tdd-implement` (`.claude/skills/sas-tdd-implement/SKILL.md`).
-- Skill `sas-audit-code` (audit --mini. 내부에서 `/cc-suite:audit` 호출).
+- Skill `sas-audit-code` (mini/full과 회귀 실행 선택. 내부에서 `/cc-suite:audit` 호출).
 - Skill `sas-visual-judge` (P3 판정).

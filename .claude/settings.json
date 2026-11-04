@@ -110,8 +110,28 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/scripts/protect-paths-hook.mjs\"",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/harness/common-hooks/protectPaths.mjs\"",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/harness/common-hooks/protectPush.mjs\"",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/harness/common-hooks/protectCommit.mjs\"",
+            "timeout": 15
           }
         ]
       }

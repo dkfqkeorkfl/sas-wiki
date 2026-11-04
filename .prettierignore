@@ -20,3 +20,12 @@ scripts/__tests__/fixtures/artifact/truncated.json
 # are not part of this repo's commits, and CI does not check submodules out, so formatting them
 # here only dirties the other repository's working tree.
 sas-devc
+
+# Files placed by sas-devc install.sh follow that repository's formatting policy. Reformatting them
+# here would be undone by the next install.
+harness/common-ts
+harness/common-hooks
+harness/common-scripts
+.claude
+.codex
+.devcontainer

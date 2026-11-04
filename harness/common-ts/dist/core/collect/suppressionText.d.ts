@@ -1,0 +1,15 @@
+import type { ValidationResult } from '../pure/result.js';
+import { type RawSuppressionOccurrence, type SuppressionComment } from '../pure/suppressionMarkers.js';
+export interface SuppressionTextInput {
+    file: string;
+    source: string;
+    /**
+     * Parser-confirmed comments with affected spans for JS, TS, and CSS source.
+     */
+    comments?: SuppressionComment[];
+    testFiles?: string[];
+    projectKind?: 'app' | 'library';
+    forbiddenTypes?: string[];
+}
+export declare function isSupportedSuppressionTextFile(file: string): boolean;
+export declare function collectSuppressionText(input: SuppressionTextInput): ValidationResult<RawSuppressionOccurrence[]>;

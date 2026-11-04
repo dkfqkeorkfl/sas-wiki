@@ -15,6 +15,8 @@ cache
 
 node_modules
 dist
+# sas-devc 공용 패키지는 빌드 결과를 저장소에 넣어 쓴다. CI 는 이 패키지를 빌드하지 않는다.
+!harness/common-ts/dist/
 dist-ssr
 *.local
 

@@ -146,6 +146,15 @@ argument-hint: (인자 불필요)
 - **판정 기준**: `mcpServers` 엔트리, 필수 환경변수·토큰 설정, 도구 목록 응답 여부. 추정 금지.
 - **특이사항 예**: "MCP 연동되었으나 API 토큰 미설정", "도구 호출 시 401", "OS 의존성 누락".
 
+### Serena 인터페이스 고정
+
+`serena` 가 있으면 프로젝트 `.serena/project.yml` 의 `agent_interface` 를 `tools` 로 설정한다. 값이 이미 `tools` 면 건드리지 않고, 그 밖의 값이면 바꾸고 특이사항에 기록한다.
+
+- 값이 비어 있으면 전역 설정(`~/.serena/serena_config.yml`)을 따른다. `serena init` 이 만든 전역 값은 `REPL` 일 수 있다.
+- `REPL` 은 `serena_repl` 도구 하나로 Python 코드를 실행한다. 도구 단위로 걸리는 경로 보호 훅과 권한 규칙이 코드 안의 파일 접근을 통제하지 못하므로, 도구별로 호출이 갈라지는 `tools` 로 고정한다.
+- 서브에이전트 정의가 `mcp__serena__find_symbol` 같은 개별 심볼 도구를 선언하므로, 이 도구들이 노출되는 `tools` 여야 한다.
+- 인터페이스는 MCP 서버 시작 시점에 고정되므로, 변경 뒤 Claude Code·Codex 를 재시작하도록 안내한다.
+
 ## 8. effort + ECC 모드 표시
 
 - **effort**: `settings.json` 의 `effortLevel` 값.

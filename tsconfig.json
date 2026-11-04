@@ -35,5 +35,7 @@
     "vitest.harness.config.js",
     "eslint.config.ts",
     "eslint.untyped.config.ts"
-  ]
+  ],
+  // sas-devc 가 배치한 공용 하네스는 자체 빌드·검증을 거친 산출물이다.
+  "exclude": ["harness/common-ts", "harness/common-hooks", "harness/common-scripts"]
 }
