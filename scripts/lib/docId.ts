@@ -13,6 +13,12 @@ export const DOC_ID_PATTERN =
 
 const DOC_ID_RE = new RegExp(DOC_ID_PATTERN, 'u')
 
+declare const docIdBrand: unique symbol
+
+export type DocId = string & { readonly [docIdBrand]: true }
+
+export type DocIdJudgment = 'ok' | 'unregistered' | 'damaged' | 'changed'
+
 /**
  * frontmatter 최상위 `id` 줄. 캡처 그룹 1 이 콜론 뒤 원시 값이다.
  *
@@ -23,7 +29,7 @@ const DOC_ID_RE = new RegExp(DOC_ID_PATTERN, 'u')
 export const DOC_ID_FIELD = /^id\s*:([\s\S]*)$/u
 
 /** 값이 문서 id 형식인가. 형식만 본다 — 다른 문서와의 중복 여부는 판단하지 않는다. */
-export function isDocId(value) {
+export function isDocId(value: unknown): value is DocId {
   return typeof value === 'string' && DOC_ID_RE.test(value)
 }
 
@@ -40,10 +46,9 @@ export function isDocId(value) {
  * | `damaged` | 후가 비었거나 UUIDv7 이 아닌데, 전은 유효했다 |
  * | `changed` | 전·후 모두 UUIDv7 인데 다르다 |
  *
- * @param {[unknown, unknown]} change [전, 후]
- * @returns {'ok' | 'unregistered' | 'damaged' | 'changed'}
+ * @param change [전, 후]
  */
-export function judgeDocId([before, after]) {
+export function judgeDocId([before, after]: readonly [unknown, unknown]): DocIdJudgment {
   const registered = isDocId(before)
   if (!isDocId(after)) return registered ? 'damaged' : 'unregistered'
   return registered && before !== after ? 'changed' : 'ok'
@@ -52,13 +57,13 @@ export function judgeDocId([before, after]) {
 /**
  * 두 번 이상 쓰인 id 와 그 항목들. 문자열 id 만 센다 — 형식은 보지 않는다(형식은 `isDocId`).
  *
- * @template T
- * @param {T[]} items
- * @param {(item: T) => unknown} getId
- * @returns {Map<string, T[]>} id → 항목(입력 순서). 처음 나온 순서대로 담는다
+ * @returns id → 항목(입력 순서). 처음 나온 순서대로 담는다
  */
-export function findDuplicateIds(items, getId) {
-  const itemsById = new Map()
+export function findDuplicateIds<T>(
+  items: readonly T[],
+  getId: (item: T) => unknown,
+): Map<string, T[]> {
+  const itemsById = new Map<string, T[]>()
   for (const item of items) {
     const id = getId(item)
     if (typeof id !== 'string') continue

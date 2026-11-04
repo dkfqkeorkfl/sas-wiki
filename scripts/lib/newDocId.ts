@@ -7,6 +7,6 @@ import { v7 as uuidv7 } from 'uuid'
  * 패키지를 로드하지 않는다는 계약이 있다(`serving.cost-profile.test.mjs`). 발급은 커밋 직전 훅만
  * 하므로 `uuid` 는 이 모듈에만 둔다.
  */
-export function newDocId() {
+export function newDocId(): string {
   return uuidv7()
 }

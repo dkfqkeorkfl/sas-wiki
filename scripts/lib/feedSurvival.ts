@@ -1,9 +1,39 @@
-export const FEED_REF_REASONS = ['deleted', 'draft-excluded', 'invalid-excluded', 'unresolved']
+export const FEED_REF_REASONS = [
+  'deleted',
+  'draft-excluded',
+  'invalid-excluded',
+  'unresolved',
+] as const
 
-export function judgeFeedSurvival({ importance, refs }) {
+export type FeedRefReason = (typeof FEED_REF_REASONS)[number]
+
+export interface FeedSurvivalRef {
+  id?: string | null | undefined
+  reason?: FeedRefReason | null | undefined
+}
+
+interface FeedSurvivalInput {
+  importance: string
+  refs?: readonly FeedSurvivalRef[] | null | undefined
+}
+
+interface FeedSurvivalCounters {
+  deleted: number
+  draftExcluded: number
+  invalidExcluded: number
+  unresolved: number
+}
+
+export interface FeedSurvivalResult {
+  counters: FeedSurvivalCounters
+  docs: { id: string }[]
+  feedSurvives: boolean
+}
+
+export function judgeFeedSurvival({ importance, refs }: FeedSurvivalInput): FeedSurvivalResult {
   const counters = { deleted: 0, draftExcluded: 0, invalidExcluded: 0, unresolved: 0 }
-  const seen = new Set()
-  const docs = []
+  const seen = new Set<string>()
+  const docs: { id: string }[] = []
 
   for (const ref of refs ?? []) {
     if (ref.id !== null && ref.id !== undefined) {
@@ -19,7 +49,7 @@ export function judgeFeedSurvival({ importance, refs }) {
     else if (ref.reason === 'unresolved') counters.unresolved += 1
   }
 
-  let feedSurvives
+  let feedSurvives: boolean
   if (docs.length > 0) feedSurvives = true
   else if (importance === 'fix') feedSurvives = false
   else if (counters.draftExcluded > 0) feedSurvives = false

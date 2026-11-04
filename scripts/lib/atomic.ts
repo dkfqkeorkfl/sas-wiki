@@ -1,8 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function classifyFsError(code) {
-  const retryable = new Set(['EPERM', 'EACCES', 'EBUSY'])
+interface AtomicWriteOptions {
+  mode?: number | undefined
+  retryBudgetMs?: number | undefined
+  retries?: number | undefined
+}
+
+interface RenameRetryOptions {
+  retryBudgetMs: number
+  retries: number
+}
+
+export function classifyFsError(code: unknown): 'retry' | 'fatal' {
+  const retryable = new Set<unknown>(['EPERM', 'EACCES', 'EBUSY'])
   return retryable.has(code) ? 'retry' : 'fatal'
 }
 
@@ -32,10 +43,10 @@ export function classifyFsError(code) {
  * 교체할 때 원래 권한을 지키려면 호출부가 그 권한을 넘긴다.
  */
 export function writeFileAtomic(
-  finalPath,
-  contents,
-  { mode, retryBudgetMs = 500, retries = 5 } = {},
-) {
+  finalPath: string,
+  contents: string | NodeJS.ArrayBufferView,
+  { mode, retryBudgetMs = 500, retries = 5 }: AtomicWriteOptions = {},
+): void {
   const dir = path.dirname(finalPath)
   fs.mkdirSync(dir, { recursive: true })
   // 대상 이름을 넣지 않는다 — 넣으면 한 경로 성분 길이 한도(보통 255바이트) 근처의 긴 이름에서 임시
@@ -45,7 +56,7 @@ export function writeFileAtomic(
     `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
   )
 
-  let fd
+  let fd: number | undefined
   try {
     fd = fs.openSync(tmp, 'wx')
     // `open` 의 mode 인자는 umask 에 깎이므로 연 뒤에 맞춘다.
@@ -73,7 +84,7 @@ export function writeFileAtomic(
 }
 
 /** rename 이 바꾼 디렉토리 엔트리 자체를 fsync 한다 — 파일 fsync 만으로는 그 변경이 진다(위 참조). */
-function fsyncDirSync(dir) {
+function fsyncDirSync(dir: string) {
   const dirFd = fs.openSync(dir, 'r')
   try {
     fs.fsyncSync(dirFd)
@@ -82,7 +93,11 @@ function fsyncDirSync(dir) {
   }
 }
 
-function renameWithRetry(tmp, finalPath, { retryBudgetMs, retries }) {
+function renameWithRetry(
+  tmp: string,
+  finalPath: string,
+  { retryBudgetMs, retries }: RenameRetryOptions,
+) {
   const start = Date.now()
   let attempt = 0
   for (;;) {
@@ -107,7 +122,7 @@ function renameWithRetry(tmp, finalPath, { retryBudgetMs, retries }) {
  * 유지" 원칙을 어기지 않는다 — 아무도 `Atomics.notify` 를 부르지 않으므로 항상 `ms` 만큼 기다린 뒤
  * `'timed-out'` 으로 돌아온다(그 반환값은 쓰지 않는다 — 대기 자체가 목적이다).
  */
-function sleep(ms) {
+function sleep(ms: number) {
   // `NaN` 을 걸러야 한다 — `Atomics.wait(…, NaN)` 은 스펙상 즉시 timeout 이 아니라 **무한 대기**다
   //   (실측: 5초 강제종료까지 반환 없음). 지금은 산술상 NaN 이 될 호출부가 없지만, 예산·재시도 수가
   //   나중에 CLI 플래그로 열리면 그 순간 조용한 프로세스 hang 이 된다.

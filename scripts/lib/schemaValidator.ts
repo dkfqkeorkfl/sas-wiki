@@ -1,23 +1,54 @@
 import fs from 'node:fs'
 
-export function loadSchema(schemaPath) {
+export interface JsonSchema {
+  [keyword: string]: unknown
+  $ref?: string | undefined
+  $defs?: Record<string, JsonSchemaValue> | undefined
+  definitions?: Record<string, JsonSchemaValue> | undefined
+  type?: string | readonly string[] | undefined
+  const?: unknown
+  enum?: readonly unknown[] | undefined
+  pattern?: string | undefined
+  format?: string | undefined
+  minimum?: number | undefined
+  minLength?: number | undefined
+  items?: JsonSchemaValue | undefined
+  required?: readonly string[] | undefined
+  properties?: Record<string, JsonSchemaValue> | undefined
+  additionalProperties?: JsonSchemaValue | undefined
+  anyOf?: readonly JsonSchemaValue[] | undefined
+  allOf?: readonly JsonSchemaValue[] | undefined
+  if?: JsonSchemaValue | undefined
+  then?: JsonSchemaValue | undefined
+  else?: JsonSchemaValue | undefined
+  discriminator?: string | undefined
+}
+
+export type JsonSchemaValue = JsonSchema | boolean
+
+export function loadSchema(schemaPath: string): unknown {
   return JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
 }
 
-export function validateItem(data, schema, label) {
-  const errors = []
+export function validateItem(data: unknown, schema: JsonSchemaValue, label?: string): string[] {
+  const errors: string[] = []
   validateAgainstSchema(data, schema, errors, label ?? '$', schema)
   return errors
 }
 
-function checkType(value, typeSpec, errors, fieldPath) {
+function checkType(
+  value: unknown,
+  typeSpec: string | readonly string[],
+  errors: string[],
+  fieldPath: string,
+) {
   const types = Array.isArray(typeSpec) ? typeSpec : [typeSpec]
   if (!types.some((type) => typeMatches(value, type))) {
     errors.push(`${fieldPath}: 타입 불일치(기대: ${types.join('|')})`)
   }
 }
 
-function isPlainObject(value) {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -31,11 +62,11 @@ function isPlainObject(value) {
  * 그 필드가 없는 불일치가 생긴다(재현됨·보안). ES2022 의 `Object.hasOwn(obj, prop)` 이 이 판정의
  * 표준 대체제다(MDN `Object.hasOwn()`: "상속된 프로퍼티에 대해서는 false 를 반환합니다").
  */
-function hasOwnField(data, key) {
+function hasOwnField(data: object, key: PropertyKey) {
   return Object.hasOwn(data, key)
 }
 
-function matchesCondition(data, condition) {
+function matchesCondition(data: unknown, condition: JsonSchemaValue) {
   if (!isPlainObject(data)) return false
   if (condition.required) {
     for (const req of condition.required)
@@ -59,15 +90,15 @@ function matchesCondition(data, condition) {
  * 재귀 구조(summary 의 `tree` 노드)는 `$ref` 없이는 표현할 수 없다 — 인라인 몇 단계로 때우면
  * 그 깊이를 넘는 폴더가 무검증이 된다. 외부 URI 는 지원하지 않는다(의존성 0 유지).
  */
-function resolveRef(schema, root) {
+function resolveRef(schema: JsonSchemaValue, root: JsonSchemaValue) {
   let current = schema
-  const seen = new Set()
+  const seen = new Set<string>()
   while (isPlainObject(current) && typeof current.$ref === 'string') {
     const ref = current.$ref
     if (seen.has(ref)) throw new Error(`순환 $ref: ${ref}`)
     seen.add(ref)
     if (!ref.startsWith('#/')) throw new Error(`지원하지 않는 $ref(로컬만 허용): ${ref}`)
-    let target = root
+    let target: unknown = root
     for (const segment of ref.slice(2).split('/')) {
       target = target?.[segment.replaceAll('~1', '/').replaceAll('~0', '~')]
     }
@@ -77,7 +108,7 @@ function resolveRef(schema, root) {
   return current
 }
 
-function typeMatches(value, type) {
+function typeMatches(value: unknown, type: unknown) {
   if (type === 'null') return value === null
   if (type === 'string') return typeof value === 'string'
   if (type === 'integer') return typeof value === 'number' && Number.isInteger(value)
@@ -91,7 +122,13 @@ function typeMatches(value, type) {
   return false
 }
 
-function validateAgainstSchema(data, rawSchema, errors, fieldPath = '$', root = rawSchema) {
+function validateAgainstSchema(
+  data: unknown,
+  rawSchema: JsonSchemaValue,
+  errors: string[],
+  fieldPath = '$',
+  root = rawSchema,
+): void {
   // JSON Schema 2020-12 §4.3.2 boolean 스키마: `true` 는 이 위치의 모든 값이 유효하다는 뜻이고(아래
   // 검사들이 boolean 값엔 없는 프로퍼티를 조회해 자연히 통과한다), `false` 는 **어떤 값도 유효하지
   // 않다**는 뜻이다. 이 검증기는 객체 형태 스키마만 순회하므로 `false` 를 여기서 막지 않으면
@@ -173,7 +210,7 @@ function validateAgainstSchema(data, rawSchema, errors, fieldPath = '$', root = 
   //   상태이고, 그것은 스키마 계층의 결속을 조용히 비운다(feeds 의 `nextCursor` 가 그 자리다).
   if (Array.isArray(schema.anyOf)) {
     const branchErrors = schema.anyOf.map((branch) => {
-      const probe = []
+      const probe: string[] = []
       validateAgainstSchema(data, branch, probe, fieldPath, root)
       return probe
     })

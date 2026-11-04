@@ -13,8 +13,10 @@
 //   판정 경로가 이 파일을 정적으로 물기 때문이고, 그 경로에 파싱·렌더 툴체인이 들어오는 것을
 //   `serving.costProfile.test.ts`(IG1′·IG6′)가 인자 오류 실행의 로드 관측으로 막는다.
 
+export type Env = 'dev' | 'prod'
+
 /** `--env` 로 받을 수 있는 값. 순서가 곧 안내 문구의 순서다. */
-const ALLOWED = ['dev', 'prod']
+const ALLOWED: readonly unknown[] = ['dev', 'prod'] satisfies readonly Env[]
 
 /**
  * 열거에 없는 값이면 **표준 문구**를, 유효하면 `null` 을 돌려준다.
@@ -26,10 +28,10 @@ const ALLOWED = ['dev', 'prod']
  * 로 부르면 거절 문구가 난다 — CLI 기본값이 그 차이를 가린다). 빈 문자열은 오타다(`--env=` 는 값을
  * 준 것이다) — 미지정과 섞이지 않도록 여기서 걸러 낸다(EV7).
  *
- * @param {unknown} value `--env` 로 실제로 들어온 값
- * @returns {string|null} 거절 사유 문구 · 유효하면 null
+ * @param value `--env` 로 실제로 들어온 값
+ * @returns 거절 사유 문구 · 유효하면 null
  */
-export function envEnumError(value) {
+export function envEnumError(value: unknown): string | null {
   if (ALLOWED.includes(value)) return null
   return `알 수 없는 --env 값: ${JSON.stringify(value)} — ${ALLOWED.join('|')} 만 허용합니다`
 }

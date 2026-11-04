@@ -1,4 +1,5 @@
 import { defaultSchema } from 'rehype-sanitize'
+import type { Options } from 'rehype-sanitize'
 
 /**
  * rehype-sanitize allowlist — GitHub 기본 스키마를 **위키링크·heading id 계약 보존**에 필요한
@@ -14,14 +15,18 @@ import { defaultSchema } from 'rehype-sanitize'
 // className 항목이 둘이면 첫(제약) 항목이 이겨 wiki-link 가 걸러진다 → 하나로 **병합**한다.
 const defaultAttrs = defaultSchema.attributes ?? {}
 const defaultAAttrs = defaultAttrs.a ?? []
+type ClassNameAttribute = Exclude<(typeof defaultAAttrs)[number], string> & { 0: 'className' }
+
 const aWithoutClassName = defaultAAttrs.filter(
   (entry) => !(Array.isArray(entry) && entry[0] === 'className'),
 )
 const defaultAClassNames = (
-  defaultAAttrs.find((entry) => Array.isArray(entry) && entry[0] === 'className') ?? ['className']
+  defaultAAttrs.find(
+    (entry): entry is ClassNameAttribute => Array.isArray(entry) && entry[0] === 'className',
+  ) ?? ['className']
 ).slice(1)
 
-export const sanitizeSchema = {
+export const sanitizeSchema: Options = {
   ...defaultSchema,
   attributes: {
     ...defaultAttrs,
