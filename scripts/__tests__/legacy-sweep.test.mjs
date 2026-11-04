@@ -79,7 +79,7 @@ const legacySubjectRe = (prefix) => new RegExp(`^${prefix}: `)
 /** Tier P = 프로덕션 소스(`scripts/**\/*.mjs` − `__tests__`). **주석까지** 문다(LS1). */
 const isProductionSource = (rel) =>
   rel.startsWith('scripts/') &&
-  rel.endsWith('.mjs') &&
+  /\.(?:mjs|ts)$/u.test(rel) &&
   !rel.includes('__tests__/') &&
   !rel.startsWith('scripts/test-utils/')
 
@@ -331,7 +331,7 @@ describe('레거시 스윕 — 코퍼스 비공허 (LS0 · H3)', () => {
     const { files } = listTracked(REPO_ROOT)
 
     expect(files.length).toBeGreaterThanOrEqual(150)
-    expect(files.filter((rel) => rel.endsWith('.mjs')).length).toBeGreaterThanOrEqual(60)
+    expect(files.filter((rel) => /\.(?:mjs|ts)$/u.test(rel)).length).toBeGreaterThanOrEqual(60)
     expect(files).toContain('README.md')
     expect(files).toContain('scripts/lib/feed.mjs')
   })

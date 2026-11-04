@@ -408,13 +408,15 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     const anchor = await import(new URL('../lib/payloads.mjs', import.meta.url).href)
     expect(typeof anchor.buildSummary, 'payloads.mjs 앵커').toBe('function')
 
-    const outcome = await import(new URL('../lib/fingerprint.mjs', import.meta.url).href).then(
-      () => ({ resolved: true }),
-      (error) => ({ code: error?.code, resolved: false }),
-    )
+    for (const ext of ['mjs', 'ts']) {
+      const outcome = await import(new URL(`../lib/fingerprint.${ext}`, import.meta.url).href).then(
+        () => ({ resolved: true }),
+        (error) => ({ code: error?.code, resolved: false }),
+      )
 
-    expect(outcome.resolved, 'scripts/lib/fingerprint.mjs 가 아직 살아 있다').toBe(false)
-    expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
+      expect(outcome.resolved, `scripts/lib/fingerprint.${ext} 가 아직 살아 있다`).toBe(false)
+      expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
+    }
   })
 
   it('MD2: 그 모듈의 전용 테스트 2파일이 추적 목록에 없다', () => {
@@ -425,14 +427,16 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
 
     const orphans = [
       'scripts/lib/__tests__/fingerprint.test.mjs',
+      'scripts/lib/__tests__/fingerprint.test.ts',
       'scripts/lib/__tests__/fingerprint.suppression-independent.test.mjs',
+      'scripts/lib/__tests__/fingerprint.suppression-independent.test.ts',
     ].filter((rel) => files.includes(rel))
     expect(orphans, '삭제된 모듈의 전용 테스트가 남아 있다').toEqual([])
   })
 
   it('MD3: `scripts/**/*.mjs` 중 그 내장 모듈을 여는 파일이 0개다', () => {
     const { files } = listTracked(REPO_ROOT)
-    const mjs = files.filter((rel) => rel.startsWith('scripts/') && rel.endsWith('.mjs'))
+    const mjs = files.filter((rel) => rel.startsWith('scripts/') && /\.(?:mjs|ts)$/u.test(rel))
     expect(mjs.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
 
     // 앵커 ②: 같은 스캐너가 **살아 있는** 내장 모듈은 실제로 여럿 관측한다.

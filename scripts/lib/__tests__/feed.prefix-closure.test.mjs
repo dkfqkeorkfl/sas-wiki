@@ -38,7 +38,7 @@ function productionSources() {
   const sources = new Map()
   for (const dir of ['scripts', 'scripts/lib']) {
     for (const name of readdirSync(path.join(REPO_ROOT, dir))) {
-      if (!name.endsWith('.mjs')) continue
+      if (!/\.(?:mjs|ts)$/u.test(name)) continue
       const rel = `${dir}/${name}`
       sources.set(rel, readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
     }

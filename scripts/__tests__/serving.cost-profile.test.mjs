@@ -164,7 +164,7 @@ function productionSources() {
         continue
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith('.mjs')) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && /\.(?:mjs|ts)$/u.test(entry.name)) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
     }
   }
   return chunks.join('\n')
@@ -179,7 +179,7 @@ function testSources() {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith('.mjs')) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && /\.(?:mjs|ts)$/u.test(entry.name)) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
     }
   }
   return chunks.join('\n')

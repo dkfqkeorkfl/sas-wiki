@@ -134,7 +134,9 @@ function splitStepsOutsideQuotes(command) {
 function retargetVault(rawCommand, vault) {
   return splitStepsOutsideQuotes(rawCommand)
     .map((step) =>
-      /scripts\/[\w.-]+\.mjs/u.test(step) ? `${step.trim()} --vault ${quote(vault)}` : step.trim(),
+      /scripts\/[\w.-]+\.(?:mjs|ts)\b/u.test(step)
+        ? `${step.trim()} --vault ${quote(vault)}`
+        : step.trim(),
     ) // prettier-ignore
     .join(' && ')
 }

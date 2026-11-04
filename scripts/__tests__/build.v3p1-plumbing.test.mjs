@@ -38,7 +38,7 @@ const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
  * 적으면 RN3 의 `scripts/**` 스코프가 **이 파일 자신**을 물어 영원히 red 가 되고, 그 red 의 "수리" 가
  * 자기 제외다(규범 H · `helpers/dead-value-tokens.mjs` 와 같은 이유).
  */
-const OLD_MODULE = ['valid', 'ate.mjs'].join('')
+const OLD_MODULE = ['valid', 'ate'].join('')
 
 const summaryArtifact = (vault, env) => path.join(vault, 'cache', `summary.${env}.json`)
 const feedsArtifact = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
@@ -73,13 +73,17 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
 
   it('RN2: 옛 이름은 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // RN1 이 짝이다 — 둘 중 하나만 두면 "경로 오타로 통과" 를 배제하지 못한다.
-    const outcome = await import(new URL(`../lib/${OLD_MODULE}`, import.meta.url).href).then(
-      () => ({ resolved: true }),
-      (error) => ({ code: error?.code, resolved: false }),
-    )
+    for (const ext of ['mjs', 'ts']) {
+      const outcome = await import(
+        new URL(`../lib/${OLD_MODULE}.${ext}`, import.meta.url).href
+      ).then(
+        () => ({ resolved: true }),
+        (error) => ({ code: error?.code, resolved: false }),
+      )
 
-    expect(outcome.resolved, `scripts/lib/${OLD_MODULE} 가 아직 살아 있다`).toBe(false)
-    expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
+      expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${ext} 가 아직 살아 있다`).toBe(false)
+      expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
+    }
   })
 })
 
@@ -110,7 +114,7 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
 
       expect(raw, `${name} 이 '||' 로 실패를 삼킨다`).not.toContain('||')
       const steps = raw.split('&&').map((step) => step.trim())
-      const ordered = steps.map((step) => step.match(/scripts\/([\w.-]+)\.mjs/u)?.[1])
+      const ordered = steps.map((step) => step.match(/scripts\/([\w.-]+)\.(?:mjs|ts)/u)?.[1])
 
       expect(ordered, `${name} 에 인식할 수 없는 셸 스텝이 있다`).toEqual(CHAIN_ORDER)
       expect(raw, `${name} 은 && 로 잇는다`).toContain('&&')

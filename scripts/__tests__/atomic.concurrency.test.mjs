@@ -24,8 +24,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from './helpers/tmp-git-vault.mjs'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const DRIVER = path.join(HERE, 'helpers', 'atomic-stress.mjs')
+const DRIVER = fileURLToPath(new URL('./helpers/atomic-stress.mjs', import.meta.url))
 
 const GENERATIONS = 40
 

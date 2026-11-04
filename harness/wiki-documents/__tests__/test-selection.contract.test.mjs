@@ -7,7 +7,7 @@ import { commandArgs, repoRoot, runVitest, withProbe } from '../../test-utils/vi
 function testFiles(dir) {
   return readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
     const file = `${dir}/${entry.name}`
-    return entry.isDirectory() ? testFiles(file) : file.endsWith('.test.mjs') ? [file] : []
+    return entry.isDirectory() ? testFiles(file) : /\.test\.(?:mjs|ts)$/u.test(file) ? [file] : []
   })
 }
 

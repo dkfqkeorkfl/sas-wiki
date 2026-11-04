@@ -143,7 +143,9 @@ describe('배관 — `usage()` 는 현재형 지시다 (PL17 🔴RED)', () => {
     expect(run.signal).toBeNull()
     expect(run.status).toBe(1)
 
-    const guided = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.match(/Usage:\s*node\s+(\S+\.mjs)/u)
+    const guided = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.match(
+      /Usage:\s*node\s+(\S+\.(?:mjs|ts))/u,
+    )
     expect(guided, 'CLI `--help` 출력에서 `node <path>` 를 못 찾았다').not.toBeNull()
 
     expect(

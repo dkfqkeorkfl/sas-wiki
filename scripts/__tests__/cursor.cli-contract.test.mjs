@@ -350,7 +350,8 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   function productionSources() {
     const { files } = listTracked(REPO_ROOT)
     return files.filter(
-      (rel) => rel.startsWith('scripts/') && rel.endsWith('.mjs') && !rel.includes('__tests__/'),
+      (rel) =>
+        rel.startsWith('scripts/') && /\.(?:mjs|ts)$/u.test(rel) && !rel.includes('__tests__/'),
     )
   }
 
