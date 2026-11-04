@@ -36,7 +36,7 @@ const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
  *
  * RN2 는 옛 경로를 실제로 import 해 봐야 하고 RN3 은 그 경로가 리포에서 0건임을 훑는다. 리터럴로
  * 적으면 RN3 의 `scripts/**` 스코프가 **이 파일 자신**을 물어 영원히 red 가 되고, 그 red 의 "수리" 가
- * 자기 제외다(규범 H · `helpers/dead-value-tokens.mjs` 와 같은 이유).
+ * 자기 제외다(규범 H · `dead-values.guard.test.mjs` 의 TOKEN_PARTS 와 같은 이유).
  */
 const OLD_MODULE = ['valid', 'ate'].join('')
 

@@ -19,7 +19,7 @@
 // 규범 A: 픽스처의 `schemaVersion`·`env` 기대값은 전부 **리터럴**이다. 프로덕션
 //   상수에서 유도하면 상수와 픽스처가 함께 드리프트해 완전히 공허해진다. 그 대가는 **RD10** 이 갚는다
 //   (픽스처 ↔ 코드 상수 대조 — 픽스처를 장식이 아니게 만드는 유일한 고리).
-import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,11 +28,71 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { buildSummary } from '../payloads.mjs'
 import { cleanup } from '../../__tests__/helpers/tmp-git-vault.mjs'
-import {
-  artifactFixturePath,
-  copyArtifactFixture,
-  readArtifactFixtureText,
-} from '../../__tests__/helpers/artifact-fixtures.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ARTIFACT_FIXTURE_DIR = path.join(HERE, '..', '__fixtures__', 'artifact')
+
+// 커밋된 **적대적** 아티팩트 픽스처 로더 (D-E · R4).
+//
+// 왜 tmp 생성이 아니라 **커밋된 파일**인가(R4): 미래의 두 번째 언어 소비자(Rust)가 같은 바이트로
+//   같은 판정을 내는지 대조할 기준이 필요하다(F-23). 런타임에 조립하면 그 기준이 사라진다.
+//   JSON-Schema-Test-Suite 패턴 — 소비자가 이미 이 리포를 서브모듈로 갖고 있어 새 메커니즘이 0 이다.
+//
+// ★ `truncated.json` 은 **실제로 `JSON.parse` 를 깨뜨린다**(문자열 한가운데서 절단). 유효 JSON 을
+//   "절단" 이라 부르면 RD2 는 장식이다(plan Task 4 GOTCHA). 그래서 이 로더는 **파싱하지 않는 통로**
+//   (`readArtifactFixtureText`)를 반드시 함께 제공한다.
+
+/**
+ * `target` 이 `base` 안쪽(자기 자신 포함)인지 확인하고 절대경로를 돌려준다. 벗어나면 **throw**다
+ * 문자열 `startsWith` 만 쓰면 `<base>-evil` 같은 형제 디렉토리가 접두어로 통과한다 — 그래서 경계 뒤에 구분자를 강제한다.
+ */
+function assertContained(base, target, label) {
+  const resolvedBase = path.resolve(base)
+  const resolvedTarget = path.resolve(target)
+  const contained =
+    resolvedTarget === resolvedBase || resolvedTarget.startsWith(resolvedBase + path.sep)
+  if (!contained) {
+    throw new Error(
+      `[containment] ${label} 이 기준 디렉토리 밖을 가리킨다: ${resolvedTarget} (기준: ${resolvedBase})`,
+    )
+  }
+  return resolvedTarget
+}
+
+/** 픽스처 절대 경로. 존재 여부는 확인하지 않는다(부재도 스펙이 관측할 사실이다). `name` 에 `..` 가
+ *  섞여 `ARTIFACT_FIXTURE_DIR` 밖을 가리키면 throw(containment). */
+function artifactFixturePath(name) {
+  return assertContained(
+    ARTIFACT_FIXTURE_DIR,
+    path.join(ARTIFACT_FIXTURE_DIR, name),
+    'artifactFixturePath(name)',
+  )
+}
+
+/** 픽스처 **바이트**(utf8 텍스트). 파싱하지 않는다 — `truncated.json` 은 파싱되지 않는 것이 계약이다. */
+function readArtifactFixtureText(name) {
+  return readFileSync(artifactFixturePath(name), 'utf8')
+}
+
+/**
+ * 픽스처를 **tmp 로 복사**해 경로를 돌려준다.
+ *
+ * 권한 변조(RD8 EACCES) 같은 파괴적 관측은 커밋된 원본에 하면 안 된다 — 워킹트리가 더러워지고
+ * 다음 케이스가 그 잔재를 본다. 복사본에만 한다.
+ *
+ * `destName` 에 `..` 가 섞여 `destDir` 밖을 가리키면 throw(containment) — 호출부가 준 `destDir`
+ * 자체는 신뢰하고(그 경계 안이면 허용), `destName` 이 그 경계를 벗어나는 것만 막는다.
+ */
+function copyArtifactFixture(name, destDir, destName = name) {
+  const dest = assertContained(
+    destDir,
+    path.join(destDir, destName),
+    'copyArtifactFixture(destDir, destName)',
+  )
+  mkdirSync(path.dirname(dest), { recursive: true })
+  copyFileSync(artifactFixturePath(name), dest)
+  return dest
+}
 
 const loaded = await import(new URL('../artifact.mjs', import.meta.url).href).catch((error) => ({
   __loadError: error instanceof Error ? error.message : String(error),
@@ -62,7 +122,6 @@ function read(input) {
   return loaded.readArtifact(input)
 }
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
 /**
  * 트립와이어(RD11) 전용 — 소스를 **읽기만** 한다.
  *
@@ -81,7 +140,7 @@ const SERVING_SOURCES = {
 // v3 P1 · D29 — 내부 wire 계약 번호를 **1 로 리셋**한다(§4.3 ② · plan Task 2). 이 값은 발행물 3종 +
 //   wire 3 페이로드 공용이며, 리터럴 복제는 **복제로 유지한다**(import 로 바꾸면 구현이 어떤 값이든
 //   통과한다 — 규범 A). RD10 이 이 드리프트를 실제로 잡는다: 픽스처
-//   (`scripts/__tests__/fixtures/artifact/*.json`)를 함께 갱신하는 것은 GREEN(C3)의 몫이고,
+//   (`scripts/lib/__fixtures__/artifact/*.json`)를 함께 갱신하는 것은 GREEN(C3)의 몫이고,
 //   `schema-version-next.json` 은 **항상 "다음 버전"** 이어야 하므로 2로 내린다.
 const SCHEMA_VERSION = 1
 const ENV = 'dev'
