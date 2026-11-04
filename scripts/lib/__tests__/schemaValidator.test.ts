@@ -191,6 +191,60 @@ describe('validateItem — required·properties 는 own-property 만 인정한�
   })
 })
 
+describe('validateItem — `if` 조건도 own-property 만 인정한다', () => {
+  // 객체는 `null` 타입을 만족하지 못한다. `if` 가 참일 때만 이 `then` 이 위반을 내므로 위반 유무가 곧
+  //   조건 판정이다.
+  const REJECT_OBJECT = { type: 'null' }
+  const conditionMatches = (condition, data) =>
+    validateItem(data, { allOf: [{ if: condition, then: REJECT_OBJECT }] }).length > 0
+  const inheritedKind = () => Object.create({ kind: 'x' })
+
+  const REQUIRED_ONLY = { required: ['kind'] }
+  const CONST_ONLY = { properties: { kind: { const: 'x' } } }
+  const REQUIRED_CONST = { properties: { kind: { const: 'x' } }, required: ['kind'] }
+
+  it('앵커: own property 는 세 조건을 모두 만족하고, 빈 객체는 어느 것도 만족하지 않는다', () => {
+    for (const condition of [REQUIRED_ONLY, CONST_ONLY, REQUIRED_CONST]) {
+      expect(conditionMatches(condition, { kind: 'x' })).toBe(true)
+      expect(conditionMatches(condition, {})).toBe(false)
+    }
+  })
+
+  it('`required` 조건: 상속 프로퍼티와 빈 객체의 판정이 같다', () => {
+    expect(conditionMatches(REQUIRED_ONLY, inheritedKind())).toBe(
+      conditionMatches(REQUIRED_ONLY, {}),
+    )
+  })
+
+  it('`properties` 조건: 상속 프로퍼티와 빈 객체의 판정이 같다', () => {
+    expect(conditionMatches(CONST_ONLY, inheritedKind())).toBe(conditionMatches(CONST_ONLY, {}))
+  })
+
+  it('`required` + `properties` 조건: 상속 프로퍼티와 빈 객체의 판정이 같다', () => {
+    expect(conditionMatches(REQUIRED_CONST, inheritedKind())).toBe(
+      conditionMatches(REQUIRED_CONST, {}),
+    )
+  })
+
+  it('`required` 조건: 평범한 객체도 `Object.prototype` 의 이름으로 만족시키지 못한다', () => {
+    expect(conditionMatches({ required: ['constructor'] }, {})).toBe(false)
+  })
+
+  it('`else` 분기: 상속 프로퍼티는 조건 불일치로 내려간다', () => {
+    const schema = { allOf: [{ if: REQUIRED_CONST, then: true, else: REJECT_OBJECT }] }
+
+    expect(validateItem({}, schema).length).toBeGreaterThan(0)
+    expect(validateItem(inheritedKind(), schema).length).toBeGreaterThan(0)
+  })
+
+  it('판별 유니온: 상속 프로퍼티는 어느 분기에도 해당하지 않는다', () => {
+    const schema = { allOf: [{ if: REQUIRED_CONST, then: true }], discriminator: 'kind' }
+
+    expect(validateItem({ kind: 'x' }, schema)).toEqual([])
+    expect(validateItem(inheritedKind(), schema).join('\n')).toContain('판별자 "kind"')
+  })
+})
+
 describe('validateItem — 미지원 type·boolean false 스키마는 fail-open 하지 않는다', () => {
   it('선언되지 않은(미지원) type 문자열은 통과시키지 않는다', () => {
     expect(validateItem('x', { type: 'unsupported-type' }).length).toBeGreaterThan(0)
