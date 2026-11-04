@@ -80,6 +80,63 @@ describe('parseArgs 옵션 키 — 호출 인자에서만 읽는다', () => {
   })
 })
 
+describe('parseArgs 옵션 키 — 정적으로 풀 수 없는 설정은 예외다', () => {
+  const COUNT_OPTION = "options: { count: { type: 'string' } }"
+
+  it('SX14: 설정 객체의 후행 spread 는 `options` 를 덮을 수 있어 예외다', () => {
+    expect(() =>
+      parseArgsOptionKeys(`parseArgs({ ${COUNT_OPTION}, ...extra } satisfies Config)`),
+    ).toThrow('설정 객체를 정적으로 읽을 수 없다')
+  })
+
+  it('SX15: 설정 객체의 선행 spread 도 같은 기준이다', () => {
+    expect(() => parseArgsOptionKeys(`parseArgs({ ...extra, ${COUNT_OPTION} })`)).toThrow(
+      '설정 객체를 정적으로 읽을 수 없다',
+    )
+  })
+
+  it('SX16: 계산된 키·접근자도 `options` 를 덮을 수 있어 예외다', () => {
+    expect(() => parseArgsOptionKeys(`parseArgs({ ${COUNT_OPTION}, [name]: other })`)).toThrow(
+      '설정 객체를 정적으로 읽을 수 없다',
+    )
+    expect(() =>
+      parseArgsOptionKeys(`parseArgs({ ${COUNT_OPTION}, get options() { return other } })`),
+    ).toThrow('설정 객체를 정적으로 읽을 수 없다')
+  })
+
+  it('SX17: `options` 가 두 번 적히면 뒤의 값이 이기므로 예외다', () => {
+    expect(() =>
+      parseArgsOptionKeys(`parseArgs({ ${COUNT_OPTION}, options: { from: {} } })`),
+    ).toThrow('options 가 2개다')
+  })
+
+  it('SX18: `options` 객체 안의 후행 spread 도 같은 기준이다', () => {
+    expect(() =>
+      parseArgsOptionKeys("parseArgs({ options: { count: { type: 'string' }, ...extra } })"),
+    ).toThrow('정적으로 읽을 수 없는 속성이다')
+  })
+
+  it('SX19: 따옴표 키와 약식 속성은 정적으로 읽힌다', () => {
+    expect(parseArgsOptionKeys("parseArgs({ args, 'options': { count: {} } })")).toEqual(['count'])
+  })
+
+  it('SX20: 호출 대상을 타입 표기로 감싸도 `parseArgs` 호출로 센다', () => {
+    expect(parseArgsOptionKeys('(parseArgs as Parse)({ options: { count: {} } })')).toEqual([
+      'count',
+    ])
+    expect(parseArgsOptionKeys('parseArgs!({ options: { count: {} } })')).toEqual(['count'])
+  })
+
+  it('SX21: 감싼 두 번째 호출을 놓치지 않는다', () => {
+    const text = source(
+      'const first = parseArgs({ options: { count: {} } })',
+      'const second = (parseArgs as Parse)({ options: { from: {} } })',
+    )
+
+    expect(() => parseArgsOptionKeys(text)).toThrow('parseArgs 호출이 2개다')
+  })
+})
+
 describe('문자열 배열 — 값 선언의 초기화식에서만 읽는다', () => {
   it('SX6: 앞선 같은 문자열 유니온이 아니라 초기화식을 읽는다', () => {
     const text = source(
@@ -105,6 +162,12 @@ describe('문자열 배열 — 값 선언의 초기화식에서만 읽는다', (
     expect(() => constStringArray("const NAME = ['a', other]", 'NAME')).toThrow(
       '문자열 리터럴이 아니다',
     )
+  })
+})
+
+describe('문자열 배열 — 타입 표기를 벗겨 읽는다', () => {
+  it('SX22: non-null 단언과 원소의 `as const` 를 벗긴다', () => {
+    expect(constStringArray("const NAME = ['a' as const, 'b']!", 'NAME')).toEqual(['a', 'b'])
   })
 })
 
@@ -144,5 +207,48 @@ describe('함수 arity — 선언과 호출을 가른다', () => {
     )
 
     expect(callableArity(text, 'pick')).toEqual({ calls: [], parameters: [2] })
+  })
+
+  it('SX23: 정상 호출 곁의 단언으로 감싼 2인자 호출을 놓치지 않는다', () => {
+    const text = source(
+      'function pick(docs) {}',
+      'const first = pick(docs)',
+      'const second = (pick as Fn)(docs, items)',
+    )
+
+    expect(callableArity(text, 'pick')).toEqual({ calls: [1, 2], parameters: [1] })
+  })
+
+  it('SX24: 괄호·non-null·꺾쇠·satisfies·옵셔널 호출도 호출로 센다', () => {
+    const text = source(
+      'const a1 = (pick)(a, b)',
+      'const a2 = pick!(a, b)',
+      'const a3 = (<Fn>pick)(a, b)',
+      'const a4 = (pick satisfies Fn)(a, b)',
+      'const a5 = (pick as Fn)!(a, b)',
+      'const a6 = pick?.(a, b)',
+    )
+
+    expect(callableArity(text, 'pick').calls).toEqual([2, 2, 2, 2, 2, 2])
+  })
+
+  it('SX25: 전개 인자는 개수를 알 수 없어 예외다', () => {
+    expect(() => callableArity('pick(...args)', 'pick')).toThrow('인자 수를 정적으로 셀 수 없다')
+  })
+
+  it('SX26: `call`·`apply`·`bind` 경유는 개수를 알 수 없어 예외다', () => {
+    for (const text of [
+      'pick.call(null, a, b)',
+      '(pick as Fn).apply(null, [a, b])',
+      'pick.bind(null, a)',
+    ]) {
+      expect(() => callableArity(text, 'pick'), text).toThrow('인자 수를 정적으로 셀 수 없다')
+    }
+  })
+
+  it('SX27: 타입 전용 `this` 매개변수는 세지 않는다', () => {
+    const text = 'function pick(this: Context, docs) {}'
+
+    expect(callableArity(text, 'pick').parameters).toEqual([1])
   })
 })

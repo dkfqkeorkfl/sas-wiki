@@ -4,7 +4,8 @@
 //   앞에 `type Shape = { options: … }` 나 같은 문자열의 유니온이 오면 그 타입을 값으로 읽고, 호출에
 //   `<Doc>` 이 붙으면 호출을 놓친다. 부재 단언이 그 위에 서 있으면 "없다" 와 "못 봤다" 가 갈리지 않는다.
 //
-// 찾지 못한 것은 빈 값으로 접지 않고 던진다. 빈 값은 부재 단언을 공허하게 만들기 때문이다.
+// 찾지 못한 것과 정적으로 풀 수 없는 것은 빈 값이나 일부 값으로 접지 않고 던진다. 그런 값은 부재 단언을
+//   공허하게 만들기 때문이다.
 import ts from 'typescript'
 
 const parse = (source) => ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true)
@@ -20,13 +21,14 @@ function collectNodes(source, matches) {
   return found
 }
 
-/** `as`·`satisfies`·괄호를 벗긴 값 식. 타입 표기가 붙어도 같은 값을 보기 위해서다. */
+/** `as`·`satisfies`·`!`·괄호를 벗긴 값 식. 타입 표기가 붙어도 같은 값을 보기 위해서다. */
 function unwrapValue(node) {
   let current = node
   while (
     ts.isAsExpression(current) ||
     ts.isSatisfiesExpression(current) ||
     ts.isTypeAssertionExpression(current) ||
+    ts.isNonNullExpression(current) ||
     ts.isParenthesizedExpression(current)
   ) {
     current = current.expression
@@ -34,8 +36,25 @@ function unwrapValue(node) {
   return current
 }
 
-const isCallTo = (node, name) =>
-  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name
+function isNamed(node, name) {
+  const value = unwrapValue(node)
+  return ts.isIdentifier(value) && value.text === name
+}
+
+const isCallTo = (node, name) => ts.isCallExpression(node) && isNamed(node.expression, name)
+
+const INDIRECT_CALL_METHODS = new Set(['apply', 'bind', 'call'])
+
+/** `name.call(…)` 처럼 함수 객체의 메서드를 거치는 호출. 첫 인자가 `this` 라 인자 수가 어긋난다. */
+function isIndirectCallTo(node, name) {
+  if (!ts.isCallExpression(node)) return false
+  const callee = unwrapValue(node.expression)
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    INDIRECT_CALL_METHODS.has(callee.name.text) &&
+    isNamed(callee.expression, name)
+  )
+}
 
 function propertyKey(property) {
   if (ts.isPropertyAssignment(property) && !ts.isComputedPropertyName(property.name)) {
@@ -44,12 +63,23 @@ function propertyKey(property) {
   throw new Error(`정적으로 읽을 수 없는 속성이다: ${property.getText()}`)
 }
 
+/** spread·계산된 키·접근자는 어떤 키든 덮어쓸 수 있어, 있으면 `options` 를 확정할 수 없다. */
+function assertStaticConfig(config) {
+  for (const property of config.properties) {
+    const named = ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)
+    if (!named || ts.isComputedPropertyName(property.name)) {
+      throw new Error(`parseArgs 설정 객체를 정적으로 읽을 수 없다: ${property.getText()}`)
+    }
+  }
+}
+
 /**
  * 소스의 `parseArgs(...)` 호출 인자에서 `options` 키를 뽑는다. 호출은 정확히 하나여야 한다.
  *
  * @param {string} source 소스 텍스트
  * @returns {string[]} 소스에 적힌 순서의 옵션 키
- * @throws 호출이 하나가 아니거나 인자·`options` 가 객체 리터럴이 아니면 던진다
+ * @throws 호출이 하나가 아니거나, 인자·`options` 가 객체 리터럴이 아니거나, 정적으로 풀 수 없는
+ *   멤버(spread 등)가 설정 객체나 `options` 에 있으면 던진다
  */
 export function parseArgsOptionKeys(source) {
   const calls = collectNodes(source, (node) => isCallTo(node, 'parseArgs'))
@@ -60,10 +90,13 @@ export function parseArgsOptionKeys(source) {
   if (config === undefined || !ts.isObjectLiteralExpression(config)) {
     throw new Error('parseArgs 인자가 객체 리터럴이 아니다')
   }
-  const options = config.properties.find(
-    (property) => ts.isPropertyAssignment(property) && property.name.getText() === 'options',
-  )
-  const value = options === undefined ? undefined : unwrapValue(options.initializer)
+  assertStaticConfig(config)
+  const matches = config.properties.filter((property) => property.name.text === 'options')
+  if (matches.length !== 1) {
+    throw new Error(`parseArgs 의 options 가 ${matches.length}개다(1개여야 한다)`)
+  }
+  const [options] = matches
+  const value = ts.isPropertyAssignment(options) ? unwrapValue(options.initializer) : undefined
   if (value === undefined || !ts.isObjectLiteralExpression(value)) {
     throw new Error('parseArgs 의 options 가 객체 리터럴이 아니다')
   }
@@ -93,26 +126,43 @@ export function constStringArray(source, name) {
     throw new Error(`${name} 의 초기화식이 배열 리터럴이 아니다`)
   }
   return value.elements.map((element) => {
-    if (ts.isStringLiteralLike(element)) return element.text
+    const literal = unwrapValue(element)
+    if (ts.isStringLiteralLike(literal)) return literal.text
     throw new Error(`${name} 의 원소가 문자열 리터럴이 아니다: ${element.getText()}`)
   })
 }
 
+/** 실행 때의 인자 수. 전개 인자와 함수 객체 메서드 경유는 소스만으로 셀 수 없다. */
+function argumentCount(call, name) {
+  if (isIndirectCallTo(call, name) || call.arguments.some((node) => ts.isSpreadElement(node))) {
+    throw new Error(`${name} 의 인자 수를 정적으로 셀 수 없다: ${call.getText()}`)
+  }
+  return call.arguments.length
+}
+
+/** 타입 전용 `this` 매개변수는 실행 때 지워진다. */
+const isThisParameter = (parameter) =>
+  ts.isIdentifier(parameter.name) && parameter.name.text === 'this'
+
 /**
  * 함수 `name` 의 선언과 호출을 갈라 인자 노드 수를 센다. 본문 없는 오버로드 시그니처는 세지 않는다.
+ * 호출 대상의 타입 표기는 벗겨서 본다. 별칭이나 콜백으로 넘긴 참조는 호출로 잡히지 않는다.
  *
  * @param {string} source 소스 텍스트
  * @param {string} name 함수 이름
  * @returns {{ calls: number[], parameters: number[] }} 호출별 인자 수 · 구현 선언별 매개변수 수
+ * @throws 전개 인자나 `call`·`apply`·`bind` 경유 호출이 있으면 던진다
  */
 export function callableArity(source, name) {
   const declarations = collectNodes(
     source,
     (node) => ts.isFunctionDeclaration(node) && node.name?.text === name && node.body !== undefined,
   )
-  const calls = collectNodes(source, (node) => isCallTo(node, name))
+  const calls = collectNodes(source, (node) => isCallTo(node, name) || isIndirectCallTo(node, name))
   return {
-    calls: calls.map((call) => call.arguments.length),
-    parameters: declarations.map((declaration) => declaration.parameters.length),
+    calls: calls.map((call) => argumentCount(call, name)),
+    parameters: declarations.map(
+      (declaration) => declaration.parameters.filter((node) => !isThisParameter(node)).length,
+    ),
   }
 }

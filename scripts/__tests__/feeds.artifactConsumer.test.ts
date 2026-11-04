@@ -206,14 +206,16 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
   it('FC5b: `feeds()` 가 `walkCursorPage` 의 페이지를 **자르지 않고** 그대로 낸다', async () => {
     // 페이지 계산의 재구현을 소스 모양으로 세면 `(items.slice as SliceFn)(0, count)` 같은 표기를 놓친다.
     //   그래서 실제 호출에 결속한다. 워크가 `count` 보다 많은 item 을 돌려주게 해 두면, 어떤 표기로든
-    //   `feeds()` 가 다시 자르는 순간 응답이 그 페이지와 달라진다.
+    //   `feeds()` 가 다시 자르는 순간 응답이 그 페이지와 달라진다. 기대값은 호출 전에 뜬 사본이다.
+    //   페이지 배열을 기대값으로 쓰면 제자리 절단(`items.splice(count)`)이 기대값까지 함께 줄인다.
     const { vault } = seedTwoFeeds()
     const { items } = await feedsFn()(vault, 'dev', {})
+    const expectedItems = structuredClone(items)
     const page = { items, nextCursor: 'aaaaaaaaaaaa' }
     const walkCursorPage = vi.fn(() => page)
 
     // 앵커: 페이지가 `count` 보다 실제로 크다(같은 크기면 잘라도 응답이 같아 아래 단언이 공허하다).
-    expect(items.length).toBeGreaterThan(1)
+    expect(expectedItems.length).toBeGreaterThan(1)
 
     vi.resetModules()
     vi.doMock('../lib/feedCursor.ts', async (importOriginal) => ({
@@ -229,7 +231,8 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
       expect(walkCursorPage).toHaveBeenCalledOnce()
       expect(walkCursorPage.mock.calls[0][1].count).toBe(1)
 
-      expect(response.items).toEqual(items)
+      expect(response.items).toEqual(expectedItems)
+      expect(page.items).toEqual(expectedItems)
       expect(response.nextCursor).toBe(page.nextCursor)
     } finally {
       vi.doUnmock('../lib/feedCursor.ts')
