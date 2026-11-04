@@ -252,7 +252,7 @@ expect(files.length).toBeGreaterThan(0)
 
 - **ACTION**: `feat(P2): 부모 저장소용 .mjs 진입점을 한시적으로 둔다`. RED→GREEN 으로 진행한다.
 - **IMPLEMENT**:
-  - RED: `scripts/__tests__/cli.legacyEntrypoints.test.ts`. 세 `.mjs`를 자식 프로세스로 실행해 같은 인자의 `.ts` 실행과 종료 코드·stdout 이 같고, 오류 경로에서 종료 코드 1을 내는지 단언한다.
+  - RED: `scripts/__tests__/cli.legacyEntrypoints.test.ts`. 세 `.mjs`를 자식 프로세스로 실행해 같은 인자의 `.ts` 실행과 종료 코드·stdout·stderr 가 같은지 단언한다. 오류 경로의 종료 코드는 인자 위반 2, 런타임 실패 1 이다(실측).
   - GREEN: 껍데기 3개. 머리 주석에 목적과 제거 조건을 적는다.
 
     ```js
@@ -301,7 +301,7 @@ expect(files.length).toBeGreaterThan(0)
 | Test                              | Input                      | Expected Output                | Edge Case? |
 | --------------------------------- | -------------------------- | ------------------------------ | ---------- |
 | `cli.legacyEntrypoints` 정상 경로 | `.mjs`와 `.ts`에 같은 인자 | 종료 코드·stdout 동일          | 아니오     |
-| `cli.legacyEntrypoints` 오류 경로 | 없는 옵션·경로             | 종료 코드 1, stderr 메시지     | 예         |
+| `cli.legacyEntrypoints` 오류 경로 | 없는 옵션·경로             | 인자 위반 2, 런타임 실패 1     | 예         |
 | C0 강화 단언(MD1·MD2·RN2)         | 옛 이름 `.ts` 일시 생성    | 실패(확인 후 지움, 커밋 안 함) | 예         |
 
 그 밖에는 기존 테스트가 안전망이다. 새 테스트를 쓰지 않는다.
@@ -434,6 +434,30 @@ research.md는 결정 전 아카이브다. **어긋나면 이 절과 `rename-map
 - Phase 4 규칙은 sas-devc 공용 하네스(`harness/common-ts`, 기준 `dd5bb4d`)로 적용하며, 이 PRD의 설계와 어긋나면 sas-devc가 우선한다.
 - 집행 테스트의 위치: sas-devc는 `harness/`가 제공물이라 `src/harness/`에 두지만, **우리는 `harness/enforce/`에 둔다.** sas-devc `src/harness/`는 작성 예제로만 참조한다.
 - 이번 phase에서 미리 맞춘 것: 폴더 예외는 `__tests__`뿐이므로 `.ts`를 `__fixtures__`에 두지 않는다, 주제는 영문자·숫자만, `harness/**`도 camelCase. 새 이름은 `test-filename` 문법과 `filename-role-suffix` 판정을 재현한 스크래치 검사를 통과했다.
+
+### 구현 결과
+
+| 항목         | 결과                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| 커밋         | `45e62af` C0, `3a94c7d` C1, `27876c9` C2, `39c2043` C3, `085ad07` C4, `a096bd0` C5, `7e0e66b` C6, `43793f1` REFACTOR |
+| 범위 밖 수정 | `caabec2` 추적 파일 스캔의 제곱 시간, `bc4d74c` CI 주석의 Node 하한                                                  |
+| rename       | 199건, 그 외 추가·삭제 0, 최저 유사도 74%                                                                            |
+| 테스트       | 개명 시 1,093건·279건, 파일별 건수 동일. C4 뒤 1,104건·279건                                                         |
+| coverage     | 28파일 112쌍 차이 0. 줄 90.77, 구문 89.67, 함수 94.39, 분기 83.85                                                    |
+| 산출물       | `cache/*.json` 4종 가변 필드 제외 동일                                                                               |
+| 타입         | TS2307 0건, tsc 오류 3,285건(Phase 3 기준선)                                                                         |
+| 이름 규칙    | 공용 `createNamingConfig` 197파일 위반 0건. 틀린 이름에 반응함을 확인                                                |
+| 부재 가드    | MD1·MD2·RN2 가 옛 이름 `.ts` 파일에 실패함을 확인                                                                    |
+| phase 감사   | full 9차원 + 추가 3항목. Low 2건 해소, 재감사 통과. 전체 단위·통합 회귀 통과, E2E 트랙 없음                          |
+
+계획과 달라진 점:
+
+- C3 사람 손질에 `cursor.cli.contract`의 `productionSources`를 더했다. 도우미가 `__tests__` 밖으로 나가 프로덕션으로 잡혔다. 같은 이동으로 `serving.costProfile`의 `testSources`는 범위가 좁아졌지만 쓰임이 앵커 하나라 그대로 뒀다.
+- C3에서 주석의 vitest 설정 이름 8곳도 치환했다. 게이트 기대값 0건을 맞추려는 것이다.
+- C4는 RED·GREEN을 한 커밋으로 남겼다. 모든 커밋이 테스트를 통과한다는 조건이 스킬의 RED 커밋보다 우선한다.
+- 인자 위반의 종료 코드는 1이 아니라 2다. 1은 런타임 실패다.
+- 확장자 무관 스캔은 껍데기 때문에 실패하지 않아 제외 처리가 필요 없었다.
+- 전역 ECC 훅 `pre:bash:commit-quality`가 `.ts` 커밋을 막아 C4·C5·REFACTOR는 사용자가 직접 커밋했다. C3만 통과한 까닭은 ESLint 시간 제한으로 보이지만 확인하지 않았다(추론).
 
 ### 다음 phase로 넘기는 것
 

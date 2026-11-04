@@ -163,14 +163,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                                 | Status      | Parallel | Depends | PRP Plan                                               |
-| --- | -------------- | --------------------------------------------------------------------------- | ----------- | -------- | ------- | ------------------------------------------------------ |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정           | complete    | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                   | in-progress | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과    | pending     | -        | 2       | -                                                      |
-| 4   | rules          | sas-devc 공용 하네스로 규칙·이름·R11 적용, 집행 테스트는 `harness/enforce/` | pending     | -        | 3       | -                                                      |
-| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                             | pending     | -        | 3, 4    | -                                                      |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                          | pending     | -        | 5       | -                                                      |
+| #   | Phase          | Description                                                                 | Status   | Parallel | Depends | PRP Plan                                               |
+| --- | -------------- | --------------------------------------------------------------------------- | -------- | -------- | ------- | ------------------------------------------------------ |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정           | complete | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                   | complete | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과    | pending  | -        | 2       | -                                                      |
+| 4   | rules          | sas-devc 공용 하네스로 규칙·이름·R11 적용, 집행 테스트는 `harness/enforce/` | pending  | -        | 3       | -                                                      |
+| 5   | gates          | 훅 분리, knip·jscpd·시크릿 검사, CI 단계 활성화                             | pending  | -        | 3, 4    | -                                                      |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                          | pending  | -        | 5       | -                                                      |
 
 ### Phase Details
 
@@ -186,11 +186,12 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 - **Goal**: 이름 규칙 위반을 일괄 개명하고 확장자를 `.ts`로 바꾼다. 모든 커밋이 실행 가능하다.
 - **Scope**: (준비) sas-devc 공용 하네스를 `install.sh typescript`로 먼저 설치한다. (0) 준비 커밋: 이름·글롭 자기참조 테스트를 확장자 무관 또는 단일 상수로 바꾸고 `length > 0` 단언 추가. (1) 개명 + 경로 지정자(import/export/`new URL`/동적 import의 따옴표 리터럴) 기계 치환 커밋. 개명 대상은 `scripts` 테스트 위반 76개, `__tests__/helpers` 도우미 21개(2개 이상 테스트가 쓰면 `test-utils/`, 하나만 쓰면 해당 테스트 안으로), `scripts/lib`의 kebab 모듈 13개와 CLI `check-doc-ids`, 그리고 sas-devc 표기에 맞춘 harness 파일 46개(camelCase)다. 부모 저장소 소비처를 위해 개명 다음 커밋에서 `scripts/{summary,feeds,wiki}.mjs` 껍데기를 한시적으로 둔다. 개명 전에 직전 커밋의 커버리지 `json-summary`를 기준선으로 저장한다(Phase 1에서 넘긴 측정). 수집 glob, `.prettierignore`, CI 인라인 import, `package.json`의 scripts와 단언 테스트, `.husky/*`(현재 `pre-commit`이 `node scripts/check-doc-ids.mjs`를 호출), `vitest*.config`를 같은 커밋에서 갱신한다. 베이스(스택 상위) 브랜치 쪽 파일을 건드리는 수정은 최소화한다. 이 커밋에서 타입 작업은 하지 않는다. (2) 주석·문서 문자열 정리는 별도 커밋. (3) 개명·정리 커밋 SHA를 `.git-blame-ignore-revs`에 추가. 도우미 이동·인라인은 rename 감지를 해치므로 개명 커밋과 분리하는 방안을 plan에서 확정한다.
 - **Success signal**: 전량 테스트 통과, 파일별 coverage 4개 수치가 개명 직전과 정확히 같다. `cache/*.json` 동일. git이 개명을 rename으로 인식한다(유사도 기준). harness 보호 해제 필요.
+- **Result**(complete, 2026-11-04): 커밋 `8bce3cf`(공용 하네스 설치)·`45e62af`(C0)·`3a94c7d`(C1)·`27876c9`(C2)·`39c2043`(C3 개명)·`085ad07`(C4 껍데기)·`a096bd0`(C5 문서)·`7e0e66b`(C6 blame)·`43793f1`(REFACTOR), 범위 밖 수정 `caabec2`·`bc4d74c`. rename 199건 최저 유사도 74%, 파일별 테스트 건수와 coverage 28파일 112쌍 차이 0, `cache/*.json` 4종 가변 필드 제외 동일, TS2307 0건, 공용 이름 규칙(`createNamingConfig`) 197파일 위반 0건. 테스트 1,104건(기존 1,093 + 껍데기 11)·279건 통과. phase 감사는 full 9차원 + 추가 3항목, Low 2건 해소. 미검증: 부모 저장소 실제 구동과 부모 Node 버전, Windows 호스트 전부. 상세는 [P2.rename-convert/plan.md](P2.rename-convert/plan.md)의 「구현 결과」.
 
 **Phase 3: strict-types**
 
 - **Goal**: 전체 코드에 엄격 타입을 붙여 `tsc`와 typescript-eslint strict 계열을 통과시킨다.
-- **Scope**: 제품 lib → 기능 → 테스트·`test-utils` → harness 순으로, 한 묶음씩 `tsc --noEmit`과 `strictTypeChecked`·`stylisticTypeChecked`를 통과시킨다. `import type`, `erasableSyntaxOnly` 준수(enum·runtime namespace·parameter property 없음), 기존 CLI 진입 가드 유지, JSON·외부 데이터는 `unknown`으로 받아 검증. 테스트의 불가피한 `no-unsafe-*`만 `files` 범위로 완화(규칙 목록은 실측 후). JSDoc이 드러낸 잠재 불일치 51건의 처리는 사용자 판단. JSDoc 타입 표기는 전환 뒤 제거 대상으로 표시.
+- **Scope**: 제품 lib → 기능 → 테스트·`test-utils` → harness 순으로, 한 묶음씩 `tsc --noEmit`과 `strictTypeChecked`·`stylisticTypeChecked`를 통과시킨다. `import type`, `erasableSyntaxOnly` 준수(enum·runtime namespace·parameter property 없음), 기존 CLI 진입 가드 유지, JSON·외부 데이터는 `unknown`으로 받아 검증. 테스트의 불가피한 `no-unsafe-*`만 `files` 범위로 완화(규칙 목록은 실측 후). JSDoc이 드러낸 잠재 불일치 51건의 처리는 사용자 판단. JSDoc 타입 표기는 전환 뒤 제거 대상으로 표시. 시작 기준선은 Phase 2 개명 직후 tsc 오류 3,285건이다. `.ts` 원문을 tmp 에 `.mjs` 이름으로 복사해 import 하는 곳(`with-line.mjs`, vitest-probe 임시 설정)은 타입 표기가 들어가면 깨지므로 합성 사본 이름을 `.ts`로 바꾼다. `.mjs` 껍데기 3개는 tsc 범위 밖이다.
 - **Success signal**: `tsc --noEmit` 에러 0, 위 린트 에러 0, 기존 테스트 전량 통과, coverage 하한 유지. harness 보호 해제 필요.
 
 **Phase 4: rules**
@@ -208,7 +209,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 **Phase 6: cleanup**
 
 - **Goal**: 전환의 잔여물을 없애고 보호를 복구한다.
-- **Scope**: 남은 `.mjs` 참조(허용 목록 밖 0), 낡은 주석·문서 갱신, 기존 계약·가이드의 'TS 전환·린트 도입·전수 개명 제외' 표현 정리, `AGENTS.md` 원장 안내 확인. 사용자가 harness 보호를 복구하고, 에이전트의 쓰기 차단이 실제로 동작하는지 확인한다. 보호 해제 중에 만든 초기 원장·판정표는 사용자가 내용을 재확인하고, 복구된 상태에서 원장 검사와 판정표 가드가 훅·CI에서 통과하는지 확인한다. 미뤄 둔 Windows 호스트 검증(`pnpm install`, 네이티브 바이너리 로드·Defender, 훅 시간, tsc·jscpd 시간, 기준선 테스트)을 모아서 한다.
+- **Scope**: 남은 `.mjs` 참조(허용 목록 밖 0), 낡은 주석·문서 갱신, 기존 계약·가이드의 'TS 전환·린트 도입·전수 개명 제외' 표현 정리, `AGENTS.md` 원장 안내 확인. 사용자가 harness 보호를 복구하고, 에이전트의 쓰기 차단이 실제로 동작하는지 확인한다. 보호 해제 중에 만든 초기 원장·판정표는 사용자가 내용을 재확인하고, 복구된 상태에서 원장 검사와 판정표 가드가 훅·CI에서 통과하는지 확인한다. 미뤄 둔 Windows 호스트 검증(`pnpm install`, 네이티브 바이너리 로드·Defender, 훅 시간, tsc·jscpd 시간, 기준선 테스트)을 모아서 한다. 사용자가 전역 ECC 훅 `pre:bash:commit-quality`를 되살리고, Phase 5 게이트가 그 훅의 비밀값 검사를 대신하는지 확인한다. Phase 2에서 남긴 주석을 정리한다: 도우미가 `__tests__` 밖으로 나가 틀려진 서술(`serving.costProfile`의 `helpers/` 설명, `deadValues.guard` 토큰 블록의 번호·옛 경로, 각 도우미의 `helpers/*.mjs` 설명), 전환용 `(?:mjs|ts)` 표현을 `ts`로 좁히기, 부모 저장소가 옮긴 뒤 `.mjs` 껍데기와 `cli.legacyEntrypoints` 테스트 제거.
 - **Success signal**: 모든 게이트가 보호 복구 상태에서 통과하고 남은 `.mjs` 0, 차단 동작이 확인된다.
 
 ### Parallelism Notes
@@ -250,6 +251,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 | 집행 테스트 위치      | `harness/enforce/`, sas-devc `src/harness/`는 작성 예제                                                    | `harness/<분야>/` 미정                                      | 사용자 지시. sas-devc는 `harness/`가 제공물이라 위치가 다르다                                                                                                                |
 | 하네스 파일 표기      | camelCase, 폴더는 kebab 유지                                                                               | kebab 유지                                                  | 사용자 결정. sas-devc 표기와 통일하고 Phase 2 개명에 합침                                                                                                                    |
 | 부모 소비처           | `scripts/{summary,feeds,wiki}.mjs` 껍데기 한시 유지                                                        | 부모 저장소 동시 갱신                                       | 사용자 결정. 부모 Node ≥ 24.12 필요, 부모 갱신 후 제거                                                                                                                       |
+| 전역 커밋 품질 훅     | 이 PRD 기간에 ECC `pre:bash:commit-quality`를 사용자가 끄고 Phase 6에서 되살린다                           | 커밋마다 사용자 직접 실행                                   | 사용자 결정(2026-11-04). 스테이징된 `.ts`에 strict ESLint를 돌려 전환 중간 상태의 커밋을 막는다. console.log·비밀값 검사도 함께 꺼진다                                       |
 | Biome·oxlint          | 채택하지 않음                                                                                              | 병행 또는 대체                                              | [research.md](research.md) 조사 결과. 린트 시간이 병목이 되면 재평가                                                                                                         |
 
 ---
