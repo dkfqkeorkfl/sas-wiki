@@ -37,10 +37,12 @@ export interface FeedPage<T> {
   nextCursor: FeedPageCursor | null
 }
 
-export interface WalkFeedItems extends Array<FeedItem> {
+interface FeedMetadata {
   nextCursor: FeedPageCursor | null
   stats: FeedWalkStats
 }
+
+export interface WalkFeedItems extends Array<FeedItem>, FeedMetadata {}
 
 // ★ v3 P2 — **페이지 합성(`pageFeeds`)이 여기로 내려왔다.** 조회 경로가 커서 기반 라이브 워크
 //   (`lib/feed-cursor.mjs`)로 교체되면서 프로덕션 호출자가 0이 됐고, 이 함수가 들고 있던 세 개념이
@@ -75,7 +77,9 @@ export function walkFeeds(
   const collected = collectFeedItems(vaultDir, { env, headState, runGit })
   const paged = pageFeeds(collected.items, ignoreEntries, { after, from, limit: count, to })
 
-  return withMeta(paged.items, paged.nextCursor, collected.stats)
+  const items = paged.items
+  assertFeedMetadata(items, paged.nextCursor, collected.stats)
+  return items
 }
 
 /**
@@ -100,10 +104,11 @@ export function pageFeeds<T extends Pick<FeedItem, 'id' | 'ts'>>(
 ): FeedPage<T> {
   const resolvedLimit = resolveLimit(limit)
   const paged = pageItems(items, ignoreEntries, { after, from, limit: resolvedLimit, to })
+  const last = paged[resolvedLimit - 1]
   return {
     items: paged.slice(0, resolvedLimit),
     nextCursor:
-      paged.length > resolvedLimit ? { feedId: paged[resolvedLimit - 1].id, ts: paged[resolvedLimit - 1].ts } : null, // prettier-ignore
+      paged.length > resolvedLimit && last !== undefined ? { feedId: last.id, ts: last.ts } : null,
   }
 }
 
@@ -160,23 +165,37 @@ function normalizeCursor(after: unknown): Pick<FeedItem, 'id' | 'ts'> | null {
     const parsed: unknown = JSON.parse(after)
     return normalizeCursor(parsed)
   }
-  const id = after.feedId ?? after.id
-  if (typeof after.ts !== 'string' || !ISO_DATETIME_RE.test(after.ts) || typeof id !== 'string') {
+  const id = isObjectRecord(after) ? (after.feedId ?? after.id) : undefined
+  if (
+    !isObjectRecord(after) ||
+    typeof after.ts !== 'string' ||
+    !ISO_DATETIME_RE.test(after.ts) ||
+    typeof id !== 'string'
+  ) {
     throw new Error(`after 커서는 ISO 8601 ts 와 feedId 를 담아야 한다: ${JSON.stringify(after)}`)
   }
   return { id, ts: after.ts }
 }
 
-function withMeta<T>(items: T[], cursor: FeedPageCursor | null, stats: FeedWalkStats) {
-  Object.defineProperty(items, 'nextCursor', {
-    configurable: true,
-    enumerable: false,
-    value: cursor,
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
+
+function assertFeedMetadata<T>(
+  items: T[],
+  cursor: FeedPageCursor | null,
+  stats: FeedWalkStats,
+): asserts items is T[] & FeedMetadata {
+  Object.defineProperties(items, {
+    nextCursor: {
+      configurable: true,
+      enumerable: false,
+      value: cursor,
+    },
+    stats: {
+      configurable: true,
+      enumerable: false,
+      value: stats,
+    },
   })
-  Object.defineProperty(items, 'stats', {
-    configurable: true,
-    enumerable: false,
-    value: stats,
-  })
-  return items
 }

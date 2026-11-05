@@ -107,7 +107,7 @@ for (;;) {
     const verdict = mod.readArtifact({
       expect: {
         env: entry.env,
-        schemaVersion: ${SCHEMA_VERSION},
+        schemaVersion: ${String(SCHEMA_VERSION)},
       },
       path: entry.file,
     })
@@ -169,12 +169,12 @@ export async function runGeneratorRace({
   let consumerStderr = ''
   let consumerSpawnError: Error | null = null
   consumer?.stdout.on('data', (chunk: Buffer) => {
-    consumerOut += chunk
+    consumerOut += String(chunk)
   })
   // stderr 를 배수하지 않으면 파이프 버퍼가 차는 순간 자식이 그 지점에서 멈춘다(관측되지 않는
   // 행 — write() 가 블록되는 Node 스트림 backpressure). 수집한 내용은 반환값에 실어 진단 가능하게 한다.
   consumer?.stderr.on('data', (chunk: Buffer) => {
-    consumerStderr += chunk
+    consumerStderr += String(chunk)
   })
   // `error` 핸들러가 없으면 spawn 실패(예: 실행 파일 경로 오류)가 unhandled 'error' 이벤트로
   // 프로세스를 죽인다(Node `child_process` 문서: listener 없는 'error' 는 예외를 던진다).
@@ -240,10 +240,10 @@ function runChild(scriptPath: string, args: readonly string[], timeoutMs: number
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk
+      stdout += String(chunk)
     })
     child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk
+      stderr += String(chunk)
     })
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
     child.on('close', (exitCode) => {
@@ -265,9 +265,9 @@ function readPublication(file: string) {
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
     return {
-      generatedAt: parsed?.generatedAt ?? null,
+      generatedAt: isObjectRecord(parsed) ? (parsed.generatedAt ?? null) : null,
       parsed,
-      sourceCommit: parsed?.sourceCommit ?? null,
+      sourceCommit: isObjectRecord(parsed) ? (parsed.sourceCommit ?? null) : null,
     }
   } catch {
     return { generatedAt: null, parsed: null, sourceCommit: null }
@@ -276,10 +276,15 @@ function readPublication(file: string) {
 
 function parseJsonOrNull(raw: string) {
   try {
-    return JSON.parse(raw)
+    const parsed: unknown = JSON.parse(raw)
+    return parsed
   } catch {
     return null
   }
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
 }
 
 // 수동 `'file://' + absolute` 조립은 공백·`#`·`?` 등에서 파손되고 플랫폼(드라이브 문자 등)에 따라

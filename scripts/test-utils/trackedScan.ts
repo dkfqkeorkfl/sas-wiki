@@ -50,6 +50,17 @@ export interface TrackedScanObservation {
   scannedLines: number
 }
 
+interface ErrnoError {
+  code?: string | undefined
+}
+
+function isErrnoError(error: unknown): error is ErrnoError {
+  return (
+    ((typeof error === 'object' && error !== null) || typeof error === 'function') &&
+    (!('code' in error) || error.code === undefined || typeof error.code === 'string')
+  )
+}
+
 /**
  * 9p 공유 마운트의 소유자 불일치로 git 이 _"detected dubious ownership"_ 로 죽는 것은 **이 스캔이
  * 겨냥한 실패가 아니다.** git 정식 env config(`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`)로 그 한 줄만
@@ -193,7 +204,7 @@ function stripCStyleComments(source: string) {
   let out = ''
   let quote: string | null = null
   for (let index = 0; index < source.length; index += 1) {
-    const char = source[index]
+    const char = source[index] ?? ''
     if (quote) {
       out += char
       if (char === '\\') {
@@ -253,7 +264,7 @@ function precedesRegexLiteral(out: string) {
   let end = out.length // 같은 줄의 후행 공백만 건너뛴다 — 개행은 "줄 시작" 신호로 남긴다
   while (end > 0 && (out[end - 1] === ' ' || out[end - 1] === '\t')) end -= 1
   if (end === 0) return true // 파일 시작
-  const last = out[end - 1]
+  const last = out[end - 1] ?? ''
   if (last === '\n') return true
   if (REGEX_PRECEDING_PUNCTUATION.includes(last)) return true
   return REGEX_PRECEDING_KEYWORD_RE.test(out.slice(Math.max(0, end - REGEX_KEYWORD_WINDOW), end))
@@ -287,7 +298,7 @@ function consumeRegexLiteral(source: string, start: number) {
     }
     if (char === '/' && !inClass) {
       index += 1
-      while (index < source.length && /[a-zA-Z]/u.test(source[index])) index += 1
+      while (index < source.length && /[a-zA-Z]/u.test(source[index] ?? '')) index += 1
       return index
     }
     index += 1
@@ -317,7 +328,10 @@ function lsGitlinks(root: string) {
     lsFiles(root, ['-s'])
       .map((record) => /^(\d{6}) \S+ \d\t([\s\S]*)$/u.exec(record))
       .filter((match) => match?.[1] === '160000')
-      .map((match) => match[2]),
+      .map((match) => {
+        const [, , filePath = ''] = match ?? []
+        return filePath
+      }),
   )
 }
 
@@ -377,7 +391,8 @@ export function listTracked(repoRoot: string): TrackedFiles {
       }
       files.push(rel)
     } catch (error) {
-      skipped.push({ path: rel, why: `unreadable:${error?.code ?? 'unknown'}` })
+      const code = isErrnoError(error) ? error.code : undefined
+      skipped.push({ path: rel, why: `unreadable:${code ?? 'unknown'}` })
     }
   }
   return { files, skipped }

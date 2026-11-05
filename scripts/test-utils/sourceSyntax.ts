@@ -100,9 +100,11 @@ export function parseArgsOptionKeys(source: string): string[] {
   const calls = collectNodes(source, ts.isCallExpression).filter((node) =>
     isCallTo(node, 'parseArgs'),
   )
-  if (calls.length !== 1) throw new Error(`parseArgs 호출이 ${calls.length}개다(1개여야 한다)`)
+  if (calls.length !== 1)
+    throw new Error(`parseArgs 호출이 ${String(calls.length)}개다(1개여야 한다)`)
 
-  const [argument] = calls[0].arguments
+  const [call] = calls
+  const [argument] = call?.arguments ?? []
   const config = argument === undefined ? undefined : unwrapValue(argument)
   if (config === undefined || !ts.isObjectLiteralExpression(config)) {
     throw new Error('parseArgs 인자가 객체 리터럴이 아니다')
@@ -110,10 +112,13 @@ export function parseArgsOptionKeys(source: string): string[] {
   assertStaticConfig(config)
   const matches = config.properties.filter((property) => property.name.text === 'options')
   if (matches.length !== 1) {
-    throw new Error(`parseArgs 의 options 가 ${matches.length}개다(1개여야 한다)`)
+    throw new Error(`parseArgs 의 options 가 ${String(matches.length)}개다(1개여야 한다)`)
   }
   const [options] = matches
-  const value = ts.isPropertyAssignment(options) ? unwrapValue(options.initializer) : undefined
+  const value =
+    options !== undefined && ts.isPropertyAssignment(options)
+      ? unwrapValue(options.initializer)
+      : undefined
   if (value === undefined || !ts.isObjectLiteralExpression(value)) {
     throw new Error('parseArgs 의 options 가 객체 리터럴이 아니다')
   }
@@ -133,9 +138,10 @@ export function constStringArray(source: string, name: string): string[] {
     (node) => ts.isIdentifier(node.name) && node.name.text === name,
   )
   if (declarations.length !== 1) {
-    throw new Error(`${name} 값 선언이 ${declarations.length}개다(1개여야 한다)`)
+    throw new Error(`${name} 값 선언이 ${String(declarations.length)}개다(1개여야 한다)`)
   }
-  const { initializer } = declarations[0]
+  const [declaration] = declarations
+  const initializer = declaration?.initializer
   const value = initializer === undefined ? undefined : unwrapValue(initializer)
   if (value === undefined || !ts.isArrayLiteralExpression(value)) {
     throw new Error(`${name} 의 초기화식이 배열 리터럴이 아니다`)
@@ -191,7 +197,7 @@ export function callableArity(source: string, name: string): CallableArity {
 export function objectParameterKeys(source: string, name: string): string[] {
   const declarations = implementationDeclarations(source, name)
   if (declarations.length !== 1) {
-    throw new Error(`${name} 구현 선언이 ${declarations.length}개다(1개여야 한다)`)
+    throw new Error(`${name} 구현 선언이 ${String(declarations.length)}개다(1개여야 한다)`)
   }
   const [declaration] = declarations
   const parameters = declaration?.parameters.filter((parameter) => !isThisParameter(parameter))

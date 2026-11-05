@@ -47,8 +47,10 @@ export function githubSlug(text: unknown): string {
  *
  */
 function matchFenceMarker(line: string) {
-  const match = line.match(/^ {0,3}(`{3,}|~{3,})/)
-  return match ? { char: match[1][0], length: match[1].length } : null
+  const match = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+  if (match === null) return null
+  const [, marker = ''] = match
+  return { char: marker[0] ?? '', length: marker.length }
 }
 
 /**
@@ -72,7 +74,7 @@ function computeFenceMask(lines: readonly string[]) {
       continue
     }
     mask.push(true)
-    if (marker && marker.char === opening.char && marker.length >= opening.length) {
+    if (marker?.char === opening.char && marker.length >= opening.length) {
       opening = null
     }
   }
@@ -89,7 +91,7 @@ function computeFenceMask(lines: readonly string[]) {
  *
  */
 function matchAtxHeading(line: string) {
-  const opening = line.match(/^ {0,3}#{1,6}(?:[ \t]+(.*))?$/)
+  const opening = /^ {0,3}#{1,6}(?:[ \t]+(.*))?$/.exec(line)
   if (!opening) return null
   const raw = (opening[1] ?? '').trim()
   return raw.replace(/(?:^|[ \t])#+[ \t]*$/, '').trim()
@@ -136,7 +138,8 @@ export function extractAnchorLinks(markdown: string): string[] {
   for (const [index, line] of lines.entries()) {
     if (fenced[index]) continue
     for (const match of stripInlineCode(line).matchAll(/\]\(#([^)]+)\)/g)) {
-      slugs.push(match[1])
+      const [, slug = ''] = match
+      slugs.push(slug)
     }
   }
   return slugs
@@ -165,8 +168,10 @@ export function extractMarkerBlock(markdown: string, name: string): string[] | n
     if (line.includes(`<!-- /contract:${name} -->`)) closeIndexes.push(index)
   }
   if (openIndexes.length !== 1 || closeIndexes.length !== 1) return null
-  if (closeIndexes[0] <= openIndexes[0]) return null
-  return lines.slice(openIndexes[0] + 1, closeIndexes[0])
+  const [openIndex = 0] = openIndexes
+  const [closeIndex = 0] = closeIndexes
+  if (closeIndex <= openIndex) return null
+  return lines.slice(openIndex + 1, closeIndex)
 }
 
 /** README 원문 — 호출부가 경로를 매번 조립하지 않게 하는 얇은 편의(사실만 캔다). */

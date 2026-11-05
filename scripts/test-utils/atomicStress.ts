@@ -24,6 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { SpawnSyncReturns } from 'node:child_process'
+import type { writeFileAtomic } from '../lib/atomic.ts'
 
 export interface AtomicConsumerObservation {
   enoent: number
@@ -32,6 +33,36 @@ export interface AtomicConsumerObservation {
   reads: number
   timedOut: boolean
   unknownGeneration: number
+}
+
+interface AtomicModuleLoad {
+  __loadError?: string | undefined
+  writeFileAtomic?: typeof writeFileAtomic | undefined
+}
+
+interface ErrnoError {
+  code?: unknown
+}
+
+function isErrnoError(error: unknown): error is ErrnoError {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
+
+function assertCacheDir(value: unknown): asserts value is string {
+  // 누락 입력도 기존 Node 경로 검증으로 거절한다.
+  if (typeof value !== 'string') {
+    Reflect.apply(path.join.bind(path), undefined, [value, 'summary.json'])
+  }
+}
+
+function readCacheDir() {
+  const value = process.env.CACHE_DIR
+  assertCacheDir(value)
+  return value
 }
 
 const SELF = fileURLToPath(import.meta.url)
@@ -54,7 +85,8 @@ export const readyPath = (cacheDir: string): string => path.join(cacheDir, 'CONS
  * `FILLER_LENGTH` 그대로다(커널이 1회 write 로 못 내보낼 만큼 크게 유지하는 것이 이 스펙의 전제다).
  */
 function fillerFor(generation: unknown) {
-  return `${generation}|`.repeat(Math.ceil(FILLER_LENGTH / `${generation}|`.length)).slice(0, FILLER_LENGTH) // prettier-ignore
+  const marker = `${String(generation)}|`
+  return marker.repeat(Math.ceil(FILLER_LENGTH / marker.length)).slice(0, FILLER_LENGTH)
 }
 
 /** 세대 g 의 정본 — filler·marker·generation 이 전부 같은 세대에서 나왔는지 소비자가 가릴 수 있다. */
@@ -62,7 +94,7 @@ function generationPayload(generation: number) {
   return {
     filler: fillerFor(generation),
     generation,
-    marker: `generation-${generation}`,
+    marker: `generation-${String(generation)}`,
   }
 }
 
@@ -78,22 +110,22 @@ const PRODUCER_READY_TIMEOUT_MS = 10_000
  * 상한을 넘기면 신호 없이 진행한다 — 소비자 쪽 못 봄은 그 자체가 `generationsSeen` 단언으로
  * 드러나므로, 여기서 무한정 기다리는 새 무한 행을 만들지 않는다.
  */
-function waitForConsumerReady(cacheDir: string) {
+function waitForConsumerReady() {
   const deadline = Date.now() + PRODUCER_READY_TIMEOUT_MS
+  const cacheDir = readCacheDir()
   while (!existsSync(readyPath(cacheDir)) && Date.now() < deadline) {
     // 로컬 fs 폴링 — 두 프로세스 모두 컨테이너 로컬이라 비용이 낮다(consume() 과 같은 방식).
   }
+  return cacheDir
 }
 
-async function runProducer(cacheDir: string) {
+async function runProducer() {
   // RED 시점에는 `lib/atomic.mjs` 가 없다 → 로드 실패를 **사실로 보고**하고 끝낸다(죽지 않는다).
-  const loaded: unknown = await import(new URL('../lib/atomic.ts', import.meta.url).href).catch(
-    (error: unknown) => ({
-      __loadError: error instanceof Error ? error.message : String(error),
-    }),
-  )
+  const loaded: AtomicModuleLoad = await import('../lib/atomic.ts').catch((error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }))
   if (loaded.__loadError !== undefined || typeof loaded.writeFileAtomic !== 'function') {
-    writeFileSync(donePath(cacheDir), 'load-error')
+    writeFileSync(donePath(readCacheDir()), 'load-error')
     return {
       loadError:
         loaded.__loadError ?? 'lib/atomic.ts 에 writeFileAtomic export 가 없다 (P3 Task 6 미구현)',
@@ -101,7 +133,7 @@ async function runProducer(cacheDir: string) {
     }
   }
 
-  waitForConsumerReady(cacheDir)
+  const cacheDir = waitForConsumerReady()
 
   let writes = 0
   // 루프 중 throw 해도 done 마커는 반드시 남긴다 — 안 그러면 소비자의 `for(;;)` 가 마커를 영원히
@@ -150,8 +182,10 @@ export function consume(cacheDir: string): AtomicConsumerObservation {
       reads += 1
       try {
         const parsed: unknown = JSON.parse(raw)
+        if (parsed === null) throw new TypeError('세대 페이로드가 null 이다')
         const intact =
-          parsed.marker === `generation-${parsed.generation}` &&
+          isObjectRecord(parsed) &&
+          parsed.marker === `generation-${String(parsed.generation)}` &&
           typeof parsed.filler === 'string' &&
           parsed.filler.length === FILLER_LENGTH &&
           parsed.filler === fillerFor(parsed.generation)
@@ -163,7 +197,7 @@ export function consume(cacheDir: string): AtomicConsumerObservation {
     } catch (error) {
       // **최초 발행 이전의 부재는 세지 않는다** — 그건 원자성 결함이 아니라 아직 안 만든 것이다.
       // 한 번이라도 보인 뒤의 부재만이 "갈아끼우는 사이에 파일이 사라졌다" 는 증거다.
-      if (error.code === 'ENOENT') {
+      if (isErrnoError(error) && error.code === 'ENOENT') {
         if (published) enoent += 1
       } else throw error
     }
@@ -227,9 +261,13 @@ function runDriver() {
       },
       maxBuffer: 16 * 1024 * 1024,
     })
-    let report: unknown
+    let report: Record<string, unknown> | null
     try {
-      report = JSON.parse(child.stdout)
+      const parsed: unknown = JSON.parse(String(child.stdout))
+      if (parsed !== null && !isObjectRecord(parsed)) {
+        throw new TypeError('자식 보고는 객체여야 한다')
+      }
+      report = parsed
     } catch {
       report = { raw: (child.stdout ?? '').slice(0, 800) }
     }
@@ -245,9 +283,9 @@ function runDriver() {
 }
 
 if (ROLE === 'producer') {
-  process.stdout.write(JSON.stringify(await runProducer(process.env.CACHE_DIR)))
+  process.stdout.write(JSON.stringify(await runProducer()))
 } else if (ROLE === 'consumer') {
-  process.stdout.write(JSON.stringify(consume(process.env.CACHE_DIR)))
+  process.stdout.write(JSON.stringify(consume(readCacheDir())))
 } else if (process.argv[1] === SELF) {
   process.stdout.write(`${JSON.stringify(runDriver())}\n`)
 }

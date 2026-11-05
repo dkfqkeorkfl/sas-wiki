@@ -70,10 +70,8 @@ export function runPackageScript(
   name: string,
   { cwd, env = {}, timeoutMs = 600_000, vault }: PackageScriptOptions,
 ): PackageScriptObservation {
-  const scripts: unknown = JSON.parse(
-    readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
-  ).scripts
-  const raw = scripts?.[name]
+  const scripts = readPackageScripts()
+  const raw = isObjectRecord(scripts) ? scripts[name] : undefined
   if (typeof raw !== 'string') {
     throw new Error(`[RED] package.json 의 scripts.${name} 이 아직 없다 (v3 P1 Task 7 미구현)`)
   }
@@ -116,7 +114,7 @@ function splitStepsOutsideQuotes(command: string) {
   let current = ''
   let quote: string | null = null
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index]
+    const char = command[index] ?? ''
     if (quote) {
       current += char
       if (char === '\\' && quote === '"') {
@@ -167,5 +165,11 @@ function quote(value: unknown) {
 
 /** `package.json` 의 scripts 객체를 그대로 돌려준다(판정하지 않는다). */
 export function readPackageScripts(): unknown {
-  return JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).scripts ?? {}
+  const parsed: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
+  if (!isObjectRecord(parsed)) throw new TypeError('package.json 은 객체여야 한다')
+  return parsed.scripts ?? {}
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
 }

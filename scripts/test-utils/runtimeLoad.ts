@@ -45,6 +45,32 @@ export interface CliObservation {
   stdout: string
 }
 
+interface CoverageRecord {
+  url?: unknown
+}
+
+interface CoverageDocument {
+  result?: readonly CoverageRecord[] | null | undefined
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
+
+function assertCoverageDocument(value: unknown): asserts value is CoverageDocument {
+  if (
+    !isObjectRecord(value) ||
+    !(
+      value.result === undefined ||
+      value.result === null ||
+      (Array.isArray(value.result) &&
+        value.result.every((record: unknown) => isObjectRecord(record)))
+    )
+  ) {
+    throw new TypeError('V8 커버리지 보고 형식이 잘못됐다')
+  }
+}
+
 /**
  * sas-wiki CLI 를 자식으로 띄우면서 **git argv** 와 **실행된 모듈 url** 을 동시에 수집한다.
  *
@@ -129,6 +155,7 @@ function readCoverageUrls(coverageDir: string) {
     } catch {
       continue
     }
+    assertCoverageDocument(parsed)
     for (const record of parsed.result ?? []) {
       if (typeof record.url === 'string') urls.add(record.url)
     }
