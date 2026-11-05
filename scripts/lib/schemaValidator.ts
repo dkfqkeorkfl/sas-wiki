@@ -59,6 +59,28 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * JSON 값의 내용 비교. 객체와 배열을 참조가 아니라 내용으로 본다(JSON Schema core 4.2.2).
+ * 프로토타입은 보지 않는다. 문서 레코드는 `Object.create(null)` 로도 만들어지기 때문이다.
+ */
+function isJsonEqual(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    const rightItems: readonly unknown[] = right
+    return (
+      left.length === rightItems.length &&
+      left.every((item: unknown, index) => isJsonEqual(item, rightItems[index]))
+    )
+  }
+  if (isPlainObject(left) && isPlainObject(right)) {
+    const keys = Object.keys(left)
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => hasOwnField(right, key) && isJsonEqual(left[key], right[key]))
+    )
+  }
+  return left === right
+}
+
 function isSchemaObject(value: unknown): value is JsonSchema {
   return typeof value === 'object' && value !== null
 }
@@ -170,10 +192,10 @@ function validateAgainstSchema(
   const schema = readSchema(resolved)
 
   if (schema.type) checkType(data, schema.type, errors, fieldPath)
-  if (schema.const !== undefined && data !== schema.const) {
+  if (schema.const !== undefined && !isJsonEqual(data, schema.const)) {
     errors.push(`${fieldPath}: const 위반(기대값과 일치하지 않는다)`)
   }
-  if (schema.enum && !schema.enum.includes(data)) {
+  if (schema.enum && !schema.enum.some((allowed) => isJsonEqual(data, allowed))) {
     errors.push(
       `${fieldPath}: enum 위반(허용값: ${JSON.stringify(schema.enum)}, 실제: ${JSON.stringify(data)})`,
     )

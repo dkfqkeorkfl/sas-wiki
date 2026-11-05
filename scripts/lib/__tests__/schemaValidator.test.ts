@@ -756,13 +756,26 @@ describe('validateItem — const를 공통 검증 경로에서 검사한다', ()
     expect(validateItem(different, { const: value }).join(' ')).toContain('const 위반')
   })
 
-  it('객체와 배열은 기존 const 조건처럼 같은 참조일 때만 일치한다', () => {
-    const object = { value: 1 }
-    const array = [1]
-    expect(validateItem(object, { const: object })).toEqual([])
-    expect(validateItem({ value: 1 }, { const: object }).join(' ')).toContain('const 위반')
-    expect(validateItem(array, { const: array })).toEqual([])
-    expect(validateItem([1], { const: array }).join(' ')).toContain('const 위반')
+  it('객체와 배열의 const 는 참조가 아니라 내용으로 비교한다', () => {
+    const nullPrototype = { __proto__: null, value: 1 }
+    expect(validateItem({ value: 1 }, { const: { value: 1 } })).toEqual([])
+    expect(validateItem(nullPrototype, { const: { value: 1 } })).toEqual([])
+    expect(validateItem({ b: [1], a: 2 }, { const: { a: 2, b: [1] } })).toEqual([])
+    expect(validateItem([1], { const: [1] })).toEqual([])
+    expect(validateItem({ value: 2 }, { const: { value: 1 } }).join(' ')).toContain('const 위반')
+    expect(validateItem({ value: 1, more: 2 }, { const: { value: 1 } })).toHaveLength(1)
+    expect(validateItem([1, 2], { const: [1] }).join(' ')).toContain('const 위반')
+    expect(validateItem([1], { const: { 0: 1 } }).join(' ')).toContain('const 위반')
+  })
+
+  it('조건의 const 와 enum 도 객체와 배열을 내용으로 비교한다', () => {
+    expect(
+      validateItem({ a: 1 }, { if: { const: { a: 1 } }, then: false, else: true }),
+    ).toHaveLength(1)
+    expect(validateItem({ a: 2 }, { if: { const: { a: 1 } }, then: false, else: true })).toEqual([])
+    expect(validateItem([1], { enum: [[1], 'x'] })).toEqual([])
+    expect(validateItem({ a: 1 }, { enum: [{ a: 1 }] })).toEqual([])
+    expect(validateItem({ a: 2 }, { enum: [{ a: 1 }] }).join(' ')).toContain('enum 위반')
   })
 
   it('조건의 const 속성은 누락·undefined·상속 값을 일치로 읽지 않는다', () => {
