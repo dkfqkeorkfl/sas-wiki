@@ -85,7 +85,7 @@ export function git(
 
 function nextDate() {
   tick += 60
-  return `${tick} +0000`
+  return `${String(tick)} +0000`
 }
 
 /** 스테이징 전량 + 결정적 날짜 커밋. HEAD 해시를 돌려준다. */
@@ -124,7 +124,7 @@ export function feedCommit(
   const trailers = []
   if (keywords.length > 0) trailers.push(`Keywords: ${keywords.join(', ')}`)
   trailers.push(`Importance: ${importance}`)
-  const message = `feed: ${subject}\n\n본문 문단이다.\n\n${trailers.join('\n')}`
+  const message = `feed: ${String(subject)}\n\n본문 문단이다.\n\n${trailers.join('\n')}`
   git(cwd, ['add', '-A'])
   git(cwd, ['commit', '--no-gpg-sign', '-m', message], {
     GIT_AUTHOR_DATE: when,
@@ -208,7 +208,7 @@ export function writeDoc(
   mkdirSync(path.dirname(full), { recursive: true })
   const fm = [
     '---',
-    `title: ${title ?? rel.split('/').at(-1)}`,
+    `title: ${String(title ?? rel.split('/').at(-1))}`,
     `type: ${type}`,
     `status: ${status}`,
   ]
@@ -217,7 +217,7 @@ export function writeDoc(
   const resolvedMeta = meta ?? (type === 'company' ? DEFAULT_COMPANY_META : undefined)
   if (resolvedMeta !== undefined) {
     fm.push('meta:')
-    for (const [key, value] of Object.entries(resolvedMeta)) fm.push(`  ${key}: "${value}"`)
+    for (const [key, value] of Object.entries(resolvedMeta)) fm.push(`  ${key}: "${String(value)}"`)
   }
   fm.push('---', '', body)
   writeFileSync(full, fm.join('\n'))

@@ -330,6 +330,10 @@ interface BuildableFixture {
   build: () => unknown
 }
 
+function isBuildableFixture(candidate: object): candidate is BuildableFixture {
+  return 'build' in candidate && typeof candidate.build === 'function'
+}
+
 function unwrap(candidate: object) {
-  return typeof candidate?.build === 'function' ? candidate.build() : structuredClone(candidate)
+  return isBuildableFixture(candidate) ? candidate.build() : structuredClone(candidate)
 }

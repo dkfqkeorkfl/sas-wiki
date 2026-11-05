@@ -33,12 +33,13 @@ export function inspectDocument(
   }
   if (!DATED_ROOT.test(relativeFile)) return issues
 
-  const match = relativeFile.match(DATED_PATH)
+  const match = DATED_PATH.exec(relativeFile)
+  const [, year = '', month = '', day = '', title = ''] = match ?? []
   if (
     !match ||
-    !match[4].trim() ||
-    match[4] !== match[4].trim() ||
-    /^\d{2}-\d{2}-\d{2}(?: |$)/.test(match[4])
+    !title.trim() ||
+    title !== title.trim() ||
+    /^\d{2}-\d{2}-\d{2}(?: |$)/.test(title)
   ) {
     add(
       'PATH',
@@ -46,7 +47,6 @@ export function inspectDocument(
     )
     return issues
   }
-  const [, year, month, day] = match
   const asOf = `${year}-${month}-${day}`
   const date = new Date(`${asOf}T00:00:00Z`)
   if (
@@ -59,10 +59,13 @@ export function inspectDocument(
   if (parsed.frontmatter.type !== 'concept') {
     add('TYPE', 'TREND·REPORT의 type은 concept이어야 합니다.')
   }
-  if (parsed.frontmatter.meta?.asOf !== asOf) {
+  const meta: unknown = parsed.frontmatter.meta
+  const asOfValue =
+    typeof meta === 'object' && meta !== null && 'asOf' in meta ? meta.asOf : undefined
+  if (asOfValue !== asOf) {
     add('AS_OF', `meta.asOf를 경로의 기준일과 같은 문자열 '${asOf}'로 작성하세요.`)
   }
-  const firstLine = (parsed.body ?? '').trimStart().split(/\r?\n/)[0]
+  const [firstLine = ''] = (parsed.body ?? '').trimStart().split(/\r?\n/)
   const noticeDate = new RegExp(`(?<!\\d)${asOf}(?!\\d)`)
   if (!noticeDate.test(firstLine) || !firstLine.includes('기준')) {
     add('AS_OF_NOTICE', `본문 첫 줄에 ${asOf} 기준이라는 안내를 작성하세요.`)

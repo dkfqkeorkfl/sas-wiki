@@ -89,7 +89,7 @@ export function judgeDocs<Doc extends JudgeDocument>(
   }
 
   for (const [relPath, group] of groupsBy(docs, (doc) => doc.relPath)) {
-    if (relPath === undefined || group.length < 2) continue
+    if (group.length < 2) continue
     for (const doc of group) {
       setIssue(issues, doc, 'DUPLICATE_PATH', `중복 path 발견: ${relPath}`, {
         force: !issues.has(doc),
@@ -126,25 +126,41 @@ export function judgeDocs<Doc extends JudgeDocument>(
         pattern: DOC_ID_FIELD,
       })
       if (judgeDocId([before, after]) === 'changed') {
-        setIssue(issues, doc, 'ID_TAMPERED', `id 변경: 원래 id(${before}) ≠ 현재 id(${after})`)
+        setIssue(
+          issues,
+          doc,
+          'ID_TAMPERED',
+          `id 변경: 원래 id(${String(before)}) ≠ 현재 id(${String(after)})`,
+        )
       }
     }
 
-    const livePathById = new Map(
+    const livePathById = new Map<string, string>(
       docs
         .filter((doc) => !issues.has(doc) && typeof doc.frontmatter?.id === 'string')
-        .map((doc) => [doc.frontmatter.id, docPath(doc, wikiPrefix)]),
+        .map((doc) => {
+          const { frontmatter } = doc
+          if (
+            frontmatter === null ||
+            frontmatter === undefined ||
+            typeof frontmatter.id !== 'string'
+          ) {
+            throw new Error('현재 문서의 문자열 id가 없습니다.')
+          }
+          return [frontmatter.id, docPath(doc, wikiPrefix)]
+        }),
     )
     for (const event of collectDeletedDocEvents(ctx.runGit, { isDocPath: anyMarkdown })) {
       const deletedId = readIdAtDeletion(ctx.runGit, event)
-      if (deletedId === null || !livePathById.has(deletedId)) continue
+      if (deletedId === null || typeof deletedId !== 'string' || !livePathById.has(deletedId))
+        continue
       const doc = docs.find((candidate) => candidate.frontmatter?.id === deletedId)
       if (doc && !issues.has(doc)) {
         setIssue(
           issues,
           doc,
           'DELETED_ID_REUSE',
-          `삭제된 문서의 id 재사용: ${deletedId} ${event.path} -> ${livePathById.get(deletedId)}`,
+          `삭제된 문서의 id 재사용: ${deletedId} ${event.path} -> ${String(livePathById.get(deletedId))}`,
         )
       }
     }
@@ -192,7 +208,9 @@ function groupsBy<Value, Key>(values: readonly Value[], getKey: (value: Value) =
   for (const value of values) {
     const key = getKey(value)
     if (!out.has(key)) out.set(key, [])
-    out.get(key).push(value)
+    const group = out.get(key)
+    if (group === undefined) throw new Error('문서 그룹을 찾지 못했습니다.')
+    group.push(value)
   }
   return out
 }
@@ -232,7 +250,7 @@ export function auditHeadDocState(
 /** prod에서만 숨겨지는 draft가 공개 문서의 ID를 재사용하는 그룹. */
 function findDraftPublicIdCollisions(parsedDocs: readonly HeadDocument[]) {
   return new Map(
-    [...findDuplicateIds(parsedDocs, (doc) => doc.frontmatter?.id)].filter(([, docs]) => {
+    [...findDuplicateIds(parsedDocs, (doc) => doc.frontmatter.id)].filter(([, docs]) => {
       const flags = docs.map((doc) => isDraft(doc))
       return flags.includes(true) && flags.includes(false)
     }),

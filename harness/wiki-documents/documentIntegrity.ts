@@ -100,7 +100,7 @@ export function inspectVault({
   schema,
   deadlinks = 'warn',
   reportDir,
-  onReport = () => {},
+  onReport = () => undefined,
   snapshot: injectedSnapshot,
   runGit: injectedRunGit,
 }: InspectVaultOptions): InspectedVault {
@@ -119,6 +119,7 @@ export function inspectVault({
   const headState = auditHeadDocState(snapshot, env, { runGit, schemaDir })
   const { context, stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
     parseVault(vaultDir, env, { runGit, headState })
+  assertExcludedStats(stats)
   const commits = collectGitLog(runGit)
   const reportPayload = buildReport({
     env,
@@ -176,13 +177,25 @@ export function inspectVault({
       stats.warnings.push({ reason: 'stale ignore-feeds 억제(대응 feed 없음)', sha: stale.id })
     }
     if (report.error) throw new Error(`리포트 쓰기 실패: ${report.error}`)
+    assertInspectionStats(stats)
     return { body, feeds, report, stats, summary }
   } catch (error) {
-    if (report.error && !error.message.includes(report.error)) {
+    if (report.error && error instanceof Error && !error.message.includes(report.error)) {
       throw new Error(`${error.message}\n리포트 쓰기 실패: ${report.error}`, { cause: error })
     }
     throw error
   }
+}
+
+function assertExcludedStats(
+  stats: InspectionProgressStats,
+): asserts stats is InspectionProgressStats & { excluded: readonly HeadDocExclusion[] } {
+  if (stats.excluded === undefined) throw new Error('문서 제외 검사 결과가 없습니다.')
+}
+
+function assertInspectionStats(stats: InspectionProgressStats): asserts stats is InspectionStats {
+  assertExcludedStats(stats)
+  if (stats.deadlinks === undefined) throw new Error('데드링크 검사 결과가 없습니다.')
 }
 
 function collectDeadlinks(parsedDocs: readonly HeadDocument[], derived: DerivedVault) {
@@ -243,7 +256,7 @@ function gateDeadlinks(
   if (severity === 'ignore') return []
   if (deadlinks.length === 0 || severity === 'warn') return deadlinks
   throw new Error(
-    `${formatDeadlinks(deadlinks, vaultDir, `데드링크 ${deadlinks.length}건 발견`)}\n내부 deadlinks 정책을 warn 또는 ignore로 지정할 수 있습니다.`,
+    `${formatDeadlinks(deadlinks, vaultDir, `데드링크 ${String(deadlinks.length)}건 발견`)}\n내부 deadlinks 정책을 warn 또는 ignore로 지정할 수 있습니다.`,
   )
 }
 
@@ -266,11 +279,11 @@ function gateExcluded(
     .map((entry) => `  - ${entry.path}: ${entry.reasonCode} ${entry.message}`)
     .join('\n')
   const refs = invalidRefs
-    .map((entry) => `    - ${String(entry.sha).slice(0, 12)} ${entry.path}`)
+    .map((entry) => `    - ${entry.sha.slice(0, 12)} ${entry.path}`)
     .join('\n')
   const refDetail = refs === '' ? '' : `\n  이 문서를 가리킨 feed 커밋:\n${refs}`
   throw new Error(
-    `문서 제외 ${excluded.length}건이 허용치 0건을 초과했습니다:\n${detail}${refDetail}`,
+    `문서 제외 ${String(excluded.length)}건이 허용치 0건을 초과했습니다:\n${detail}${refDetail}`,
   )
 }
 
@@ -286,5 +299,5 @@ function validatePayloads(payloads: Record<string, unknown>, schemaDir: string) 
       violations.push(`  - ${file}:\n${errors.map((error) => `      * ${error}`).join('\n')}`)
   }
   if (violations.length > 0)
-    throw new Error(`산출물 스키마 위반 ${violations.length}건:\n${violations.join('\n')}`)
+    throw new Error(`산출물 스키마 위반 ${String(violations.length)}건:\n${violations.join('\n')}`)
 }

@@ -87,16 +87,16 @@ export function writeReport({ dir, env, report }: ReportWriteOptions): ReportWri
 function formatReportText(report: DocumentReport) {
   const lines = [
     `summary report ${report.generatedAt}`,
-    `sourceCommit: ${report.sourceCommit}`,
+    `sourceCommit: ${String(report.sourceCommit)}`,
     `env: ${report.env}`,
-    `total=${report.summary.total} included=${report.summary.included} excluded=${report.summary.excluded}`,
-    `prunedFeeds=${report.prunedFeeds} unresolvedPaths=${report.unresolvedPaths.length} invalidExcludedRefs=${report.invalidExcludedRefs.length}`,
+    `total=${String(report.summary.total)} included=${String(report.summary.included)} excluded=${String(report.summary.excluded)}`,
+    `prunedFeeds=${String(report.prunedFeeds)} unresolvedPaths=${String(report.unresolvedPaths.length)} invalidExcludedRefs=${String(report.invalidExcludedRefs.length)}`,
   ]
   for (const entry of report.excluded) {
     lines.push(`- ${entry.reasonCode} ${entry.path} ${entry.id ?? 'null'} ${entry.message}`)
   }
   for (const entry of report.unresolvedPaths) {
-    lines.push(`- unresolved: ${String(entry.sha).slice(0, 12)} ${entry.path}`)
+    lines.push(`- unresolved: ${entry.sha.slice(0, 12)} ${entry.path}`)
   }
   return `${lines.join('\n')}\n`
 }

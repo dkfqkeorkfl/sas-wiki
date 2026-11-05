@@ -61,10 +61,10 @@ export function checkCommitConventions(
 export function checkFeedResolution(stats: FeedResolutionStats): void {
   if (!stats.unresolvedPaths || stats.unresolvedPaths.length === 0) return
   const detail = stats.unresolvedPaths
-    .map((entry) => `  - ${String(entry.sha).slice(0, 12)} ${entry.path}`)
+    .map((entry) => `  - ${entry.sha.slice(0, 12)} ${entry.path}`)
     .join('\n')
   fail(
-    `해석되지 않은 feed 문서 참조 ${stats.unresolvedPaths.length}건 — 빌드를 중단한다:\n` +
+    `해석되지 않은 feed 문서 참조 ${String(stats.unresolvedPaths.length)}건 — 빌드를 중단한다:\n` +
       detail +
       '\n  → feed 커밋이 가리킨 경로를 현재 문서 역인덱스에서 찾지 못했고, 삭제 이력으로도 설명되지 않는다.',
   )
@@ -79,7 +79,7 @@ export function checkInvariants(
   const activeDocs = summary.docs.filter((doc) => doc.status !== 'disable')
   const activeIds = new Set(activeDocs.map((doc) => doc.id))
   const docById = new Map(summary.docs.map((doc) => [doc.id, doc]))
-  const activePaths = new Set(activeDocs.map((doc) => doc.breadcrumb.join('/')))
+  const activePaths = new Set(activeDocs.map((doc) => readBreadcrumb(doc, 2).join('/')))
 
   checkFeedDocRefs(feeds, docById)
   checkBodyKeys(body, activePaths, activeIds, summary)
@@ -106,12 +106,12 @@ function checkBodyKeys(
   const disablePaths = new Map(
     summary.docs
       .filter((doc) => !activeIds.has(doc.id))
-      .map((doc) => [doc.breadcrumb.join('/'), doc.id]),
+      .map((doc) => [readBreadcrumb(doc, 2).join('/'), doc.id]),
   )
   for (const key of bodyKeys) {
     if (activePaths.has(key)) continue
     const reason = disablePaths.has(key)
-      ? `disable 문서(${disablePaths.get(key)})의 본문이 실려 있다`
+      ? `disable 문서(${String(disablePaths.get(key))})의 본문이 실려 있다`
       : 'summary 의 active 문서에 없는 경로다'
     fail(`불변식 2: body.docs 의 키 "${key}" — ${reason}`)
   }
@@ -136,7 +136,7 @@ function checkSourceCommit(summary: SummaryPayload, feeds: FeedsPayload, body: B
   const values = new Set([body.sourceCommit, feeds.sourceCommit, summary.sourceCommit])
   if (values.size > 1) {
     fail(
-      `불변식 7: sourceCommit 불일치 — summary=${summary.sourceCommit} feeds=${feeds.sourceCommit} body=${body.sourceCommit}`,
+      `불변식 7: sourceCommit 불일치 — summary=${String(summary.sourceCommit)} feeds=${String(feeds.sourceCommit)} body=${String(body.sourceCommit)}`,
     )
   }
 }
@@ -161,13 +161,14 @@ function checkTreeMembership(summary: SummaryPayload, activeIds: ReadonlySet<Inv
         fail(`불변식 3: tree 노드 "${node.path}" 의 doc ${id} 가 active 문서가 아니다`)
       }
       if (seen.has(id)) {
-        fail(`불변식 3: doc ${id} 가 두 노드에 있다("${seen.get(id)}", "${node.path}")`)
+        fail(`불변식 3: doc ${id} 가 두 노드에 있다("${String(seen.get(id))}", "${node.path}")`)
       }
       seen.set(id, node.path)
     }
   }
   for (const id of activeIds) {
-    if (!seen.has(id)) fail(`불변식 3: active doc ${id} 가 tree 어느 노드에도 없다(사이드바 누락)`)
+    if (!seen.has(id))
+      fail(`불변식 3: active doc ${String(id)} 가 tree 어느 노드에도 없다(사이드바 누락)`)
   }
 }
 
@@ -180,7 +181,7 @@ function checkTreePaths(
     for (const id of node.docs) {
       const doc = docById.get(id)
       if (!doc) continue // 불변식 3 이 이미 잡는다
-      const expected = doc.breadcrumb.slice(0, -1).join('/')
+      const expected = readBreadcrumb(doc, 5).slice(0, -1).join('/')
       if (expected !== node.path) {
         fail(
           `불변식 5: doc ${id} 의 폴더는 "${expected}" 인데 tree 노드 "${node.path}" 에 있다(서브트리 필터가 엉뚱한 문서를 집계한다)`,
@@ -197,15 +198,23 @@ function checkUniqueIds(summary: SummaryPayload) {
     const twin = seen.get(doc.id)
     if (twin) {
       fail(
-        `불변식 8: doc id ${doc.id} 가 중복이다("${twin.breadcrumb.join('/')}", "${doc.breadcrumb.join('/')}") — 문서 id 는 전역에서 유일해야 한다`,
+        `불변식 8: doc id ${String(doc.id)} 가 중복이다("${readBreadcrumb(twin, 8).join('/')}", "${readBreadcrumb(doc, 8).join('/')}") — 문서 id 는 전역에서 유일해야 한다`,
       )
     }
     seen.set(doc.id, doc)
   }
 }
 
-function fail(message: string) {
+function fail(message: string): never {
   throw new Error(message)
+}
+
+function readBreadcrumb(doc: InvariantDocument, invariant: number) {
+  const { breadcrumb } = doc
+  if (breadcrumb === undefined) {
+    fail(`불변식 ${String(invariant)}: doc ${String(doc.id)} 의 breadcrumb 가 없습니다.`)
+  }
+  return breadcrumb
 }
 
 function flattenTree(nodes: readonly SummaryTreeNode[]) {
@@ -223,7 +232,7 @@ function flattenTree(nodes: readonly SummaryTreeNode[]) {
 function formatConventionViolation({ added, commit, deleted }: ConventionViolation) {
   const lines = [`  - ${commit.hash.slice(0, 12)} ${commit.subject}`]
   lines.push(
-    `      vault 문서 추가와 삭제를 같은 커밋에 담을 수 없다(현재 신규 ${added.length}개, 삭제 ${deleted.length}개).`,
+    `      vault 문서 추가와 삭제를 같은 커밋에 담을 수 없다(현재 신규 ${String(added.length)}개, 삭제 ${String(deleted.length)}개).`,
   )
   for (const entry of added) lines.push(`      신규 파일 추가: ${entry.path}`)
   for (const entry of deleted) lines.push(`      동시 삭제:     ${entry.path}`)
@@ -236,7 +245,7 @@ function formatConventionViolation({ added, commit, deleted }: ConventionViolati
 }
 
 function formatConventionViolations(violations: readonly ConventionViolation[]) {
-  const header = `컨벤션 위반 ${violations.length}건 — 빌드를 중단한다:`
+  const header = `컨벤션 위반 ${String(violations.length)}건 — 빌드를 중단한다:`
   const body = violations.map(formatConventionViolation).join('\n')
   return `${header}\n${body}`
 }

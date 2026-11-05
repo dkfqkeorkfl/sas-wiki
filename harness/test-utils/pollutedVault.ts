@@ -103,7 +103,7 @@ export function writeTaggedDoc(
     root,
     rel,
     [
-      `title: ${rel.split('/').at(-1)}`,
+      `title: ${String(rel.split('/').at(-1))}`,
       'type: concept',
       'status: active',
       `tags: ["${tag}"]`,
@@ -116,7 +116,7 @@ export function writeTaggedDoc(
 /** 오염 ①: `type` 키가 아예 없다(현행 `parse-vault.mjs:70` 이 throw 하는 그 상태). */
 export function writeMissingTypeDoc(root: string, rel: string, id: string): string {
   return writeRawDoc(root, rel, [
-    `title: ${rel.split('/').at(-1)}`,
+    `title: ${String(rel.split('/').at(-1))}`,
     'status: active',
     `id: "${id}"`,
   ])
@@ -125,7 +125,7 @@ export function writeMissingTypeDoc(root: string, rel: string, id: string): stri
 /** 오염 ②: id 가 UUIDv7 pattern 을 어긴다(스키마 위반). */
 export function writeInvalidIdDoc(root: string, rel: string, id = BAD_ID): string {
   return writeRawDoc(root, rel, [
-    `title: ${rel.split('/').at(-1)}`,
+    `title: ${String(rel.split('/').at(-1))}`,
     'type: concept',
     'status: active',
     `id: "${id}"`,
@@ -135,7 +135,7 @@ export function writeInvalidIdDoc(root: string, rel: string, id = BAD_ID): strin
 /** 오염 ③: 제거된 `created` 가 frontmatter 에 남아 있다(git 히스토리 유도 계약 위반). */
 export function writeCreatedResidueDoc(root: string, rel: string, id: string): string {
   return writeRawDoc(root, rel, [
-    `title: ${rel.split('/').at(-1)}`,
+    `title: ${String(rel.split('/').at(-1))}`,
     'type: concept',
     'status: active',
     'created: "2026-01-01"',

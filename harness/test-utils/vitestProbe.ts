@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { isPlainObject } from '../../scripts/lib/schemaValidator.ts'
+
 import type { SpawnSyncReturns } from 'node:child_process'
 
 export interface VitestResult extends Omit<SpawnSyncReturns<string>, 'output'> {
@@ -32,7 +34,9 @@ export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult
     timeout: 30_000,
   })
   if (result.error || result.signal || result.status === null) {
-    throw new Error(`Vitest 실행 실패: ${result.error?.message ?? result.signal}\n${result.stderr}`)
+    throw new Error(
+      `Vitest 실행 실패: ${result.error?.message ?? String(result.signal)}\n${result.stderr}`,
+    )
   }
   return { ...result, output: `${result.stdout}\n${result.stderr}` }
 }
@@ -40,12 +44,22 @@ export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult
 /** package에 실제 연결한 Vitest 명령을 shell 없이 재현한다. */
 export function commandArgs(name: string): string[] {
   const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const [binary, action, ...args]: string[] = pkg.scripts[name].split(/\s+/u)
+  const command = isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts[name] : undefined
+  if (typeof command !== 'string') {
+    throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+  }
+  const [binary, action, ...args] = command.split(/\s+/u)
   if (binary !== 'vitest' || action !== 'run' || args.some((arg) => /[;&|$`]/u.test(arg))) {
     throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
   }
   const config = args.indexOf('--config')
-  if (config !== -1) args[config + 1] = path.resolve(repoRoot, args[config + 1])
+  if (config !== -1) {
+    const configFile = args[config + 1]
+    if (configFile === undefined || configFile === '' || configFile.startsWith('--')) {
+      throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+    }
+    args[config + 1] = path.resolve(repoRoot, configFile)
+  }
   return args
 }
 
