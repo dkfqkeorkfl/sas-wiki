@@ -717,3 +717,61 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
     expect(referenced).toEqual(direct)
   })
 })
+
+describe('validateItem — const를 공통 검증 경로에서 검사한다', () => {
+  interface ConstCase {
+    name: string
+    schema: JsonSchemaValue
+  }
+
+  const conditions: readonly ConstCase[] = [
+    { name: '루트', schema: { const: 1 } },
+    { name: 'allOf', schema: { allOf: [{ const: 1 }] } },
+    { name: 'anyOf', schema: { anyOf: [{ const: 1 }, { const: 3 }] } },
+    { name: '참조', schema: { $ref: '#/$defs/expected' } },
+  ]
+
+  it.each(conditions)('$name const는 일치를 허용하고 불일치를 거절한다', ({ schema }) => {
+    const root =
+      typeof schema === 'boolean' ? schema : { $defs: { expected: { const: 1 } }, ...schema }
+    expect(validateItem(1, root)).toEqual([])
+    expect(validateItem(2, root).join(' ')).toContain('const 위반')
+  })
+
+  it.each(conditions)('$name 조건의 const는 일치할 때만 then을 선택한다', ({ schema }) => {
+    const root = { $defs: { expected: { const: 1 } }, if: schema, then: false, else: true }
+    expect(validateItem(1, root)).toEqual([
+      '$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다',
+    ])
+    expect(validateItem(2, root)).toEqual([])
+  })
+
+  it.each([
+    { name: '0', value: 0, different: '0' },
+    { name: 'false', value: false, different: 'false' },
+    { name: '빈 문자열', value: '', different: false },
+    { name: 'null', value: null, different: false },
+  ])('$name const도 값 변환 없이 비교한다', ({ value, different }) => {
+    expect(validateItem(value, { const: value })).toEqual([])
+    expect(validateItem(different, { const: value }).join(' ')).toContain('const 위반')
+  })
+
+  it('객체와 배열은 기존 const 조건처럼 같은 참조일 때만 일치한다', () => {
+    const object = { value: 1 }
+    const array = [1]
+    expect(validateItem(object, { const: object })).toEqual([])
+    expect(validateItem({ value: 1 }, { const: object }).join(' ')).toContain('const 위반')
+    expect(validateItem(array, { const: array })).toEqual([])
+    expect(validateItem([1], { const: array }).join(' ')).toContain('const 위반')
+  })
+
+  it('조건의 const 속성은 누락·undefined·상속 값을 일치로 읽지 않는다', () => {
+    const inherited: unknown = Object.create({ kind: 'x' })
+    const schema = { if: { properties: { kind: { const: 'x' } } }, then: false, else: true }
+    expect(validateItem({}, schema)).toEqual([])
+    expect(validateItem({ kind: undefined }, schema)).toEqual([])
+    expect(validateItem(inherited, schema)).toEqual([])
+    expect(validateItem({ kind: 'other' }, schema)).toEqual([])
+    expect(validateItem({ kind: 'x' }, schema)).toHaveLength(1)
+  })
+})

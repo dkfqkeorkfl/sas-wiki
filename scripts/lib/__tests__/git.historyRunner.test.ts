@@ -8,11 +8,6 @@ import { memoizeGitRunner } from '../git.ts'
 import type { SpawnSyncReturns } from 'node:child_process'
 import type { GitFailure, GitRunOptions, GitTextOptions } from '../git.ts'
 
-interface MemoFixtureOptions {
-  input: string
-  encoding: 'utf8' | 'buffer'
-}
-
 type FixtureGitRunner = (args: readonly string[], options?: GitRunOptions) => string
 
 function forwardFixtureRunner(stub: FixtureGitRunner) {
@@ -38,10 +33,12 @@ describe('한 실행의 Git 조회 공유', () => {
   })
 
   it('stdin·encoding·명령이 다르면 별도로 조회한다', () => {
-    const real = vi.fn<(args: readonly string[], options: MemoFixtureOptions) => string>(
-      (_args, options) => `${options.input}:${options.encoding}`,
-    )
-    // @ts-expect-error 이 문자열 스텁은 필수 입력 옵션만 받는 의도적인 시험 입력이다
+    const real = vi.fn<FixtureGitRunner>((_args, options) => {
+      const input = options?.input
+      const encoding = options?.encoding
+      if (typeof input !== 'string') throw new Error('이 Git 목은 문자열 입력을 받습니다')
+      return `${input}:${String(encoding)}`
+    })
     const run = memoizeGitRunner(forwardFixtureRunner(real))
     expect(run(['blame'], { input: '첫 원문', encoding: 'utf8' })).toBe('첫 원문:utf8')
     expect(run(['blame'], { input: '다른 원문', encoding: 'utf8' })).toBe('다른 원문:utf8')

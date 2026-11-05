@@ -95,7 +95,7 @@ function matchesCondition(
   if (isPlainObject(data) && schema.properties) {
     for (const [key, propSchema] of Object.entries(schema.properties)) {
       const property = readSchema(resolveRef(propSchema, root))
-      if (property.const !== undefined && (!hasOwnField(data, key) || data[key] !== property.const))
+      if (property.const !== undefined && (!hasOwnField(data, key) || data[key] === undefined))
         return false
     }
   }
@@ -170,6 +170,9 @@ function validateAgainstSchema(
   const schema = readSchema(resolved)
 
   if (schema.type) checkType(data, schema.type, errors, fieldPath)
+  if (schema.const !== undefined && data !== schema.const) {
+    errors.push(`${fieldPath}: const 위반(기대값과 일치하지 않는다)`)
+  }
   if (schema.enum && !schema.enum.includes(data)) {
     errors.push(
       `${fieldPath}: enum 위반(허용값: ${JSON.stringify(schema.enum)}, 실제: ${JSON.stringify(data)})`,
