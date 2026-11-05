@@ -99,8 +99,10 @@ export interface FrontmatterFieldChangeOptions {
   pattern: RegExp
 }
 
-export interface StagedDocChange extends GitDocStatus {
-  status: 'A' | 'M' | 'R' | 'T'
+export interface StagedDocChange {
+  oldPath?: string | undefined
+  path: string
+  status: string | undefined
 }
 
 export interface TemporaryIndexOptions {
@@ -117,6 +119,10 @@ export interface GitBlameRecord {
   path: string | null
   previous: GitBlobReference | null
   sha: string
+}
+
+function isGitFailure(error: unknown): error is Error & Partial<GitFailure> {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
@@ -220,10 +226,22 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
   ])
   const filter = remoteFilters
     .split(/\r?\n/)
-    .map((line) => line.match(/^remote\..+\.partialclonefilter[ \t]+(.*)$/u)?.[1].trim())
+    .map((line) => {
+      const match = /^remote\..+\.partialclonefilter[ \t]+(.*)$/u.exec(line)
+      if (match === null) return undefined
+      const [, value = ''] = match
+      return value.trim()
+    })
     .find(Boolean)
   const promisor = promisors.split(/\r?\n/).find((line) => line.endsWith(' true'))
-  const partialFilter = primaryFilter || filter || (promisor ? `${promisor.slice(0, -5)}=true` : '')
+  const partialFilter =
+    primaryFilter === ''
+      ? filter === undefined || filter === ''
+        ? promisor
+          ? `${promisor.slice(0, -5)}=true`
+          : ''
+        : filter
+      : primaryFilter
   return { partialFilter, shallow }
 }
 
@@ -241,9 +259,10 @@ export function collectEverDeletedDocPaths(
   ])
   const deleted = new Set<string>()
   for (const line of raw.split(/\r?\n/)) {
-    const match = line.match(STATUS_LINE_RE)
-    if (!match || match[1] !== 'D') continue
-    const filePath = unquoteGitPath(match[3].split('\t').at(-1))
+    const match = STATUS_LINE_RE.exec(line)
+    if (match?.[1] !== 'D') continue
+    const [, , , rawPaths = ''] = match
+    const filePath = unquoteGitPath(rawPaths.split('\t').at(-1) ?? '')
     if (!isDocPath(filePath)) continue
     deleted.add(filePath)
   }
@@ -275,13 +294,14 @@ export function collectDeletedDocEvents(
   let sha: string | null = null
   for (const line of raw.split(/\r?\n/)) {
     if (line.trim() === '') continue
-    const match = line.match(STATUS_LINE_RE)
+    const match = STATUS_LINE_RE.exec(line)
     if (!match) {
       sha = line.trim()
       continue
     }
     if (match[1] !== 'D' || sha === null) continue
-    const filePath = unquoteGitPath(match[3].split('\t').at(-1))
+    const [, , , rawPaths = ''] = match
+    const filePath = unquoteGitPath(rawPaths.split('\t').at(-1) ?? '')
     if (!isDocPath(filePath)) continue
     events.push({ path: filePath, sha })
   }
@@ -338,7 +358,7 @@ export function parseCommitRecords(raw: string): GitCommitRecord[] {
 
   const tokens = raw.split('\x00')
   if (tokens.length % 4 !== 1) {
-    throw new Error(`git 커밋 레코드 프레이밍이 올바르지 않습니다: 토큰 ${tokens.length}개`)
+    throw new Error(`git 커밋 레코드 프레이밍이 올바르지 않습니다: 토큰 ${String(tokens.length)}개`)
   }
 
   const trailer = tokens.pop()
@@ -348,15 +368,16 @@ export function parseCommitRecords(raw: string): GitCommitRecord[] {
 
   const records: GitCommitRecord[] = []
   for (let index = 0; index < tokens.length; index += 4) {
-    const hash = tokens[index].replace(COMMIT_HEADER_RE, '')
+    const [rawHash = '', authorDate = '', subject = '', body = ''] = tokens.slice(index, index + 4)
+    const hash = rawHash.replace(COMMIT_HEADER_RE, '')
     if (!COMMIT_HASH_RE.test(hash)) {
       throw new Error(`git 커밋 hash 형식이 올바르지 않습니다: ${hash}`)
     }
     records.push({
-      authorDate: normalizeUtcOffset(tokens[index + 1]),
-      body: tokens[index + 3].replace(/^\n+/, '').replace(/\s+$/u, ''),
+      authorDate: normalizeUtcOffset(authorDate),
+      body: body.replace(/^\n+/, '').replace(/\s+$/u, ''),
       hash,
-      subject: tokens[index + 2] || '',
+      subject,
     })
   }
   return records
@@ -393,11 +414,11 @@ export function getCommitDocStatuses(
   ])
   const statuses: GitDocStatus[] = []
   for (const line of raw.split(/\r?\n/)) {
-    const match = line.match(STATUS_LINE_RE)
+    const match = STATUS_LINE_RE.exec(line)
     if (!match) continue
-    const code = match[1]
-    const paths = match[3].split('\t').map(unquoteGitPath)
-    const filePath = paths.at(-1)
+    const [, code = '', , rawPaths = ''] = match
+    const paths = rawPaths.split('\t').map(unquoteGitPath)
+    const filePath = paths.at(-1) ?? ''
     if (!isDocPath(filePath)) continue
     const entry: GitDocStatus = { path: filePath, status: code }
     if ((code === 'R' || code === 'C') && paths.length > 1) entry.oldPath = paths[0]
@@ -415,9 +436,10 @@ export function getCommitDocStatuses(
  */
 export function getFileCommitDates(runGit: RunGitText, relFilePath: string): GitFileCommitDates {
   const history = getFileHistory(runGit, relFilePath)
-  if (history.length === 0) return { created: null, hash: null, updated: null }
-  const addition = history.find((entry) => isCreation(entry)) ?? history.at(-1)
-  return { created: addition.ts, hash: addition.sha, updated: history[0].ts }
+  const [latest] = history
+  if (latest === undefined) return { created: null, hash: null, updated: null }
+  const addition = history.find((entry) => isCreation(entry)) ?? history.at(-1) ?? latest
+  return { created: addition.ts, hash: addition.sha, updated: latest.ts }
 }
 
 /**
@@ -452,12 +474,12 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
   let header: GitHistoryHeader | null = null
   for (const line of raw.split(/\r?\n/)) {
     if (line.trim() === '') continue
-    const status = line.match(STATUS_LINE_RE)
+    const status = STATUS_LINE_RE.exec(line)
     if (status && header) {
-      const code = status[1]
-      const paths = status[3].split('\t').map(unquoteGitPath)
+      const [, code = '', , rawPaths = ''] = status
+      const paths = rawPaths.split('\t').map(unquoteGitPath)
       const entry: GitFileHistoryEntry = {
-        pathAtCommit: paths.at(-1),
+        pathAtCommit: paths.at(-1) ?? '',
         sha: header.sha,
         status: code,
         ts: header.ts,
@@ -472,7 +494,7 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
       if (isCreation(entry)) break
       continue
     }
-    const [sha, ts] = line.split('\t')
+    const [sha = '', ts] = line.split('\t')
     header = { sha, ts: normalizeUtcOffset(ts) }
   }
   return history
@@ -529,7 +551,7 @@ export function readFrontmatterFieldChange(
         '--contents',
         '-',
         '-L',
-        `${line},${line}`,
+        `${String(line)},${String(line)}`,
         '--',
         relFilePath,
       ],
@@ -537,7 +559,10 @@ export function readFrontmatterFieldChange(
     )
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    const stderr = typeof error?.stderr === 'string' && error.stderr ? `\n${error.stderr}` : ''
+    const stderr =
+      isGitFailure(error) && typeof error.stderr === 'string' && error.stderr
+        ? `\n${error.stderr}`
+        : ''
     throw new Error(`필드 줄의 변경 이력을 읽지 못했습니다(${relFilePath}): ${message}${stderr}`, {
       cause: error,
     })
@@ -584,11 +609,14 @@ export function listStagedDocChanges(
   ]).split('\0')
   const changes: StagedDocChange[] = []
   for (let index = 0; index < fields.length - 1;) {
-    const [, newMode, , , statusField] = fields[index].split(' ')
+    const [, newMode = '', , , statusField] = (fields[index] ?? '').split(' ')
+    if (statusField === undefined) {
+      throw new TypeError("Cannot read properties of undefined (reading '0')")
+    }
     const status = statusField[0]
     const paths = fields.slice(index + 1, index + (status === 'R' ? 3 : 2))
     index += 1 + paths.length
-    const docPath = paths.at(-1)
+    const docPath = paths.at(-1) ?? ''
     if (!/^100(?:644|755)$/u.test(newMode) || !isDocPath(docPath)) continue
     changes.push(
       status === 'R' ? { oldPath: paths[0], path: docPath, status } : { path: docPath, status },
@@ -608,7 +636,7 @@ export function isMergeInProgress(runGit: RunGitText): boolean {
     runGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD'])
     return true
   } catch (error: unknown) {
-    if (error?.status === 1 && !error?.stderr) return false
+    if (isGitFailure(error) && error.status === 1 && !error.stderr) return false
     throw error
   }
 }
@@ -633,16 +661,20 @@ export function writeStagedFile(
 ): void {
   const record = runGit(['ls-files', '--stage', '-z', '--', `:(literal)${relFilePath}`])
   const match = /^(\d{6}) [0-9a-f]+ (\d)\t([^\0]*)\0$/u.exec(record)
-  if (!match || match[2] !== '0' || match[3] !== relFilePath) {
+  if (match?.[2] !== '0' || match[3] !== relFilePath) {
     throw new Error(`인덱스에 없는 경로입니다: ${relFilePath}`)
   }
+  const [, mode = ''] = match
   // `--cacheinfo` 는 항목을 새로 만들어 skip-worktree·assume-unchanged 표시를 지운다. `ls-files -v` 의
   //   태그로 읽어 두었다가 다시 건다(`git-ls-files(1)` `-v`: 대문자 S = skip-worktree, 소문자 태그 =
   //   assume-unchanged).
   const tag = runGit(['ls-files', '-v', '-z', '--', `:(literal)${relFilePath}`])[0]
   const blob = runGit(['hash-object', '-w', '--stdin'], { input: content }).trim()
-  runGit(['update-index', '--cacheinfo', `${match[1]},${blob},${relFilePath}`])
+  runGit(['update-index', '--cacheinfo', `${mode},${blob},${relFilePath}`])
   if (tag === 'S' || tag === 's') runGit(['update-index', '--skip-worktree', '--', relFilePath])
+  if (tag === undefined) {
+    throw new TypeError("Cannot read properties of undefined (reading 'toUpperCase')")
+  }
   if (tag !== tag.toUpperCase()) runGit(['update-index', '--assume-unchanged', '--', relFilePath])
 }
 
@@ -696,8 +728,14 @@ export function makeGitRunner(
   cwd: string,
   { timeoutMs, killSignal }: GitRunnerOptions = {},
 ): RunGit {
-  return (args, { encoding = 'utf8', input } = {}) =>
-    execFileSync('git', args, {
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(
+    args: readonly string[],
+    { encoding = 'utf8', input }: GitRunOptions = {},
+  ): string | Buffer {
+    return execFileSync('git', args, {
       cwd,
       encoding,
       maxBuffer: 64 * 1024 * 1024,
@@ -707,6 +745,8 @@ export function makeGitRunner(
       ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
       ...(killSignal === undefined ? {} : { killSignal }),
     })
+  }
+  return run
 }
 
 /** 이력 해석의 비상 상한. 커서 배치의 짧은 시간 예산과 별개다. */
@@ -715,13 +755,17 @@ export const GIT_HISTORY_TIMEOUT_MS = 600_000
 /** 한 실행의 성공 질의만 공유한다. stdin·encoding 차이와 실패는 숨기지 않는다. */
 export function memoizeGitRunner(runGit: RunGit): RunGit {
   const cache = new Map<string, string | Buffer>()
-  return (args, options = {}) => {
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer | undefined {
     const key = JSON.stringify([args, options.input ?? null, options.encoding ?? null])
     if (cache.has(key)) return cache.get(key)
     const value = runGit(args, options)
     cache.set(key, value)
     return value
   }
+  return run
 }
 
 /** HEAD 의 파일 내용. HEAD 가 없거나(커밋 0건) HEAD 에 그 경로가 없으면 `undefined`. */
@@ -739,7 +783,7 @@ function hasHead(runGit: RunGitText) {
     runGit(['rev-parse', '-q', '--verify', 'HEAD'])
     return true
   } catch (error: unknown) {
-    if (error?.status === 1 && !error?.stderr) return false
+    if (isGitFailure(error) && error.status === 1 && !error.stderr) return false
     throw error
   }
 }
@@ -756,8 +800,8 @@ function isTracked(runGit: RunGitText, relFilePath: string) {
   return runGit([...QUOTEPATH_OFF, 'ls-files', '-z', '--', `:(literal)${relFilePath}`]) !== ''
 }
 
-function readBlob(runGit: RunGitText, rev: string, relFilePath: string) {
-  return runGit(['cat-file', 'blob', `${rev}:${relFilePath}`])
+function readBlob(runGit: RunGitText, rev: string, relFilePath: string | null) {
+  return runGit(['cat-file', 'blob', `${rev}:${String(relFilePath)}`])
 }
 
 /**
@@ -768,7 +812,9 @@ function readBlob(runGit: RunGitText, rev: string, relFilePath: string) {
  */
 function parseBlamePorcelain(porcelain: string) {
   const lines = porcelain.split('\n')
-  const result: GitBlameRecord = { path: null, previous: null, sha: lines[0].split(' ')[0] }
+  const [firstLine = ''] = lines
+  const [sha = ''] = firstLine.split(' ')
+  const result: GitBlameRecord = { path: null, previous: null, sha }
   for (const line of lines.slice(1)) {
     if (line.startsWith('\t')) break
     if (line.startsWith('filename ')) result.path = unquoteGitPath(line.slice('filename '.length))
@@ -797,18 +843,18 @@ function unquoteGitPath(text: string) {
   }
   const bytes: number[] = []
   for (let index = 1; index < text.length - 1; index += 1) {
-    const char = String.fromCodePoint(text.codePointAt(index))
+    const char = String.fromCodePoint(text.codePointAt(index) ?? Number.NaN)
     if (char !== '\\') {
       bytes.push(...Buffer.from(char, 'utf8'))
       index += char.length - 1
       continue
     }
     const next = text[index + 1]
-    if (/[0-3]/u.test(next)) {
+    if (/[0-3]/u.test(String(next))) {
       bytes.push(Number.parseInt(text.slice(index + 1, index + 4), 8))
       index += 3
     } else {
-      bytes.push(escapes[next])
+      bytes.push(escapes[String(next)] ?? 0)
       index += 1
     }
   }
@@ -825,7 +871,10 @@ function unquoteGitPath(text: string) {
  * 버전에 따라 결과가 다른 글자가 된다. 최신 git 의 표기인 `Z` 로 맞추고, 다른 오프셋(`+09:00` 등)은
  * 커밋한 시간대 그대로 둔다.
  */
-function normalizeUtcOffset(isoDate: string) {
+function normalizeUtcOffset(isoDate: string | undefined) {
+  if (isoDate === undefined) {
+    throw new TypeError("Cannot read properties of undefined (reading 'replace')")
+  }
   return isoDate.replace(/\+00:00$/u, 'Z')
 }
 
@@ -847,7 +896,7 @@ function isCreation(entry: Pick<GitFileHistoryEntry, 'status'>) {
  * (AG4). 여기서 흡수 범위를 이 한 가지 알려진 양성 실패로만 좁힌다.
  */
 function isBenignConfigMiss(args: readonly string[], error: unknown) {
-  return args[0] === 'config' && error?.status === 1 && !error?.stderr
+  return args[0] === 'config' && isGitFailure(error) && error.status === 1 && !error.stderr
 }
 
 /**
@@ -863,7 +912,8 @@ function isBenignConfigMiss(args: readonly string[], error: unknown) {
  * **범위는 여전히 좁다**: 고장난 러너·권한 오류·잘못된 인자는 그대로 던진다(F-20 의 취지 유지).
  */
 function isEmptyHistory(error: unknown) {
-  const text = `${error?.message ?? ''}\n${typeof error?.stderr === 'string' ? error.stderr : ''}`
+  const failure = isGitFailure(error) ? error : undefined
+  const text = `${failure?.message ?? ''}\n${typeof failure?.stderr === 'string' ? failure.stderr : ''}`
   return /does not have any commits yet|unknown revision|bad revision/iu.test(text)
 }
 
@@ -880,7 +930,10 @@ function tryGit(runGit: RunGitText, args: readonly string[]) {
   } catch (error: unknown) {
     if (isBenignConfigMiss(args, error) || isEmptyHistory(error)) return ''
     const message = error instanceof Error ? error.message : String(error)
-    const stderr = typeof error?.stderr === 'string' && error.stderr ? `\n${error.stderr}` : ''
+    const stderr =
+      isGitFailure(error) && typeof error.stderr === 'string' && error.stderr
+        ? `\n${error.stderr}`
+        : ''
     throw new Error(`${message}${stderr}`, { cause: error })
   }
 }
