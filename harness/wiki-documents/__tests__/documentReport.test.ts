@@ -6,6 +6,13 @@ import { describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../../../scripts/lib/schemaValidator.ts'
 import { cleanup, commit, initVault, makeOut, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
+import type { InspectionReportResult } from '../documentIntegrity.ts'
+import type { DocumentReport } from '../documentReport.ts'
+
+interface ReportObservation {
+  payload: DocumentReport
+  write: InspectionReportResult
+}
 
 const schema = loadSchema(
   fileURLToPath(new URL('../../../scripts/schema/report.schema.json', import.meta.url)),
@@ -13,43 +20,46 @@ const schema = loadSchema(
 const id = '0192a000-0000-7000-8000-0000000000aa'
 
 describe('문서 집행 보고와 실패 관측', () => {
-  it.each(['dev', 'prod'])('%s의 JSON/TXT가 같은 커밋·총계를 담고 스키마를 지킨다', (env) => {
-    const vault = initVault(),
-      reportDir = makeOut()
-    try {
-      writeDoc(vault, 'concept/문서', { id })
-      const sha = commit(vault, 'chore: 문서 생성')
-      let observed
-      const result = inspectVault({
-        vault,
-        env,
-        reportDir,
-        onReport(report) {
-          observed = report
-        },
-      })
-      const report = JSON.parse(readFileSync(result.report.jsonPath, 'utf8'))
-      const text = readFileSync(result.report.txtPath, 'utf8')
-      expect(path.basename(result.report.jsonPath)).toBe(`summary.report.${env}.json`)
-      expect(path.basename(result.report.txtPath)).toBe(`summary.report.${env}.txt`)
-      expect(validateItem(report, schema)).toEqual([])
-      expect(report).toEqual(observed)
-      expect(report.sourceCommit).toBe(sha)
-      expect(text).toContain(sha)
-      expect(text).toContain('total=1 included=1 excluded=0')
-      expect(result.summary.sourceCommit).toBe(sha)
-      expect(existsSync(path.join(vault, 'cache'))).toBe(false)
-    } finally {
-      cleanup(vault, reportDir)
-    }
-  })
+  it.each(['dev', 'prod'] as const)(
+    '%s의 JSON/TXT가 같은 커밋·총계를 담고 스키마를 지킨다',
+    (env) => {
+      const vault = initVault(),
+        reportDir = makeOut()
+      try {
+        writeDoc(vault, 'concept/문서', { id })
+        const sha = commit(vault, 'chore: 문서 생성')
+        let observed: DocumentReport | undefined
+        const result = inspectVault({
+          vault,
+          env,
+          reportDir,
+          onReport(report) {
+            observed = report
+          },
+        })
+        const report: unknown = JSON.parse(readFileSync(result.report.jsonPath, 'utf8'))
+        const text = readFileSync(result.report.txtPath, 'utf8')
+        expect(path.basename(result.report.jsonPath)).toBe(`summary.report.${env}.json`)
+        expect(path.basename(result.report.txtPath)).toBe(`summary.report.${env}.txt`)
+        expect(validateItem(report, schema)).toEqual([])
+        expect(report).toEqual(observed)
+        expect(report.sourceCommit).toBe(sha)
+        expect(text).toContain(sha)
+        expect(text).toContain('total=1 included=1 excluded=0')
+        expect(result.summary.sourceCommit).toBe(sha)
+        expect(existsSync(path.join(vault, 'cache'))).toBe(false)
+      } finally {
+        cleanup(vault, reportDir)
+      }
+    },
+  )
 
   it('보고 경로가 없으면 파일을 만들지 않으면서 같은 사실을 알린다', () => {
     const vault = initVault()
     try {
       writeDoc(vault, 'concept/문서', { id })
       commit(vault, 'chore: 문서 생성')
-      let observed
+      let observed: DocumentReport | undefined
       const { report } = inspectVault({
         vault,
         env: 'dev',
@@ -76,8 +86,8 @@ describe('문서 집행 보고와 실패 관측', () => {
         commit(vault, 'chore: 문서 생성')
         const blocker = path.join(out, 'file')
         writeFileSync(blocker, 'directory blocker')
-        let observed
-        let detail
+        let observed: ReportObservation | undefined
+        let detail: unknown
         expect(() => {
           try {
             inspectVault({
@@ -110,7 +120,7 @@ describe('문서 집행 보고와 실패 관측', () => {
       writeDoc(vault, 'concept/문서', { id })
       writeDoc(vault, 'concept/복사', { id })
       commit(vault, 'chore: 문서 생성')
-      let observed
+      let observed: DocumentReport | undefined
       expect(() =>
         inspectVault({
           vault,
@@ -121,7 +131,7 @@ describe('문서 집행 보고와 실패 관측', () => {
           },
         }),
       ).toThrow(/DUPLICATE_ID/)
-      const saved = JSON.parse(
+      const saved: unknown = JSON.parse(
         readFileSync(path.join(reportDir, 'summary.report.dev.json'), 'utf8'),
       )
       expect(saved).toEqual(observed)

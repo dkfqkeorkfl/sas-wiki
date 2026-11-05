@@ -7,7 +7,7 @@ import { createExampleVault } from '../../test-utils/seedExampleVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const EPOCH = '1700000000'
-const roots = []
+const roots: string[] = []
 
 beforeEach(() => vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH))
 afterEach(() => {
@@ -18,7 +18,7 @@ afterEach(() => {
   }
 })
 
-function appendDoc(root, rel, paragraph) {
+function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   writeFileSync(full, `${readFileSync(full, 'utf8')}\n${paragraph}\n`)
 }
@@ -30,7 +30,7 @@ function nextDocId() {
   return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
 }
 
-function writeDoc(root, rel, title) {
+function writeDoc(root: string, rel: string, title: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const id = nextDocId()

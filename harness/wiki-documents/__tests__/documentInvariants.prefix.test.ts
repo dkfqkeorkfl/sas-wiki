@@ -3,6 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
+import type { GitCommitRecord, RunGitText } from '../../../scripts/lib/git.ts'
 
 /**
  * ★★ **이 파일에서 원시 레거시 토큰을 담는 유일한 줄이 바로 아래다** — 예외 E8 의 표적
@@ -14,12 +15,15 @@ import { checkCommitConventions } from '../documentInvariants.ts'
 const SUBJECTS = { chore: 'chore: 제목', feed: 'feed: 제목', legacy: 'cwiki: 제목' }
 
 /** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
-function stubGitStatuses(byHash) {
-  return (args) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
 }
 
 /** throw 메시지에서 **subject 만** 지운다 — 접두사가 아니라 *그 밖의 모든 것*이 같은지 보기 위해. */
-function violationShape(commits, runGit) {
+function violationShape(
+  commits: readonly Pick<GitCommitRecord, 'hash' | 'subject'>[],
+  runGit: RunGitText,
+) {
   try {
     checkCommitConventions(commits, runGit, 'wiki/')
     return { threw: false }

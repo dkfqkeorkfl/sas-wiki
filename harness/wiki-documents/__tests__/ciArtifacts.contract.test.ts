@@ -18,6 +18,18 @@ const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8
 const sha = '1234567890abcdef1234567890abcdef12345678'
 const generatedAt = '2026-08-28T00:00:00.000Z'
 
+interface ArtifactEnvelope extends Record<string, unknown> {
+  env: string
+  generatedAt: string
+  schemaVersion: number
+  sourceCommit: string
+}
+
+interface ArtifactPair {
+  feeds?: ArtifactEnvelope | string | undefined
+  summary?: ArtifactEnvelope | undefined
+}
+
 function verificationScript() {
   const match = workflow.match(
     /      - name: Verify prod artifact pair\n        run: \|\n((?:          [^\n]*\n)+)/u,
@@ -29,7 +41,7 @@ function verificationScript() {
     .join('\n')
 }
 
-function runPair(change = () => {}, expectedSha = sha) {
+function runPair(change: (payloads: ArtifactPair) => void = () => {}, expectedSha = sha) {
   const script = verificationScript()
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
@@ -40,7 +52,7 @@ function runPair(change = () => {}, expectedSha = sha) {
     cpSync(path.join(root, 'scripts/schema'), path.join(dir, 'scripts/schema'), { recursive: true })
     mkdirSync(path.join(dir, 'cache'))
     const envelope = { env: 'prod', generatedAt, schemaVersion: 1, sourceCommit: sha }
-    const payloads = {
+    const payloads: ArtifactPair = {
       summary: { ...envelope, docs: [], tags: {}, tree: [] },
       feeds: { ...envelope, items: [], nextCursor: null },
     }
@@ -104,7 +116,7 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     expect(result.status, result.stderr).toBe(0)
   })
 
-  it.each(['summary', 'feeds'])('%s 한 파일만 빠진 세트는 저장 전에 실패한다', (name) => {
+  it.each(['summary', 'feeds'] as const)('%s 한 파일만 빠진 세트는 저장 전에 실패한다', (name) => {
     expect(
       runPair((payloads) => {
         delete payloads[name]
@@ -155,9 +167,12 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
         payloads.feeds.generatedAt = '2026-08-27T00:00:00.000Z'
       },
     ],
-  ])('%s 입력을 정상 세트와 구분해 실패시킨다', (_name, change) => {
-    expect(runPair(change).status).not.toBe(0)
-  })
+  ] satisfies [label: string, change: (payloads: ArtifactPair) => void][])(
+    '%s 입력을 정상 세트와 구분해 실패시킨다',
+    (_name, change) => {
+      expect(runPair(change).status).not.toBe(0)
+    },
+  )
 
   it('빈 기대 SHA를 빈 값끼리의 일치로 통과시키지 않는다', () => {
     const result = runPair((payloads) => {

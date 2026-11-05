@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
+import type { InspectedVault } from '../documentIntegrity.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
@@ -16,7 +17,7 @@ import {
   TWIN_B_PATH,
 } from '../../test-utils/pollutedVault.ts'
 
-const tmps = []
+const tmps: string[] = []
 
 afterAll(() => cleanup(...tmps))
 
@@ -25,7 +26,7 @@ const polluted = seedPollutedVault()
 tmps.push(polluted.vault)
 
 /** throw 여부·메시지를 값으로 만든다 — "무엇 때문에 죽었는가" 를 단언 가능한 형태로 바꾼다. */
-function outcomeOf(run) {
+function outcomeOf(run: () => unknown) {
   try {
     run()
     return { threw: false }
@@ -39,7 +40,7 @@ describe('validate — 대조군', () => {
     const { vault } = seedCleanVault()
     tmps.push(vault)
 
-    let result
+    let result: InspectedVault | undefined
     expect(() => {
       result = inspectVault({ env: 'dev', vault })
     }).not.toThrow()

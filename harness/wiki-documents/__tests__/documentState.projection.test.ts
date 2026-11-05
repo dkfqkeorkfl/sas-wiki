@@ -12,6 +12,14 @@ import { parseVault } from '../../../scripts/lib/parseVault.ts'
 import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
 import { makeGitRunner, memoizeGitRunner } from '../../../scripts/lib/git.ts'
 import { auditHeadDocState } from '../documentState.ts'
+import type { Env } from '../../../scripts/lib/cliEnv.ts'
+import type { ParsedVault } from '../../../scripts/lib/parseVault.ts'
+import type {
+  BodyRecord,
+  FeedItem,
+  SummaryDoc,
+  SummaryTreeNode,
+} from '../../../scripts/lib/payloads.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
@@ -35,7 +43,7 @@ import {
 
 const SCHEMA_DIR = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
 
-const tmps = []
+const tmps: string[] = []
 
 afterAll(() => cleanup(...tmps))
 
@@ -46,9 +54,14 @@ const polluted = seedPollutedVault()
 
 tmps.push(polluted.vault)
 
-const parsedCache = new Map()
+interface ParseOutcome {
+  error?: unknown
+  value?: ParsedVault | undefined
+}
 
-function parseOnce(vault, env) {
+const parsedCache = new Map<string, ParseOutcome>()
+
+function parseOnce(vault: string, env: Env) {
   const key = `${vault}\0${env}`
   if (!parsedCache.has(key)) {
     try {
@@ -65,7 +78,7 @@ function parseOnce(vault, env) {
   return parsedCache.get(key)
 }
 
-function mustParse(vault, env) {
+function mustParse(vault: string, env: Env) {
   const outcome = parseOnce(vault, env)
   if (outcome.error !== undefined) {
     throw new Error(
@@ -75,14 +88,15 @@ function mustParse(vault, env) {
   return outcome.value
 }
 
-const idsOf = (docs) => docs.map((doc) => doc.id)
+const idsOf = (docs: readonly Pick<SummaryDoc, 'id'>[]) => docs.map((doc) => doc.id)
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly Pick<FeedItem, 'title'>[]) => items.map((item) => item.title)
 
-const bodyPathsOf = (bodies) => bodies.map((record) => record.breadcrumb.join('/'))
+const bodyPathsOf = (bodies: readonly Pick<BodyRecord, 'breadcrumb'>[]) =>
+  bodies.map((record) => record.breadcrumb.join('/'))
 
 /** tree 를 평탄화해 등장하는 모든 문서 id 를 모은다(폴더 깊이에 무관하게 "유령 노드" 를 잡는다). */
-function treeIds(nodes) {
+function treeIds(nodes: readonly SummaryTreeNode[]): string[] {
   const out = []
   for (const node of nodes) {
     out.push(...node.docs, ...treeIds(node.children))

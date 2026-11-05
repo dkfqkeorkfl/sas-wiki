@@ -25,8 +25,8 @@ const STATUSES_ANCHOR = 'const statuses = getCommitDocStatuses('
 const EARLY_CONTINUE = 'if (statuses.length === 0) continue'
 
 /** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
-function stubGitStatuses(byHash) {
-  return (args) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
 }
 
 /**
@@ -46,7 +46,7 @@ const STATUS_MATRIX = [
 ]
 
 /** 관측 형태 — throw 여부와 메시지 전문(마스킹 없음: 두 변종은 같은 입력을 받는다). */
-function observe(check, raw) {
+function observe(check: typeof checkCommitConventions, raw: string) {
   const commits = [{ hash: 'c0ffee00gf01', subject: 'chore: 등가성 관측' }]
   try {
     check(commits, stubGitStatuses({ c0ffee00gf01: raw }), WIKI_PREFIX)
@@ -57,7 +57,7 @@ function observe(check, raw) {
 }
 
 /** 실행 때 남는 상대 지정자. `import type` 은 지워지므로 세지 않는다. */
-function relativeRuntimeImports(text) {
+function relativeRuntimeImports(text: string) {
   const { statements } = ts.createSourceFile('copy.ts', text, ts.ScriptTarget.Latest)
   return statements
     .filter((node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
@@ -76,9 +76,9 @@ function relativeRuntimeImports(text) {
  * 사본 이름은 `.ts` 다. 원문이 타입 표기를 담으므로 `.mjs` 로 저장하면 `:` 하나로 SyntaxError 가 난다.
  * 두 변종은 같은 `load` 를 지나므로 로딩 경계가 같다.
  *
- * @param {(text: string) => string} [decorate] 양쪽 변종에 똑같이 거는 추가 변형
+ * @param decorate 양쪽 변종에 똑같이 거는 추가 변형
  */
-async function loadVariants(decorate = (text) => text) {
+async function loadVariants(decorate: (text: string) => string = (text) => text) {
   const source = readFileSync(INVARIANTS_PATH, 'utf8')
 
   // VACUOUS 가드: 앵커가 없으면 하네스가 아무것도 변이하지 못한 채 "차이 없음" 을 낸다.
@@ -87,7 +87,7 @@ async function loadVariants(decorate = (text) => text) {
     throw new Error(`VACUOUS: statuses 앵커가 ${anchorCount}개다(1개여야 한다)`)
 
   const gitUrl = pathToFileURL(path.join(REPO_ROOT, 'scripts/lib/git.ts')).href
-  const rebase = (text) => {
+  const rebase = (text: string) => {
     const rebased = text.replace("from '../../scripts/lib/git.ts'", () => `from '${gitUrl}'`)
     const unresolved = relativeRuntimeImports(rebased)
     if (unresolved.length > 0 || !rebased.includes(gitUrl)) {
@@ -109,7 +109,7 @@ async function loadVariants(decorate = (text) => text) {
   if (withLine === withoutLine) throw new Error('VACUOUS: 두 변종이 동일하다(주입 실패)')
 
   const dir = mkdtempSync(path.join(tmpdir(), 'p6-gf-'))
-  const load = async (text, name) => {
+  const load = async (text: string, name: string) => {
     const file = path.join(dir, name)
     writeFileSync(file, decorate(rebase(text)), 'utf8')
     return import(pathToFileURL(file).href)
@@ -123,7 +123,7 @@ async function loadVariants(decorate = (text) => text) {
 
 describe('합성 사본의 로딩 경계 (GF0)', () => {
   it('GF0: 타입 표기가 있는 사본도 두 변종 모두 같은 경계로 로드된다', async () => {
-    const typed = (text) => `${text}\nexport const typedProbe: string = 'loaded'\n`
+    const typed = (text: string) => `${text}\nexport const typedProbe: string = 'loaded'\n`
 
     const variants = await loadVariants(typed)
     try {

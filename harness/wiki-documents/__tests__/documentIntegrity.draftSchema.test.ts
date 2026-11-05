@@ -9,7 +9,20 @@ import { inspectVault } from '../documentIntegrity.ts'
 
 import { cleanup, commit, initVault, makeOut as makeTempOut } from '../../test-utils/tmpGitVault.ts'
 
-const outputDirs = []
+interface WikiDocOptions {
+  body?: string | undefined
+  draft?: boolean | undefined
+  id?: string | undefined
+  status?: string | undefined
+  title?: string | undefined
+  type?: string | undefined
+}
+
+interface SeedDocument extends WikiDocOptions {
+  rel: string
+}
+
+const outputDirs: string[] = []
 
 function makeOut() {
   const out = makeTempOut()
@@ -34,8 +47,8 @@ function nextValidId() {
  * 반환: 이 문서의 frontmatter id(문서 집합 단언에 사용).
  */
 function writeWikiDoc(
-  root,
-  rel,
+  root: string,
+  rel: string,
   {
     body = '## 정의\n\n본문 문단이다.\n',
     draft,
@@ -43,7 +56,7 @@ function writeWikiDoc(
     status = 'active',
     title,
     type = 'concept',
-  } = {},
+  }: WikiDocOptions = {},
 ) {
   const docId = id ?? nextValidId()
   const full = path.join(root, 'wiki', `${rel}.md`)
@@ -56,7 +69,7 @@ function writeWikiDoc(
 }
 
 /** 문서 배열을 각각 chore 커밋으로 시딩하고 vault 경로를 돌려준다. */
-function seedVault(docs) {
+function seedVault(docs: readonly SeedDocument[]) {
   const vault = initVault()
   for (const doc of docs) {
     const docId = writeWikiDoc(vault, doc.rel, doc)

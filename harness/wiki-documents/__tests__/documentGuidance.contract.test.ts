@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const read = (file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
+const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
 const readme = read('README.md')
 const guard = read('harness/wiki-documents/__tests__/documentRules.guard.test.ts')
 const invariants = read('harness/wiki-documents/documentInvariants.ts')
 const state = read('harness/wiki-documents/documentState.ts')
-const unique = (values) => [...new Set(values)]
-const captures = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1])
-const labels = (text) => unique(captures(text, /\[wiki\]\s+([a-z-]+):/g)).sort()
+const unique = <T>(values: readonly T[]) => [...new Set(values)]
+const captures = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].map((match) => match[1])
+const labels = (text: string) => unique(captures(text, /\[wiki\]\s+([a-z-]+):/g)).sort()
 const warningLabels = [
   'deadlink',
   'excluded',
@@ -18,7 +19,7 @@ const warningLabels = [
   'warning',
 ]
 
-function block(name) {
+function block(name: string) {
   const start = `<!-- contract:${name} -->`
   const end = `<!-- /contract:${name} -->`
   expect(readme.split(start)).toHaveLength(2)

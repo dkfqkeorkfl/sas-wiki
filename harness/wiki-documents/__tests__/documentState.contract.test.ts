@@ -18,7 +18,7 @@ describe('문서 검사 계약 회귀', () => {
     const reportSchemaPath = new URL('../../../scripts/schema/report.schema.json', import.meta.url)
     expect(existsSync(reportSchemaPath), 'scripts/schema/report.schema.json').toBe(true)
 
-    const reportSchema = JSON.parse(readFileSync(reportSchemaPath, 'utf8'))
+    const reportSchema: unknown = JSON.parse(readFileSync(reportSchemaPath, 'utf8'))
     const schemaEnum = reportSchema.properties?.excluded?.items?.properties?.reasonCode?.enum
     expect(Array.isArray(schemaEnum), 'report.schema.json 에 reasonCode enum 이 없다').toBe(true)
     expect([...schemaEnum].toSorted()).toEqual([...REASON_CODES_LITERAL].toSorted())

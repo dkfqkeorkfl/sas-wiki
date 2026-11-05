@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 
 import { commandArgs, repoRoot, runVitest, withProbe } from '../../test-utils/vitestProbe.ts'
 
-function testFiles(dir) {
+function testFiles(dir: string): string[] {
   return readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
     const file = `${dir}/${entry.name}`
     return entry.isDirectory() ? testFiles(file) : /\.test\.(?:mjs|ts)$/u.test(file) ? [file] : []
   })
 }
 
-function collected(name) {
+function collected(name: string) {
   const result = runVitest(['list', ...commandArgs(name), '--filesOnly', '--json'])
   expect(result.status, result.output).toBe(0)
   return JSON.parse(result.stdout)
@@ -33,8 +33,8 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
         .join('\n'),
     )
     const pending = ['test', 'test:coverage', 'build', 'build-dev', 'prepare']
-    const visited = new Set()
-    const references = (source) =>
+    const visited = new Set<string>()
+    const references = (source: string) =>
       [...source.matchAll(/\b(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:-]+)/gu)].map(
         (match) => match[1],
       )
@@ -59,7 +59,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     const coverage = collected('test:coverage')
     const manual = collected('test:harness')
     const documentTests = testFiles('harness/wiki-documents')
-    const isGuard = (file) => /\.guard(?:\.|$)/u.test(path.basename(file))
+    const isGuard = (file: string) => /\.guard(?:\.|$)/u.test(path.basename(file))
     const expectedAutomatic = [...testFiles('scripts'), ...documentTests.filter(isGuard)].sort()
     const expectedManual = documentTests.filter((file) => !isGuard(file)).sort()
 
@@ -85,7 +85,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
       for (const file of [...automatic, ...manual]) {
         write(file, "import { it } from 'vitest'; it('fixture', () => {})\n")
       }
-      const collect = (name) => {
+      const collect = (name: string) => {
         const args = commandArgs(name)
         if (!args.includes('--config'))
           args.push('--config', path.join(repoRoot, 'vitest.config.ts'))

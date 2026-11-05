@@ -4,7 +4,15 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { judgeDocs as judge } from '../documentState.ts'
-const WIKI_SCHEMA = JSON.parse(
+import type { Frontmatter } from '../../../scripts/lib/parse.ts'
+import type {
+  DocumentExclusion,
+  JudgeContext,
+  JudgeDocument,
+  JudgedDocuments,
+} from '../documentState.ts'
+
+const WIKI_SCHEMA: unknown = JSON.parse(
   readFileSync(new URL('../../../scripts/schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
 )
 
@@ -28,7 +36,7 @@ const BAD_ID = 'not-a-valid-uuid'
 const WIKI_PREFIX = 'wiki/'
 
 /** `parseMarkdownFile` + `derivePathAndBreadcrumb` 결과의 최소 형태(리터럴 조립). */
-function doc(relPath, frontmatter) {
+function doc(relPath: string, frontmatter: Frontmatter) {
   const body = '## 정의\n\n본문 문단이다.\n'
   const yaml = Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
   return {
@@ -42,17 +50,24 @@ function doc(relPath, frontmatter) {
 }
 
 /** 유효 frontmatter — 각 케이스는 **한 축만** 오염시킨다(무엇이 틀렸는지가 스펙에 보인다). */
-function fm(id, extra = {}) {
+function fm(id: string, extra: Frontmatter = {}) {
   return { id, status: 'active', title: '문서', type: 'concept', ...extra }
 }
 
-const ctx = (extra = {}) => ({ wikiPrefix: WIKI_PREFIX, wikiSchema: WIKI_SCHEMA, ...extra })
+const ctx = (extra: Partial<JudgeContext> = {}) => ({
+  wikiPrefix: WIKI_PREFIX,
+  wikiSchema: WIKI_SCHEMA,
+  ...extra,
+})
 
-const pathsOf = (entries) => entries.map((entry) => entry.path)
+const pathsOf = (entries: readonly Pick<DocumentExclusion, 'path'>[]) =>
+  entries.map((entry) => entry.path)
 
-const reasonsOf = (entries) => entries.map((entry) => entry.reasonCode)
+const reasonsOf = (entries: readonly Pick<DocumentExclusion, 'reasonCode'>[]) =>
+  entries.map((entry) => entry.reasonCode)
 
-const relPathsOf = (docs) => docs.map((entry) => entry.relPath)
+const relPathsOf = (docs: readonly Pick<JudgeDocument, 'relPath'>[]) =>
+  docs.map((entry) => entry.relPath)
 
 /**
  * 깊은 티어 stub — `git` CLI 흉내. **테스트 로컬 리터럴**이며 프로덕션 상수를 쓰지 않는다.
@@ -63,8 +78,8 @@ const relPathsOf = (docs) => docs.map((entry) => entry.relPath)
  * 겨냥한 축은 ID_TAMPERED 하나다.
  */
 function tamperingRunGit(idBeforeChange = ID_BEFORE_CHANGE) {
-  const doc = (id) => `---\ntitle: 변조\ntype: concept\nstatus: active\nid: "${id}"\n---\n\n## 정의\n\n본문 문단이다.\n` // prettier-ignore
-  return (args) => {
+  const doc = (id: string) => `---\ntitle: 변조\ntype: concept\nstatus: active\nid: "${id}"\n---\n\n## 정의\n\n본문 문단이다.\n` // prettier-ignore
+  return (args: readonly string[]) => {
     if (args.includes('--diff-filter=D')) return ''
     if (args.includes('rev-parse')) return '1111111111111111111111111111111111111111\n'
     if (args.includes('ls-tree')) return '100644 blob abc\twiki/company/변조.md\0'
@@ -246,7 +261,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     //   확인했다. 대표(SCHEMA_VIOLATION 을 유지할 문서) 선정이 배열 **index** 에 의존하면, 같은
     //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 DUPLICATE_PATH
     //   축에서 이미 요구한 "역순 불변" 을 이 축(무효 id 공유 + DUPLICATE_ID)에도 그대로 요구한다.
-    const byPath = (result) =>
+    const byPath = (result: Pick<JudgedDocuments<JudgeDocument>, 'excluded'>) =>
       Object.fromEntries(result.excluded.map((entry) => [entry.path, entry.reasonCode]))
 
     const forward = judge([doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))], ctx()) // prettier-ignore

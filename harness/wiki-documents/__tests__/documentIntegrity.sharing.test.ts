@@ -12,7 +12,7 @@ describe('환경별 문서 검사에서 같은 입력의 공유', () => {
       writeDoc(vault, 'dev/초안', { id: '0192e000-0000-7000-8000-0000000000e2' })
       commit(vault, 'chore: 문서 생성')
       const snapshot = collectHeadDocuments(vault)
-      const calls = []
+      const calls: string[] = []
       const real = makeGitRunner(vault)
       const runGit = memoizeGitRunner((args, options) => {
         const value = real(args, options)

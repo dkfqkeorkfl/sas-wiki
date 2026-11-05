@@ -11,13 +11,16 @@ import {
 } from '../../../scripts/lib/git.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 import { inspectDocument } from '../documentRules.ts'
+import type { HeadDocumentSnapshot } from '../../../scripts/lib/headState.ts'
+import type { RunGit } from '../../../scripts/lib/git.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const wikiDir = path.join(root, 'wiki')
 const files = collectMarkdownFilesRecursive(wikiDir)
-const relativePath = (base, file) => path.relative(base, file).split(path.sep).join('/')
-let snapshot
-let runGit
+const relativePath = (base: string, file: string) =>
+  path.relative(base, file).split(path.sep).join('/')
+let snapshot: HeadDocumentSnapshot
+let runGit: RunGit
 
 beforeAll(() => {
   const rawCount = process.env.GIT_CONFIG_COUNT ?? '0'
@@ -60,7 +63,7 @@ describe('실제 위키 문서', () => {
     },
   )
 
-  it.each(['dev', 'prod'])(
+  it.each(['dev', 'prod'] as const)(
     '%s 문서·이력·참조·산출물의 무결성을 지킨다',
     (env) => {
       const { body, feeds, report, stats, summary } = inspectVault({

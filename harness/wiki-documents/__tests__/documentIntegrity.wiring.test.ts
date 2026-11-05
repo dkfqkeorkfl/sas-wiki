@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import type * as Payloads from '../../../scripts/lib/payloads.ts'
+import type * as Parsing from '../../../scripts/lib/parseVault.ts'
 
-const payloads = await vi.importActual('../../../scripts/lib/payloads.ts')
-const parsing = await vi.importActual('../../../scripts/lib/parseVault.ts')
-const roots = []
+const payloads = await vi.importActual<typeof Payloads>('../../../scripts/lib/payloads.ts')
+const parsing = await vi.importActual<typeof Parsing>('../../../scripts/lib/parseVault.ts')
+const roots: string[] = []
 afterEach(() => {
   cleanup(...roots.splice(0))
   vi.doUnmock('../../../scripts/lib/payloads.ts')
@@ -32,7 +34,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     vi.resetModules()
     vi.doMock('../../../scripts/lib/payloads.ts', () => ({
       ...payloads,
-      buildFeeds(input) {
+      buildFeeds(input: Parameters<typeof Payloads.buildFeeds>[0]) {
         return { ...payloads.buildFeeds(input), unexpected: true }
       },
     }))
@@ -47,7 +49,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     vi.resetModules()
     vi.doMock('../../../scripts/lib/payloads.ts', () => ({
       ...payloads,
-      buildSummary(input) {
+      buildSummary(input: Parameters<typeof Payloads.buildSummary>[0]) {
         return { ...payloads.buildSummary(input), tree: [] }
       },
     }))
@@ -61,7 +63,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     vi.resetModules()
     vi.doMock('../../../scripts/lib/parseVault.ts', () => ({
       ...parsing,
-      parseVault(...args) {
+      parseVault(...args: Parameters<typeof Parsing.parseVault>) {
         const result = parsing.parseVault(...args)
         const item = result.wire.items[0]
         result.wire.items = Array.from({ length: 201 }, (_, index) => ({

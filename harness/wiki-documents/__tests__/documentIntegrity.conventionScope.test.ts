@@ -39,7 +39,7 @@ const BODY_C = [
 ].join('\n')
 
 /** author-date 를 명시 주입하는 일반 커밋. */
-function commitAt(vault, message, date) {
+function commitAt(vault: string, message: string, date: string) {
   git(vault, ['add', '-A'])
   git(vault, ['commit', '--no-gpg-sign', '-m', message], {
     GIT_AUTHOR_DATE: date,
@@ -49,7 +49,7 @@ function commitAt(vault, message, date) {
 }
 
 /** 위키 **밖** 파일 — frontmatter 가 없어 문서로 해석되지 않는다(README·docs/*). */
-function writePlain(vault, relPath, text) {
+function writePlain(vault: string, relPath: string, text: string) {
   const full = path.join(vault, ...relPath.split('/'))
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, text, 'utf8')

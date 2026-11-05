@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
+import type { InspectionStats } from '../documentIntegrity.ts'
 
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 
@@ -11,7 +12,8 @@ const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 
 const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 
-const reasonsOf = (stats) => stats.deadlinks.map((entry) => entry.reason)
+const reasonsOf = (stats: Pick<InspectionStats, 'deadlinks'>) =>
+  stats.deadlinks.map((entry) => entry.reason)
 
 /** DEAD-BASE — 대상 문서가 **없는** 위키링크 1건(가장 흔한 저작 중 상태). */
 function seedDeadlinkVault() {

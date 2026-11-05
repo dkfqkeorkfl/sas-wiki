@@ -16,7 +16,7 @@ const UUIDV7_PUBLIC = '0192f0c0-8000-7000-8000-0123456789ab'
 const UUIDV7_DRAFT = '0192f0c0-8000-7000-9abc-0123456789ab'
 
 /** frontmatter 에 임의 스칼라(`draft: yes` 등)를 넣은 문서 — writeDoc 은 draft 를 지원하지 않는다. */
-function writeRawDoc(root, rel, contents) {
+function writeRawDoc(root: string, rel: string, contents: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, contents)

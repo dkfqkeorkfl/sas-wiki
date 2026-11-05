@@ -6,16 +6,20 @@ import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVau
 import { inspectVault } from '../documentIntegrity.ts'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
+import type { GitCommitRecord, RunGitText } from '../../../scripts/lib/git.ts'
 
 const WIKI_PREFIX = 'wiki/'
 
 /** sha → `git show --name-status` stdout(그 외 조회는 ''). 기존 `invariants.test.mjs:244` 패턴 재사용. */
-function stubGitStatuses(byHash) {
-  return (args) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
 }
 
 /** 위반 메시지를 문자열로 캔다 — throw 하지 않으면 null(그 자체가 진단이 된다). */
-function violationMessage(commits, runGit) {
+function violationMessage(
+  commits: readonly Pick<GitCommitRecord, 'hash' | 'subject'>[],
+  runGit: RunGitText,
+) {
   try {
     checkCommitConventions(commits, runGit, WIKI_PREFIX)
     return null

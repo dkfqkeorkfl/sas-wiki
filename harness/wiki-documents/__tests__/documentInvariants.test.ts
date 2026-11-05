@@ -14,9 +14,10 @@ import {
 } from '../../test-utils/payloadBuilders.ts'
 
 import { checkCommitConventions, checkInvariants } from '../documentInvariants.ts'
+import type { WorldFixture } from '../../test-utils/payloadBuilders.ts'
 
 /** 정상 세계에 한 가지 변형만 가한다(DAMP — 무엇이 틀렸는지 본문에 보인다). */
-function worldWith(mutate) {
+function worldWith(mutate: (world: WorldFixture) => void) {
   const world = aWorld()
   mutate(world)
   return world
@@ -37,8 +38,8 @@ function worldWith(mutate) {
 const WIKI_PREFIX = 'wiki/'
 
 /** sha → `git show --name-status` stdout. D26 은 show 조회만 본다(그 외는 ''). */
-function stubGitStatuses(byHash) {
-  return (args) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
 }
 
 describe('checkInvariants — 정상 3 페이로드(과잉 검출 방지)', () => {

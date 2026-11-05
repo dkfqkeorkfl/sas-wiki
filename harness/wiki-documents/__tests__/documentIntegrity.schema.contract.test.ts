@@ -9,15 +9,15 @@ import { seedCleanVault } from '../../test-utils/pollutedVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const schemaDir = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
-function schemaCopy(name, keys) {
+function schemaCopy(name: string, keys: readonly string[]) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-inspector-schema-'))
   tmps.push(dir)
   cpSync(schemaDir, dir, { recursive: true })
   const file = path.join(dir, name)
-  const schema = JSON.parse(readFileSync(file, 'utf8'))
+  const schema: unknown = JSON.parse(readFileSync(file, 'utf8'))
   for (const key of keys) {
     schema.properties[key] ??= {}
     if (!schema.required.includes(key)) schema.required.push(key)

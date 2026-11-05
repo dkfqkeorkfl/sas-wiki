@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectDocument } from '../documentRules.ts'
 
-function doc(asOf = '2026-08-28', extra = {}) {
+function doc(asOf: unknown = '2026-08-28', extra: Record<string, unknown> = {}) {
   return {
     frontmatter: { type: 'concept', meta: { asOf }, ...extra },
     body: `이 분석은 **${asOf} 기준**이다.\n\n## 개요\n\n본문.\n`,

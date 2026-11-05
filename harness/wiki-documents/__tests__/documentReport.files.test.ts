@@ -7,13 +7,20 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
+import type { InspectedVault, InspectionReportResult } from '../documentIntegrity.ts'
 
 import { createExampleVault } from '../../test-utils/seedExampleVault.ts'
 
 // 결정성: SOURCE_DATE_EPOCH 를 고정해 generatedAt 을 못 박는다(재빌드 byte-identical 의 전제).
 const EPOCH = '1700000000'
 
-const ctx = { first: null, result: null, vault: '' }
+interface ReportContext {
+  first: string | null | undefined
+  result: InspectedVault | null
+  vault: string
+}
+
+const ctx: ReportContext = { first: null, result: null, vault: '' }
 
 beforeAll(() => {
   ctx.vault = createExampleVault()
@@ -37,8 +44,8 @@ describe('실 vault ⑧ --out 리포트 파일 쓰기(in-memory 만 검증하면
   //   그래서 `--out` 이 실제로 디스크에 파일을 남기는지는 이 파일 어디에서도 확인되지 않았다
   //   (416줄에 `existsSync` 가 0건이었다). 파일쓰기 경로가 통째로 회귀해도(예: 쓰기 호출이
   //   조용히 no-op 이 되어도) exit/반환값만으로는 잡히지 않는다 — 실재를 직접 본다.
-  let outDir
-  let write
+  let outDir: string
+  let write: InspectionReportResult
 
   beforeAll(() => {
     outDir = mkdtempSync(path.join(tmpdir(), 'wiki-vault-out-'))
@@ -56,7 +63,7 @@ describe('실 vault ⑧ --out 리포트 파일 쓰기(in-memory 만 검증하면
   })
 
   it('쓰인 json 리포트는 이번 실행의 sourceCommit 을 담는다(빈 파일이 통과하는 것을 막는다)', () => {
-    const written = JSON.parse(readFileSync(write.jsonPath, 'utf8'))
+    const written: unknown = JSON.parse(readFileSync(write.jsonPath, 'utf8'))
 
     expect(written.sourceCommit).toBe(ctx.result.summary.sourceCommit)
   })

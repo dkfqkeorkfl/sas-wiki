@@ -22,7 +22,7 @@ const REPORT_PROPERTY_KEYS = [
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
 const STRAY_PATH = 'wiki/concept/메모장.md'
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 describe('문서 검사 계약 회귀', () => {
   it(
@@ -55,7 +55,7 @@ describe('문서 검사 계약 회귀', () => {
       //     정확히 그 상황의 정보다. 그래서 exit code 를 단언하지 않고 **리포트 실재**를 앵커로 쓴다.
       const reportDir = mkdtempSync(path.join(tmpdir(), 'p5-report-'))
       tmps.push(reportDir)
-      let failure
+      let failure: unknown
       try {
         inspectVault({ vault, env: 'dev', reportDir })
       } catch (error) {
@@ -67,7 +67,7 @@ describe('문서 검사 계약 회귀', () => {
       const reportJson = path.join(reportDir, 'summary.report.dev.json')
       expect(existsSync(reportJson), failure.message).toBe(true)
       expect(existsSync(path.join(reportDir, 'summary.report.dev.txt')), failure.message).toBe(true)
-      const report = JSON.parse(readFileSync(reportJson, 'utf8'))
+      const report: unknown = JSON.parse(readFileSync(reportJson, 'utf8'))
 
       expect(report.prunedFeeds).toBeGreaterThan(0)
       expect(report.unresolvedPaths.length).toBeGreaterThan(0)
@@ -75,7 +75,7 @@ describe('문서 검사 계약 회귀', () => {
 
       // 스키마가 **같은 커밋에서** 따라왔는가 — `additionalProperties:false` 라 안 따라오면 산출물이
       //   자기 스키마를 어긴다(P4 AR8 과 같은 형태).
-      const schema = JSON.parse(readFileSync(REPORT_SCHEMA, 'utf8'))
+      const schema: unknown = JSON.parse(readFileSync(REPORT_SCHEMA, 'utf8'))
       expect(Object.keys(schema.properties).toSorted()).toEqual(REPORT_PROPERTY_KEYS)
     },
   )

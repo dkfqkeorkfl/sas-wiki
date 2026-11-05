@@ -5,7 +5,7 @@ import { cleanup } from '../../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../../test-utils/pollutedVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 describe('억제 목록의 문서 검사 정책', () => {

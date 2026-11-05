@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 import { repoRoot } from '../../test-utils/vitestProbe.ts'
 
-const pkg = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-const commandsOf = (hook) =>
+const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+const commandsOf = (hook: string) =>
   readFileSync(path.join(repoRoot, '.husky', hook), 'utf8')
     .split('\n')
     .map((line) => line.trim())
