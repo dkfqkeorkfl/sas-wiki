@@ -39,19 +39,19 @@ import { makeGitRunner } from '../lib/git.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { objectParameterKeys } from '../test-utils/sourceSyntax.ts'
+import {
+  assertDocsPayload,
+  assertObjectArray,
+  assertObjectRecord,
+  trackGitCalls,
+} from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { runSummaryGenerator } from '../lib/generator.ts'
-import type { GitRunOptions } from '../lib/git.ts'
-import {
-  CONTROL_PATH,
-  ID_A,
-  seedCleanVault,
-  seedPollutedVault,
-} from '../test-utils/pollutedVault.ts'
+import { ID_A, seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
 
 // P5 · OQ-P5-1=A — runSummaryGenerator 가 CLI 파일(summary.mjs)에서 lib/generator.mjs 로 이동했다.
 //   경로만 바뀐다(§4 원장 ⑬) — 단언·시그니처는 무변경이다.
-const loaded = await import(new URL('../lib/generator.ts', import.meta.url).href)
+const loaded = await import('../lib/generator.ts')
 
 function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loaded.runSummaryGenerator !== 'function') {
@@ -97,7 +97,9 @@ const ENVELOPE_KEYS = [
 ]
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function freshClean() {
   const { vault } = seedCleanVault()
@@ -120,7 +122,11 @@ function freshPolluted() {
  */
 const artifactFile = (vault: string, env: Env = 'dev') =>
   path.join(vault, 'cache', `summary.${env}.json`)
-const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson = (file: string) => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  assertObjectRecord(parsed)
+  return parsed
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // GN — 생성기 본체
@@ -180,10 +186,7 @@ describe('runSummaryGenerator — 주입한 runGit 이 실제로 쓰인다 (FR7)
     // 실제 git 실행은 기본 러너에 위임하므로 생성기가 정상적으로 완주한다(스텁이 아니다). 두 번째
     //   인자(stdin 등 `runGit` 계약의 옵션)도 그대로 넘긴다.
     const real = makeGitRunner(vault)
-    const spyRunGit = (args: readonly string[], options?: GitRunOptions) => {
-      calls.push(args)
-      return real(args, options)
-    }
+    const spyRunGit = trackGitCalls(real, calls)
 
     const result = await generate({ env: 'dev', runGit: spyRunGit, vault })
 
@@ -210,7 +213,10 @@ describe('runSummaryGenerator — 부분 성공과 경로 (GN4·GN5 · 🔴RED �
     expect(result).not.toHaveProperty('status')
     expect(result).not.toHaveProperty('excludedCount')
     expect(existsSync(artifactFile(vault))).toBe(true)
-    expect(readJson(artifactFile(vault)).docs.map((doc) => doc.id)).toContain(ID_A)
+    const published = readJson(artifactFile(vault))
+    assertDocsPayload(published)
+    assertObjectArray(published.docs)
+    expect(published.docs.map((doc) => doc.id)).toContain(ID_A)
   })
 
   it('GN5: `artifactPath` 를 주면 그 경로에 쓰고 `<vault>/cache/` 는 만들지 않는다', async () => {

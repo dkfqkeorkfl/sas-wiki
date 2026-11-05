@@ -31,12 +31,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../test-utils/pollutedVault.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { runSummaryGenerator } from '../lib/generator.ts'
 
 // P5 · OQ-P5-1=A — runSummaryGenerator 가 CLI 파일(summary.mjs)에서 lib/generator.mjs 로 이동했다.
 //   경로만 바뀐다(§4 원장 ⑬) — 단언·시그니처는 무변경이다.
-const loadedSummary = await import(new URL('../lib/generator.ts', import.meta.url).href)
+const loadedSummary = await import('../lib/generator.ts')
 
 async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loadedSummary.runSummaryGenerator !== 'function') {
@@ -85,7 +86,9 @@ const ARTIFACT_KEYS = [
 const SCHEMA_VERSION = 1
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function freshClean() {
   const { vault } = seedCleanVault()
@@ -93,7 +96,11 @@ function freshClean() {
   return vault
 }
 
-const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson = (file: string) => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  assertObjectRecord(parsed)
+  return parsed
+}
 
 describe('발행 아티팩트 — env 격리 (AR3 · 🔴RED 단일 슬롯)', () => {
   it('AR3: dev·prod 가 **서로 다른 파일**에 공존하고 각자 자기 `env` 를 선언한다', async () => {

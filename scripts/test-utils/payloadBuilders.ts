@@ -17,6 +17,18 @@ import type {
   SummaryDoc,
   SummaryPayload,
 } from '../lib/payloads.ts'
+import type { GitBufferOptions, GitRunOptions, GitTextOptions, RunGit } from '../lib/git.ts'
+
+export function trackGitCalls(runGit: RunGit, calls: (readonly string[])[]): RunGit {
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer {
+    calls.push(args)
+    return runGit(args, options)
+  }
+  return run
+}
 
 export function assertObjectRecord(value: unknown): asserts value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -28,6 +40,29 @@ export function assertStringArray(value: unknown): asserts value is string[] {
   if (!Array.isArray(value) || !value.every((entry: unknown) => typeof entry === 'string')) {
     throw new Error('문자열 배열이 필요하다')
   }
+}
+
+export function assertObjectArray(value: unknown): asserts value is Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw new Error('객체 배열이 필요하다')
+  for (const entry of value) assertObjectRecord(entry)
+}
+
+export interface DocsObservation {
+  docs: unknown[]
+}
+
+export function assertDocsPayload(value: unknown): asserts value is DocsObservation {
+  assertObjectRecord(value)
+  if (!Array.isArray(value.docs)) throw new Error('문서 배열이 필요하다')
+}
+
+export interface ItemsObservation {
+  items: unknown[]
+}
+
+export function assertItemsPayload(value: unknown): asserts value is ItemsObservation {
+  assertObjectRecord(value)
+  if (!Array.isArray(value.items)) throw new Error('항목 배열이 필요하다')
 }
 
 export function assertActiveDoc(value: unknown): asserts value is ActiveDoc {

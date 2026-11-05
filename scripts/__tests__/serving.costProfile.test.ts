@@ -39,6 +39,7 @@ import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import type { CliObservation } from '../test-utils/runtimeLoad.ts'
 import { DRIFT_REL, seedControlVault } from '../test-utils/driftedVault.ts'
+import { assertItemsPayload } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
@@ -71,7 +72,9 @@ const NODE_MODULES = '/node_modules/'
 const SHALLOW_TIER_SYMBOLS = ['deepDocGate', 'walkFeeds', 'buildWirePayload']
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 let argumentErrorSummary: CliObservation
 let coldFeeds: CliObservation
@@ -80,7 +83,7 @@ let hitWiki: CliObservation
 let warm: CliObservation
 let warmFeeds: CliObservation
 
-beforeAll(async () => {
+beforeAll(() => {
   // 워밍 vault — 드리프트 없는 대조 vault(문서 2건 + 피드 1건). 아티팩트를 먼저 발행해 둔다.
   //
   // ★ v3 P1: 워밍을 `--status` 가 아니라 `--out` 으로 낸다. `--status` 는 Task 7 이 없애는 플래그라
@@ -136,15 +139,17 @@ const gitVerbs = (observation: CliObservation) =>
 function gitVerb(argv: readonly string[]) {
   let index = 0
   while (index < argv.length) {
-    if (argv[index] === '-c') {
+    const token = argv[index]
+    if (token === undefined) throw new Error('git 인자 토큰이 필요하다')
+    if (token === '-c') {
       index += 2
       continue
     }
-    if (argv[index].startsWith('-')) {
+    if (token.startsWith('-')) {
       index += 1
       continue
     }
-    return argv[index]
+    return token
   }
   return undefined
 }
@@ -168,6 +173,7 @@ function productionSources() {
   const stack = [SCRIPTS_DIR]
   while (stack.length > 0) {
     const current = stack.pop()
+    if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       if (entry.name === '__tests__' || (current === SCRIPTS_DIR && entry.name === 'test-utils'))
         continue
@@ -184,6 +190,7 @@ function testSources() {
   const stack = [path.join(SCRIPTS_DIR, '__tests__'), path.join(SCRIPTS_DIR, 'lib', '__tests__')]
   while (stack.length > 0) {
     const current = stack.pop()
+    if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
     if (!statSync(current, { throwIfNoEntry: false })?.isDirectory()) continue
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const child = path.join(current, entry.name)
@@ -212,7 +219,10 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
 
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
     // 앵커: 조회가 git 을 **한 번이라도** 부른다(0건이면 아래 집합 단언이 사유를 못 가른다).
-    expect(hitFeeds.gitCalls.length, `git 호출 0건 (exit=${hitFeeds.exitCode})`).toBeGreaterThan(0)
+    expect(
+      hitFeeds.gitCalls.length,
+      `git 호출 0건 (exit=${String(hitFeeds.exitCode)})`,
+    ).toBeGreaterThan(0)
 
     // 규범 N — 개수 단독 금지: **정렬 verb 집합 동등**과 verb 별 개수 하한을 함께 문다.
     // ★ 이 단언이 **무는 방향과 안 무는 방향**을 정직하게 적어 둔다.
@@ -226,7 +236,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
     //   그래서 `observedVerbs` 를 기대 배열에서 유도하지 않고 `hitFeeds.gitCalls` 에서 직접 뽑는다 —
     //   집계의 출처는 실측 데이터이고, 기대 집합은 **비교 상대**로만 쓰인다.
     const observedVerbs = [...new Set(hitFeeds.gitCalls.map((argv) => gitVerb(argv)))]
-      .filter((verb) => LIVE_WALK_VERBS.includes(verb))
+      .filter((verb) => verb !== undefined && LIVE_WALK_VERBS.includes(verb))
       .sort()
     expect(observedVerbs, `관측된 git 호출: ${JSON.stringify(gitVerbs(hitFeeds))}`).toEqual(
       [...LIVE_WALK_VERBS].sort(),
@@ -249,7 +259,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
     // 앵커 ⓑ: 같은 하네스의 PATH shim 이 `feeds.mjs` 실행에서는 git 을 실제로 관측한다.
     expect(
       hitFeeds.gitCalls.length,
-      `feeds git 호출 0건 (exit=${hitFeeds.exitCode})`,
+      `feeds git 호출 0건 (exit=${String(hitFeeds.exitCode)})`,
     ).toBeGreaterThan(0)
 
     expect(hitWiki.gitCalls).toHaveLength(0)
@@ -383,12 +393,18 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
   it('PU6b: 아티팩트가 없어도 `feeds.ts` 는 라이브 워크로 exit 0 이고 파싱 가능한 JSON 을 낸다', () => {
     // 앵커: 아티팩트가 **있는** 실행도 exit 0 + 파싱 가능 JSON 이다(둘이 같은 계산 경로를 탄다).
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
-    expect(() => JSON.parse(hitFeeds.stdout)).not.toThrow()
+    expect(() => {
+      JSON.parse(hitFeeds.stdout)
+    }).not.toThrow()
 
     expect(coldFeeds.exitCode, coldFeeds.stderr).toBe(0)
-    expect(() => JSON.parse(coldFeeds.stdout)).not.toThrow()
+    expect(() => {
+      JSON.parse(coldFeeds.stdout)
+    }).not.toThrow()
     // ★ 앵커: 빈 페이지로 통과하는 것을 배제한다 — 대조 vault 에는 피드가 실재한다.
-    expect(JSON.parse(coldFeeds.stdout).items.length).toBeGreaterThan(0)
+    const payload: unknown = JSON.parse(coldFeeds.stdout)
+    assertItemsPayload(payload)
+    expect(payload.items.length).toBeGreaterThan(0)
   })
 })
 

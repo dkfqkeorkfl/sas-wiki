@@ -30,8 +30,9 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce } from '../test-utils/generatorRace.ts'
+import { assertItemsPayload, assertObjectArray } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -50,7 +51,9 @@ const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summ
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function seedVault() {
   const vault = initVault()
@@ -63,12 +66,13 @@ function seedVault() {
   return { feedId: feedSha.slice(0, 12), vault }
 }
 
-const suppressAll = (vault: string, feedId: string) =>
+const suppressAll = (vault: string, feedId: string) => {
   writeFileSync(
     path.join(vault, IGNORE_FILE),
     JSON.stringify([{ id: feedId, when: IGNORE_WHEN }]),
     'utf8',
   )
+}
 
 async function buildStatus(vault: string, env: Env = 'dev') {
   try {
@@ -130,7 +134,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바
   it(
     'SU6: `ignore=[]` 와 `ignore=[전량]` 의 summary 아티팩트가 **완전 바이트 동일** — CLI 프로세스 관측',
     { timeout: 300_000 },
-    async () => {
+    () => {
       // plan 비공허성 요구 ⑥ 을 속성으로 고정한다(B14). 완전 동일이어야 D-B 가 되돌려질 때 이
       //   케이스가 red 로 잡는다.
       // ★ 이 파일의 헤더(§ :7)는 "여기서는 CLI 프로세스만 관측한다" 고 선언한다 — 아래 IW2·SU8 은
@@ -196,45 +200,49 @@ describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · 🔴RED(flip) `--ignore` 미구현)', () => {
-  it(
-    'IW2: 억제 유/무 두 실행의 feeds 아티팩트가 **바이트 다르다**',
-    { timeout: 300_000 },
-    async () => {
-      const { feedId, vault } = seedVault()
-      // ★ 억제되지 **않는** 피드를 하나 더 둔다. `seedVault()` 의 피드는 1건뿐이라 그것을 억제하면
-      //   arm B 의 파일이 통째로 비고, 그러면 아래 앵커(_"항목이 통째로 사라진 것이 아니다"_)가
-      //   성립할 수 없다 — 그 앵커가 「억제만 걸렸다」와 「전부 사라졌다」를 가르는 축이다.
-      writeDoc(vault, REL_B, { body: '## 정의\n\n생존 피드용 갱신.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
-      feedCommit(vault, { date: FEED_TS, subject: '살아남는 소식' })
-      const artifact = feedsFile(vault, 'dev')
+  it('IW2: 억제 유/무 두 실행의 feeds 아티팩트가 **바이트 다르다**', { timeout: 300_000 }, () => {
+    const { feedId, vault } = seedVault()
+    // ★ 억제되지 **않는** 피드를 하나 더 둔다. `seedVault()` 의 피드는 1건뿐이라 그것을 억제하면
+    //   arm B 의 파일이 통째로 비고, 그러면 아래 앵커(_"항목이 통째로 사라진 것이 아니다"_)가
+    //   성립할 수 없다 — 그 앵커가 「억제만 걸렸다」와 「전부 사라졌다」를 가르는 축이다.
+    writeDoc(vault, REL_B, { body: '## 정의\n\n생존 피드용 갱신.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+    feedCommit(vault, { date: FEED_TS, subject: '살아남는 소식' })
+    const artifact = feedsFile(vault, 'dev')
 
-      // ── arm A: 억제 **없이** 발행 ────────────────────────────────────────────────────────
-      const withoutIgnore = publishFeeds(vault)
-      expect(withoutIgnore.exitCode, withoutIgnore.stderr).toBe(0)
-      const bytesWithout = readOrNull(artifact)
-      expect(bytesWithout, 'arm A 가 파일을 내지 않았다').not.toBeNull()
-      // 앵커: 억제 대상이 **실제로 그 파일 안에 있었다**(부재 단언의 위험 실재 축).
-      expect(JSON.parse(bytesWithout).items.map((item) => item.id)).toContain(feedId)
+    // ── arm A: 억제 **없이** 발행 ────────────────────────────────────────────────────────
+    const withoutIgnore = publishFeeds(vault)
+    expect(withoutIgnore.exitCode, withoutIgnore.stderr).toBe(0)
+    const bytesWithout = readOrNull(artifact)
+    expect(bytesWithout, 'arm A 가 파일을 내지 않았다').not.toBeNull()
+    // 앵커: 억제 대상이 **실제로 그 파일 안에 있었다**(부재 단언의 위험 실재 축).
+    if (bytesWithout === null) throw new Error('arm A 아티팩트 바이트가 필요하다')
+    const payloadWithout: unknown = JSON.parse(bytesWithout)
+    assertItemsPayload(payloadWithout)
+    assertObjectArray(payloadWithout.items)
+    expect(payloadWithout.items.map((item) => item.id)).toContain(feedId)
 
-      // ── arm B: 같은 vault 를 `--ignore` 와 함께 발행 ─────────────────────────────────────
-      suppressAll(vault, feedId)
-      rmSync(artifact, { force: true })
-      const withIgnore = publishFeeds(vault, 'dev', path.join(vault, IGNORE_FILE))
-      expect(withIgnore.exitCode, withIgnore.stderr).toBe(0)
-      const bytesWith = readOrNull(artifact)
-      expect(bytesWith, 'arm B 가 파일을 내지 않았다').not.toBeNull()
+    // ── arm B: 같은 vault 를 `--ignore` 와 함께 발행 ─────────────────────────────────────
+    suppressAll(vault, feedId)
+    rmSync(artifact, { force: true })
+    const withIgnore = publishFeeds(vault, 'dev', path.join(vault, IGNORE_FILE))
+    expect(withIgnore.exitCode, withIgnore.stderr).toBe(0)
+    const bytesWith = readOrNull(artifact)
+    expect(bytesWith, 'arm B 가 파일을 내지 않았다').not.toBeNull()
 
-      // 🔴 flip — 오늘은 이 두 값이 **같다**(생성기가 억제를 아예 모른다).
-      expect(bytesWith, '억제를 붙여도 아티팩트가 바이트 동일하다').not.toBe(bytesWithout)
-      expect(JSON.parse(bytesWith).items.map((item) => item.id), '억제 id 가 파일에 남았다').not.toContain(feedId) // prettier-ignore
-      // 앵커: 항목이 통째로 사라진 것이 아니다(빈 파일로 통과하는 것을 배제).
-      expect(JSON.parse(bytesWith).items.length).toBeGreaterThan(0)
+    // 🔴 flip — 오늘은 이 두 값이 **같다**(생성기가 억제를 아예 모른다).
+    expect(bytesWith, '억제를 붙여도 아티팩트가 바이트 동일하다').not.toBe(bytesWithout)
+    if (bytesWith === null) throw new Error('arm B 아티팩트 바이트가 필요하다')
+    const payloadWith: unknown = JSON.parse(bytesWith)
+    assertItemsPayload(payloadWith)
+    assertObjectArray(payloadWith.items)
+    expect(payloadWith.items.map((item) => item.id), '억제 id 가 파일에 남았다').not.toContain(feedId) // prettier-ignore
+    // 앵커: 항목이 통째로 사라진 것이 아니다(빈 파일로 통과하는 것을 배제).
+    expect(payloadWith.items.length).toBeGreaterThan(0)
 
-      // ★ 짝 앵커 — **파일의 원래 주제는 산다**: summary 아티팩트는 억제 유/무에 여전히 바이트 동일이다.
-      expect(independence.withoutIgnore.summary).not.toBeNull()
-      expect(independence.withIgnore.summary).toBe(independence.withoutIgnore.summary)
-    },
-  )
+    // ★ 짝 앵커 — **파일의 원래 주제는 산다**: summary 아티팩트는 억제 유/무에 여전히 바이트 동일이다.
+    expect(independence.withoutIgnore.summary).not.toBeNull()
+    expect(independence.withIgnore.summary).toBe(independence.withoutIgnore.summary)
+  })
 })
 
 /** CLI 로 feeds 아티팩트를 발행한다 — `--ignore` 는 **명시 인자**여야 관측이 성립한다(IW6). */

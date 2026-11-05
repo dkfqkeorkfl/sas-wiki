@@ -17,8 +17,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 
-const { summary } = await import(new URL('../lib/summaryEndpoint.ts', import.meta.url).href)
+const { summary } = await import('../lib/summaryEndpoint.ts')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa' // active, prod 가시
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb' // dev/ 폴더 = draft
@@ -78,6 +79,7 @@ describe('endpoints.summary — on-demand git 파싱 (E-S1·E-S2 🔴RED 전환)
       expect(out.docs.map((doc) => doc.id)).toContain(ID_A)
       expect(out.docs.map((doc) => doc.id)).not.toContain(ID_DRAFT) // draft 제외
       const active = out.docs.find((doc) => doc.id === ID_A)
+      assertObjectRecord(active)
       expect(Object.keys(active).toSorted()).toEqual(ACTIVE_DOC_KEYS) // 본문(html·md) 미유출
     } finally {
       cleanup(vault)

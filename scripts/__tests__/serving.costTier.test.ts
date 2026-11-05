@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeGitRunner } from '../lib/git.ts'
+import { trackGitCalls } from '../test-utils/payloadBuilders.ts'
 import { parseVault } from '../lib/parseVault.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { ID_A, seedCleanVault } from '../test-utils/pollutedVault.ts'
@@ -11,10 +12,7 @@ describe('파싱의 Git 책임', () => {
       real = makeGitRunner(vault)
     try {
       const { wire } = parseVault(vault, 'dev', {
-        runGit(args, options) {
-          calls.push(args)
-          return real(args, options)
-        },
+        runGit: trackGitCalls(real, calls),
       })
       expect(wire.docs.map((doc) => doc.id)).toContain(ID_A)
       expect(wire.items.length).toBeGreaterThan(0)

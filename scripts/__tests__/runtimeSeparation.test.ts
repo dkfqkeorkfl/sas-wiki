@@ -6,6 +6,12 @@ import { describe, expect, it } from 'vitest'
 import { runSummaryGenerator } from '../lib/generator.ts'
 import { makeGitRunner } from '../lib/git.ts'
 import { makeGitCountShim } from '../test-utils/gitCountShim.ts'
+import {
+  assertActiveDoc,
+  assertItemsPayload,
+  assertObjectRecord,
+  trackGitCalls,
+} from '../test-utils/payloadBuilders.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -41,12 +47,10 @@ describe('기능 처리와 문서 감사의 경계', () => {
         const result = await runSummaryGenerator({
           vault,
           env,
-          runGit(args, options) {
-            calls.push(args)
-            return real(args, options)
-          },
+          runGit: trackGitCalls(real, calls),
         })
         expect(result.payload.docs.map((doc) => doc.id)).toEqual([originalId])
+        assertActiveDoc(result.payload.docs[0])
         expect(result.payload.docs[0].updated).toBeTruthy()
         expect(calls.some((args) => args.includes('--follow'))).toBe(true)
         expect(auditCalls(calls)).toEqual([])
@@ -82,7 +86,11 @@ describe('기능 처리와 문서 감사의 경계', () => {
       )
       expect(result.error).toBeUndefined()
       expect(result.status, result.stderr).toBe(0)
-      expect(JSON.parse(result.stdout).items[0].docs).toEqual([{ id: originalId }])
+      const payload: unknown = JSON.parse(result.stdout)
+      assertItemsPayload(payload)
+      const [item] = payload.items
+      assertObjectRecord(item)
+      expect(item.docs).toEqual([{ id: originalId }])
       const calls = shim.read()
       expect(calls.some((args) => args.includes('rev-list'))).toBe(true)
       expect(auditCalls(calls)).toEqual([])

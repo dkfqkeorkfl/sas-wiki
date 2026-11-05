@@ -19,11 +19,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCHEMA_DIR = path.resolve(HERE, '..', 'schema')
 
-const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson = (file: string) => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  assertObjectRecord(parsed)
+  return parsed
+}
 
 describe('P4 배관 — 발행 아티팩트 스키마', () => {
   it('PL8: 스키마가 strict 이고 `env` 가 required 이며 값 domain 이 선언돼 있다', () => {
@@ -34,6 +39,8 @@ describe('P4 배관 — 발행 아티팩트 스키마', () => {
     expect(schema.additionalProperties).toBe(false)
 
     expect(schema.required).toContain('env')
+    assertObjectRecord(schema.properties)
+    assertObjectRecord(schema.properties.env)
     expect(schema.properties.env.enum).toEqual(['dev', 'prod'])
 
     // 앵커 ②: 기존 6키를 밀어내지 않았다(strict 스키마라 누락은 산출물 전체를 죽인다).

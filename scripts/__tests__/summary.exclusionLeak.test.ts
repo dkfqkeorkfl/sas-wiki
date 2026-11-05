@@ -52,7 +52,9 @@ const DRAFT_BACKED_TITLES = [
 const DELETED_BACKED_TITLE = '폐기예정 메모 관련 소식'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
   it('LX1: 전량 draft vault 에서 1건이 스키마 위반이어도 dev 3건 · **prod 0건**이다', () => {
@@ -113,7 +115,7 @@ function withSafeDirectory<T>(run: () => T) {
 }
 
 function restoreEnv(name: string, value: string | undefined) {
-  if (value === undefined) delete process.env[name]
+  if (value === undefined) Reflect.deleteProperty(process.env, name)
   else process.env[name] = value
 }
 
@@ -146,7 +148,7 @@ describe('제외 누출 가드 — 실 vault 신원 고정 (LX2·LX3 · pin)', (
       //   진단 메시지가 "예제 데이터가 바뀌었다" 와 "누출됐다" 를 가른다 — 실패 원인을 좁힌다.
       expect(
         dev,
-        `dev 건수가 신원 목록(${EXPECTED_DEV_COUNT}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
+        `dev 건수가 신원 목록(${String(EXPECTED_DEV_COUNT)}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
       ).toHaveLength(EXPECTED_DEV_COUNT)
       expect(
         titlesOf(dev),
@@ -157,7 +159,9 @@ describe('제외 누출 가드 — 실 vault 신원 고정 (LX2·LX3 · pin)', (
         titlesOf(prod),
         'prod 가 삭제 유래 1건 그대로가 아니다 — prod 로 누출됐을 수 있다',
       ).toEqual([DELETED_BACKED_TITLE])
-      expect(prod[0].docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(그 문서는 draft 였던 적이 없다)
+      const [item] = prod
+      if (item === undefined) throw new Error('prod 피드 항목이 필요하다')
+      expect(item.docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(그 문서는 draft 였던 적이 없다)
     },
   )
 

@@ -23,6 +23,33 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce, runGeneratorRace } from '../test-utils/generatorRace.ts'
 import type { GeneratorChildObservation } from '../test-utils/generatorRace.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
+
+interface ConsumerObservation {
+  reads: number
+  counts: Record<string, number>
+  generationsSeen: number
+  byKind?: Record<string, Record<string, number>> | null | undefined
+}
+
+function assertNumberRecord(value: unknown): asserts value is Record<string, number> {
+  assertObjectRecord(value)
+  if (Object.values(value).some((count) => typeof count !== 'number')) {
+    throw new Error('숫자 카운트가 필요하다')
+  }
+}
+
+function assertConsumerObservation(value: unknown): asserts value is ConsumerObservation {
+  assertObjectRecord(value)
+  if (typeof value.reads !== 'number' || typeof value.generationsSeen !== 'number') {
+    throw new Error('소비자 읽기 횟수와 세대 수가 필요하다')
+  }
+  assertNumberRecord(value.counts)
+  if (value.byKind !== undefined && value.byKind !== null) {
+    assertObjectRecord(value.byKind)
+    for (const counts of Object.values(value.byKind)) assertNumberRecord(counts)
+  }
+}
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
@@ -44,7 +71,9 @@ const FEEDS_GENERATOR = {
 const GENERATORS = [SUMMARY_GENERATOR, FEEDS_GENERATOR]
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function seedVault() {
   const vault = initVault()
@@ -132,6 +161,7 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
       for (const value of sourceCommits) expect(value).toMatch(/^[0-9a-f]{40}$/u)
       for (const value of generatedAts) {
         expect(typeof value).toBe('string')
+        if (typeof value !== 'string') throw new Error('생성 시각 문자열이 필요하다')
         expect(value.length).toBeGreaterThan(0)
       }
 
@@ -171,11 +201,11 @@ describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missin
       onRound: () => {
         round += 1
         writeDoc(vault, REL_B, {
-          body: `## 정의\n\n라운드 ${round} 갱신.\n`,
+          body: `## 정의\n\n라운드 ${String(round)} 갱신.\n`,
           id: ID_B,
           title: '온디바이스 AI',
         })
-        commit(vault, `chore: 라운드 ${round} 갱신`)
+        commit(vault, `chore: 라운드 ${String(round)} 갱신`)
       },
       rounds: 2,
       vault,
@@ -184,6 +214,8 @@ describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missin
 
     // 앵커 ①: 소비자가 **실제로 읽었다**(0회 읽고 0건 실패로 통과하는 것을 배제).
     expect(race.consumer).not.toBeNull()
+    assertConsumerObservation(race.consumer)
+    const consumer = race.consumer
     expect(race.consumer.reads).toBeGreaterThan(0)
     expect(race.consumer.counts['load-error'] ?? 0).toBe(0)
     // 앵커 ②: **2세대 이상** 관측 — 생산·소비 구간이 실제로 겹쳤다.
@@ -191,7 +223,7 @@ describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missin
     // 앵커 ③: **두 아티팩트가 각각 실제로 관측됐다**(한 번이라도 `missing` 이 아닌 판정을 받았다).
     //   이것이 없으면 발행되지 않는 파일이 영원히 `missing` 으로만 세어져 본 단언이 공허해진다.
     const observed = ['summary', 'feeds'].map((kind) =>
-      Object.entries(race.consumer.byKind?.[kind] ?? {}).some(
+      Object.entries(consumer.byKind?.[kind] ?? {}).some(
         ([reason, count]) => reason !== 'missing' && count > 0,
       ),
     )

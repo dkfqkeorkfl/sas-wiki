@@ -28,16 +28,17 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import '../lib/schemaValidator.ts'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
+import { assertDocsPayload, assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
-const SCHEMA_DIR = path.join(SCRIPT_DIR, 'schema')
+path.join(SCRIPT_DIR, 'schema')
 const SUMMARY = path.join(SCRIPT_DIR, 'summary.ts')
 const WIKI = path.join(SCRIPT_DIR, 'wiki.ts')
 
@@ -103,7 +104,9 @@ function runCli(script: string, args: readonly string[], safeDirectory?: string)
 }
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function freshClean() {
   const { vault } = seedCleanVault()
@@ -141,7 +144,9 @@ describe('종료코드 — 성공 경로 (XC1·XC2 · 🔴RED 미구현)', () =>
     const result = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
 
     expect(result.status, result.stderr).toBe(0)
-    expect(JSON.parse(result.stdout).docs.length).toBeGreaterThan(0)
+    const payload: unknown = JSON.parse(result.stdout)
+    assertDocsPayload(payload)
+    expect(payload.docs.length).toBeGreaterThan(0)
   })
 
   it('XC2: 오염 vault(문턱 미지정) → **exit 0** · stdout payload', () => {
@@ -154,7 +159,9 @@ describe('종료코드 — 성공 경로 (XC1·XC2 · 🔴RED 미구현)', () =>
     const result = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
 
     expect(result.status).toBe(0)
-    expect(JSON.parse(result.stdout).docs.length).toBeGreaterThan(0)
+    const payload: unknown = JSON.parse(result.stdout)
+    assertDocsPayload(payload)
+    expect(payload.docs.length).toBeGreaterThan(0)
     expect(result.stderr).not.toContain('excluded=')
   })
 })
@@ -257,6 +264,7 @@ describe('stdout 계약 (PC1·PC2)', () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout.split('\n').filter((line) => line !== '')).toHaveLength(1)
     const payload: unknown = JSON.parse(result.stdout)
+    assertObjectRecord(payload)
     expect(Array.isArray(payload.docs)).toBe(true)
   })
 
@@ -266,7 +274,9 @@ describe('stdout 계약 (PC1·PC2)', () => {
     const result = runCli(SUMMARY, ['--vault', vault])
     const payload: unknown = JSON.parse(result.stdout)
 
+    assertDocsPayload(payload)
     expect(payload.docs.length).toBeGreaterThan(0) // 앵커: 빈 배열에서 공허 통과 배제
+    assertObjectRecord(payload.docs[0])
     expect(Object.keys(payload.docs[0]).toSorted()).toEqual(ACTIVE_DOC_KEYS)
   })
 
@@ -316,7 +326,9 @@ describe('`--out` / stdout 계약 (OT1~OT4 · 🔴RED(flip) 미구현)', () => {
     expect(result.status, result.stderr).toBe(0)
     // 앵커: stdout 이 **실제로 payload** 다(아무것도 안 내면서 "파일 안 만든다" 가 참이 되는 것 배제).
     expect(result.stdout.split('\n').filter((line) => line !== '')).toHaveLength(1)
-    expect(JSON.parse(result.stdout).docs.length).toBeGreaterThan(0)
+    const payload: unknown = JSON.parse(result.stdout)
+    assertDocsPayload(payload)
+    expect(payload.docs.length).toBeGreaterThan(0)
 
     expect(existsSync(path.join(vault, 'cache'))).toBe(false)
   })
@@ -331,6 +343,7 @@ describe('`--out` / stdout 계약 (OT1~OT4 · 🔴RED(flip) 미구현)', () => {
     // ★ 앵커: 파일 내용이 **파싱 가능한 7키 봉투**다 — 빈 파일을 쓰고 stdout 만 비운 구현을 배제한다.
     expect(existsSync(out)).toBe(true)
     const payload: unknown = JSON.parse(readFileSync(out, 'utf8'))
+    assertDocsPayload(payload)
     expect(Object.keys(payload).toSorted()).toEqual(OUT_ENVELOPE_KEYS)
     expect(payload.docs.length).toBeGreaterThan(0)
 
@@ -412,7 +425,7 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
     // ★ D47: `lib/atomic.mjs` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
     //   소비자에게 보이지 않는다. 여기서는 `--out` 실행의 로드 관측 + export 실재로 결속만 확인한다 —
     //   경쟁 자체의 관측은 `atomic.concurrency.test.mjs`(pin)가 이미 소유한다.
-    const atomicModule = await import(new URL('../lib/atomic.ts', import.meta.url).href)
+    const atomicModule = await import('../lib/atomic.ts')
 
     expect(typeof atomicModule.writeFileAtomic, 'writeFileAtomic export').toBe('function')
 
@@ -443,7 +456,9 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5 · 🔴RED(flip) �
     expect(first.status, first.stderr).toBe(0)
     expect(second.status, second.stderr).toBe(0)
     expect(second.stdout.split('\n').filter((line) => line !== '')).toHaveLength(1)
-    expect(JSON.parse(second.stdout).docs.length).toBeGreaterThan(0)
+    const payload: unknown = JSON.parse(second.stdout)
+    assertDocsPayload(payload)
+    expect(payload.docs.length).toBeGreaterThan(0)
 
     expect(second.stdout).toBe(first.stdout)
     expect(second.stderr, '스킵이 사라졌는데 hit 을 알린다').not.toMatch(/hit/i)
@@ -502,7 +517,8 @@ describe('중복 id vault 가 서빙을 죽이지 않는다 (PC4 · 🔴RED(flip
       expect(summaryResult.status, summaryResult.stderr).toBe(0)
       expect(wikiResult.status, wikiResult.stderr).toBe(0)
       // 앵커: 죽지 않았을 뿐 아니라 **정상 문서는 실제로 서빙된다**.
-      expect(JSON.parse(wikiResult.stdout)).not.toBeNull()
+      const wikiPayload: unknown = JSON.parse(wikiResult.stdout)
+      expect(wikiPayload).not.toBeNull()
     },
   )
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runSummaryGenerator } from '../lib/generator.ts'
 import { makeGitRunner } from '../lib/git.ts'
+import { trackGitCalls } from '../test-utils/payloadBuilders.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedTamperedVault, seedIdReuseVault } from '../test-utils/driftedVault.ts'
 
@@ -16,10 +17,7 @@ describe('기능 처리에서 ID 감사를 분리한다', () => {
       const { payload } = await runSummaryGenerator({
         vault,
         env: 'dev',
-        runGit(args, options) {
-          calls.push(args)
-          return real(args, options)
-        },
+        runGit: trackGitCalls(real, calls),
       })
       expect(payload.docs.length).toBeGreaterThan(0)
       expect(calls.some((args) => args.includes('--follow'))).toBe(true)

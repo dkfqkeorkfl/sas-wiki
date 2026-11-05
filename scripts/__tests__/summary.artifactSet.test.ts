@@ -31,16 +31,22 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runPackageScript } from '../test-utils/artifactKeys.ts'
+import {
+  assertDocsPayload,
+  assertItemsPayload,
+  assertObjectArray,
+  assertObjectRecord,
+} from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts'
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않도록 지연 import 로 붙든다(tdd §7.3).
 //   `rtk` 는 collection error 를 PASS 로 오보고하므로 부재는 **케이스별 명시 실패**여야 한다.
-const generatorModule = await import(new URL('../lib/generator.ts', import.meta.url).href).catch(
-  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
-)
-const payloadsModule = await import(new URL('../lib/payloads.ts', import.meta.url).href)
-const feedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const generatorModule = await import('../lib/generator.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
+const payloadsModule = await import('../lib/payloads.ts')
+const feedsModule = await import('../feeds.ts')
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
@@ -67,10 +73,12 @@ const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 const EPOCH_ZERO = '1970-01-01T00:00:00.000Z'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
-  if (generatorModule.__loadError !== undefined) {
+  if ('__loadError' in generatorModule) {
     throw new Error(
       `[RED] scripts/lib/generator.ts 가 아직 없다 (OQ-P5-1=A · runSummaryGenerator 이동 미구현): ${generatorModule.__loadError}`,
     )
@@ -88,7 +96,7 @@ async function generateFeeds(
     artifactPath?: string | undefined
   },
 ) {
-  if (generatorModule.__loadError !== undefined) {
+  if ('__loadError' in generatorModule) {
     throw new Error(
       `[RED] scripts/lib/generator.ts 가 아직 없다 (runFeedsGenerator 미구현): ${generatorModule.__loadError}`,
     )
@@ -179,7 +187,11 @@ function rollGeneration(vault: string, marker: string) {
   return commit(vault, `chore: ${marker}`)
 }
 
-const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson = (file: string) => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  assertObjectRecord(parsed)
+  return parsed
+}
 
 describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED feeds 아티팩트 미발행)', () => {
   // ★ 타임아웃 상향 사유(OQ-P1-2 = c · 전역 상향 금지): Task 7 이 발행 주체를 셋으로 가르면서 이
@@ -189,7 +201,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
   it(
     'FA5: 빌드가 두 생성 파일을 내고 두 파일의 `sourceCommit` 이 서로 같다',
     { timeout: 300_000 },
-    async () => {
+    () => {
       const { vault } = seedVault()
 
       // ★ S1 — 이 블록이 CLI 를 summary→feeds→report 순으로 부르는 것 자체는 계약이 아니다. 그
@@ -198,14 +210,15 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       //   무관하게 exit code·`sourceCommit` 이 같아지기 때문이다. 순서 계약의 소유자는
       //   `package.json` 의 빌드 체인(`build-dev`)이다(아래 `IW5` 와 같은 패턴 — 파일 로컬 재사용) —
       //   그 소유자가 정한 상대 순서(summary 가 feeds 보다 앞선다)를 여기서 직접 읽어 대조한다.
-      const buildScripts = JSON.parse(
-        readFileSync(path.join(SCRIPTS_DIR, '..', 'package.json'), 'utf8'),
-      ).scripts
-      const chainOrder = ['summary.ts', 'feeds.ts'].map((step) =>
-        buildScripts['build-dev'].indexOf(step),
-      )
+      const packageJson = readJson(path.join(SCRIPTS_DIR, '..', 'package.json'))
+      assertObjectRecord(packageJson.scripts)
+      const buildScripts = packageJson.scripts
+      const buildDev = buildScripts['build-dev']
+      if (typeof buildDev !== 'string') throw new Error('build-dev 스크립트가 필요하다')
+      const chainOrder = ['summary.ts', 'feeds.ts'].map((step) => buildDev.indexOf(step))
       expect(chainOrder[0], 'build-dev 체인에 summary.ts 가 없다').toBeGreaterThanOrEqual(0)
       expect(chainOrder[1], 'build-dev 체인에 feeds.ts 가 없다').toBeGreaterThanOrEqual(0)
+      if (chainOrder[1] === undefined) throw new Error('두 번째 체인 위치가 필요하다')
       expect(
         chainOrder[0],
         '체인 순서 회귀: build-dev 에서 summary.ts 가 feeds.ts 보다 뒤에 있다',
@@ -228,7 +241,9 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       expect(existsSync(summaryFile(vault, 'dev'))).toBe(true)
       expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
       expect(existsSync(reportFile(vault, 'dev'))).toBe(false)
-      expect(readJson(summaryFile(vault, 'dev')).docs.length).toBeGreaterThan(0)
+      const published = readJson(summaryFile(vault, 'dev'))
+      assertDocsPayload(published)
+      expect(published.docs.length).toBeGreaterThan(0)
 
       // 🔴 v3 P1(§4.10 「조용한 통과」 최상단 · §4.1 「가장 위험한 변이」의 이 phase 대표 실례):
       //   상관 축을 **`sourceCommit`** 으로 고정한다. 없어진 축으로 두면 착륙 후 값 3개가 전부
@@ -258,7 +273,7 @@ describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6 · 🔴RED 
   it(
     'FA6: feeds 자리를 막으면 실패하되 **summary 는 이미 새 세대**다',
     { timeout: 300_000 },
-    async () => {
+    () => {
       // ★ mtime·벽시계를 쓰지 않는 순서 관측이다(규범 E). 순서가 반대였다면 아래 ②가 "구 세대" 로
       //   관측된다 — 즉 이 단언 하나가 순서를 양방향으로 못박는다.
       //
@@ -384,7 +399,10 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
       // ── 대조 arm(앵커): `--ignore` **없이** 같은 vault 를 빌드하면 그 id 가 파일에 **나타난다** ──
       const control = publishFeeds(vault, 'dev')
       expect(control.status, control.stderr).toBe(0)
-      const controlItems = readJson(feedsFile(vault, 'dev')).items
+      const controlPayload = readJson(feedsFile(vault, 'dev'))
+      assertItemsPayload(controlPayload)
+      assertObjectArray(controlPayload.items)
+      const controlItems = controlPayload.items
       expect(controlItems.length, '대조 arm 파일이 비었다').toBeGreaterThan(0)
       expect(controlItems.map((item) => item.id), '앵커: 억제 없이 빌드하면 그 id 가 있다').toContain(feedId) // prettier-ignore
 
@@ -394,7 +412,10 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
       const build = runPackageScript('build-dev', { vault })
       expect(build.exitCode, `${build.command}\n${build.stderr}`).toBe(0)
 
-      const items = readJson(feedsFile(vault, 'dev')).items
+      const payload = readJson(feedsFile(vault, 'dev'))
+      assertItemsPayload(payload)
+      assertObjectArray(payload.items)
+      const items = payload.items
       // 앵커: 산출 파일이 비어 있지 않다(빈 파일로 `not.toContain` 이 통과하는 것을 배제).
       expect(
         items.map((item) => item.id),
@@ -412,17 +433,22 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
     //   green 이고 행동 겹(IW1·IW2·IW6·IW7 + webfront IW3·IW4)은 전부 red 다(C6 실측). 둘을 합치면
     //   그 진단이 사라진다. 반대로 CX8(`build-dev` 에서 `--ignore` 만 제거)에서는 이 케이스와 IW1 이
     //   **함께** red 다 — 두 겹이 무는 층이 다르다는 것이 그 두 실측의 대조로 확정된다.
-    const scripts = JSON.parse(readFileSync(path.join(SCRIPTS_DIR, '..', 'package.json'), 'utf8')).scripts // prettier-ignore
+    const packageJson = readJson(path.join(SCRIPTS_DIR, '..', 'package.json'))
+    assertObjectRecord(packageJson.scripts)
+    const scripts = packageJson.scripts
 
     for (const name of ['build', 'build-dev']) {
+      const script = scripts[name]
+      if (typeof script !== 'string') throw new Error('빌드 스크립트가 필요하다')
       // 앵커: 같은 문자열이 `--count 200`·`--out` 을 **여전히** 담고 순서가 validate → summary → feeds 다.
       expect(scripts[name], `${name} 앵커: --count 200`).toContain('--count 200')
       expect(scripts[name], `${name} 앵커: --out`).toContain('--out')
-      const order = ['summary.ts', 'feeds.ts'].map((step) => scripts[name].indexOf(step)) // prettier-ignore
+      const order = ['summary.ts', 'feeds.ts'].map((step) => script.indexOf(step)) // prettier-ignore
+      if (order[1] === undefined) throw new Error('두 번째 체인 위치가 필요하다')
       expect(order[0], `${name} 순서`).toBeLessThan(order[1])
       expect(order[0], `${name} 존재`).toBeGreaterThanOrEqual(0)
 
-      expect(scripts[name], `현행: ${scripts[name]}`).toContain('--ignore')
+      expect(scripts[name], `현행: ${script}`).toContain('--ignore')
     }
   })
 })
