@@ -19,48 +19,32 @@
 //
 // 규범 A: 경로 문자열·스크립트 문자열은 **리터럴**이다. 규범 B: "더럽히지 않는다" 앞에 **더럽혀지는
 //   경우**를, "값이 있다" 앞에 **prune 이 실제로 일어난 vault** 를 둔다. 규범 F: 실 vault 는 읽기만.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs' // prettier-ignore
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
-import { runGeneratorOnce } from '../test-utils/generatorRace.ts'
-import type * as ArtifactModule from '../lib/artifact.ts'
+import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 
-const artifactModule: typeof ArtifactModule = await import(
-  new URL('../lib/artifact.ts', import.meta.url).href
-)
+const artifactModule = await import('../lib/artifact.ts')
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
 const REPO_GITIGNORE = path.join(REPO_ROOT, '.gitignore')
-const REPORT_SCHEMA = path.join(SCRIPTS_DIR, 'schema', 'report.schema.json')
+path.join(SCRIPTS_DIR, 'schema', 'report.schema.json')
 const PACKAGE_JSON = path.join(REPO_ROOT, 'package.json')
-
-/** 리포트 top-level 프로퍼티 — F-17. 리터럴이다. */
-const REPORT_PROPERTY_KEYS = [
-  'env',
-  'excluded',
-  'generatedAt',
-  'invalidExcludedRefs',
-  'prunedFeeds',
-  'schemaVersion',
-  'sourceCommit',
-  'summary',
-  'unresolvedPaths',
-]
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
-const STRAY_PATH = 'wiki/concept/메모장.md'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 describe('경로 정확 형태 고정 (PL9)', () => {
   it('PL9: `feedsArtifactPath`·`reportPath` 가 리터럴 형태와 정확히 일치한다', () => {
@@ -123,7 +107,10 @@ describe('3 산출물이 워킹트리를 더럽히지 않는다 (PL10 · 실측 
 describe('소비자 spawn 경로 결속 (PL12 · 🟢pin)', () => {
   it('PL12: `package.json` scripts 의 3개 엔트리가 그대로다', () => {
     // `plugin.ts` 가 `<wikiRoot>/scripts/<name>.mjs` 를 spawn 한다 — 파일명이 바뀌면 소비자가 죽는다.
-    const scripts: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')).scripts
+    const packageJson: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
+    assertObjectRecord(packageJson)
+    const scripts = packageJson.scripts
+    assertObjectRecord(scripts)
 
     expect(scripts.summary).toBe('node scripts/summary.ts')
     // ★ v3 P2 · D15(§4.5-⑤ flip) — `--count` 필수화의 귀결. 결속의 주제(파일명·경로)는 그대로다.

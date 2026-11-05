@@ -14,8 +14,49 @@ import type {
   DisableStub,
   FeedItem,
   FeedsPagePayload,
+  SummaryDoc,
   SummaryPayload,
 } from '../lib/payloads.ts'
+
+export function assertObjectRecord(value: unknown): asserts value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('객체 레코드가 필요하다')
+  }
+}
+
+export function assertStringArray(value: unknown): asserts value is string[] {
+  if (!Array.isArray(value) || !value.every((entry: unknown) => typeof entry === 'string')) {
+    throw new Error('문자열 배열이 필요하다')
+  }
+}
+
+export function assertActiveDoc(value: unknown): asserts value is ActiveDoc {
+  assertObjectRecord(value)
+  assertStringArray(value.aliases)
+  assertStringArray(value.breadcrumb)
+  assertStringArray(value.tags)
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.excerpt !== 'string' ||
+    (value.created !== null && typeof value.created !== 'string') ||
+    (value.updated !== null && typeof value.updated !== 'string') ||
+    (value.status !== undefined && typeof value.status !== 'string') ||
+    (value.type !== undefined && typeof value.type !== 'string') ||
+    value.status === 'disable'
+  ) {
+    throw new Error('유효한 active 문서가 필요하다')
+  }
+}
+
+export function assertSummaryDoc(value: unknown): asserts value is SummaryDoc {
+  assertObjectRecord(value)
+  assertStringArray(value.breadcrumb)
+  if (typeof value.id !== 'string' || typeof value.title !== 'string') {
+    throw new Error('유효한 summary 문서가 필요하다')
+  }
+  if (value.status !== 'disable') assertActiveDoc(value)
+}
 
 type KnownPatch<Patch> = {
   [

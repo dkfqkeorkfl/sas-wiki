@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
+import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface BuildContext {
-  prevGitConfig: NodeJS.ProcessEnv
-  result: VaultPayloads | null
+  result: VaultPayloads
 }
 
 const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
@@ -30,10 +30,11 @@ const VAULT = path.resolve(HERE, '..', '..')
 // **이 vault 경로에 한해** GIT_CONFIG 로 주입해 실행 가능하게 만든다 — 단언은 그대로다(약화 아님).
 const GIT_CONFIG_KEYS = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']
 
-const ctx: BuildContext = { prevGitConfig: {}, result: null }
+let ctx: BuildContext
+const prevGitConfig: NodeJS.ProcessEnv = {}
 
 beforeAll(() => {
-  for (const key of GIT_CONFIG_KEYS) ctx.prevGitConfig[key] = process.env[key]
+  for (const key of GIT_CONFIG_KEYS) prevGitConfig[key] = process.env[key]
   process.env.GIT_CONFIG_COUNT = '1'
   process.env.GIT_CONFIG_KEY_0 = 'safe.directory'
   process.env.GIT_CONFIG_VALUE_0 = VAULT
@@ -42,14 +43,14 @@ beforeAll(() => {
   // ★ `env` 를 빼면 안 된다. 기본값이 `prod` 인데 이 vault 의 문서는 전부 `wiki/dev/` 아래라
   //   prod 에서는 문서 모집단이 통째로 비어(docs=0) 아래 단언들이 빈 배열끼리 비교하는 공허
   //   통과가 된다. 여기서 `dev` 를 명시하는 것이 이 파일의 검사 대상을 존재하게 만드는 조건이다.
-  ctx.result = parsePayloads({ env: 'dev', vault: VAULT })
+  ctx = { result: parsePayloads({ env: 'dev', vault: VAULT }) }
   // 실제 67문서 vault 빌드는 순차 재현에서 78s였다. 다른 hook의 기본 60s 제한은 유지한다.
 }, 120_000)
 
 afterAll(() => {
   for (const key of GIT_CONFIG_KEYS) {
-    if (ctx.prevGitConfig[key] === undefined) delete process.env[key]
-    else process.env[key] = ctx.prevGitConfig[key]
+    if (prevGitConfig[key] === undefined) Reflect.deleteProperty(process.env, key)
+    else process.env[key] = prevGitConfig[key]
   }
 })
 
@@ -60,7 +61,10 @@ describe('R8 실 vault 빌드 — 폭 3종 동시 검증', () => {
     //   이 앵커는 성립해야 하며, 정확한 개수를 박으면 vault 히스토리에 하드결합된다).
     expect(ctx.result.summary.docs.length, '앵커: 검사할 문서 0건(공허 통과)').toBeGreaterThan(0)
 
-    const nonUuidv7 = ctx.result.summary.docs.filter((doc) => !UUIDV7_RE.test(doc.id))
+    const nonUuidv7 = ctx.result.summary.docs.filter((doc) => {
+      assertSummaryDoc(doc)
+      return !UUIDV7_RE.test(doc.id)
+    })
 
     expect(nonUuidv7.map((doc) => doc.id)).toEqual([])
   })

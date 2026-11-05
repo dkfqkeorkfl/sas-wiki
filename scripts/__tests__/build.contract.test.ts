@@ -7,18 +7,23 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { aFeedItem, aFeeds, aWorld, DOC_A, GHOST_ID } from '../test-utils/payloadBuilders.ts'
+import {
+  aFeedItem,
+  aFeeds,
+  assertObjectRecord,
+  assertStringArray,
+  DOC_A,
+} from '../test-utils/payloadBuilders.ts'
 
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
-import type * as FeedModule from '../lib/feed.ts'
 
 // `IMPORTANCE` 는 정적 export 다. namespace import 로 모듈 표면을 받아 IM3 에서 export 존재와
 //   리터럴 4값을 함께 검증하고, 나머지 계약 케이스도 동일 모듈 인스턴스를 사용한다.
-const feedModule: typeof FeedModule = await import(new URL('../lib/feed.ts', import.meta.url).href)
+const feedModule = await import('../lib/feed.ts')
 
 const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schema')
 
@@ -106,7 +111,9 @@ describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
 
       expect(feeds.items).toHaveLength(1) // 앵커: 피드가 실제로 발행됐다
-      expect(feeds.items[0].importance).toBe('fix')
+      const [item] = feeds.items
+      if (item === undefined) throw new Error('정정 알림 피드가 없다')
+      expect(item.importance).toBe('fix')
       // warning 부재까지 본다 — 값은 통과시키면서 경고는 남기는 절반 구현을 배제한다.
       expect(stats.warnings).toEqual([])
     } finally {
@@ -131,7 +138,17 @@ describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
     //   스키마가 죽거나(또는 그 반대) — 조용히 갈린다. 기대값을 **리터럴**로 둬 제3의 기준점을 만든다.
     const expected = ['breaking', 'fix', 'highlight', 'normal']
     const schemaJson: unknown = JSON.parse(readFileSync(FEEDS_SCHEMA_PATH, 'utf8'))
-    const schemaEnum = schemaJson.definitions.feedItem.properties.importance.enum
+    assertObjectRecord(schemaJson)
+    const definitions = schemaJson.definitions
+    assertObjectRecord(definitions)
+    const feedItem = definitions.feedItem
+    assertObjectRecord(feedItem)
+    const properties = feedItem.properties
+    assertObjectRecord(properties)
+    const importance = properties.importance
+    assertObjectRecord(importance)
+    const schemaEnum = importance.enum
+    assertStringArray(schemaEnum)
 
     expect(feedModule.IMPORTANCE, 'feed.ts 가 IMPORTANCE 를 export 해야 한다(IM3 seam)').toBeDefined() // prettier-ignore
     expect([...feedModule.IMPORTANCE].toSorted()).toEqual(expected)

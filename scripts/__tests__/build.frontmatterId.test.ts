@@ -17,7 +17,9 @@ describe('R3 build — frontmatter UUIDv7 id 가 산출물로 흐른다(git-hash
       // 현행: candidate.id 가 git-hash 로 덮여 summary id = git-hash(12-hex) → UUIDV7_A 와 불일치 → RED.
       const { summary } = parsePayloads({ vault })
 
-      expect(summary.docs[0].id).toBe(UUIDV7_A)
+      const [doc] = summary.docs
+      if (doc === undefined) throw new Error('HBM 문서가 없다')
+      expect(doc.id).toBe(UUIDV7_A)
     } finally {
       cleanup(vault)
     }

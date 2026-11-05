@@ -9,15 +9,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { generatePayloads } from '../test-utils/generatedPayloads.ts'
 import { cleanup, commit, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
+import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 
 interface WikiDocOptions {
   title?: string | undefined
 }
 
 interface BuildContext {
-  rawIds: string[] | null
-  suppressId: string | null
-  vault: string | null
+  rawIds: string[]
+  suppressId: string
 }
 
 const WHEN = '2026-07-23T00:00:00Z'
@@ -32,7 +32,7 @@ function nextValidId() {
 function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${nextValidId()}"`, `title: ${title ?? rel.split('/').at(-1)}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
+  const fm = ['---', `id: "${nextValidId()}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
   writeFileSync(full, fm.join('\n'))
 }
 
@@ -59,27 +59,31 @@ function ignorePath(vault: string) {
   return path.join(vault, 'ignore-feeds.json')
 }
 
-const ctx: BuildContext = { rawIds: null, suppressId: null, vault: null }
+let ctx: BuildContext
+let vault: string | null = null
 const outs: string[] = []
 
 /** entries=null → ignore-feeds.json 제거(fail-open), 아니면 기록. 매 호출 새 out 으로 격리 빌드. */
 async function build(entries: unknown) {
-  if (entries === null) rmSync(ignorePath(ctx.vault), { force: true })
-  else writeFileSync(ignorePath(ctx.vault), JSON.stringify(entries), 'utf8')
+  if (vault === null) throw new Error('빌드할 vault가 준비되지 않았다')
+  if (entries === null) rmSync(ignorePath(vault), { force: true })
+  else writeFileSync(ignorePath(vault), JSON.stringify(entries), 'utf8')
   const out = makeOut()
   outs.push(out)
-  return generatePayloads({ env: 'dev', out, vault: ctx.vault })
+  return generatePayloads({ env: 'dev', vault })
 }
 
 beforeAll(async () => {
-  ctx.vault = seedFeedVault()
+  vault = seedFeedVault()
   const raw = await build(null) // 빈-억제 1차 빌드 — 억제 대상 id 를 여기서 유도(하드코딩 금지)
-  ctx.rawIds = raw.feeds.items.map((item) => item.id)
-  ctx.suppressId = raw.feeds.items.find((item) => item.title === '베타 소식').id
+  const rawIds = raw.feeds.items.map((item) => item.id)
+  const target = raw.feeds.items.find((item) => item.title === '베타 소식')
+  if (target === undefined) throw new Error('억제할 베타 소식이 없다')
+  ctx = { rawIds, suppressId: target.id }
 })
 
 afterAll(() => {
-  cleanup(ctx.vault, ...outs)
+  cleanup(vault, ...outs)
 })
 
 describe('build 배선 — 실존 feed 억제', () => {
@@ -132,6 +136,7 @@ describe('build 배선 — 참조 무결성(억제≠참조 파괴)', () => {
       for (const doc of item.docs) {
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
+        assertSummaryDoc(entry)
         expect(Object.hasOwn(body.docs, entry.breadcrumb.join('/'))).toBe(true)
       }
   })

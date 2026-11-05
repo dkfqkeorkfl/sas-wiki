@@ -6,6 +6,7 @@ import { walkFeeds } from '../test-utils/walkFeeds.ts'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { assertActiveDoc } from '../test-utils/payloadBuilders.ts'
 import type { FeedItem } from '../lib/payloads.ts'
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성. 이관해도 바뀌지 않는다.
@@ -139,6 +140,7 @@ describe('이관 등가 — 검증 경로 parsePayloads (MV2·MV3)', () => {
 
       expect(result.summary.docs).toHaveLength(2)
       expect(doc).toBeDefined()
+      assertActiveDoc(doc)
       expect(doc.created).toBe('2026-01-01T00:00:00Z')
       expect(doc.breadcrumb).toEqual(['company', '삼성'])
       expect(doc.updated).toBe('2026-06-01T00:00:00Z')
@@ -199,7 +201,9 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
 
       expect(result.feeds.items).toHaveLength(2)
       expect(titlesOf(result.feeds.items)).toEqual(['폐기 소식', '생존 소식'])
-      expect(result.feeds.items.find((item) => item.title === '폐기 소식').docs).toEqual([])
+      const deletedFeed = result.feeds.items.find((item) => item.title === '폐기 소식')
+      if (deletedFeed === undefined) throw new Error('폐기 소식 피드가 없다')
+      expect(deletedFeed.docs).toEqual([])
       expect(result.stats.unresolvedPaths).toEqual([])
       // 정확 일치(하한 아님) — "전부 prune 해서 통과"를 막는다.
       expect(result.stats.prunedDocRefs).toBe(1)
@@ -217,6 +221,7 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
       const survived = result.feeds.items.find((item) => item.title === '생존 소식')
 
       expect(survived).toBeDefined()
+      if (survived === undefined) throw new Error('생존 소식 피드가 없다')
       expect(survived.docs.map((doc) => doc.id)).toEqual([ID_A])
     } finally {
       cleanup(vault)

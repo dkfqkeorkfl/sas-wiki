@@ -20,8 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { generatePayloads } from '../test-utils/generatedPayloads.ts'
 import { cleanup, commit, initVault } from '../test-utils/tmpGitVault.ts'
+import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 import type { IgnoreEntry } from '../lib/ignore.ts'
-import type * as IgnoreModule from '../lib/ignore.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface WikiDocOptions {
@@ -29,18 +29,15 @@ interface WikiDocOptions {
 }
 
 interface BuildContext {
-  docId: string | null
-  docPath: string | null
-  entries: IgnoreEntry[] | null
-  filtered: VaultPayloads | null
-  raw: VaultPayloads | null
-  suppressId: string | null
-  vault: string | null
+  docId: string
+  docPath: string
+  entries: IgnoreEntry[]
+  filtered: VaultPayloads
+  raw: VaultPayloads
+  suppressId: string
 }
 
-const { applyIgnoreFeeds }: typeof IgnoreModule = await import(
-  new URL('../lib/ignore.ts', import.meta.url).href
-)
+const { applyIgnoreFeeds } = await import('../lib/ignore.ts')
 
 const WHEN = '2026-07-23T00:00:00Z'
 
@@ -53,7 +50,7 @@ function nextValidId() {
 function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${nextValidId()}"`, `title: ${title ?? rel.split('/').at(-1)}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
+  const fm = ['---', `id: "${nextValidId()}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
   writeFileSync(full, fm.join('\n'))
 }
 
@@ -75,40 +72,47 @@ function seedFeedVault() {
   return vault
 }
 
-const ctx: BuildContext = { docId: null, docPath: null, entries: null, filtered: null, raw: null, suppressId: null, vault: null } // prettier-ignore
+let ctx: BuildContext
+let vault: string | null = null
 const ids = (items: readonly { id?: string | undefined }[]) => items.map((item) => item.id)
 
 beforeAll(async () => {
-  ctx.vault = seedFeedVault()
+  vault = seedFeedVault()
 
   // raw = 빈-억제 빌드(ignore-feeds.json 부재 → 필터 항등). filtered = 억제 빌드.
-  ctx.raw = await generatePayloads({ env: 'dev', vault: ctx.vault })
-  const target = ctx.raw.feeds.items.find((item) => item.title === '알파 소식')
-  ctx.suppressId = target.id
-  ctx.docId = target.docs[0].id // 억제 피드가 가리키는 문서(살아남아야 한다)
-  ctx.docPath = ctx.raw.summary.docs.find((doc) => doc.id === ctx.docId).breadcrumb.join('/')
-  ctx.entries = [{ id: ctx.suppressId, when: WHEN }]
+  const raw = await generatePayloads({ env: 'dev', vault })
+  const target = raw.feeds.items.find((item) => item.title === '알파 소식')
+  if (target === undefined) throw new Error('억제할 알파 소식이 없다')
+  const suppressId = target.id
+  const [ref] = target.docs
+  if (ref === undefined) throw new Error('억제 피드의 문서 참조가 없다')
+  const docId = ref.id // 억제 피드가 가리키는 문서(살아남아야 한다)
+  const doc = raw.summary.docs.find((entry) => entry.id === docId)
+  assertSummaryDoc(doc)
+  const docPath = doc.breadcrumb.join('/')
+  const entries = [{ id: suppressId, when: WHEN }]
 
-  writeFileSync(path.join(ctx.vault, 'ignore-feeds.json'), JSON.stringify(ctx.entries), 'utf8')
-  ctx.filtered = await generatePayloads({ env: 'dev', vault: ctx.vault })
+  writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(entries), 'utf8')
+  const filtered = await generatePayloads({ env: 'dev', vault })
+  ctx = { docId, docPath, entries, filtered, raw, suppressId }
 })
 
 afterAll(() => {
-  cleanup(ctx.vault)
+  cleanup(vault)
 })
 
 describe('RED-A 우회불가(Complete Mediation) — 빌드 피드 출력이 필터를 반드시 통과', () => {
-  it('raw(빈-억제) 산출에 억제 대상 id 가 존재한다 (#1 대조군)', async () => {
+  it('raw(빈-억제) 산출에 억제 대상 id 가 존재한다 (#1 대조군)', () => {
     expect(ids(ctx.raw.feeds.items)).toContain(ctx.suppressId)
   })
 
-  it('억제 빌드 산출 == applyIgnoreFeeds(raw, entries) (멤버십·순서 일치 → 우회 경로 부재) (#2)', async () => {
+  it('억제 빌드 산출 == applyIgnoreFeeds(raw, entries) (멤버십·순서 일치 → 우회 경로 부재) (#2)', () => {
     const expected = applyIgnoreFeeds(ctx.raw.feeds.items, ctx.entries)
 
     expect(ids(ctx.filtered.feeds.items)).toEqual(ids(expected))
   })
 
-  it('억제 id 는 산출 feeds payload(직렬화 포함) 어디에도 노출되지 않는다 (#3)', async () => {
+  it('억제 id 는 산출 feeds payload(직렬화 포함) 어디에도 노출되지 않는다 (#3)', () => {
     // validate 는 디스크에 쓰지 않는다 — 최종 산출은 반환 payload 다. 직렬화 문자열까지 훑어 억제 id 가
     //   어떤 필드로도 새지 않음을 못 박는다(구: 디스크 wiki_feeds.json 대조 — Complete Mediation).
     expect(ids(ctx.filtered.feeds.items)).not.toContain(ctx.suppressId)
@@ -117,18 +121,18 @@ describe('RED-A 우회불가(Complete Mediation) — 빌드 피드 출력이 필
 })
 
 describe('RED-B 억제≠삭제 — 억제 피드가 가리킨 문서·본문은 생존', () => {
-  it('억제 피드의 대상 문서가 summary.docs 에 여전히 존재한다 (#4)', async () => {
+  it('억제 피드의 대상 문서가 summary.docs 에 여전히 존재한다 (#4)', () => {
     expect(ids(ctx.filtered.summary.docs)).toContain(ctx.docId)
   })
 
-  it('그 문서의 body·summary 콘텐츠가 억제 전과 동일하다(억제≠문서삭제) (#5)', async () => {
+  it('그 문서의 body·summary 콘텐츠가 억제 전과 동일하다(억제≠문서삭제) (#5)', () => {
     expect(ctx.filtered.body.docs[ctx.docPath]).toEqual(ctx.raw.body.docs[ctx.docPath])
     expect(ctx.filtered.summary.docs.find((doc) => doc.id === ctx.docId)).toEqual(
       ctx.raw.summary.docs.find((doc) => doc.id === ctx.docId),
     )
   })
 
-  it('억제 후 문서·본문 참조가 유지된다(참조 무결성 유지 — dangling 불가) (#6)', async () => {
+  it('억제 후 문서·본문 참조가 유지된다(참조 무결성 유지 — dangling 불가) (#6)', () => {
     const { body, feeds, summary } = ctx.filtered
 
     expect(summary.docs.length).toBeGreaterThan(0)
@@ -136,11 +140,12 @@ describe('RED-B 억제≠삭제 — 억제 피드가 가리킨 문서·본문은
       for (const doc of item.docs) {
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
+        assertSummaryDoc(entry)
         expect(Object.hasOwn(body.docs, entry.breadcrumb.join('/'))).toBe(true)
       }
   })
 
-  it('억제 피드 콘텐츠만 소멸하고 문서는 살아있다(클릭 가능) (#7)', async () => {
+  it('억제 피드 콘텐츠만 소멸하고 문서는 살아있다(클릭 가능) (#7)', () => {
     // 피드 아이템(title)은 feeds 에서 사라지지만…
     expect(ctx.filtered.feeds.items.find((item) => item.title === '알파 소식')).toBeUndefined()
     // …문서 본문은 body 에 그대로다(문서는 여전히 열린다).

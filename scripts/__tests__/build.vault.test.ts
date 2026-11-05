@@ -1,7 +1,7 @@
 // 파싱·생성·피드의 실제 기능 결과를 확인한다.
 import { execFileSync } from 'node:child_process'
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 import { tmpdir } from 'node:os'
 
@@ -18,12 +18,16 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { seedVault } from '../test-utils/seedExampleVault.ts'
 
 import { git } from '../test-utils/vaultFacts.ts'
+import {
+  assertActiveDoc,
+  assertObjectRecord,
+  assertSummaryDoc,
+} from '../test-utils/payloadBuilders.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface BuildContext {
-  first: string | null | undefined
-  result: VaultPayloads | null
-  result2: VaultPayloads | null
+  result: VaultPayloads
+  result2: VaultPayloads
   vault: string
 }
 
@@ -66,7 +70,9 @@ const BASE_IDENTITY = {
   GIT_COMMITTER_NAME: 'SAS Wiki Bot',
 }
 
-const ctx: BuildContext = { first: null, result: null, result2: null, vault: '' }
+let ctx: BuildContext
+let cleanupVault = ''
+let first: string | null | undefined = null
 
 /** 문서의 생성(A) 커밋 sha — created 날짜 파생 검증에 쓴다(id 출처는 더 이상 아니다). */
 function creationSha(relDoc: string) {
@@ -78,7 +84,8 @@ function creationSha(relDoc: string) {
     '--',
     docFile(relDoc),
   ])
-  return out.split('\n')[0]
+  const [sha = ''] = out.split('\n')
+  return sha
 }
 
 /** vault 문서의 리포 상대 md 경로. */
@@ -90,21 +97,35 @@ function docFile(relDoc: string) {
 function docId(relDoc: string) {
   const file = docFile(relDoc)
   const raw = readFileSync(path.join(ctx.vault, file), 'utf8')
-  const match = raw.match(/^id:\s*"([^"]+)"/mu)
+  const match = /^id:\s*"([^"]+)"/mu.exec(raw)
   // 매치 실패를 `null[1]` 로 흘리면 픽스처가 드리프트했을 때 opaque 한 TypeError 로 죽는다 — 어느
   //   문서·어느 파일이 frontmatter id 를 잃었는지 진단 메시지에 남긴다.
   if (match === null) throw new Error(`frontmatter id 매치 실패(픽스처 드리프트 의심): ${file}`)
-  return match[1]
+  const [, id = ''] = match
+  return id
 }
 
 /** summary 에서 breadcrumb 로 문서를 찾는다(계약에 문자열 path 필드는 없다 — join 으로 유도). */
 function docOf(relDoc: string) {
-  return ctx.result.summary.docs.find((doc) => doc.breadcrumb.join('/') === relDoc)
+  const found = ctx.result.summary.docs.find((doc) => {
+    assertSummaryDoc(doc)
+    return doc.breadcrumb.join('/') === relDoc
+  })
+  assertSummaryDoc(found)
+  return found
+}
+
+function activeDocOf(relDoc: string) {
+  const doc = docOf(relDoc)
+  assertActiveDoc(doc)
+  return doc
 }
 
 /** 헤드라인으로 피드 아이템을 찾는다(sha 하드코딩 회피 — 제목은 시딩 스크립트의 안정 좌표). */
 function feedOf(title: string) {
-  return ctx.result.feeds.items.find((item) => item.title === title)
+  const item = ctx.result.feeds.items.find((entry) => entry.title === title)
+  if (item === undefined) throw new Error(`피드가 없다: ${title}`)
+  return item
 }
 
 // git 서브프로세스 상한 — 락 경합 등으로 자식이 행(hang)해도 워커 전체가 무한정 멈추지 않게 한다.
@@ -135,27 +156,33 @@ function prepareSeedRepo() {
 }
 
 beforeAll(() => {
-  ctx.vault = prepareSeedRepo()
+  cleanupVault = prepareSeedRepo()
 
-  ctx.first = process.env.SOURCE_DATE_EPOCH
+  first = process.env.SOURCE_DATE_EPOCH
   process.env.SOURCE_DATE_EPOCH = EPOCH
 
   // in-process 호출 — 신규 lib(payloads·invariants)이 v8 커버리지에 잡히게 한다(tdd §11).
   // validate 는 파일을 쓰지 않으므로 결정성은 in-memory payload 2회 조립으로 대조한다(구: out1·out2).
-  ctx.result = parsePayloads({ vault: ctx.vault })
-  ctx.result2 = parsePayloads({ vault: ctx.vault })
+  const result = parsePayloads({ vault: cleanupVault })
+  const result2 = parsePayloads({ vault: cleanupVault })
+  ctx = { result, result2, vault: cleanupVault }
 })
 
 afterAll(() => {
-  if (ctx.first === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = ctx.first
-  for (const dir of [ctx.vault]) if (dir) rmSync(dir, { force: true, recursive: true })
+  if (first === undefined) delete process.env.SOURCE_DATE_EPOCH
+  else process.env.SOURCE_DATE_EPOCH = String(first)
+  for (const dir of [cleanupVault]) if (dir) rmSync(dir, { force: true, recursive: true })
 })
 
 describe('실 vault ① 문서 집합', () => {
   it('active 5 · disable 1 · 삭제된 문서는 부재한다', () => {
     const { docs } = ctx.result.summary
-    const paths = docs.map((doc) => doc.breadcrumb.join('/')).toSorted()
+    const paths = docs
+      .map((doc) => {
+        assertSummaryDoc(doc)
+        return doc.breadcrumb.join('/')
+      })
+      .toSorted()
 
     expect(paths).toEqual([HYNIX, TSMC, SAMSUNG, MOC, ONDEVICE, HBM].toSorted())
     expect(paths).not.toContain(SCRAP) // 커밋 16 에서 git rm — 어디에도 남지 않는다
@@ -202,16 +229,20 @@ describe('실 vault ① 문서 집합', () => {
 
   it('tags 는 active 문서만 역색인한다(삭제 문서의 태그 키는 생기지 않는다)', () => {
     const { tags } = ctx.result.summary
+    const semiconductor = tags['반도체']
+    const memory = tags['메모리']
+    if (semiconductor === undefined || memory === undefined)
+      throw new Error('필수 태그 역색인이 없다')
 
-    expect(tags['반도체'].toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(TSMC), docId(MOC)].toSorted()) // prettier-ignore
-    expect(tags['메모리'].toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(HBM)].toSorted())
+    expect(semiconductor.toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(TSMC), docId(MOC)].toSorted()) // prettier-ignore
+    expect(memory.toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(HBM)].toSorted())
     expect(tags['파운드리']).toEqual([docId(TSMC)])
-    expect(tags['AI']).toEqual([docId(HBM)]) // 온디바이스-AI(disable)는 세지 않는다
+    expect(tags.AI).toEqual([docId(HBM)]) // 온디바이스-AI(disable)는 세지 않는다
     expect('임시' in tags).toBe(false) // 삭제된 폐기예정-메모의 태그
   })
 
   it('문서 id 는 frontmatter UUIDv7 이며 rename 후에도 불변이다', () => {
-    const hbm = docOf(HBM)
+    const hbm = activeDocOf(HBM)
     const created = git(ctx.vault, ['log', '-1', '--format=%aI', creationSha(HBM)])
 
     // 커밋 12 에서 concept/HBM → tech/HBM 으로 이동했지만 id 는 frontmatter 저작 UUIDv7 이라 불변이다.
@@ -224,11 +255,11 @@ describe('실 vault ① 문서 집합', () => {
 
   it('excerpt 는 본문 첫 문단 평문이다(heading 건너뛰기 · HEAD 스냅샷)', () => {
     // 커밋 10(uwiki 오탈자 수정)이 반영된 HEAD 본문이어야 한다 — 과거 스냅샷이 아니다.
-    expect(docOf(HBM).excerpt).toBe(
+    expect(activeDocOf(HBM).excerpt).toBe(
       'HBM(High Bandwidth Memory)은 DRAM 다이를 수직으로 적층해 대역폭을 크게 끌어올린 메모리다.',
     )
     // 불릿 + 위키링크 블록 → 마커가 전부 스트립된 평문
-    expect(docOf(MOC).excerpt).toBe('삼성전자 SK하이닉스 TSMC')
+    expect(activeDocOf(MOC).excerpt).toBe('삼성전자 SK하이닉스 TSMC')
   })
 })
 
@@ -252,7 +283,9 @@ describe('실 vault ② rename (커밋 11 ↔ 12) — 조용한 유실의 본진
   it('feed 문서 참조에는 anchorText 가 없다', () => {
     const item = feedOf('HBM4 로드맵 갱신')
 
-    expect(Object.keys(item.docs[0])).toEqual(['id'])
+    const [ref] = item.docs
+    if (ref === undefined) throw new Error('HBM 피드의 문서 참조가 없다')
+    expect(Object.keys(ref)).toEqual(['id'])
   })
 
   it('해석 실패 경로가 0건이다(집계기가 실제로 센다는 증거는 feed.test #13)', () => {
@@ -352,20 +385,22 @@ describe('실 vault ⑥ anchor null (커밋 17)', () => {
   })
 
   it('그래도 문서는 가리킨다(문서 참조까지 사라지면 안 된다)', () => {
-    expect(feedOf('삼성전자 거래소 정보 정정').docs[0].id).toBe(docOf(SAMSUNG).id)
+    const [ref] = feedOf('삼성전자 거래소 정보 정정').docs
+    if (ref === undefined) throw new Error('삼성전자 거래소 정보 정정의 문서 참조가 없다')
+    expect(ref.id).toBe(docOf(SAMSUNG).id)
   })
 
   it('body.meta 는 HEAD 스냅샷이다(커밋 17 의 KOSPI · KRX 가 아니다)', () => {
-    expect(ctx.result.body.docs[SAMSUNG].meta.exchange).toBe('KOSPI')
+    const doc = ctx.result.body.docs[SAMSUNG]
+    assertObjectRecord(doc)
+    assertObjectRecord(doc.meta)
+    expect(doc.meta.exchange).toBe('KOSPI')
   })
 
   it('body doc 은 정확히 4키다(html·headings·meta·sources)', () => {
-    expect(Object.keys(ctx.result.body.docs[SAMSUNG]).toSorted()).toEqual([
-      'headings',
-      'html',
-      'meta',
-      'sources',
-    ])
+    const doc = ctx.result.body.docs[SAMSUNG]
+    assertObjectRecord(doc)
+    expect(Object.keys(doc).toSorted()).toEqual(['headings', 'html', 'meta', 'sources'])
   })
 })
 

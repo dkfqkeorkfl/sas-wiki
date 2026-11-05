@@ -6,12 +6,13 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../test-utils/pollutedVault.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
@@ -19,22 +20,10 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 const SCHEMA_DIR = path.join(SCRIPT_DIR, 'schema')
 const SUMMARY = path.join(SCRIPT_DIR, 'summary.ts')
 
-/**
- * 제외 사유 7값 — **우선순위 순서**이기도 하다(OQ-P3-3). 여기 적힌 것이 리터럴 기준이고, 코드 상수와
- * 리포트 스키마 enum 이 이것을 따라와야 한다(3자 대조 · PL3).
- */
-const REASON_CODES_LITERAL = [
-  'NO_FRONTMATTER',
-  'MISSING_TYPE',
-  'SCHEMA_VIOLATION',
-  'DUPLICATE_PATH',
-  'DUPLICATE_ID',
-  'ID_TAMPERED',
-  'DELETED_ID_REUSE',
-]
-
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
@@ -55,9 +44,14 @@ describe('배관 — .gitignore (PL1 · 🔴RED)', () => {
 describe('배관 — summary 봉투 스키마 (PL2 · 🔴RED)', () => {
   it('PL2: `env` 가 required 이고 domain 이 선언돼 있다', () => {
     const schema = readJson(path.join(SCHEMA_DIR, 'summary.schema.json'))
+    assertObjectRecord(schema)
+    const properties = schema.properties
+    assertObjectRecord(properties)
+    const env = properties.env
+    assertObjectRecord(env)
 
     expect(schema.required).toContain('env')
-    expect(schema.properties.env.enum).toEqual(['dev', 'prod'])
+    expect(env.enum).toEqual(['dev', 'prod'])
     // 앵커: 기존 6키를 밀어내지 않았다(strict 스키마라 누락은 산출물 전체를 죽인다).
     for (const key of ['schemaVersion', 'generatedAt', 'sourceCommit', 'docs', 'tree', 'tags']) {
       expect(schema.required).toContain(key)
@@ -69,9 +63,11 @@ describe('배관 — 사람용 스크립트 (PL4 · pin)', () => {
   it('PL4: `package.json` 의 `scripts.summary` 가 `node scripts/summary.ts` 그대로다', () => {
     // ★ `cli-contract.test.mjs:246`(T3)이 이 문자열을 정확 일치로 문다. "생성기 의미로 정리" 를
     //   스크립트 문자열 변경으로 오해하면 §4 원장 밖 반전이 난다.
-    expect(readJson(path.join(REPO_ROOT, 'package.json')).scripts.summary).toBe(
-      'node scripts/summary.ts',
-    )
+    const packageJson = readJson(path.join(REPO_ROOT, 'package.json'))
+    assertObjectRecord(packageJson)
+    const scripts = packageJson.scripts
+    assertObjectRecord(scripts)
+    expect(scripts.summary).toBe('node scripts/summary.ts')
   })
 })
 

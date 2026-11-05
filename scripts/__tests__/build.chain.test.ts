@@ -10,8 +10,7 @@
 // 규범 C10: seam 부재는 `runPackageScript` 가 **명시 throw** 로 바꾼다 — collection error 가 아니다.
 // 규범 F: 체인 실행은 **tmp vault 에서만** 돈다. 실 리포에서 돌리면 `cache/` 가 phase 중간 형태로 남아
 //   다른 케이스를 오염시킨다.
-import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
+import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,20 +18,22 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { readPackageScripts, runPackageScript } from '../test-utils/artifactKeys.ts'
 import { cleanup, git } from '../test-utils/tmpGitVault.ts'
-import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
-import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
+import { seedCleanVault } from '../test-utils/pollutedVault.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
-import type * as PayloadsModule from '../lib/payloads.ts'
-import type * as SchemaValidatorModule from '../lib/schemaValidator.ts'
 
 interface ImportOutcome {
   code?: unknown
   resolved: boolean
 }
 
+interface ErrnoError {
+  code: unknown
+}
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
-const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
+path.resolve(SCRIPTS_DIR, '..')
 
 /** 체인 스텝 순서 — **계약이다**(D3). summary 뒤에 feeds를 생성한다. */
 const CHAIN_ORDER = ['summary', 'feeds']
@@ -53,16 +54,17 @@ const summaryArtifact = (vault: string, env: Env) =>
 const feedsArtifact = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
-/** 9p 공유 마운트 소유자 불일치 방어 — 이 스펙이 겨냥한 실패가 아니다(tdd §7.1). */
-const gitSafeEnv = (root: string) => ({
-  ...process.env,
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'safe.directory',
-  GIT_CONFIG_VALUE_0: root,
+const tmps: string[] = []
+afterAll(() => {
+  cleanup(...tmps)
 })
 
-const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+function isErrnoError(error: unknown): error is ErrnoError {
+  return (
+    ((typeof error === 'object' && error !== null) || typeof error === 'function') &&
+    'code' in error
+  )
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // RN — `lib/validate.mjs` → `lib/schema-validator.mjs` (Task 1 · C1 착륙분의 회귀 못)
@@ -71,14 +73,10 @@ afterAll(() => cleanup(...tmps))
 describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN1: 새 이름이 resolve 하고 두 export 가 함수다', async () => {
     // 앵커: 같은 방식으로 `payloads.mjs` 도 resolve 한다 — 동적 import 자체가 죽은 상태를 배제한다.
-    const anchor: typeof PayloadsModule = await import(
-      new URL('../lib/payloads.ts', import.meta.url).href
-    )
+    const anchor = await import('../lib/payloads.ts')
     expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
-    const loaded: typeof SchemaValidatorModule = await import(
-      new URL('../lib/schemaValidator.ts', import.meta.url).href
-    )
+    const loaded = await import('../lib/schemaValidator.ts')
 
     expect(typeof loaded.loadSchema).toBe('function')
     expect(typeof loaded.validateItem).toBe('function')
@@ -91,7 +89,10 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
         new URL(`../lib/${OLD_MODULE}.${ext}`, import.meta.url).href
       ).then(
         () => ({ resolved: true }),
-        (error: unknown) => ({ code: error?.code, resolved: false }),
+        (error: unknown) => ({
+          code: isErrnoError(error) ? error.code : undefined,
+          resolved: false,
+        }),
       )
 
       expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${ext} 가 아직 살아 있다`).toBe(false)
@@ -107,6 +108,7 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
 describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
   it('BD1: `package.json` scripts 에 `build`·`build-dev` 가 둘 다 있다', () => {
     const scripts = readPackageScripts()
+    assertObjectRecord(scripts)
 
     // 앵커: 기존 5종이 **여전히 있다**(체인을 넣으며 기존 엔트리를 갈아엎는 것을 배제 — PL12 와 같은 축).
     for (const name of EXISTING_SCRIPTS) expect(scripts, name).toHaveProperty(name)
@@ -120,14 +122,16 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
     //   `;` 는 앞 스텝의 실패를 삼키므로 금지다. 다만 **텍스트만으로는 exit 삼킴을 못 잡는다** —
     //   그 축은 BD3 가 실패 주입으로 문다.
     const scripts = readPackageScripts()
+    assertObjectRecord(scripts)
 
     for (const name of ['build', 'build-dev']) {
       const raw = scripts[name]
       expect(typeof raw, name).toBe('string')
+      if (typeof raw !== 'string') throw new Error(`스크립트 문자열이 필요하다: ${name}`)
 
       expect(raw, `${name} 이 '||' 로 실패를 삼킨다`).not.toContain('||')
       const steps = raw.split('&&').map((step) => step.trim())
-      const ordered = steps.map((step) => step.match(/scripts\/([\w.-]+)\.(?:mjs|ts)/u)?.[1])
+      const ordered = steps.map((step) => /scripts\/([\w.-]+)\.(?:mjs|ts)/u.exec(step)?.[1])
 
       expect(ordered, `${name} 에 인식할 수 없는 셸 스텝이 있다`).toEqual(CHAIN_ORDER)
       expect(raw, `${name} 은 && 로 잇는다`).toContain('&&')
@@ -166,6 +170,8 @@ describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
 
       const summary = readJson(summaryArtifact(vault, 'dev'))
       const feeds = readJson(feedsArtifact(vault, 'dev'))
+      assertObjectRecord(summary)
+      assertObjectRecord(feeds)
 
       // 앵커: 값이 **40자 hex** 이고 실제 HEAD 와 같다(빈 문자열끼리 일치하는 공허 통과 배제).
       expect(summary.sourceCommit).toMatch(/^[0-9a-f]{40}$/u)
@@ -183,8 +189,12 @@ describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
     expect(dev.exitCode, `${dev.stderr}${dev.stdout}`).toBe(0)
     expect(prod.exitCode, `${prod.stderr}${prod.stdout}`).toBe(0)
 
-    const devEnv = readJson(summaryArtifact(vault, 'dev')).env
-    const prodEnv = readJson(summaryArtifact(vault, 'prod')).env
+    const devSummary = readJson(summaryArtifact(vault, 'dev'))
+    const prodSummary = readJson(summaryArtifact(vault, 'prod'))
+    assertObjectRecord(devSummary)
+    assertObjectRecord(prodSummary)
+    const devEnv = devSummary.env
+    const prodEnv = prodSummary.env
 
     expect(devEnv).toBe('dev')
     expect(prodEnv).toBe('prod')

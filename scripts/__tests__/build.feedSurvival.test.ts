@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 
 import path from 'node:path'
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
@@ -13,7 +13,6 @@ import { ID_A, T1, T2, seedSurvivalVault } from '../test-utils/survivalVault.ts'
 
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import type { FeedItem } from '../lib/payloads.ts'
-import type * as WalkFeedsModule from '../test-utils/walkFeeds.ts'
 
 const ID_D = '0192d000-0000-7000-8000-0000000000dd'
 // fix 피드가 가리키는 문서(삭제됨)
@@ -53,7 +52,10 @@ const tuplesOf = (items: readonly FeedItem[]) =>
  * 보존되는지에 의존하지 않기 위해서다(tdd §3.6 PS 픽스처 실측 규약).
  */
 function commitWithMessageFile(vault: string, message: string, date: string) {
-  const messagePath = path.join(tmpdir(), `wiki-red-msg-${process.pid}-${Date.now()}.txt`)
+  const messagePath = path.join(
+    tmpdir(),
+    `wiki-red-msg-${String(process.pid)}-${String(Date.now())}.txt`,
+  )
   writeFileSync(messagePath, message, 'utf8')
   try {
     git(vault, ['add', '-A'])
@@ -85,9 +87,7 @@ describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2 🔴RED(
   })
 
   it('BE2: prod 2건이고 **서빙 빌더(walkFeeds)와 튜플 동치**다 · prunedFeeds 1(실험 소식만)', async () => {
-    const { walkFeeds }: typeof WalkFeedsModule = await import(
-      new URL('../test-utils/walkFeeds.ts', import.meta.url).href
-    )
+    const { walkFeeds } = await import('../test-utils/walkFeeds.ts')
     const vault = seedSurvivalVault()
     try {
       const { feeds, stats } = parsePayloads({ env: 'prod', vault })
@@ -202,7 +202,9 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
 
       expect(stats.unpublishedFeedCommits).toHaveLength(1)
-      expect(stats.unpublishedFeedCommits[0].sha).toBe(sha)
+      const [unpublished] = stats.unpublishedFeedCommits
+      if (unpublished === undefined) throw new Error('미발행 피드 진단이 없다')
+      expect(unpublished.sha).toBe(sha)
       expect(feeds.items).toEqual([])
     } finally {
       cleanup(vault)

@@ -1,7 +1,7 @@
 // 파싱·생성·피드의 실제 기능 결과를 확인한다.
 import { spawnSync } from 'node:child_process'
 
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 import { tmpdir } from 'node:os'
 
@@ -61,7 +61,7 @@ function makeVault() {
 
 function nextDate() {
   tick += 60
-  return `${tick} +0000`
+  return `${String(tick)} +0000`
 }
 
 // frontmatter 저작 UUIDv7 doc id — 결정적 counter. id 출처가 frontmatter 로 반전됐다(값만 새 계약).

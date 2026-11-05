@@ -3,13 +3,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import path from 'node:path'
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { deriveGeneratedAt } from '../lib/parseVault.ts'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, commit, git, initVault } from '../test-utils/tmpGitVault.ts'
+import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface WikiDocOptions {
@@ -30,8 +31,7 @@ interface KeyedSeedDoc extends SeedDoc {
 }
 
 interface ProdContext {
-  prodResult: VaultPayloads | null
-  vault: string
+  prodResult: VaultPayloads
 }
 
 interface IndexedContext extends ProdContext {
@@ -39,7 +39,7 @@ interface IndexedContext extends ProdContext {
 }
 
 interface DualContext extends IndexedContext {
-  devResult: VaultPayloads | null
+  devResult: VaultPayloads
 }
 
 // ── 합성 시딩 원자 (helpers/tmp-git-vault.writeDoc 는 draft·비유효 id 를 못 넣으므로 로컬 확장) ──
@@ -71,8 +71,8 @@ function writeWikiDoc(
   const docId = id ?? nextValidId()
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${docId}"`, `title: ${title ?? rel.split('/').at(-1)}`, `type: ${type}`, `status: ${status}`] // prettier-ignore
-  if (draft !== undefined) fm.push(`draft: ${draft}`)
+  const fm = ['---', `id: "${docId}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, `type: ${type}`, `status: ${status}`] // prettier-ignore
+  if (draft !== undefined) fm.push(`draft: ${String(draft)}`)
   fm.push('---', '', body)
   writeFileSync(full, fm.join('\n'))
   return docId
@@ -110,7 +110,8 @@ function feedRefsId(result: VaultPayloads, id: string | undefined) {
 //    Vault A(공용): keep(공개) · secretFlag(draft:true) · devFolder(dev/, 플래그無) · both(dev/+draft)
 // ────────────────────────────────────────────────────────────────────────────
 describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
-  const ctx: DualContext = { devResult: null, ids: {}, prodResult: null, vault: '' }
+  let ctx: DualContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const docs: KeyedSeedDoc[] = [
@@ -120,15 +121,17 @@ describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
       { draft: true, key: 'both', rel: 'dev/both' }, // 플래그 + dev/ 폴더 동시
       { key: 'devPrefix', rel: 'develop/notdraft' }, // dev 접두어이나 dev/ 세그먼트 아님 → 공개
     ]
-    ctx.vault = seedVault(docs)
-    for (const doc of docs) ctx.ids[doc.key] = doc.id
+    cleanupVault = seedVault(docs)
+    const ids: Record<string, string | undefined> = {}
+    for (const doc of docs) ids[doc.key] = doc.id
     // 현행은 env 무시 → 두 빌드 모두 4문서를 낸다(throw 없음). GREEN 후 prod=1 / dev=4.
-    ctx.prodResult = parsePayloads({ env: 'prod', vault: ctx.vault })
-    ctx.devResult = parsePayloads({ env: 'dev', vault: ctx.vault })
+    const prodResult = parsePayloads({ env: 'prod', vault: cleanupVault })
+    const devResult = parsePayloads({ env: 'dev', vault: cleanupVault })
+    ctx = { ids, prodResult, devResult }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('prod: draft 미지정 문서(keep)는 공개다 (Layer A fail-open — 반전 금지)', () => {
@@ -165,19 +168,20 @@ describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
 // C. 빈 prod 빌드 — 전 문서 draft → 0문서 exit 0 + 유효 빈 payload (Task 4)
 // ────────────────────────────────────────────────────────────────────────────
 describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () => {
-  const ctx: ProdContext = { prodResult: null, vault: '' }
+  let ctx: ProdContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     // 전 문서 draft(유효 frontmatter) → 현행 prod 는 env 무시로 2문서를 낸다(throw 아님). GREEN 후 0문서.
-    ctx.vault = seedVault([
+    cleanupVault = seedVault([
       { draft: true, rel: 'concept/draft-a' },
       { draft: true, rel: 'concept/draft-b' },
     ])
-    ctx.prodResult = parsePayloads({ env: 'prod', vault: ctx.vault })
+    ctx = { prodResult: parsePayloads({ env: 'prod', vault: cleanupVault }) }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('prod 빌드는 throw 하지 않는다 (0문서 exit 0)', () => {
@@ -210,20 +214,22 @@ describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () =>
 // D. prod 누출 0 — id 기반 구조 단언(정본) + "draft" 필드 grep(보강)
 // ────────────────────────────────────────────────────────────────────────────
 describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재(보강)', () => {
-  const ctx: IndexedContext = { ids: {}, prodResult: null, vault: '' }
+  let ctx: IndexedContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const docs: KeyedSeedDoc[] = [
       { key: 'keep', rel: 'concept/keep' },
       { draft: true, key: 'secret', rel: 'concept/secret' },
     ]
-    ctx.vault = seedVault(docs)
-    for (const doc of docs) ctx.ids[doc.key] = doc.id
-    ctx.prodResult = parsePayloads({ env: 'prod', vault: ctx.vault })
+    cleanupVault = seedVault(docs)
+    const ids: Record<string, string | undefined> = {}
+    for (const doc of docs) ids[doc.key] = doc.id
+    ctx = { ids, prodResult: parsePayloads({ env: 'prod', vault: cleanupVault }) }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('secret(draft) id 가 직렬화 prod payload(summary·feeds·body) 어디에도 없다 (정본 구조 단언 — RED)', () => {
@@ -254,21 +260,24 @@ describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재
 // E. disable + draft 동시 — 제외 우선순위(draft > disable-stub)
 // ────────────────────────────────────────────────────────────────────────────
 describe('disable + draft 동시 — prod 완전 배제(제외 우선순위)', () => {
-  const ctx: DualContext = { devResult: null, ids: {}, prodResult: null, vault: '' }
+  let ctx: DualContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const docs: KeyedSeedDoc[] = [
       { key: 'keep', rel: 'concept/keep' },
       { draft: true, key: 'disableDraft', rel: 'concept/dead', status: 'disable' },
     ]
-    ctx.vault = seedVault(docs)
-    for (const doc of docs) ctx.ids[doc.key] = doc.id
-    ctx.prodResult = parsePayloads({ env: 'prod', vault: ctx.vault })
-    ctx.devResult = parsePayloads({ env: 'dev', vault: ctx.vault })
+    cleanupVault = seedVault(docs)
+    const ids: Record<string, string | undefined> = {}
+    for (const doc of docs) ids[doc.key] = doc.id
+    const prodResult = parsePayloads({ env: 'prod', vault: cleanupVault })
+    const devResult = parsePayloads({ env: 'dev', vault: cleanupVault })
+    ctx = { ids, prodResult, devResult }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('prod: disable+draft 문서는 disable 스텁으로도 안 나온다 (draft 가 disable 처리보다 앞선다 — RED)', () => {
@@ -278,6 +287,7 @@ describe('disable + draft 동시 — prod 완전 배제(제외 우선순위)', (
   it('dev: 그 문서는 disable 스텁으로 나온다 (env=dev 는 포함, status=disable)', () => {
     const stub = ctx.devResult.summary.docs.find((doc) => doc.id === ctx.ids.disableDraft)
     expect(stub).toBeDefined()
+    assertSummaryDoc(stub)
     expect(stub.status).toBe('disable')
   })
 })
@@ -288,24 +298,27 @@ describe('disable + draft 동시 — prod 완전 배제(제외 우선순위)', (
 //    checkFeedResolution 을 통과해야 한다(빈/부분 prod 빌드가 중단되지 않음).
 // ────────────────────────────────────────────────────────────────────────────
 describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', () => {
-  const ctx: DualContext = { devResult: null, ids: {}, prodResult: null, vault: '' }
+  let ctx: DualContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const vault = initVault()
-    ctx.ids.keep = writeWikiDoc(vault, 'concept/keep') // 공개 앵커(prod docs 가 0 이 아니게)
+    const ids: Record<string, string | undefined> = {}
+    ids.keep = writeWikiDoc(vault, 'concept/keep') // 공개 앵커(prod docs 가 0 이 아니게)
     commit(vault, 'chore: keep 생성')
-    ctx.ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
+    ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
     commit(vault, 'chore: secret 생성')
     // feed: 커밋이 draft(secret)를 건드린다 → prod 에서 이 feed 는 prune 대상이다.
     appendDoc(vault, 'concept/secret', '비공개 소식이 추가됐다.')
     commit(vault, 'feed: secret 소식\n\n본문.\n\nKeywords: 소식\nImportance: normal')
-    ctx.vault = vault
-    ctx.prodResult = parsePayloads({ env: 'prod', vault })
-    ctx.devResult = parsePayloads({ env: 'dev', vault })
+    cleanupVault = vault
+    const prodResult = parsePayloads({ env: 'prod', vault })
+    const devResult = parsePayloads({ env: 'dev', vault })
+    ctx = { ids, prodResult, devResult }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('prod: draft(secret)를 가리킨 feed 는 prune 되고 unresolved=0 (build 중단 없음)', () => {
@@ -326,7 +339,8 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
 //    정상 배제로 분류할 수 있다(좌표 누락이면 unresolved → build 중단 = RED 회귀 감지).
 // ────────────────────────────────────────────────────────────────────────────
 describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () => {
-  const ctx: ProdContext = { prodResult: null, vault: '' }
+  let ctx: ProdContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const vault = initVault()
@@ -341,12 +355,12 @@ describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () =>
     mkdirSync(path.join(vault, 'wiki', 'tech'), { recursive: true })
     git(vault, ['mv', 'wiki/concept/movable.md', 'wiki/tech/movable.md'])
     commit(vault, 'chore: movable 을 tech/ 로 이동')
-    ctx.vault = vault
-    ctx.prodResult = parsePayloads({ env: 'prod', vault })
+    cleanupVault = vault
+    ctx = { prodResult: parsePayloads({ env: 'prod', vault }) }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   it('prod: 과거경로(concept/movable) feed 가 unresolved 없이 prune 된다', () => {
@@ -359,25 +373,28 @@ describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () =>
 // H. draft+public 혼합 feed — prod 는 피드를 **유지**하되 draft docRef 만 per-ref prune
 // ────────────────────────────────────────────────────────────────────────────
 describe('draft+public 혼합 feed — per-ref prune', () => {
-  const ctx: DualContext = { devResult: null, ids: {}, prodResult: null, vault: '' }
+  let ctx: DualContext
+  let cleanupVault = ''
 
   beforeAll(() => {
     const vault = initVault()
-    ctx.ids.pub = writeWikiDoc(vault, 'concept/pub')
+    const ids: Record<string, string | undefined> = {}
+    ids.pub = writeWikiDoc(vault, 'concept/pub')
     commit(vault, 'chore: pub 생성')
-    ctx.ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
+    ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
     commit(vault, 'chore: secret 생성')
     // 한 feed 커밋이 pub·secret 둘 다 건드린다(다중 문서 피드).
     appendDoc(vault, 'concept/pub', '공개 소식.')
     appendDoc(vault, 'concept/secret', '비공개 소식.')
     commit(vault, 'feed: pub·secret 공동 소식\n\n본문.\n\nKeywords: 소식\nImportance: highlight')
-    ctx.vault = vault
-    ctx.prodResult = parsePayloads({ env: 'prod', vault })
-    ctx.devResult = parsePayloads({ env: 'dev', vault })
+    cleanupVault = vault
+    const prodResult = parsePayloads({ env: 'prod', vault })
+    const devResult = parsePayloads({ env: 'dev', vault })
+    ctx = { ids, prodResult, devResult }
   })
 
   afterAll(() => {
-    cleanup(ctx.vault)
+    cleanup(cleanupVault)
   })
 
   function feedDocIds(result: VaultPayloads) {

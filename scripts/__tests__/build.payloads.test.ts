@@ -14,14 +14,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import { assertActiveDoc, assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface BuildContext {
   ids: Record<string, string | undefined>
-  prevEpoch: string | undefined
-  result: VaultPayloads | null
-  result2: VaultPayloads | null
-  vault: string
+  result: VaultPayloads
+  result2: VaultPayloads
 }
 
 // RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
@@ -43,7 +42,9 @@ const EMAIL = 'bot@sas.wiki'
 
 let tick = 1_136_239_445
 
-const ctx: BuildContext = { ids: {}, prevEpoch: undefined, result: null, result2: null, vault: '' }
+let ctx: BuildContext
+let cleanupVault = ''
+let prevEpoch: string | undefined
 
 function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
@@ -77,7 +78,7 @@ function git(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv =
 
 function nextDate() {
   tick += 60
-  return `${tick} +0000`
+  return `${String(tick)} +0000`
 }
 
 // frontmatter 저작 UUIDv7 doc id — 결정적 counter(문서마다 유일). id 출처가 frontmatter 로 반전됐다.
@@ -118,15 +119,16 @@ function writeDoc(root: string, rel: string, title: string) {
 
 beforeAll(() => {
   const vault = mkdtempSync(path.join(tmpdir(), 'wiki-smoke-'))
-  ctx.vault = vault
+  cleanupVault = vault
+  const ids: Record<string, string | undefined> = {}
   git(vault, ['init', '-q'])
 
   // 1 · 문서 생성(chore — id = frontmatter 저작 UUIDv7)
-  ctx.ids.foo = writeDoc(vault, 'concept/foo', '삼성전자')
+  ids.foo = writeDoc(vault, 'concept/foo', '삼성전자')
   commit(vault, 'chore: 삼성전자 문서 생성')
 
   // 2 · 삭제 후 재생성될 문서 — **옛 id**(부활하면 안 된다)
-  ctx.ids.rebornOld = writeDoc(vault, 'concept/reborn', '부활문서')
+  ids.rebornOld = writeDoc(vault, 'concept/reborn', '부활문서')
   commit(vault, 'chore: 부활문서 문서 생성')
 
   // 3 · 삭제될 문서
@@ -150,14 +152,14 @@ beforeAll(() => {
   commit(vault, 'chore: 폐기문서 삭제')
 
   // 8 · chore — **같은 경로에 재생성 → 새 문서(새 id)**  (README · 문서 id)
-  ctx.ids.rebornNew = writeDoc(vault, 'concept/reborn', '부활문서')
+  ids.rebornNew = writeDoc(vault, 'concept/reborn', '부활문서')
   commit(vault, 'chore: 부활문서 재생성')
 
   // 9~13 · **경로 재사용 함정** — 살아 있는 문서의 과거 피드가 사라지면 안 된다.
   //   문서 A 를 x 에 만들고 → A 를 가리키는 feed → A 를 y 로 이동 → **다른 문서 B 가 빈 x 를 재사용**
   //   → B 삭제. 이때 x 는 "삭제된 경로" 지만, 그 feed 의 diff 가 가리키는 x 는 **그 시점의 A** 이고
   //   A 는 y 로 멀쩡히 살아 있다. 경로만 보고 prune 하면 A 의 뉴스가 통째로 증발한다.
-  ctx.ids.mover = writeDoc(vault, 'company/reuse-x', '이사간문서')
+  ids.mover = writeDoc(vault, 'company/reuse-x', '이사간문서')
   commit(vault, 'chore: 이사간문서 문서 생성')
 
   appendDoc(vault, 'company/reuse-x', '신제품 라인업을 공개했다.')
@@ -172,19 +174,20 @@ beforeAll(() => {
   git(vault, ['rm', '-q', 'wiki/company/reuse-x.md'])
   commit(vault, 'chore: 경로재사용문서 삭제')
 
-  ctx.prevEpoch = process.env.SOURCE_DATE_EPOCH
+  prevEpoch = process.env.SOURCE_DATE_EPOCH
   process.env.SOURCE_DATE_EPOCH = EPOCH
 
   // 결정성 검증용 2회 조립(같은 입력·같은 SOURCE_DATE_EPOCH). validate 는 파일을 쓰지 않으므로
   // in-memory payload 를 대조한다(구: out1·out2 byte-identical).
-  ctx.result = parsePayloads({ vault })
-  ctx.result2 = parsePayloads({ vault })
+  const result = parsePayloads({ vault })
+  const result2 = parsePayloads({ vault })
+  ctx = { ids, result, result2 }
 })
 
 afterAll(() => {
-  if (ctx.prevEpoch === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = ctx.prevEpoch
-  for (const dir of [ctx.vault]) {
+  if (prevEpoch === undefined) delete process.env.SOURCE_DATE_EPOCH
+  else process.env.SOURCE_DATE_EPOCH = prevEpoch
+  for (const dir of [cleanupVault]) {
     if (dir) rmSync(dir, { force: true, recursive: true })
   }
 })
@@ -212,6 +215,7 @@ describe('build.smoke — 3 페이로드 산출', () => {
 
     expect(refs.length).toBeGreaterThan(0)
     for (const ref of refs) expect(Object.keys(ref).toSorted()).toEqual(['id'])
+    if (feed === undefined) throw new Error('삼성전자 HBM4 로드맵 피드가 없다')
     expect(feed.docs[0]).toEqual({ id: ctx.ids.foo })
   })
 
@@ -235,7 +239,10 @@ describe('build.smoke — 3 페이로드 산출', () => {
 
 describe('build.smoke — 삭제·prune·재생성', () => {
   it('삭제된 문서는 summary·body 어디에도 없다', () => {
-    const paths = ctx.result.summary.docs.map((doc) => doc.breadcrumb.join('/'))
+    const paths = ctx.result.summary.docs.map((doc) => {
+      assertSummaryDoc(doc)
+      return doc.breadcrumb.join('/')
+    })
 
     expect(paths).not.toContain('misc/del-me')
     expect('misc/del-me' in ctx.result.body.docs).toBe(false)
@@ -247,9 +254,9 @@ describe('build.smoke — 삭제·prune·재생성', () => {
       '폐기문서 관련 소식',
       '삼성전자 HBM4 로드맵 공개',
     ])
-    expect(ctx.result.feeds.items.find((item) => item.title === '폐기문서 관련 소식').docs).toEqual(
-      [],
-    )
+    const deletedFeed = ctx.result.feeds.items.find((item) => item.title === '폐기문서 관련 소식')
+    if (deletedFeed === undefined) throw new Error('폐기문서 관련 소식 피드가 없다')
+    expect(deletedFeed.docs).toEqual([])
     expect(ctx.result.stats.prunedFeeds).toBe(0)
     expect(ctx.result.stats.prunedDocRefs).toBe(1)
   })
@@ -261,19 +268,23 @@ describe('build.smoke — 삭제·prune·재생성', () => {
     const feed = ctx.result.feeds.items.find((item) => item.title === '이사간문서 신제품 공개')
 
     expect(feed).toBeDefined()
+    if (feed === undefined) throw new Error('이사간문서 신제품 공개 피드가 없다')
     expect(feed.docs.map((ref) => ref.id)).toEqual([ctx.ids.mover])
 
     // 그 문서는 이동한 새 경로에 살아 있다(= prune 대상이 아님이 자명하다).
     const mover = ctx.result.summary.docs.find((doc) => doc.id === ctx.ids.mover)
+    assertActiveDoc(mover)
     expect(mover.breadcrumb.join('/')).toBe('company/reuse-y')
   })
 
   it('삭제 후 같은 경로에 재생성된 문서는 **새 id** 를 갖는다', () => {
     // 옛 생성 해시가 부활하면 과거 피드가 엉뚱한 새 문서를 가리킨다(README · 문서 id).
-    const reborn = ctx.result.summary.docs.find(
-      (doc) => doc.breadcrumb.join('/') === 'concept/reborn',
-    )
+    const reborn = ctx.result.summary.docs.find((doc) => {
+      assertSummaryDoc(doc)
+      return doc.breadcrumb.join('/') === 'concept/reborn'
+    })
 
+    assertActiveDoc(reborn)
     expect(reborn.id).toBe(ctx.ids.rebornNew)
     expect(reborn.id).not.toBe(ctx.ids.rebornOld)
   })
