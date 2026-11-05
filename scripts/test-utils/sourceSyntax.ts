@@ -8,6 +8,19 @@
 //   공허하게 만들기 때문이다.
 import ts from 'typescript'
 
+export interface CallableArity {
+  calls: number[]
+  parameters: number[]
+}
+
+type StaticConfigProperty = (ts.PropertyAssignment | ts.ShorthandPropertyAssignment) & {
+  name: Exclude<ts.PropertyName, ts.ComputedPropertyName>
+}
+
+interface StaticConfig extends ts.ObjectLiteralExpression {
+  properties: ts.NodeArray<StaticConfigProperty>
+}
+
 const parse = (source: string) =>
   ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true)
 
@@ -23,7 +36,7 @@ function collectNodes<T extends ts.Node>(source: string, matches: (node: ts.Node
 }
 
 /** `as`·`satisfies`·`!`·괄호를 벗긴 값 식. 타입 표기가 붙어도 같은 값을 보기 위해서다. */
-function unwrapValue(node) {
+function unwrapValue(node: ts.Node) {
   let current = node
   while (
     ts.isAsExpression(current) ||
@@ -37,17 +50,18 @@ function unwrapValue(node) {
   return current
 }
 
-function isNamed(node, name) {
+function isNamed(node: ts.Node, name: string) {
   const value = unwrapValue(node)
   return ts.isIdentifier(value) && value.text === name
 }
 
-const isCallTo = (node, name) => ts.isCallExpression(node) && isNamed(node.expression, name)
+const isCallTo = (node: ts.Node, name: string) =>
+  ts.isCallExpression(node) && isNamed(node.expression, name)
 
 const INDIRECT_CALL_METHODS = new Set(['apply', 'bind', 'call'])
 
 /** `name.call(…)` 처럼 함수 객체의 메서드를 거치는 호출. 첫 인자가 `this` 라 인자 수가 어긋난다. */
-function isIndirectCallTo(node, name) {
+function isIndirectCallTo(node: ts.Node, name: string) {
   if (!ts.isCallExpression(node)) return false
   const callee = unwrapValue(node.expression)
   return (
@@ -57,7 +71,7 @@ function isIndirectCallTo(node, name) {
   )
 }
 
-function propertyKey(property) {
+function propertyKey(property: ts.ObjectLiteralElementLike) {
   if (ts.isPropertyAssignment(property) && !ts.isComputedPropertyName(property.name)) {
     return property.name.text
   }
@@ -65,7 +79,7 @@ function propertyKey(property) {
 }
 
 /** spread·계산된 키·접근자는 어떤 키든 덮어쓸 수 있어, 있으면 `options` 를 확정할 수 없다. */
-function assertStaticConfig(config) {
+function assertStaticConfig(config: ts.ObjectLiteralExpression): asserts config is StaticConfig {
   for (const property of config.properties) {
     const named = ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)
     if (!named || ts.isComputedPropertyName(property.name)) {
@@ -77,12 +91,12 @@ function assertStaticConfig(config) {
 /**
  * 소스의 `parseArgs(...)` 호출 인자에서 `options` 키를 뽑는다. 호출은 정확히 하나여야 한다.
  *
- * @param {string} source 소스 텍스트
- * @returns {string[]} 소스에 적힌 순서의 옵션 키
+ * @param source 소스 텍스트
+ * @returns 소스에 적힌 순서의 옵션 키
  * @throws 호출이 하나가 아니거나, 인자·`options` 가 객체 리터럴이 아니거나, 정적으로 풀 수 없는
  *   멤버(spread 등)가 설정 객체나 `options` 에 있으면 던진다
  */
-export function parseArgsOptionKeys(source) {
+export function parseArgsOptionKeys(source: string): string[] {
   const calls = collectNodes(source, ts.isCallExpression).filter((node) =>
     isCallTo(node, 'parseArgs'),
   )
@@ -109,12 +123,12 @@ export function parseArgsOptionKeys(source) {
 /**
  * 값 선언 `name` 의 초기화식에 적힌 문자열 배열을 뽑는다. 같은 문자열의 타입 선언은 보지 않는다.
  *
- * @param {string} source 소스 텍스트
- * @param {string} name 선언 이름
- * @returns {string[]} 초기화식에 적힌 순서의 문자열
+ * @param source 소스 텍스트
+ * @param name 선언 이름
+ * @returns 초기화식에 적힌 순서의 문자열
  * @throws 선언이 하나가 아니거나 초기화식이 문자열 리터럴 배열이 아니면 던진다
  */
-export function constStringArray(source, name) {
+export function constStringArray(source: string, name: string): string[] {
   const declarations = collectNodes(source, ts.isVariableDeclaration).filter(
     (node) => ts.isIdentifier(node.name) && node.name.text === name,
   )
@@ -134,7 +148,7 @@ export function constStringArray(source, name) {
 }
 
 /** 실행 때의 인자 수. 전개 인자와 함수 객체 메서드 경유는 소스만으로 셀 수 없다. */
-function argumentCount(call, name) {
+function argumentCount(call: ts.CallExpression, name: string) {
   if (isIndirectCallTo(call, name) || call.arguments.some((node) => ts.isSpreadElement(node))) {
     throw new Error(`${name} 의 인자 수를 정적으로 셀 수 없다: ${call.getText()}`)
   }
@@ -155,12 +169,12 @@ function implementationDeclarations(source: string, name: string) {
  * 함수 `name` 의 선언과 호출을 갈라 인자 노드 수를 센다. 본문 없는 오버로드 시그니처는 세지 않는다.
  * 호출 대상의 타입 표기는 벗겨서 본다. 별칭이나 콜백으로 넘긴 참조는 호출로 잡히지 않는다.
  *
- * @param {string} source 소스 텍스트
- * @param {string} name 함수 이름
- * @returns {{ calls: number[], parameters: number[] }} 호출별 인자 수 · 구현 선언별 매개변수 수
+ * @param source 소스 텍스트
+ * @param name 함수 이름
+ * @returns 호출별 인자 수 · 구현 선언별 매개변수 수
  * @throws 전개 인자나 `call`·`apply`·`bind` 경유 호출이 있으면 던진다
  */
-export function callableArity(source, name) {
+export function callableArity(source: string, name: string): CallableArity {
   const declarations = implementationDeclarations(source, name)
   const calls = collectNodes(source, ts.isCallExpression).filter(
     (node) => isCallTo(node, name) || isIndirectCallTo(node, name),

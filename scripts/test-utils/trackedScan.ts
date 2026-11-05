@@ -21,6 +21,35 @@ import path from 'node:path'
 
 import ts from 'typescript'
 
+export interface TrackedSkip {
+  path: string
+  why: string
+}
+
+export interface TrackedFiles {
+  files: string[]
+  skipped: TrackedSkip[]
+}
+
+export interface TrackedScanOptions {
+  files: readonly string[]
+  pattern: RegExp
+  repoRoot: string
+  stripComments?: boolean | undefined
+}
+
+export interface TrackedHit {
+  line: number
+  path: string
+  text: string
+}
+
+export interface TrackedScanObservation {
+  hits: TrackedHit[]
+  scannedFiles: number
+  scannedLines: number
+}
+
 /**
  * 9p 공유 마운트의 소유자 불일치로 git 이 _"detected dubious ownership"_ 로 죽는 것은 **이 스캔이
  * 겨냥한 실패가 아니다.** git 정식 env config(`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`)로 그 한 줄만
@@ -29,7 +58,7 @@ import ts from 'typescript'
  *
  * identity(`GIT_AUTHOR_*`)는 여전히 주입하지 않으므로 헤르메틱 규약은 깨지지 않는다.
  */
-function gitEnv(root) {
+function gitEnv(root: string) {
   return {
     ...process.env,
     GIT_CONFIG_COUNT: '1',
@@ -48,11 +77,11 @@ const SCRIPT_FILE_RE = /\.[cm]?[jt]s$/u
  * 스크립트 파일은 TS 토큰으로 읽고, 그 밖의 텍스트는 확장자로 갈라 문자 스캐너로 읽는다. Tier T 가
  * 확장자를 가리지 않아 두 종류가 같은 호출로 들어온다.
  *
- * @param {string} source 파일 내용
- * @param {string} filePath 파일 경로 — 확장자로 어휘를 고른다
- * @returns {string} 주석을 걷어낸 내용. 줄 주석은 지우고 블록 주석은 공백으로 덮으며 개행은 남긴다
+ * @param source 파일 내용
+ * @param filePath 파일 경로 — 확장자로 어휘를 고른다
+ * @returns 주석을 걷어낸 내용. 줄 주석은 지우고 블록 주석은 공백으로 덮으며 개행은 남긴다
  */
-export function stripCodeComments(source, filePath) {
+export function stripCodeComments(source: string, filePath: string): string {
   return SCRIPT_FILE_RE.test(filePath)
     ? stripScriptComments(source, filePath)
     : stripCStyleComments(source)
@@ -65,7 +94,7 @@ export function stripCodeComments(source, filePath) {
  * 줄 주석 뒤의 개행은 토큰 밖이라 그대로 남는다. 블록 주석은 개행만 남기고 공백으로 덮는다(H9).
  * 코드의 `://` 는 진짜 주석이므로 지운다. 문자열 안의 URL 은 토큰이 지킨다.
  */
-function stripScriptComments(source, filePath) {
+function stripScriptComments(source: string, filePath: string) {
   const { regexStarts, templateStarts } = contextualTokenStarts(source, filePath)
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source) // prettier-ignore
   let out = ''
@@ -88,10 +117,10 @@ function stripScriptComments(source, filePath) {
   return out + source.slice(copiedTo)
 }
 
-const isSlash = (kind) =>
+const isSlash = (kind: ts.SyntaxKind) =>
   kind === ts.SyntaxKind.SlashToken || kind === ts.SyntaxKind.SlashEqualsToken
 
-const blankKeepingLines = (text) =>
+const blankKeepingLines = (text: string) =>
   text
     .split('\n')
     .map((line) => ' '.repeat(line.length))
@@ -102,15 +131,15 @@ const blankKeepingLines = (text) =>
  * 보간식의 끝인지 블록의 끝인지는 문맥으로만 갈리며, 그 문맥을 아는 것은 파서다. 직전 토큰으로
  * 추측하면 `if (ready) /'/u` 처럼 괄호 뒤의 정규식에서 다시 어긋난다.
  */
-function contextualTokenStarts(source, filePath) {
+function contextualTokenStarts(source: string, filePath: string) {
   const sourceFile = ts.createSourceFile(filePath, source, {
     jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
     languageVersion: ts.ScriptTarget.Latest,
   })
-  const regexStarts = new Set()
-  const templateStarts = new Set()
+  const regexStarts = new Set<number>()
+  const templateStarts = new Set<number>()
 
-  const visit = (node) => {
+  const visit = (node: ts.Node): void => {
     if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) {
       regexStarts.add(node.getStart(sourceFile))
     } else if (
@@ -160,9 +189,9 @@ function contextualTokenStarts(source, filePath) {
  *   않으므로 코드 안의 ASI·중첩 템플릿 오판은 여기 해당하지 않고, 산문의 코드 조각에서만 남는다.
  *   좁아진 만큼은 호출부의 `scannedLines` 하한(LS0)이 방어한다.
  */
-function stripCStyleComments(source) {
+function stripCStyleComments(source: string) {
   let out = ''
-  let quote = null
+  let quote: string | null = null
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index]
     if (quote) {
@@ -219,7 +248,7 @@ const REGEX_KEYWORD_WINDOW = 'instanceof'.length + 1 // 가장 긴 키워드 + �
  * `return`/`typeof`/`case` 같은 정규식-선행 키워드로 끝나면 정규식으로 본다. 식별자·숫자·문자열·
  * `)`·`]`·`}` 뒤라면 나눗셈이다.
  */
-function precedesRegexLiteral(out) {
+function precedesRegexLiteral(out: string) {
   // `/` 마다 불리므로 `out` 전체를 훑으면 큰 파일에서 제곱 시간이 든다. 끝에서 필요한 만큼만 본다.
   let end = out.length // 같은 줄의 후행 공백만 건너뛴다 — 개행은 "줄 시작" 신호로 남긴다
   while (end > 0 && (out[end - 1] === ' ' || out[end - 1] === '\t')) end -= 1
@@ -236,7 +265,7 @@ function precedesRegexLiteral(out) {
  * 돌려준다. **같은 줄 안에서 닫는 `/` 를 못 찾으면 `null`**(정규식 리터럴은 여러 줄에 걸칠 수
  * 없다 — 이 경우 애초에 정규식이 아니었다는 뜻이므로 호출부가 나눗셈으로 되돌린다).
  */
-function consumeRegexLiteral(source, start) {
+function consumeRegexLiteral(source: string, start: number) {
   let index = start + 1
   let inClass = false
   while (index < source.length) {
@@ -267,7 +296,7 @@ function consumeRegexLiteral(source, start) {
 }
 
 /** `git ls-files` 한 번. 실패는 삼키지 않는다(H7). */
-function lsFiles(root, extraArgs) {
+function lsFiles(root: string, extraArgs: readonly string[]) {
   return execFileSync('git', ['-C', root, 'ls-files', '-z', ...extraArgs], {
     encoding: 'utf8',
     env: gitEnv(root),
@@ -283,7 +312,7 @@ function lsFiles(root, extraArgs) {
  * 이 저장소의 파일이 아니라 스캔 대상이 아니다 — 파일 종류를 파일시스템에서 추측하지 않고 인덱스의 mode 로
  * 구조적으로 가른다. `-s -z` 항목: `<mode> <sha> <stage>\t<경로>\0`.
  */
-function lsGitlinks(root) {
+function lsGitlinks(root: string) {
   return new Set(
     lsFiles(root, ['-s'])
       .map((record) => /^(\d{6}) \S+ \d\t([\s\S]*)$/u.exec(record))
@@ -309,22 +338,21 @@ function lsGitlinks(root) {
  * NUL 구분은 **필수**다. 실측: 이 리포의 `wiki/` 에 한글 경로가 실재해 개행 파싱을 쓰면 git 이
  * `"wiki/company/..."` 형태로 따옴표 이스케이프한 문자열을 그대로 흘린다.
  *
- * @param {string} repoRoot 리포 루트(절대·상대 무관 — 내부에서 resolve)
- * @returns {{ files: string[], skipped: { path: string, why: string }[] }}
- *   `files` = 텍스트로 읽힌 것 · `skipped` = 읽지 못했거나 바이너리로 판정한 것.
+ * @param repoRoot 리포 루트(절대·상대 무관 — 내부에서 resolve)
+ * @returns `files` = 텍스트로 읽힌 것 · `skipped` = 읽지 못했거나 바이너리로 판정한 것.
  *   두 배열의 합집합이 엔트리 전수다(**조용히 버리는 것이 없다**). 단 gitlink(서브모듈)는 다른
  *   저장소의 내용이라 스캔 대상이 아니므로 어느 쪽에도 싣지 않는다.
  * @throws git 이 실패하면(비-git·권한·부재) 그대로 던진다 — 빈 배열로 접지 않는다(H7).
  */
-export function listTracked(repoRoot) {
+export function listTracked(repoRoot: string): TrackedFiles {
   const root = path.resolve(repoRoot)
   const gitlinks = lsGitlinks(root)
   const entries =
     [...new Set([...lsFiles(root, []), ...lsFiles(root, ['--others', '--exclude-standard'])])] // prettier-ignore
       .filter((rel) => !gitlinks.has(rel))
 
-  const files = []
-  const skipped = []
+  const files: string[] = []
+  const skipped: TrackedSkip[] = []
   for (const rel of entries.sort()) {
     const full = path.join(root, rel)
     try {
@@ -358,14 +386,17 @@ export function listTracked(repoRoot) {
 /**
  * 주어진 파일 목록에서 패턴에 걸리는 줄을 캔다. **예외를 적용하지 않는다**(판정 권위 하나).
  *
- * @param {object} options
- * @param {string[]} options.files `listTracked(...).files` 를 그대로 받는다(이미 읽기 가능·텍스트)
- * @param {RegExp} options.pattern 줄 단위 매치 패턴(전역 플래그는 제거하고 쓴다 — lastIndex 오염 방지)
- * @param {string} options.repoRoot 리포 루트
- * @param {boolean} [options.stripComments] true 면 주석을 걷어낸 뒤 매치한다(`stripCodeComments`)
- * @returns {{ hits: { line: number, path: string, text: string }[], scannedFiles: number, scannedLines: number }}
+ * @param options.files `listTracked(...).files` 를 그대로 받는다(이미 읽기 가능·텍스트)
+ * @param options.pattern 줄 단위 매치 패턴(전역 플래그는 제거하고 쓴다 — lastIndex 오염 방지)
+ * @param options.repoRoot 리포 루트
+ * @param options.stripComments true 면 주석을 걷어낸 뒤 매치한다(`stripCodeComments`)
  */
-export function scanTracked({ files, pattern, repoRoot, stripComments = false }) {
+export function scanTracked({
+  files,
+  pattern,
+  repoRoot,
+  stripComments = false,
+}: TrackedScanOptions): TrackedScanObservation {
   const root = path.resolve(repoRoot)
   const linePattern = new RegExp(pattern.source, pattern.flags.replace('g', ''))
   const hits = []

@@ -16,6 +16,56 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import type { SpawnSyncReturns } from 'node:child_process'
+
+export interface GeneratorChildSpec {
+  args: readonly string[]
+  prefixVault?: boolean | undefined
+  script: string
+}
+
+export interface GeneratorRaceOptions {
+  children: readonly GeneratorChildSpec[]
+  env: string
+  onRound?: ((round: number) => void) | undefined
+  rounds?: number | undefined
+  timeoutMs?: number | undefined
+  vault: string
+  withConsumer?: boolean | undefined
+}
+
+export interface GeneratorChildObservation {
+  exitCode: number | null
+  stderr: string
+  stdout: string
+}
+
+export interface PublicationObservation {
+  generatedAt: unknown
+  parsed: unknown
+  sourceCommit: unknown
+}
+
+export interface GeneratorArtifactObservation extends PublicationObservation {
+  env: string
+  file: string
+  kind: string
+}
+
+export interface GeneratorRaceObservation {
+  artifacts: GeneratorArtifactObservation[]
+  consumer: unknown
+  consumerSpawnError: Error | null
+  consumerStderr: string
+  producers: GeneratorChildObservation[]
+}
+
+export interface GeneratorOnceOptions {
+  args?: readonly string[] | undefined
+  script?: string | undefined
+  vault: string
+}
+
 const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ARTIFACT_MODULE = path.join(SCRIPTS_DIR, 'lib', 'artifact.ts')
 
@@ -85,11 +135,6 @@ process.stdout.write(JSON.stringify({ byKind, counts, generationsSeen: generatio
  * 각 자식은 기본적으로 `--vault <vault>`를 앞에 받는다. `prefixVault: false`만 그 프리픽스를 끄며,
  * 옵션을 생략한 기존 호출자의 argv는 그대로 유지된다.
  *
- * @param {{ children: {args: string[], prefixVault?: boolean, script: string}[], env: string, onRound?: (round: number) => void,
- *           rounds?: number, timeoutMs?: number, vault: string, withConsumer?: boolean }} input
- * @returns {Promise<{ artifacts: {file: string, generatedAt: string|null, kind: string,
- *                                  parsed: object|null, sourceCommit: string|null}[],
- *                     consumer: object|null, producers: {exitCode: number|null, stderr: string, stdout: string}[] }>}
  */
 export async function runGeneratorRace({
   children,
@@ -99,7 +144,7 @@ export async function runGeneratorRace({
   timeoutMs = 240_000,
   vault,
   withConsumer = false,
-}) {
+}: GeneratorRaceOptions): Promise<GeneratorRaceObservation> {
   const donePath = path.join(vault, '.race-done')
   rmSync(donePath, { force: true })
 
@@ -122,13 +167,13 @@ export async function runGeneratorRace({
     : null
   let consumerOut = ''
   let consumerStderr = ''
-  let consumerSpawnError = null
-  consumer?.stdout.on('data', (chunk) => {
+  let consumerSpawnError: Error | null = null
+  consumer?.stdout.on('data', (chunk: Buffer) => {
     consumerOut += chunk
   })
   // stderr 를 배수하지 않으면 파이프 버퍼가 차는 순간 자식이 그 지점에서 멈춘다(관측되지 않는
   // 행 — write() 가 블록되는 Node 스트림 backpressure). 수집한 내용은 반환값에 실어 진단 가능하게 한다.
-  consumer?.stderr.on('data', (chunk) => {
+  consumer?.stderr.on('data', (chunk: Buffer) => {
     consumerStderr += chunk
   })
   // `error` 핸들러가 없으면 spawn 실패(예: 실행 파일 경로 오류)가 unhandled 'error' 이벤트로
@@ -137,7 +182,7 @@ export async function runGeneratorRace({
     consumerSpawnError = error
   })
 
-  const producers = []
+  const producers: GeneratorChildObservation[] = []
   try {
     try {
       for (let round = 0; round < rounds; round += 1) {
@@ -154,7 +199,8 @@ export async function runGeneratorRace({
     } finally {
       writeFileSync(donePath, 'ok')
     }
-    if (consumer !== null) await new Promise((resolve) => consumer.on('close', resolve))
+    if (consumer !== null)
+      await new Promise<number | null>((resolve) => consumer.on('close', resolve))
   } finally {
     // done-marker 기록 뒤(생산 루프·소비자 대기 어느 쪽에서든) 예외가 나도 이 정리는 반드시 돈다 —
     // 바깥 `finally` 라서 안쪽에서 무엇이 던져지든 건너뛰지 않는다(잔재 파일이 다음 실행을 오염시키는 것을 막는다).
@@ -180,8 +226,8 @@ export async function runGeneratorRace({
 }
 
 /** 자식 하나를 **비동기로** 띄운다 — `spawnSync` 로는 부모가 블록돼 겹쳐 돌릴 수 없다(AT6 선례). */
-function runChild(scriptPath, args, timeoutMs) {
-  return new Promise((resolve) => {
+function runChild(scriptPath: string, args: readonly string[], timeoutMs: number) {
+  return new Promise<GeneratorChildObservation>((resolve) => {
     const child = spawn(process.execPath, [scriptPath, ...args], {
       env: {
         ...process.env,
@@ -193,10 +239,10 @@ function runChild(scriptPath, args, timeoutMs) {
     })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (chunk) => {
+    child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk
     })
-    child.stderr.on('data', (chunk) => {
+    child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk
     })
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
@@ -215,9 +261,9 @@ function runChild(scriptPath, args, timeoutMs) {
  *   `generatedAt` 두 축을 함께** 실어 보낸다.
  *   두 축이 "판정" 이 아니라 **관측**이라는 점이 v3 D1 과 충돌하지 않는 이유다(§3.12 주석 계약).
  */
-function readPublication(file) {
+function readPublication(file: string) {
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
     return {
       generatedAt: parsed?.generatedAt ?? null,
       parsed,
@@ -228,7 +274,7 @@ function readPublication(file) {
   }
 }
 
-function parseJsonOrNull(raw) {
+function parseJsonOrNull(raw: string) {
   try {
     return JSON.parse(raw)
   } catch {
@@ -238,13 +284,17 @@ function parseJsonOrNull(raw) {
 
 // 수동 `'file://' + absolute` 조립은 공백·`#`·`?` 등에서 파손되고 플랫폼(드라이브 문자 등)에 따라
 // 비이식적이다 — 표준 API 가 경로 인코딩을 책임지게 한다(Node `node:url` 문서: `pathToFileURL`).
-function pathToUrl(absolute) {
+function pathToUrl(absolute: string) {
   return pathToFileURL(absolute).href
 }
 
 /** 자식 하나를 동기로 돌리는 편의(워밍업 등) — 경합이 아닌 준비 단계 전용이다. */
-export function runGeneratorOnce({ args = [], script = 'summary.ts', vault }) {
-  const child = spawnSync(
+export function runGeneratorOnce({
+  args = [],
+  script = 'summary.ts',
+  vault,
+}: GeneratorOnceOptions): GeneratorChildObservation {
+  const child: SpawnSyncReturns<string | null> = spawnSync(
     process.execPath,
     [path.join(SCRIPTS_DIR, script), '--vault', vault, ...args],
     {

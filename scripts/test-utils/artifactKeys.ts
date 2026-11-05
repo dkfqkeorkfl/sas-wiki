@@ -13,8 +13,24 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { SpawnSyncReturns } from 'node:child_process'
+
 const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
+
+export interface PackageScriptOptions {
+  cwd?: string | undefined
+  env?: NodeJS.ProcessEnv | undefined
+  timeoutMs?: number | undefined
+  vault: string
+}
+
+export interface PackageScriptObservation {
+  command: string
+  exitCode: number | null
+  stderr: string
+  stdout: string
+}
 
 /**
  * 산출물 파일의 top-level 키를 **정렬해** 돌려준다.
@@ -22,11 +38,11 @@ const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
  * 파싱 실패·부재·비객체 JSON 은 전부 `null` 이다 — **throw 하지 않는다.** 스펙이 "키 집합이 7키다"
  * 를 물 때 부재/절단이 예외로 터지면 실패 메시지가 "무엇이 없는가" 가 아니라 스택 트레이스가 된다.
  *
- * @param {string} filePath 절대 경로
- * @returns {string[] | null} 정렬된 키 배열. 읽기·파싱 실패 또는 비객체면 `null`
+ * @param filePath 절대 경로
+ * @returns 정렬된 키 배열. 읽기·파싱 실패 또는 비객체면 `null`
  */
-export function readArtifactKeys(filePath) {
-  let parsed
+export function readArtifactKeys(filePath: string): string[] | null {
+  let parsed: unknown
   try {
     parsed = JSON.parse(readFileSync(filePath, 'utf8'))
   } catch {
@@ -47,20 +63,23 @@ export function readArtifactKeys(filePath) {
  *
  * 판정하지 않는다 — exit code 를 해석하지 않고 그대로 돌려준다.
  *
- * @param {string} name `package.json` scripts 의 키(`'build'` · `'build-dev'`)
- * @param {{ cwd?: string, env?: object, timeoutMs?: number, vault: string }} options
- * @returns {{ command: string, exitCode: number|null, stderr: string, stdout: string }}
+ * @param name `package.json` scripts 의 키(`'build'` · `'build-dev'`)
  * @throws `scripts[name]` 이 없으면 던진다 — 빈 결과로 접으면 "0건 실행 → 성공" 이 된다(H7 형태).
  */
-export function runPackageScript(name, { cwd, env = {}, timeoutMs = 600_000, vault }) {
-  const scripts = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).scripts
+export function runPackageScript(
+  name: string,
+  { cwd, env = {}, timeoutMs = 600_000, vault }: PackageScriptOptions,
+): PackageScriptObservation {
+  const scripts: unknown = JSON.parse(
+    readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
+  ).scripts
   const raw = scripts?.[name]
   if (typeof raw !== 'string') {
     throw new Error(`[RED] package.json 의 scripts.${name} 이 아직 없다 (v3 P1 Task 7 미구현)`)
   }
 
   const command = retargetVault(raw, vault)
-  const child = spawnSync(command, {
+  const child: SpawnSyncReturns<string | null> = spawnSync(command, {
     cwd: cwd ?? REPO_ROOT,
     encoding: 'utf8',
     env: {
@@ -92,10 +111,10 @@ export function runPackageScript(name, { cwd, env = {}, timeoutMs = 600_000, vau
  * 는 경로 안의 홑따옴표를 `'\''`(닫고 · **따옴표 밖에서** 이스케이프된 따옴표 · 다시 열기)로 내보내는데,
  * 밖의 이스케이프를 빼먹으면 그 자리에서 따옴표 상태가 반대로 뒤집혀 뒤따르는 `&&` 를 자르지 못한다.
  */
-function splitStepsOutsideQuotes(command) {
+function splitStepsOutsideQuotes(command: string) {
   const steps = []
   let current = ''
-  let quote = null
+  let quote: string | null = null
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index]
     if (quote) {
@@ -131,7 +150,7 @@ function splitStepsOutsideQuotes(command) {
 }
 
 /** `&&` 스텝 중 `scripts/*.mjs` 를 부르는 것에만 `--vault <tmp>` 를 덧붙인다(그 외는 원문 그대로). */
-function retargetVault(rawCommand, vault) {
+function retargetVault(rawCommand: string, vault: string) {
   return splitStepsOutsideQuotes(rawCommand)
     .map((step) =>
       /scripts\/[\w.-]+\.(?:mjs|ts)\b/u.test(step)
@@ -142,11 +161,11 @@ function retargetVault(rawCommand, vault) {
 }
 
 /** POSIX 셸 단일 인용 — tmp 경로에 공백이 섞여도 스텝 경계가 깨지지 않게 한다. */
-function quote(value) {
+function quote(value: unknown) {
   return `'${String(value).replaceAll("'", `'\\''`)}'`
 }
 
 /** `package.json` 의 scripts 객체를 그대로 돌려준다(판정하지 않는다). */
-export function readPackageScripts() {
+export function readPackageScripts(): unknown {
   return JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).scripts ?? {}
 }

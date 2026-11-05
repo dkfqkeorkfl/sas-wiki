@@ -23,16 +23,27 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { SpawnSyncReturns } from 'node:child_process'
+
+export interface AtomicConsumerObservation {
+  enoent: number
+  generationsSeen: number
+  parseFail: number
+  reads: number
+  timedOut: boolean
+  unknownGeneration: number
+}
+
 const SELF = fileURLToPath(import.meta.url)
 const GENERATIONS = Number.parseInt(process.env.GENERATIONS ?? '40', 10)
 const PAYLOAD_KB = Number.parseInt(process.env.PAYLOAD_KB ?? '256', 10)
 const FILLER_LENGTH = PAYLOAD_KB * 1024
 const ROLE = process.env.ROLE ?? 'driver'
 
-const targetPath = (cacheDir) => path.join(cacheDir, 'summary.json')
-const donePath = (cacheDir) => path.join(cacheDir, 'PRODUCER_DONE')
+const targetPath = (cacheDir: string) => path.join(cacheDir, 'summary.json')
+const donePath = (cacheDir: string) => path.join(cacheDir, 'PRODUCER_DONE')
 /** 소비자가 읽기 루프에 들어갔다는 신호 — 생산자가 이 마커를 기다린 뒤 세대 루프를 시작한다. */
-export const readyPath = (cacheDir) => path.join(cacheDir, 'CONSUMER_READY')
+export const readyPath = (cacheDir: string): string => path.join(cacheDir, 'CONSUMER_READY')
 
 /**
  * 세대 g 전용 채움 문자열 — filler 를 세대에 **결속**한다. 길이만 확인하는 오라클은 다른 세대의
@@ -42,12 +53,12 @@ export const readyPath = (cacheDir) => path.join(cacheDir, 'CONSUMER_READY')
  * 되풀이한 뒤 잘라 쓴다 — 어떤 세대 수에서도 두 세대의 filler 가 같아지지 않는다. 길이는 여전히
  * `FILLER_LENGTH` 그대로다(커널이 1회 write 로 못 내보낼 만큼 크게 유지하는 것이 이 스펙의 전제다).
  */
-function fillerFor(generation) {
+function fillerFor(generation: unknown) {
   return `${generation}|`.repeat(Math.ceil(FILLER_LENGTH / `${generation}|`.length)).slice(0, FILLER_LENGTH) // prettier-ignore
 }
 
 /** 세대 g 의 정본 — filler·marker·generation 이 전부 같은 세대에서 나왔는지 소비자가 가릴 수 있다. */
-function generationPayload(generation) {
+function generationPayload(generation: number) {
   return {
     filler: fillerFor(generation),
     generation,
@@ -67,18 +78,20 @@ const PRODUCER_READY_TIMEOUT_MS = 10_000
  * 상한을 넘기면 신호 없이 진행한다 — 소비자 쪽 못 봄은 그 자체가 `generationsSeen` 단언으로
  * 드러나므로, 여기서 무한정 기다리는 새 무한 행을 만들지 않는다.
  */
-function waitForConsumerReady(cacheDir) {
+function waitForConsumerReady(cacheDir: string) {
   const deadline = Date.now() + PRODUCER_READY_TIMEOUT_MS
   while (!existsSync(readyPath(cacheDir)) && Date.now() < deadline) {
     // 로컬 fs 폴링 — 두 프로세스 모두 컨테이너 로컬이라 비용이 낮다(consume() 과 같은 방식).
   }
 }
 
-async function runProducer(cacheDir) {
+async function runProducer(cacheDir: string) {
   // RED 시점에는 `lib/atomic.mjs` 가 없다 → 로드 실패를 **사실로 보고**하고 끝낸다(죽지 않는다).
-  const loaded = await import(new URL('../lib/atomic.ts', import.meta.url).href).catch((error) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }))
+  const loaded: unknown = await import(new URL('../lib/atomic.ts', import.meta.url).href).catch(
+    (error: unknown) => ({
+      __loadError: error instanceof Error ? error.message : String(error),
+    }),
+  )
   if (loaded.__loadError !== undefined || typeof loaded.writeFileAtomic !== 'function') {
     writeFileSync(donePath(cacheDir), 'load-error')
     return {
@@ -111,10 +124,10 @@ async function runProducer(cacheDir) {
 const CONSUMER_DEADLINE_MS = 60_000
 
 /** 소비자 루프 — 생산자 종료 표식이 보일 때까지 read + JSON.parse 를 반복하며 실패를 분류 집계한다. */
-export function consume(cacheDir) {
+export function consume(cacheDir: string): AtomicConsumerObservation {
   const target = targetPath(cacheDir)
   const done = donePath(cacheDir)
-  const seen = new Set()
+  const seen = new Set<unknown>()
   const deadline = Date.now() + CONSUMER_DEADLINE_MS
   let enoent = 0
   let parseFail = 0
@@ -136,7 +149,7 @@ export function consume(cacheDir) {
       published = true
       reads += 1
       try {
-        const parsed = JSON.parse(raw)
+        const parsed: unknown = JSON.parse(raw)
         const intact =
           parsed.marker === `generation-${parsed.generation}` &&
           typeof parsed.filler === 'string' &&
@@ -202,7 +215,7 @@ function runDriver() {
   rmSync(readyPath(cacheDir), { force: true })
 
   try {
-    const child = spawnSync(process.execPath, ['-e', BOOTSTRAP], {
+    const child: SpawnSyncReturns<string | null> = spawnSync(process.execPath, ['-e', BOOTSTRAP], {
       encoding: 'utf8',
       env: {
         ...process.env,
@@ -214,7 +227,7 @@ function runDriver() {
       },
       maxBuffer: 16 * 1024 * 1024,
     })
-    let report
+    let report: unknown
     try {
       report = JSON.parse(child.stdout)
     } catch {

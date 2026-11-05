@@ -4,7 +4,23 @@ import { existsSync } from 'node:fs'
 import { feedsArtifactPath } from '../lib/artifact.ts'
 import { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts'
 
-export function summaryArtifactPath(vault, env = 'dev') {
+import type { Env } from '../lib/cliEnv.ts'
+import type { FeedsGeneratorResult, SummaryGeneratorResult } from '../lib/generator.ts'
+
+export interface PrebuildOptions extends Omit<
+  Parameters<typeof runFeedsGenerator>[0],
+  'artifactPath' | 'env' | 'vault'
+> {
+  artifactPath?: string | undefined
+  feedsArtifactPath?: string | undefined
+}
+
+export interface PrebuiltArtifacts extends SummaryGeneratorResult {
+  feedsArtifactPath: string
+  feedsPayload: FeedsGeneratorResult['payload']
+}
+
+export function summaryArtifactPath(vault: string, env: Env = 'dev'): string {
   return path.join(vault, 'cache', `summary.${env}.json`)
 }
 
@@ -15,7 +31,11 @@ export function summaryArtifactPath(vault, env = 'dev') {
  * 실 repo 산출물이 필요하면 `safe.directory=*` 를 자식 env 로 주입하는 **CLI spawn** 을 써라
  * (`cli-contract.test.mjs` 의 `runCli` 기반 프리빌드가 그 형태다). tmp vault 사용처는 무해하다.
  */
-export async function prebuildArtifacts(vault, env = 'dev', options = {}) {
+export async function prebuildArtifacts(
+  vault: string,
+  env: Env = 'dev',
+  options: PrebuildOptions = {},
+): Promise<PrebuiltArtifacts> {
   const artifactPath = options.artifactPath ?? summaryArtifactPath(vault, env)
   const summary = await runSummaryGenerator({ ...options, artifactPath, env, vault })
   const feedsPath = options.feedsArtifactPath ?? feedsArtifactPath(vault, env)

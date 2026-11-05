@@ -27,7 +27,7 @@ import fs from 'node:fs'
  * ★ `→`(U+2192)의 GitHub 처리는 **우리가 검증하지 못했다**(현재 링크 대상이 아니다) — AC2 코퍼스에서
  *   `TODO: 사용자 확인`(P4 H6-1 소유)으로 두고 기대값을 단언하지 않는다.
  */
-export function githubSlug(text) {
+export function githubSlug(text: unknown): string {
   return String(text)
     .trim()
     .toLowerCase()
@@ -45,9 +45,8 @@ export function githubSlug(text) {
  *   at least as many backticks or tildes as the opening code fence**."
  * 종류·길이를 무시한 단순 토글은 ``` 로 연 펜스가 ~~~ 로도, 더 짧은 펜스로도 닫힌 것처럼 오판한다.
  *
- * @returns {{ char: string, length: number } | null}
  */
-function matchFenceMarker(line) {
+function matchFenceMarker(line: string) {
   const match = line.match(/^ {0,3}(`{3,}|~{3,})/)
   return match ? { char: match[1][0], length: match[1].length } : null
 }
@@ -56,12 +55,11 @@ function matchFenceMarker(line) {
  * 코드펜스 안 여부를 줄 단위로 계산한다 — S1(fence 종류·길이)·S2(fence 안 링크 제외)·S3(fence 안
  * 마커 제외)이 **같은 규칙을 공유**한다(REFACTOR: 파일 안 로컬 통합 — 새 헬퍼 파일 추출 금지).
  *
- * @param {string[]} lines
- * @returns {boolean[]} `lines` 와 같은 길이 — i번째 줄이 펜스 **안**(여는/닫는 줄 포함)이면 true
+ * @returns `lines` 와 같은 길이 — i번째 줄이 펜스 **안**(여는/닫는 줄 포함)이면 true
  */
-function computeFenceMask(lines) {
+function computeFenceMask(lines: readonly string[]) {
   const mask = []
-  let opening = null
+  let opening: ReturnType<typeof matchFenceMarker> = null
   for (const line of lines) {
     const marker = matchFenceMarker(line)
     if (opening === null) {
@@ -89,9 +87,8 @@ function computeFenceMask(lines) {
  *   and may be followed by spaces or tabs only."
  * G4: 3칸까지 들여쓴 heading 과 닫는 `#` 시퀀스(`## 제목 ##`)를 반영한다(이전엔 둘 다 무시했다).
  *
- * @returns {string | null}
  */
-function matchAtxHeading(line) {
+function matchAtxHeading(line: string) {
   const opening = line.match(/^ {0,3}#{1,6}(?:[ \t]+(.*))?$/)
   if (!opening) return null
   const raw = (opening[1] ?? '').trim()
@@ -104,7 +101,7 @@ function matchAtxHeading(line) {
  * 앵커가 실재한다: `README.md:189` 에 bash 주석 `# 1페이지 → items: …` 가 **실제로 있다**.
  * 펜스를 안 보면 그것이 heading 으로 세어져 slug 집합이 오염되고, AC1 이 조용히 넓어진다.
  */
-export function extractHeadings(markdown) {
+export function extractHeadings(markdown: string): string[] {
   const lines = markdown.split('\n')
   const fenced = computeFenceMask(lines)
   const headings = []
@@ -121,7 +118,7 @@ export function extractHeadings(markdown) {
  * 백틱 런(run)의 **길이가 같아야** 스팬이 닫힌다(``` `a` ``` · ``` ``a` `` ``` 둘 다 유효).
  * 줄을 넘어가는 스팬은 다루지 않는다(그 경우는 이미 코드펜스이거나 극히 드문 형태다 — 근사 범위).
  */
-function stripInlineCode(line) {
+function stripInlineCode(line: string) {
   return line.replace(/(`+)[^`]*?\1/g, '')
 }
 
@@ -132,10 +129,10 @@ function stripInlineCode(line) {
  * 외부 링크를 검사 대상에 넣지 않는 이유: 네트워크 의존이라 비결정적이고 느리다. 그 결정을 여기
  * 주석과 AC7 케이스 **양쪽**에 남긴다 — 다음 사람이 범위를 넓히려 할 때 근거가 보여야 한다.
  */
-export function extractAnchorLinks(markdown) {
+export function extractAnchorLinks(markdown: string): string[] {
   const lines = markdown.split('\n')
   const fenced = computeFenceMask(lines)
-  const slugs = []
+  const slugs: string[] = []
   for (const [index, line] of lines.entries()) {
     if (fenced[index]) continue
     for (const match of stripInlineCode(line).matchAll(/\]\(#([^)]+)\)/g)) {
@@ -156,9 +153,8 @@ export function extractAnchorLinks(markdown) {
  * ★ 열림/닫힘이 각 1개가 아니면(0개·중복) 역시 `null` 이다 — "두 번째 마커 안에 계약을 숨기는"
  *   우회를 구간 추출 단계에서 끊는다.
  *
- * @returns {string[] | null}
  */
-export function extractMarkerBlock(markdown, name) {
+export function extractMarkerBlock(markdown: string, name: string): string[] | null {
   const lines = markdown.split('\n')
   const fenced = computeFenceMask(lines)
   const openIndexes = []
@@ -174,6 +170,6 @@ export function extractMarkerBlock(markdown, name) {
 }
 
 /** README 원문 — 호출부가 경로를 매번 조립하지 않게 하는 얇은 편의(사실만 캔다). */
-export function readMarkdown(filePath) {
+export function readMarkdown(filePath: string): string {
   return fs.readFileSync(filePath, 'utf8')
 }
