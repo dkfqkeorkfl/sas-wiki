@@ -780,7 +780,9 @@ export function memoizeGitRunner<Result extends string | Buffer>(
 ): GitQuery<Result> {
   const cache = new Map<string, Result>()
   function run(args: readonly string[], options: GitRunOptions = {}) {
-    const key = JSON.stringify([args, options.input ?? null, options.encoding ?? null])
+    // encoding 생략은 utf8 문자열이고 null 은 Buffer 라서 같은 키로 묶으면 안 된다.
+    const encoding = options.encoding === undefined ? 'utf8' : options.encoding
+    const key = JSON.stringify([args, options.input ?? null, encoding])
     const cached = cache.get(key)
     if (cached !== undefined) return cached
     const value = runGit(args, options)

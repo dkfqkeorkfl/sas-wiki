@@ -50,6 +50,16 @@ describe('한 실행의 Git 조회 공유', () => {
     expect(real).toHaveBeenCalledTimes(4)
   })
 
+  it('encoding 생략과 null 은 결과 형식이 달라 별도로 조회한다', () => {
+    const real = vi.fn<FixtureGitRunner>((_args, options = {}) =>
+      options.encoding === null ? '바이트' : '문자열',
+    )
+    const run = memoizeGitRunner(forwardFixtureRunner(real))
+    expect(run(['show', 'HEAD'])).toBe('문자열')
+    expect(run(['show', 'HEAD'], { encoding: null })).toBe('바이트')
+    expect(real).toHaveBeenCalledTimes(2)
+  })
+
   it('실패는 캐시하지 않고 다음 시도에서 성공할 수 있다', () => {
     const failure = new Error('fixture Git I/O')
     const real = vi
