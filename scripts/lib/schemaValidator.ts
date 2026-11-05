@@ -84,23 +84,24 @@ function hasOwnField(data: object, key: PropertyKey) {
   return Object.hasOwn(data, key)
 }
 
-function matchesCondition(data: unknown, condition: JsonSchemaValue, root: JsonSchemaValue) {
+function matchesCondition(
+  data: unknown,
+  condition: JsonSchemaValue,
+  root: JsonSchemaValue,
+): boolean {
   const resolved = resolveRef(condition, root)
   if (typeof resolved === 'boolean') return resolved
-  if (!isPlainObject(data)) return false
   const schema = readSchema(resolved)
-  if (schema.required) {
-    for (const req of schema.required)
-      if (!hasOwnField(data, req) || data[req] === undefined) return false
-  }
-  if (schema.properties) {
+  if (isPlainObject(data) && schema.properties) {
     for (const [key, propSchema] of Object.entries(schema.properties)) {
-      const property = readSchema(propSchema)
+      const property = readSchema(resolveRef(propSchema, root))
       if (property.const !== undefined && (!hasOwnField(data, key) || data[key] !== property.const))
         return false
     }
   }
-  return true
+  const probe: string[] = []
+  validateAgainstSchema(data, condition, probe, '$', root)
+  return probe.length === 0
 }
 
 /**
@@ -198,7 +199,7 @@ function validateAgainstSchema(
     errors.push(`${fieldPath}: minLength 위반(>= ${String(schema.minLength)} 필요)`)
   }
 
-  if (schema.items && Array.isArray(data)) {
+  if (schema.items !== undefined && Array.isArray(data)) {
     for (const [index, item] of data.entries())
       validateAgainstSchema(item, schema.items, errors, `${fieldPath}[${String(index)}]`, root)
   }
@@ -227,7 +228,8 @@ function validateAgainstSchema(
       for (const key of Object.keys(data)) {
         if (known.has(key)) continue
         const subPath = `${fieldPath}.${key}`
-        if (extra === false) errors.push(`${subPath}: 정의되지 않은 필드 "${key}"`)
+        if (resolveRef(extra, root) === false)
+          errors.push(`${subPath}: 정의되지 않은 필드 "${key}"`)
         else validateAgainstSchema(data[key], extra, errors, subPath, root)
       }
     }
@@ -253,17 +255,16 @@ function validateAgainstSchema(
 
   if (schema.allOf) {
     for (const rule of schema.allOf) {
-      const conditional = readSchema(rule)
-      if (conditional.if === undefined) {
-        validateAgainstSchema(data, rule, errors, fieldPath, root)
-        continue
-      }
-      if (matchesCondition(data, conditional.if, root)) {
-        if (conditional.then !== undefined)
-          validateAgainstSchema(data, conditional.then, errors, fieldPath, root)
-      } else if (conditional.else !== undefined) {
-        validateAgainstSchema(data, conditional.else, errors, fieldPath, root)
-      }
+      validateAgainstSchema(data, rule, errors, fieldPath, root)
+    }
+  }
+
+  if (schema.if !== undefined) {
+    if (matchesCondition(data, schema.if, root)) {
+      if (schema.then !== undefined)
+        validateAgainstSchema(data, schema.then, errors, fieldPath, root)
+    } else if (schema.else !== undefined) {
+      validateAgainstSchema(data, schema.else, errors, fieldPath, root)
     }
   }
 
@@ -273,7 +274,7 @@ function validateAgainstSchema(
   // 스키마가 `discriminator` 를 선언하면 "어느 분기에도 안 걸림" 자체를 에러로 만든다.
   if (schema.discriminator && isPlainObject(data)) {
     const branches = (schema.allOf ?? [])
-      .map((rule) => readSchema(rule))
+      .map((rule) => readSchema(resolveRef(rule, root)))
       .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
     if (branches.length > 0 && !branches.some((rule) => matchesCondition(data, rule.if, root))) {
       errors.push(

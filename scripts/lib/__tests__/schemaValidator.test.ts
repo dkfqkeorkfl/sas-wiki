@@ -489,3 +489,231 @@ describe('validateItem — 저장소 스키마의 정상·비정상 입력', () 
     expect(validateItem(null, schema).length).toBeGreaterThan(0)
   })
 })
+
+describe('validateItem — 조건과 형제 키워드는 독립적으로 검증한다', () => {
+  const conditions = [
+    { name: 'false', condition: false },
+    { name: 'true', condition: true },
+    { name: '객체', condition: { required: ['flag'] } },
+  ]
+
+  it.each(conditions)('$name 조건이어도 형제 type을 검증한다', ({ condition }) => {
+    const schema = { allOf: [{ if: condition, type: 'string', then: true, else: true }] }
+    expect(validateItem(42, schema)).toEqual(['$: 타입 불일치(기대: string)'])
+    expect(validateItem('valid', schema)).toEqual([])
+  })
+
+  it.each(conditions)('$name 조건이어도 형제 required를 검증한다', ({ condition }) => {
+    const schema = { allOf: [{ if: condition, required: ['name'], then: true, else: true }] }
+    expect(validateItem({}, schema)).toEqual(['$: 필수 필드 누락 "name"'])
+    expect(validateItem({ name: 'valid' }, schema)).toEqual([])
+  })
+
+  it('형제 required와 선택된 분기를 함께 검사하고 다른 분기는 적용하지 않는다', () => {
+    const schema = {
+      allOf: [
+        {
+          if: { required: ['flag'] },
+          required: ['common'],
+          then: { required: ['matched'] },
+          else: { required: ['unmatched'] },
+        },
+      ],
+    }
+    expect(validateItem({ flag: true }, schema)).toEqual([
+      '$: 필수 필드 누락 "common"',
+      '$: 필수 필드 누락 "matched"',
+    ])
+    expect(validateItem({}, schema)).toEqual([
+      '$: 필수 필드 누락 "common"',
+      '$: 필수 필드 누락 "unmatched"',
+    ])
+  })
+})
+
+describe('validateItem — items의 직접 boolean과 참조는 같다', () => {
+  it.each([
+    { name: 'true와 빈 배열', value: true, data: [], expected: [] },
+    { name: 'true와 원소 배열', value: true, data: [1, 'text'], expected: [] },
+    { name: 'false와 빈 배열', value: false, data: [], expected: [] },
+    {
+      name: 'false와 원소 배열',
+      value: false,
+      data: [1, 'text'],
+      expected: [
+        '$[0]: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다',
+        '$[1]: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다',
+      ],
+    },
+  ])('$name', ({ value, data, expected }) => {
+    const direct = validateItem(data, { items: value })
+    const referenced = validateItem(data, { $defs: { value }, items: { $ref: '#/$defs/value' } })
+    expect(direct).toEqual(expected)
+    expect(referenced).toEqual(expected)
+    expect(direct).toEqual(referenced)
+  })
+})
+
+describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관성', () => {
+  interface Position {
+    name: string
+    data: unknown
+    wrap: (value: JsonSchemaValue) => JsonSchemaValue
+    inverted?: boolean | undefined
+    vacuous?: boolean | undefined
+  }
+
+  interface Form {
+    name: string
+    value: boolean
+    schema: JsonSchemaValue
+  }
+
+  const forms: readonly Form[] = [
+    { name: '직접 true', value: true, schema: true },
+    { name: '직접 false', value: false, schema: false },
+    { name: '참조 true', value: true, schema: { $ref: '#/$defs/allow' } },
+    { name: '참조 false', value: false, schema: { $ref: '#/$defs/reject' } },
+  ]
+  const positions: readonly Position[] = [
+    { name: '루트', data: 42, wrap: (value) => value },
+    { name: 'properties 존재', data: { value: 1 }, wrap: (value) => ({ properties: { value } }) },
+    {
+      name: 'properties 부재',
+      data: {},
+      wrap: (value) => ({ properties: { value } }),
+      vacuous: true,
+    },
+    {
+      name: 'additionalProperties 존재',
+      data: { value: 1 },
+      wrap: (value) => ({ additionalProperties: value }),
+    },
+    {
+      name: 'additionalProperties 부재',
+      data: {},
+      wrap: (value) => ({ additionalProperties: value }),
+      vacuous: true,
+    },
+    { name: 'items 원소 존재', data: [1], wrap: (value) => ({ items: value }) },
+    { name: 'items 빈 배열', data: [], wrap: (value) => ({ items: value }), vacuous: true },
+    { name: 'anyOf', data: {}, wrap: (value) => ({ anyOf: [value] }) },
+    { name: 'allOf', data: {}, wrap: (value) => ({ allOf: [value] }) },
+    {
+      name: 'if',
+      data: {},
+      wrap: (value) => ({ if: value, then: false, else: true }),
+      inverted: true,
+    },
+    { name: 'then', data: {}, wrap: (value) => ({ if: true, then: value }) },
+    { name: 'else', data: {}, wrap: (value) => ({ if: false, else: value }) },
+    {
+      name: '선택되지 않은 then',
+      data: {},
+      wrap: (value) => ({ if: false, then: value }),
+      vacuous: true,
+    },
+    {
+      name: '선택되지 않은 else',
+      data: {},
+      wrap: (value) => ({ if: true, else: value }),
+      vacuous: true,
+    },
+    { name: 'if 없는 then', data: {}, wrap: (value) => ({ then: value }), vacuous: true },
+    { name: 'if 없는 else', data: {}, wrap: (value) => ({ else: value }), vacuous: true },
+    {
+      name: '판별자 조건',
+      data: {},
+      wrap: (value) => ({ discriminator: 'kind', allOf: [{ if: value, then: true }] }),
+    },
+    {
+      name: 'if 안의 properties',
+      data: { value: 1 },
+      wrap: (value) => ({ if: { properties: { value } }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 additionalProperties',
+      data: { value: 1 },
+      wrap: (value) => ({ if: { additionalProperties: value }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 items',
+      data: [1],
+      wrap: (value) => ({ if: { items: value }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 anyOf',
+      data: {},
+      wrap: (value) => ({ if: { anyOf: [value] }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 allOf',
+      data: {},
+      wrap: (value) => ({ if: { allOf: [value] }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 then',
+      data: {},
+      wrap: (value) => ({ if: { if: true, then: value }, then: false, else: true }),
+      inverted: true,
+    },
+    {
+      name: 'if 안의 else',
+      data: {},
+      wrap: (value) => ({ if: { if: false, else: value }, then: false, else: true }),
+      inverted: true,
+    },
+  ]
+
+  function withDefinitions(schema: JsonSchemaValue) {
+    return typeof schema === 'boolean'
+      ? schema
+      : { $defs: { allow: true, reject: false }, ...schema }
+  }
+
+  describe.each(positions)('$name', ({ data, wrap, inverted, vacuous }) => {
+    it.each(forms)('$name는 직접 선언과 오류 배열까지 같다', ({ value, schema }) => {
+      const direct = validateItem(data, withDefinitions(wrap(value)))
+      const actual = validateItem(data, withDefinitions(wrap(schema)))
+      const accepted = vacuous === true || (inverted === true ? !value : value)
+      expect(direct.length === 0).toBe(accepted)
+      expect(actual).toEqual(direct)
+    })
+  })
+
+  it('조건의 속성 const는 참조를 거쳐도 같은 분기를 선택한다', () => {
+    for (const data of [{ kind: 'x' }, { kind: 'other' }, {}]) {
+      const direct = validateItem(data, {
+        if: { properties: { kind: { const: 'x' } } },
+        then: false,
+        else: true,
+      })
+      const referenced = validateItem(data, {
+        $defs: { kind: { const: 'x' } },
+        if: { properties: { kind: { $ref: '#/$defs/kind' } } },
+        then: false,
+        else: true,
+      })
+      expect(referenced).toEqual(direct)
+    }
+  })
+
+  it('판별자의 분기 규칙 자체가 참조여도 조건을 검사한다', () => {
+    const direct = validateItem({}, { discriminator: 'kind', allOf: [{ if: false, then: true }] })
+    const referenced = validateItem(
+      {},
+      {
+        $defs: { branch: { if: false, then: true } },
+        discriminator: 'kind',
+        allOf: [{ $ref: '#/$defs/branch' }],
+      },
+    )
+    expect(direct).toHaveLength(1)
+    expect(referenced).toEqual(direct)
+  })
+})
