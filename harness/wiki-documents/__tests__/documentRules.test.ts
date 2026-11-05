@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectDocument } from '../documentRules.ts'
 
-function doc(asOf: unknown = '2026-08-28', extra: Record<string, unknown> = {}) {
+function doc(asOf = '2026-08-28', extra: Record<string, unknown> = {}) {
   return {
     frontmatter: { type: 'concept', meta: { asOf }, ...extra },
     body: `이 분석은 **${asOf} 기준**이다.\n\n## 개요\n\n본문.\n`,
@@ -64,6 +64,7 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
     '경로와 다르거나 날짜 문자열이 아닌 asOf %s를 거부한다',
     (asOf) => {
       const parsed = doc()
+      // @ts-expect-error 날짜가 아닌 메타 값을 넣어 검사기의 거절을 확인한다
       parsed.frontmatter.meta.asOf = asOf
       expect(inspectDocument(file, parsed).some((issue) => issue.code === 'AS_OF')).toBe(true)
     },

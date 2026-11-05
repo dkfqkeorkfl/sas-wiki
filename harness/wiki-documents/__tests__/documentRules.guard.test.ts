@@ -33,8 +33,8 @@ beforeAll(() => {
     throw new Error(`GIT_CONFIG_COUNT가 유효한 Git 설정 개수가 아닙니다: ${rawCount}`)
   }
   // 전역 설정을 읽지 않는 테스트 환경에서도 이 실제 vault만 신뢰한다. 기존 설정은 보존한다.
-  vi.stubEnv(`GIT_CONFIG_KEY_${count}`, 'safe.directory')
-  vi.stubEnv(`GIT_CONFIG_VALUE_${count}`, path.resolve(root))
+  vi.stubEnv(`GIT_CONFIG_KEY_${String(count)}`, 'safe.directory')
+  vi.stubEnv(`GIT_CONFIG_VALUE_${String(count)}`, path.resolve(root))
   vi.stubEnv('GIT_CONFIG_COUNT', String(count + 1))
   snapshot = collectHeadDocuments(root)
   runGit = memoizeGitRunner(
@@ -72,11 +72,11 @@ describe('실제 위키 문서', () => {
         runGit,
         onReport(payload, write) {
           console.log(
-            `[wiki] env=${payload.env} total=${payload.summary.total}` +
-              ` included=${payload.summary.included} excluded=${payload.summary.excluded}` +
-              ` prunedFeeds=${payload.prunedFeeds} unresolved=${payload.unresolvedPaths.length}` +
-              ` invalidExcludedRefs=${payload.invalidExcludedRefs.length}` +
-              ` sourceCommit=${payload.sourceCommit}`,
+            `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
+              ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
+              ` prunedFeeds=${String(payload.prunedFeeds)} unresolved=${String(payload.unresolvedPaths.length)}` +
+              ` invalidExcludedRefs=${String(payload.invalidExcludedRefs.length)}` +
+              ` sourceCommit=${String(payload.sourceCommit)}`,
           )
           for (const entry of payload.excluded) {
             console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
@@ -94,10 +94,10 @@ describe('실제 위키 문서', () => {
       })
 
       console.log(
-        `[wiki] docs=${summary.docs.length} body=${Object.keys(body.docs).length} feeds=${feeds.items.length}` +
-          ` prune=${stats.prunedDocRefs} prunedFeeds=${stats.prunedFeeds}` +
-          ` unresolved=${stats.unresolvedPaths.length}` +
-          ` warnings=${stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length}`,
+        `[wiki] docs=${String(summary.docs.length)} body=${String(Object.keys(body.docs).length)} feeds=${String(feeds.items.length)}` +
+          ` prune=${String(stats.prunedDocRefs)} prunedFeeds=${String(stats.prunedFeeds)}` +
+          ` unresolved=${String(stats.unresolvedPaths.length)}` +
+          ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
       )
       for (const entry of stats.deadlinks) {
         console.warn(
@@ -112,7 +112,7 @@ describe('실제 위키 문서', () => {
         console.warn(`[wiki] unpublished-feed: ${entry.sha} ${entry.subject}`)
       }
 
-      expect(report.error, `${env} 보고서 쓰기 실패: ${report.error}`).toBeNull()
+      expect(report.error, `${env} 보고서 쓰기 실패: ${String(report.error)}`).toBeNull()
     },
     180000,
   )

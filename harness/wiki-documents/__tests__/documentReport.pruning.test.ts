@@ -5,6 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
+import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
+import {
+  assertError,
+  assertObjectArray,
+  assertSchemaObject,
+  parseObjectJson,
+  readSchemaProperties,
+} from '../../test-utils/payloadBuilders.ts'
 const REPORT_SCHEMA = fileURLToPath(
   new URL('../../../scripts/schema/report.schema.json', import.meta.url),
 )
@@ -23,7 +31,9 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
 const STRAY_PATH = 'wiki/concept/메모장.md'
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 describe('문서 검사 계약 회귀', () => {
   it(
     'PL11: prune 이 실제로 일어난 vault 에서 `prunedFeeds` 등이 **>0** 이고 스키마가 선언한다',
@@ -62,12 +72,14 @@ describe('문서 검사 계약 회귀', () => {
         failure = error
       }
       expect(failure).toBeDefined()
+      assertError(failure)
 
       // 앵커: 리포트 2형식이 **지정한 디렉토리에** 실제로 생겼다(읽기 실패로 뭉개지는 것을 배제).
       const reportJson = path.join(reportDir, 'summary.report.dev.json')
       expect(existsSync(reportJson), failure.message).toBe(true)
       expect(existsSync(path.join(reportDir, 'summary.report.dev.txt')), failure.message).toBe(true)
-      const report: unknown = JSON.parse(readFileSync(reportJson, 'utf8'))
+      const report = parseObjectJson(readFileSync(reportJson, 'utf8'))
+      assertObjectArray(report.unresolvedPaths)
 
       expect(report.prunedFeeds).toBeGreaterThan(0)
       expect(report.unresolvedPaths.length).toBeGreaterThan(0)
@@ -75,8 +87,9 @@ describe('문서 검사 계약 회귀', () => {
 
       // 스키마가 **같은 커밋에서** 따라왔는가 — `additionalProperties:false` 라 안 따라오면 산출물이
       //   자기 스키마를 어긴다(P4 AR8 과 같은 형태).
-      const schema: unknown = JSON.parse(readFileSync(REPORT_SCHEMA, 'utf8'))
-      expect(Object.keys(schema.properties).toSorted()).toEqual(REPORT_PROPERTY_KEYS)
+      const schema = loadSchema(REPORT_SCHEMA)
+      assertSchemaObject(schema)
+      expect(Object.keys(readSchemaProperties(schema)).toSorted()).toEqual(REPORT_PROPERTY_KEYS)
     },
   )
 })

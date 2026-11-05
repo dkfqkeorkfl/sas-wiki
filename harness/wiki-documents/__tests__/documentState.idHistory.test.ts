@@ -24,7 +24,7 @@ describe('R5 build 불변 게이트 — 사후 id 변조 차단', () => {
       commit(vault, 'chore: HBM id 변조')
 
       // 현행: 게이트 부재 + git-hash 주입 → 변조가 통과 → build 성공(no-throw) → 이 단언이 RED.
-      expect(() => inspectVault({ out, vault })).toThrow(/ID_TAMPERED/u)
+      expect(() => inspectVault({ vault })).toThrow(/ID_TAMPERED/u)
     } finally {
       cleanup(vault, out)
     }
@@ -43,7 +43,7 @@ describe('R5 경계 — 처음 등록하는 id 는 게이트를 통과한다', (
       commit(vault, 'chore: HBM 문서 생성')
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_A, title: 'HBM' }) // 마이그레이션: working tree id(미커밋)
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -62,7 +62,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_B, title: 'HBM' }) // 변경: B
       commit(vault, 'chore: HBM id 변경')
 
-      expect(() => inspectVault({ out, vault })).toThrow(/ID_TAMPERED/u)
+      expect(() => inspectVault({ vault })).toThrow(/ID_TAMPERED/u)
     } finally {
       cleanup(vault, out)
     }
@@ -81,7 +81,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_A, title: 'HBM' })
       commit(vault, 'chore: HBM id 되돌림')
 
-      expect(() => inspectVault({ out, vault })).toThrow(/ID_TAMPERED/u)
+      expect(() => inspectVault({ vault })).toThrow(/ID_TAMPERED/u)
     } finally {
       cleanup(vault, out)
     }
@@ -100,7 +100,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_B, title: 'HBM' })
       commit(vault, 'chore: HBM 새 id 삽입')
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -115,7 +115,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_A, title: 'HBM' })
       commit(vault, 'chore: HBM id 채움')
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -133,7 +133,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       )
       commit(vault, 'chore: 따옴표만 변경')
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -150,7 +150,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       commit(vault, 'chore: HBM 삭제')
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_B, title: 'HBM' }) // 커밋 전 새 문서
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -165,9 +165,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_B, title: 'HBM' })
       commit(vault, 'chore: HBM id 변경')
 
-      expect(() => inspectVault({ out, vault })).toThrow(
-        new RegExp(`원래 id\\(${UUIDV7_A}\\)`, 'u'),
-      )
+      expect(() => inspectVault({ vault })).toThrow(new RegExp(`원래 id\\(${UUIDV7_A}\\)`, 'u'))
     } finally {
       cleanup(vault, out)
     }

@@ -8,6 +8,13 @@ import { cleanup, commit, initVault, makeOut, writeDoc } from '../../test-utils/
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectionReportResult } from '../documentIntegrity.ts'
 import type { DocumentReport } from '../documentReport.ts'
+import {
+  assertError,
+  assertObjectArray,
+  assertObjectRecord,
+  assertString,
+  parseObjectJson,
+} from '../../test-utils/payloadBuilders.ts'
 
 interface ReportObservation {
   payload: DocumentReport
@@ -37,7 +44,9 @@ describe('문서 집행 보고와 실패 관측', () => {
             observed = report
           },
         })
-        const report: unknown = JSON.parse(readFileSync(result.report.jsonPath, 'utf8'))
+        assertString(result.report.jsonPath)
+        assertString(result.report.txtPath)
+        const report = parseObjectJson(readFileSync(result.report.jsonPath, 'utf8'))
         const text = readFileSync(result.report.txtPath, 'utf8')
         expect(path.basename(result.report.jsonPath)).toBe(`summary.report.${env}.json`)
         expect(path.basename(result.report.txtPath)).toBe(`summary.report.${env}.txt`)
@@ -68,6 +77,7 @@ describe('문서 집행 보고와 실패 관측', () => {
         },
       })
       expect(report).toEqual({ error: null, jsonPath: null, txtPath: null })
+      assertObjectRecord(observed)
       expect(observed.summary).toEqual({ total: 1, included: 1, excluded: 0 })
       expect(existsSync(path.join(vault, 'logs'))).toBe(false)
     } finally {
@@ -99,10 +109,12 @@ describe('문서 집행 보고와 실패 관측', () => {
               },
             })
           } catch (error) {
+            assertError(error)
             detail = error.message
             throw error
           }
         }).toThrow(/리포트 쓰기 실패/)
+        assertObjectRecord(observed)
         expect(observed.write.error).toBeTruthy()
         expect(detail).toContain(observed.write.error)
         expect(observed.payload.summary.excluded).toBe(duplicate ? 2 : 0)
@@ -131,10 +143,11 @@ describe('문서 집행 보고와 실패 관측', () => {
           },
         }),
       ).toThrow(/DUPLICATE_ID/)
-      const saved: unknown = JSON.parse(
+      const saved = parseObjectJson(
         readFileSync(path.join(reportDir, 'summary.report.dev.json'), 'utf8'),
       )
       expect(saved).toEqual(observed)
+      assertObjectArray(saved.excluded)
       expect(saved.excluded.map((entry) => entry.path).toSorted()).toEqual([
         'wiki/concept/문서.md',
         'wiki/concept/복사.md',

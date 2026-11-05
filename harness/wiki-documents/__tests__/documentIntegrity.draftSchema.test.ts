@@ -30,7 +30,9 @@ function makeOut() {
   return out
 }
 
-afterAll(() => cleanup(...outputDirs))
+afterAll(() => {
+  cleanup(...outputDirs)
+})
 
 // ── 합성 시딩 원자 (helpers/tmp-git-vault.writeDoc 는 draft·비유효 id 를 못 넣으므로 로컬 확장) ──
 let idSeq = 0
@@ -61,8 +63,8 @@ function writeWikiDoc(
   const docId = id ?? nextValidId()
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${docId}"`, `title: ${title ?? rel.split('/').at(-1)}`, `type: ${type}`, `status: ${status}`] // prettier-ignore
-  if (draft !== undefined) fm.push(`draft: ${draft}`)
+  const fm = ['---', `id: "${docId}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, `type: ${type}`, `status: ${status}`] // prettier-ignore
+  if (draft !== undefined) fm.push(`draft: ${String(draft)}`)
   fm.push('---', '', body)
   writeFileSync(full, fm.join('\n'))
   return docId
@@ -103,10 +105,16 @@ describe('완전 배제 앵커 — 필터 = validate 이전 (부분 누출 방�
   })
 
   it('prod: 스키마-위반 draft 문서는 validate 이전에 배제되어 빌드가 성공한다', () => {
-    expect(() => inspectVault({ env: 'prod', out: makeOut(), vault: ctx.vault })).not.toThrow()
+    expect(() => {
+      makeOut()
+      inspectVault({ env: 'prod', vault: ctx.vault })
+    }).not.toThrow()
   })
 
   it('dev: 그 문서가 포함되어 validateParsedDocs 가 스키마 위반으로 throw 한다 (경계 드러냄)', () => {
-    expect(() => inspectVault({ env: 'dev', out: makeOut(), vault: ctx.vault })).toThrow(/스키마|위반|pattern|id/i) // prettier-ignore
+    expect(() => {
+      makeOut()
+      inspectVault({ env: 'dev', vault: ctx.vault })
+    }).toThrow(/스키마|위반|pattern|id/i) // prettier-ignore
   })
 })

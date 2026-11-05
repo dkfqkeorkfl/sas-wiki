@@ -1,6 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { REASON_CODES } from '../documentState.ts'
+import { fileURLToPath } from 'node:url'
+import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
+import {
+  assertSchemaObject,
+  assertStringArray,
+  readSchemaProperty,
+} from '../../test-utils/payloadBuilders.ts'
 const REASON_CODES_LITERAL = [
   'NO_FRONTMATTER',
   'MISSING_TYPE',
@@ -18,12 +25,17 @@ describe('문서 검사 계약 회귀', () => {
     const reportSchemaPath = new URL('../../../scripts/schema/report.schema.json', import.meta.url)
     expect(existsSync(reportSchemaPath), 'scripts/schema/report.schema.json').toBe(true)
 
-    const reportSchema: unknown = JSON.parse(readFileSync(reportSchemaPath, 'utf8'))
-    const schemaEnum = reportSchema.properties?.excluded?.items?.properties?.reasonCode?.enum
+    const reportSchema = loadSchema(fileURLToPath(reportSchemaPath))
+    assertSchemaObject(reportSchema)
+    const excluded = readSchemaProperty(reportSchema, 'excluded')
+    const item = excluded.items
+    assertSchemaObject(item)
+    const schemaEnum = readSchemaProperty(item, 'reasonCode').enum
     expect(Array.isArray(schemaEnum), 'report.schema.json 에 reasonCode enum 이 없다').toBe(true)
+    assertStringArray(schemaEnum)
     expect([...schemaEnum].toSorted()).toEqual([...REASON_CODES_LITERAL].toSorted())
   })
-  it('PL3: 코드 상수 `REASON_CODES` 가 리터럴 7값과 **순서까지** 일치한다 (우선순위)', async () => {
+  it('PL3: 코드 상수 `REASON_CODES` 가 리터럴 7값과 **순서까지** 일치한다 (우선순위)', () => {
     // 순서가 곧 우선순위다(OQ-P3-3) — 배열을 재정렬하면 같은 vault 가 실행마다 다른 사유를 낸다.
     // 존재 확인을 **먼저** 해 미구현 시점의 실패가 "모듈이 없다" 로 깨끗하게 드러나게 한다.
     const docGatePath = new URL('../documentState.ts', import.meta.url)

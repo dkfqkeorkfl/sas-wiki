@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectedVault } from '../documentIntegrity.ts'
+import { assertObjectRecord } from '../../test-utils/payloadBuilders.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
@@ -19,7 +20,9 @@ import {
 
 const tmps: string[] = []
 
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 const polluted = seedPollutedVault()
 
@@ -45,6 +48,7 @@ describe('validate — 대조군', () => {
       result = inspectVault({ env: 'dev', vault })
     }).not.toThrow()
 
+    assertObjectRecord(result)
     expect(result.summary.docs).toHaveLength(3) // 앵커: 픽스처가 비지 않았다
     expect(result.stats.excluded).toEqual([])
   })
@@ -63,9 +67,8 @@ describe('validate — 제외를 게이트로 소비한다', () => {
   })
 
   it('허용치를 전달해도 실제 문서 집행의 제외 허용치는 0이다', () => {
-    expect(() => inspectVault({ env: 'dev', maxExcluded: 2, vault: polluted.vault })).toThrow(
-      /허용치 0건/,
-    )
+    const options = { env: 'dev', maxExcluded: 2, vault: polluted.vault } as const
+    expect(() => inspectVault(options)).toThrow(/허용치 0건/)
   })
 })
 

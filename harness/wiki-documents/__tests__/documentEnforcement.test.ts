@@ -37,7 +37,7 @@ function probe({
        export { collectMarkdownFilesRecursive, derivePathAndBreadcrumb }
        export function parseMarkdownFile(file) {
          appendFileSync(new URL('../../parses', import.meta.url), file + '\\n')
-         if (${parseError}) throw new Error('fixture parse failure')
+         if (${String(parseError)}) throw new Error('fixture parse failure')
          return parse(file)
        }`,
     )
@@ -46,7 +46,7 @@ function probe({
       `import { appendFileSync } from 'node:fs'
        export function inspectVault({ env, onReport }) {
          appendFileSync(new URL('../../calls', import.meta.url), env + '\\n')
-         if (${buildError}) throw new Error('fixture-sha wiki/missing.md unresolved')
+         if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
            prunedFeeds: 0, unresolvedPaths: [], invalidExcludedRefs: [], excluded: [] }, { error })

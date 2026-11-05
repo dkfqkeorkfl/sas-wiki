@@ -10,6 +10,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
+import { assertObjectRecord, assertSummaryDoc } from '../../test-utils/payloadBuilders.ts'
 
 const NAME = 'SAS Wiki Bot'
 
@@ -62,7 +63,7 @@ function makeVault() {
 
 function nextDate() {
   tick += 60
-  return `${tick} +0000`
+  return `${String(tick)} +0000`
 }
 
 // frontmatter 저작 UUIDv7 doc id — 결정적 counter. id 출처가 frontmatter 로 반전됐다(값만 새 계약).
@@ -111,7 +112,7 @@ afterEach(() => {
 
 describe('inspectVault — vault 커밋 컨벤션 강제', () => {
   it('이동과 전면 재작성이 D+A 로 잡히면 build fail 하고 양쪽 경로를 말한다', () => {
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')
     appendDoc(vault, 'company/삼성전자', 'HBM4 양산 로드맵을 공개했다.')
@@ -129,9 +130,9 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
     )
     commit(vault, 'chore: 삼성전자 문서를 tech/ 로 이동하며 전면 재작성')
 
-    expect(() => inspectVault({ out, vault })).toThrow(/컨벤션 위반/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/company\/삼성전자\.md/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/tech\/삼성전자\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/컨벤션 위반/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/company\/삼성전자\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/tech\/삼성전자\.md/)
   })
 
   // P2(contract-simplify) 계약 반전 — tdd §4 원장 ⑥·⑩ / §3.5 FO1·FO3.
@@ -143,16 +144,16 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
   //   `scripts/lib/__tests__/invariants.feed-only.test.mjs` 의 FO3 이 그 자리를 승계한다.
   //   TP1(A+D 동시 발생)은 **여전히 무수정 pin** 이다(바로 위 스펙 · 아래 :135 스펙).
   it('옛 접두어 커밋이 문서 2개를 추가해도 build fail 하지 않는다(1파일 규칙 소멸)', () => {
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     writeDoc(vault, 'company/a', 'A')
     writeDoc(vault, 'company/b', 'B')
     commit(vault, 'chore: 문서 두 개 생성')
 
-    expect(() => inspectVault({ out, vault })).not.toThrow()
+    expect(() => inspectVault({ vault })).not.toThrow()
   })
 
   it('문서 추가 커밋이 문서 1개를 추가하면서 다른 문서를 삭제하면 build fail 한다', () => {
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     writeDoc(vault, 'company/old', 'OLD')
     commit(vault, 'chore: OLD 문서 생성')
     git(vault, ['rm', '-q', 'wiki/company/old.md'])
@@ -164,13 +165,13 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
     )
     commit(vault, 'chore: NEW 문서 생성과 OLD 삭제')
 
-    expect(() => inspectVault({ out, vault })).toThrow(/컨벤션 위반/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/company\/new\.md/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/company\/old\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/컨벤션 위반/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/company\/new\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/company\/old\.md/)
   })
 
   it('깨끗한 git mv 는 같은 id 를 유지하고 과거 feed 를 살린다', () => {
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     const originalId = writeDoc(vault, 'company/이동문서', '이동문서')
     commit(vault, 'chore: 이동문서 문서 생성')
     appendDoc(vault, 'company/이동문서', '신제품 라인업을 공개했다.')
@@ -182,14 +183,15 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
     )
     commit(vault, 'chore: 이동문서를 tech 로 이동')
 
-    const result = inspectVault({ out, vault })
+    const result = inspectVault({ vault })
     const feed = result.feeds.items.find((item) => item.title === '이동문서 신제품 공개')
 
     expect(feed).toBeDefined()
+    assertObjectRecord(feed)
     expect(feed.docs.map((ref) => ref.id)).toEqual([originalId])
-    expect(result.summary.docs.find((doc) => doc.id === originalId).breadcrumb.join('/')).toBe(
-      'tech/이동문서',
-    )
+    const moved = result.summary.docs.find((doc) => doc.id === originalId)
+    assertSummaryDoc(moved)
+    expect(moved.breadcrumb.join('/')).toBe('tech/이동문서')
   })
 })
 
@@ -198,7 +200,7 @@ describe('inspectVault — 접두어 없는 커밋의 vault A+D 동시 발생', 
   // D26: 접두어 없는 커밋도 검사해, 한 커밋 안 vault 문서 A+D 동시 발생(= git 이 rename 으로 못 붙인
   //   이동 = 문서 id 소실 시그니처)이면 build fail. 정당한 이동(R)·단순 수정(M)은 통과(과잉검출 방지).
   it('[R-T4b 양성] 접두어 없는 커밋이 문서 하나를 삭제+다른 문서를 추가하면 build fail 한다', () => {
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     // 두 문서를 **각각** 별도 커밋으로 시드한다(한 커밋이 2개를 추가하면 그 자체가 위반이다).
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')
@@ -215,25 +217,25 @@ describe('inspectVault — 접두어 없는 커밋의 vault A+D 동시 발생', 
     )
     commit(vault, '문서 대개편')
 
-    expect(() => inspectVault({ out, vault })).toThrow(/컨벤션 위반/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/company\/삼성전자\.md/)
-    expect(() => inspectVault({ out, vault })).toThrow(/wiki\/tech\/온디바이스AI\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/컨벤션 위반/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/company\/삼성전자\.md/)
+    expect(() => inspectVault({ vault })).toThrow(/wiki\/tech\/온디바이스AI\.md/)
   })
 
   it('[R-T4b 음성] 접두어 없는 커밋이 기존 문서만 수정하면 build fail 하지 않는다', () => {
     // 과잉검출 가드: 일상 수정 커밋(A=0·D=0)은 D26 이 잡으면 안 된다. GREEN 전후 모두 통과.
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')
     appendDoc(vault, 'company/삼성전자', '실적 발표 내용을 반영했다.')
     commit(vault, 'fix: 오타 수정')
 
-    expect(() => inspectVault({ out, vault })).not.toThrow()
+    expect(() => inspectVault({ vault })).not.toThrow()
   })
 
   it('[R-T4b 음성] 접두어 없는 커밋의 정당한 이동(git 이 R 로 인식)은 build fail 하지 않는다', () => {
     // --find-renames 가 R 로 흡수한 이동은 A/D 가 남지 않는다 → 문서 id 유지. GREEN 전후 모두 통과.
-    const { out, vault } = makeVault()
+    const { vault } = makeVault()
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')
     mkdirSync(path.join(vault, 'wiki', 'tech'), { recursive: true })
@@ -243,6 +245,6 @@ describe('inspectVault — 접두어 없는 커밋의 vault A+D 동시 발생', 
     )
     commit(vault, '폴더 재배치') // 접두어 없음 — 그래도 정당한 이동이므로 통과해야 한다
 
-    expect(() => inspectVault({ out, vault })).not.toThrow()
+    expect(() => inspectVault({ vault })).not.toThrow()
   })
 })

@@ -22,6 +22,8 @@ import type {
 } from '../../../scripts/lib/payloads.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { assertError, assertObjectRecord, readFirst } from '../../test-utils/payloadBuilders.ts'
+import type { HeadDocExclusion } from '../../../scripts/lib/headState.ts'
 
 import {
   CONTROL_FEED_TITLE,
@@ -45,7 +47,9 @@ const SCHEMA_DIR = fileURLToPath(new URL('../../../scripts/schema/', import.meta
 
 const tmps: string[] = []
 
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 // POLLUTED-BASE 는 이 파일의 7 케이스가 공유한다(시딩 = git 커밋 5회). env 별로 **한 번만** 파싱하고
 //   결과(또는 throw)를 값으로 붙들어 케이스마다 되던진다 — 9p spawn 비용을 줄이면서 각 케이스의
@@ -61,6 +65,14 @@ interface ParseOutcome {
 
 const parsedCache = new Map<string, ParseOutcome>()
 
+interface ParsedWithExclusions extends ParsedVault {
+  stats: ParsedVault['stats'] & { excluded: readonly HeadDocExclusion[] }
+}
+
+function assertParsedExclusions(value: ParsedVault): asserts value is ParsedWithExclusions {
+  if (value.stats.excluded === undefined) throw new Error('문서 제외 검사 결과가 없다')
+}
+
 function parseOnce(vault: string, env: Env) {
   const key = `${vault}\0${env}`
   if (!parsedCache.has(key)) {
@@ -75,17 +87,23 @@ function parseOnce(vault: string, env: Env) {
       parsedCache.set(key, { error })
     }
   }
-  return parsedCache.get(key)
+  const outcome = parsedCache.get(key)
+  if (outcome === undefined) throw new Error('파싱 캐시 결과가 없다')
+  return outcome
 }
 
 function mustParse(vault: string, env: Env) {
   const outcome = parseOnce(vault, env)
-  if (outcome.error !== undefined) {
+  if ('error' in outcome) {
+    assertError(outcome.error)
     throw new Error(
       `[RED] parseVault 가 아직 throw 한다 — 판정이 doc-gate 로 옮겨지지 않았다 (P3 Task 1~3 미구현): ${outcome.error.message}`,
     )
   }
-  return outcome.value
+  const { value } = outcome
+  if (value === undefined) throw new Error('파싱 성공 결과가 없다')
+  assertParsedExclusions(value)
+  return value
 }
 
 const idsOf = (docs: readonly Pick<SummaryDoc, 'id'>[]) => docs.map((doc) => doc.id)
@@ -151,6 +169,7 @@ describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
     expect(titlesOf(wire.items)).toContain(CONTROL_FEED_TITLE)
 
     const twin = wire.items.find((item) => item.title === TWIN_FEED_TITLE)
+    assertObjectRecord(twin)
     expect(twin.docs).toEqual([])
   })
 
@@ -183,7 +202,9 @@ describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
     const { stats } = mustParse(polluted.vault, 'dev')
 
     expect(stats.unresolvedPaths).toEqual([])
-    expect(() => checkFeedResolution(stats)).not.toThrow()
+    expect(() => {
+      checkFeedResolution(stats)
+    }).not.toThrow()
   })
 })
 
@@ -199,7 +220,7 @@ describe('제외 전파 — 진단 좌표 보존', () => {
 
     expect(stats.invalidExcludedRefs).toEqual([{ path: STRAY_PATH, sha: stray.strayFeedSha }])
     expect(stats.excluded.map((entry) => entry.reasonCode)).toEqual(['NO_FRONTMATTER'])
-    expect(stats.excluded[0].path).toBe(STRAY_PATH)
+    expect(readFirst(stats.excluded).path).toBe(STRAY_PATH)
   })
 })
 

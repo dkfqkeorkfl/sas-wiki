@@ -23,7 +23,7 @@ describe('V1 불변 게이트 경계 재단언(hidden verify)', () => {
       })
       commit(vault, 'chore: 온디바이스 AI 본문 갱신')
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }
@@ -41,7 +41,7 @@ describe('V1 불변 게이트 경계 재단언(hidden verify)', () => {
       // bare toThrow() 는 **아무 이유로나** 실패해도 통과한다 — 게이트가 진짜 변조 사유
       // (doc-gate.mjs 의 ID_TAMPERED)로 막았는지, 아니면 무관한 예외(예: 스키마 오류)로 우연히
       // 막혔는지 구별하지 못한다. 정체를 물어 진짜 게이트가 발화했음을 증명한다.
-      expect(() => inspectVault({ out, vault })).toThrow(/ID_TAMPERED/)
+      expect(() => inspectVault({ vault })).toThrow(/ID_TAMPERED/)
     } finally {
       cleanup(vault, out)
     }
@@ -57,7 +57,7 @@ describe('V1 불변 게이트 경계 재단언(hidden verify)', () => {
       commit(vault, 'chore: 온디바이스 AI 문서 생성')
       writeDoc(vault, 'concept/온디바이스-AI', { id: UUIDV7_B, title: '온디바이스 AI' }) // 마이그레이션: working tree id(미커밋)
 
-      expect(() => inspectVault({ out, vault })).not.toThrow()
+      expect(() => inspectVault({ vault })).not.toThrow()
     } finally {
       cleanup(vault, out)
     }

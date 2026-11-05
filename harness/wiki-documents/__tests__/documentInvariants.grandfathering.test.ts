@@ -12,6 +12,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
+import { assertObjectRecord } from '../../test-utils/payloadBuilders.ts'
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -19,14 +20,12 @@ const INVARIANTS_PATH = path.join(REPO_ROOT, 'harness/wiki-documents/documentInv
 
 const WIKI_PREFIX = 'wiki/'
 
-/** ★ 변이 앵커 — 리터럴이다(규범 A). 이 두 문자열이 없으면 하네스가 **VACUOUS** 로 죽어야 한다. */
-const STATUSES_ANCHOR = 'const statuses = getCommitDocStatuses('
-
 const EARLY_CONTINUE = 'if (statuses.length === 0) continue'
 
 /** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
-  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+  return (args: readonly string[]) =>
+    args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
 }
 
 /**
@@ -61,9 +60,53 @@ function relativeRuntimeImports(text: string) {
   const { statements } = ts.createSourceFile('copy.ts', text, ts.ScriptTarget.Latest)
   return statements
     .filter((node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
-    .filter((node) => !(node.importClause?.isTypeOnly ?? node.isTypeOnly))
-    .map((node) => node.moduleSpecifier?.text ?? '')
+    .filter((node) =>
+      ts.isImportDeclaration(node)
+        ? node.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword
+        : !node.isTypeOnly,
+    )
+    .map((node) =>
+      node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)
+        ? node.moduleSpecifier.text
+        : '',
+    )
     .filter((specifier) => specifier.startsWith('.'))
+}
+
+function statusesStatements(text: string) {
+  const source = ts.createSourceFile('invariants.ts', text, ts.ScriptTarget.Latest)
+  const statements: ts.VariableStatement[] = []
+  function visit(node: ts.Node): void {
+    if (ts.isVariableStatement(node)) {
+      for (const declaration of node.declarationList.declarations) {
+        const call = declaration.initializer
+        if (
+          call !== undefined &&
+          ts.isCallExpression(call) &&
+          ts.isIdentifier(call.expression) &&
+          call.expression.text === 'getCommitDocStatuses'
+        )
+          statements.push(node)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === 'checkCommitConventions') {
+      visit(statement)
+    }
+  }
+  return statements
+}
+
+interface VariantModule {
+  checkCommitConventions: typeof checkCommitConventions
+  typedProbe?: unknown
+}
+
+function assertVariantModule(value: unknown): asserts value is VariantModule {
+  assertObjectRecord(value)
+  if (typeof value.checkCommitConventions !== 'function') throw new Error('컨벤션 검사 함수가 없다')
 }
 
 /**
@@ -82,9 +125,9 @@ async function loadVariants(decorate: (text: string) => string = (text) => text)
   const source = readFileSync(INVARIANTS_PATH, 'utf8')
 
   // VACUOUS 가드: 앵커가 없으면 하네스가 아무것도 변이하지 못한 채 "차이 없음" 을 낸다.
-  const anchorCount = source.split(STATUSES_ANCHOR).length - 1
+  const anchorCount = statusesStatements(source).length
   if (anchorCount !== 1)
-    throw new Error(`VACUOUS: statuses 앵커가 ${anchorCount}개다(1개여야 한다)`)
+    throw new Error(`VACUOUS: statuses 앵커가 ${String(anchorCount)}개다(1개여야 한다)`)
 
   const gitUrl = pathToFileURL(path.join(REPO_ROOT, 'scripts/lib/git.ts')).href
   const rebase = (text: string) => {
@@ -101,10 +144,12 @@ async function loadVariants(decorate: (text: string) => string = (text) => text)
     .split('\n')
     .filter((line) => !line.includes(EARLY_CONTINUE))
     .join('\n')
-  const withLine = withoutLine
-    .split('\n')
-    .flatMap((line) => (line.includes(STATUSES_ANCHOR) ? [line, `    ${EARLY_CONTINUE}`] : [line]))
-    .join('\n')
+  const [statement] = statusesStatements(withoutLine)
+  if (statement === undefined) throw new Error('VACUOUS: statuses 호출문이 없다')
+  const withLine =
+    withoutLine.slice(0, statement.end) +
+    `\n    ${EARLY_CONTINUE}` +
+    withoutLine.slice(statement.end)
 
   if (withLine === withoutLine) throw new Error('VACUOUS: 두 변종이 동일하다(주입 실패)')
 
@@ -112,10 +157,14 @@ async function loadVariants(decorate: (text: string) => string = (text) => text)
   const load = async (text: string, name: string) => {
     const file = path.join(dir, name)
     writeFileSync(file, decorate(rebase(text)), 'utf8')
-    return import(pathToFileURL(file).href)
+    const loaded: unknown = await import(pathToFileURL(file).href)
+    assertVariantModule(loaded)
+    return loaded
   }
   return {
-    cleanup: () => rmSync(dir, { force: true, recursive: true }),
+    cleanup: () => {
+      rmSync(dir, { force: true, recursive: true })
+    },
     withLine: await load(withLine, 'with-line.ts'),
     withoutLine: await load(withoutLine, 'without-line.ts'),
   }
@@ -177,20 +226,20 @@ describe('F-8 — 삭제가 보호를 줄이지 않는다 (GF2 pair)', () => {
     //   ①(면제)은 FO7 과 같은 축이지만, 여기서는 *삭제 이후에도 살아 있는가* 를 묻는다 —
     //   그 줄이 사라지면 면제는 `filter` 결과가 비어 조건이 false 인 경로로 **자연히** 유지된다.
     const exempt = [{ hash: 'c0ffee00gf02', subject: 'chore: 옛 규칙 커밋' }]
-    expect(() =>
-      checkCommitConventions(exempt, stubGitStatuses({ c0ffee00gf02: '' }), WIKI_PREFIX),
-    ).not.toThrow()
+    expect(() => {
+      checkCommitConventions(exempt, stubGitStatuses({ c0ffee00gf02: '' }), WIKI_PREFIX)
+    }).not.toThrow()
 
     const violating = [{ hash: 'c0ffee00gf03', subject: 'chore: 이동하며 재작성' }]
-    expect(() =>
+    expect(() => {
       checkCommitConventions(
         violating,
         stubGitStatuses({
           c0ffee00gf03: ['A\twiki/tech/x.md', 'D\twiki/company/y.md'].join('\n'),
         }),
         WIKI_PREFIX,
-      ),
-    ).toThrow(/컨벤션 위반/)
+      )
+    }).toThrow(/컨벤션 위반/)
   })
 })
 
@@ -210,7 +259,7 @@ describe('F-8 — 사유 재홈', () => {
 
     const doc = []
     for (let index = signature - 1; index >= 0; index -= 1) {
-      const line = lines[index].trim()
+      const line = (lines[index] ?? '').trim()
       if (line === '') break
       if (!line.startsWith('*') && !line.startsWith('/*') && !line.startsWith('//')) break
       doc.unshift(line)

@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,19 +7,30 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../../test-utils/pollutedVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
+import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
+import {
+  assertSchemaObject,
+  assertStringArray,
+  readSchemaProperties,
+} from '../../test-utils/payloadBuilders.ts'
 
 const schemaDir = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function schemaCopy(name: string, keys: readonly string[]) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-inspector-schema-'))
   tmps.push(dir)
   cpSync(schemaDir, dir, { recursive: true })
   const file = path.join(dir, name)
-  const schema: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  const schema = loadSchema(file)
+  assertSchemaObject(schema)
+  const properties = readSchemaProperties(schema)
+  assertStringArray(schema.required)
   for (const key of keys) {
-    schema.properties[key] ??= {}
+    properties[key] ??= {}
     if (!schema.required.includes(key)) schema.required.push(key)
   }
   writeFileSync(file, JSON.stringify(schema))

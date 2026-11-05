@@ -12,7 +12,8 @@ const WIKI_PREFIX = 'wiki/'
 
 /** sha → `git show --name-status` stdout(그 외 조회는 ''). 기존 `invariants.test.mjs:244` 패턴 재사용. */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
-  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+  return (args: readonly string[]) =>
+    args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
 }
 
 /** 위반 메시지를 문자열로 캔다 — throw 하지 않으면 null(그 자체가 진단이 된다). */
@@ -36,7 +37,9 @@ describe('checkCommitConventions — 접두사는 더 이상 규칙이 아니다
       c0ffee00fo01: ['A\twiki/company/a.md', 'A\twiki/company/b.md'].join('\n'),
     })
 
-    expect(() => checkCommitConventions(commits, runGit, WIKI_PREFIX)).not.toThrow()
+    expect(() => {
+      checkCommitConventions(commits, runGit, WIKI_PREFIX)
+    }).not.toThrow()
   })
 
   it('FO2: `feed:` 커밋이 문서를 새로 만들면서 발행해도 throw 하지 않는다 · )', () => {
@@ -44,7 +47,9 @@ describe('checkCommitConventions — 접두사는 더 이상 규칙이 아니다
     const commits = [{ hash: 'c0ffee00fo02', subject: 'feed: 문서 생성 겸 소식' }]
     const runGit = stubGitStatuses({ c0ffee00fo02: 'A\twiki/company/a.md' })
 
-    expect(() => checkCommitConventions(commits, runGit, WIKI_PREFIX)).not.toThrow()
+    expect(() => {
+      checkCommitConventions(commits, runGit, WIKI_PREFIX)
+    }).not.toThrow()
   })
 })
 
@@ -77,7 +82,9 @@ describe('checkCommitConventions — A+D 가드는 접두사 무관 전 커밋�
       c0ffee00fo04: ['A\twiki/tech/x.md', 'D\twiki/company/y.md'].join('\n'),
     })
 
-    expect(() => checkCommitConventions(commits, runGit, WIKI_PREFIX)).toThrow(/컨벤션 위반/)
+    expect(() => {
+      checkCommitConventions(commits, runGit, WIKI_PREFIX)
+    }).toThrow(/컨벤션 위반/)
   })
 
   it('FO5: `feed:` 커밋의 A+D 도 **A+D 로** 진단된다(per-kind 문구로 새지 않는다)', () => {
@@ -120,20 +127,20 @@ describe('checkCommitConventions — 과잉검출·면제 가드', () => {
     const modify = [{ hash: 'c0ffee00fo6a', subject: 'chore: 오타 수정' }]
     const rename = [{ hash: 'c0ffee00fo6b', subject: 'chore: 폴더 재배치' }]
 
-    expect(() =>
+    expect(() => {
       checkCommitConventions(
         modify,
         stubGitStatuses({ c0ffee00fo6a: 'M\twiki/company/a.md' }),
         WIKI_PREFIX,
-      ),
-    ).not.toThrow()
-    expect(() =>
+      )
+    }).not.toThrow()
+    expect(() => {
       checkCommitConventions(
         rename,
         stubGitStatuses({ c0ffee00fo6b: 'R100\twiki/company/a.md\twiki/tech/a.md' }),
         WIKI_PREFIX,
-      ),
-    ).not.toThrow()
+      )
+    }).not.toThrow()
   })
 
   it('FO7: 이관 이전 커밋(현행 계약이 안 보이는 커밋)은 면제된다(면제 방향만 — 위반 방향이 여전히 잡히는지는 GF2 가 함께 증명한다)', () => {
@@ -142,6 +149,8 @@ describe('checkCommitConventions — 과잉검출·면제 가드', () => {
     const commits = [{ hash: 'c0ffee00fo07', subject: 'chore: 옛 규칙 커밋' }]
     const runGit = stubGitStatuses({ c0ffee00fo07: '' })
 
-    expect(() => checkCommitConventions(commits, runGit, WIKI_PREFIX)).not.toThrow()
+    expect(() => {
+      checkCommitConventions(commits, runGit, WIKI_PREFIX)
+    }).not.toThrow()
   })
 })

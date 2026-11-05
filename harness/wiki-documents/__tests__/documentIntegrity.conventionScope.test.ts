@@ -256,10 +256,11 @@ describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', 
       const result = inspectVault({ env: 'dev', vault })
 
       expect(result.feeds.items).toHaveLength(1)
-      expect(result.feeds.items[0].docs.map((doc) => doc.id)).toEqual([ID_A])
+      expect(readFirst(result.feeds.items).docs.map((doc) => doc.id)).toEqual([ID_A])
       expect(result.stats.unresolvedPaths).toEqual([])
     } finally {
       cleanup(vault)
     }
   })
 })
+import { readFirst } from '../../test-utils/payloadBuilders.ts'

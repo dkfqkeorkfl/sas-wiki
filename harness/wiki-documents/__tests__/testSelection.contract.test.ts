@@ -3,6 +3,23 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { commandArgs, repoRoot, runVitest, withProbe } from '../../test-utils/vitestProbe.ts'
+import {
+  assertObjectArray,
+  assertObjectRecord,
+  assertString,
+  parseObjectJson,
+} from '../../test-utils/payloadBuilders.ts'
+
+function parseCollectedFiles(text: string, base: string) {
+  const values: unknown = JSON.parse(text)
+  assertObjectArray(values)
+  return values
+    .map(({ file }) => {
+      assertString(file)
+      return path.relative(base, file).split(path.sep).join('/')
+    })
+    .sort()
+}
 
 function testFiles(dir: string): string[] {
   return readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -14,14 +31,14 @@ function testFiles(dir: string): string[] {
 function collected(name: string) {
   const result = runVitest(['list', ...commandArgs(name), '--filesOnly', '--json'])
   expect(result.status, result.output).toBe(0)
-  return JSON.parse(result.stdout)
-    .map(({ file }) => path.relative(repoRoot, file).split(path.sep).join('/'))
-    .sort()
+  return parseCollectedFiles(result.stdout, repoRoot)
 }
 
 describe('자동 집행과 수동 회귀의 수집 계약', () => {
   it('훅·CI·자동 명령의 간접 실행에도 수동 회귀를 연결하지 않는다', () => {
-    const { scripts } = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+    const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+    assertObjectRecord(pkg.scripts)
+    const { scripts } = pkg
     const automaticSources = [
       '.husky/pre-push',
       '.husky/pre-commit',
@@ -36,7 +53,10 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     const visited = new Set<string>()
     const references = (source: string) =>
       [...source.matchAll(/\b(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:-]+)/gu)].map(
-        (match) => match[1],
+        (match) => {
+          const [, name = ''] = match
+          return name
+        },
       )
     for (const source of automaticSources) {
       expect(source).not.toMatch(/\btest:harness\b/u)
@@ -44,10 +64,12 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     }
     while (pending.length) {
       const name = pending.pop()
+      assertString(name)
       if (visited.has(name)) continue
       visited.add(name)
       for (const key of [name, `pre${name}`, `post${name}`]) {
         const command = scripts[key] ?? ''
+        assertString(command)
         expect(command, `${key}가 수동 회귀를 자동 호출합니다.`).not.toMatch(/\btest:harness\b/u)
         pending.push(...references(command))
       }
@@ -91,9 +113,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
           args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
         const result = runVitest(['list', ...args, '--root', root, '--filesOnly', '--json'], root)
         expect(result.status, result.output).toBe(0)
-        return JSON.parse(result.stdout)
-          .map(({ file }) => path.relative(root, file).split(path.sep).join('/'))
-          .sort()
+        return parseCollectedFiles(result.stdout, root)
       }
       expect(collect('test')).toEqual(automatic)
       expect(collect('test:coverage')).toEqual(automatic)

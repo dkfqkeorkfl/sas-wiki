@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { assertObjectRecord, assertString } from '../../test-utils/payloadBuilders.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
@@ -31,17 +32,32 @@ interface ArtifactPair {
 }
 
 function verificationScript() {
-  const match = workflow.match(
-    /      - name: Verify prod artifact pair\n        run: \|\n((?:          [^\n]*\n)+)/u,
-  )
+  const match =
+    /      - name: Verify prod artifact pair\n        run: \|\n((?:          [^\n]*\n)+)/u.exec(
+      workflow,
+    )
   expect(match, 'CI에 실행 가능한 prod 세트 확인 단계가 없습니다.').not.toBeNull()
-  return match[1]
+  const [, script = ''] = match ?? []
+  return script
     .split('\n')
     .map((line) => line.slice(10))
     .join('\n')
 }
 
-function runPair(change: (payloads: ArtifactPair) => void = () => {}, expectedSha = sha) {
+function assertArtifactPair(payloads: ArtifactPair): asserts payloads is ArtifactPair & {
+  feeds: ArtifactEnvelope
+  summary: ArtifactEnvelope
+} {
+  for (const payload of [payloads.feeds, payloads.summary]) {
+    assertObjectRecord(payload)
+    assertString(payload.env)
+    assertString(payload.generatedAt)
+    assertString(payload.sourceCommit)
+    if (typeof payload.schemaVersion !== 'number') throw new Error('스키마 버전이 필요하다')
+  }
+}
+
+function runPair(change: (payloads: ArtifactPair) => void = () => undefined, expectedSha = sha) {
   const script = verificationScript()
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
@@ -99,10 +115,11 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     expect(upload).toContain('archive: true')
     expect(upload).toContain('overwrite: false')
     expect(upload).toContain('if-no-files-found: error')
-    const files = upload.match(/path: \|\n((?:            [^\n]+\n?)+)/u)
+    const files = /path: \|\n((?:            [^\n]+\n?)+)/u.exec(upload)
     expect(files).not.toBeNull()
+    const [, fileList = ''] = files ?? []
     expect(
-      files[1]
+      fileList
         .trim()
         .split('\n')
         .map((line) => line.trim()),
@@ -119,7 +136,7 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
   it.each(['summary', 'feeds'] as const)('%s 한 파일만 빠진 세트는 저장 전에 실패한다', (name) => {
     expect(
       runPair((payloads) => {
-        delete payloads[name]
+        Reflect.deleteProperty(payloads, name)
       }).status,
     ).not.toBe(0)
   })
@@ -134,36 +151,42 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     [
       'dev 혼입',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.feeds.env = 'dev'
       },
     ],
     [
       '다른 버전',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.summary.schemaVersion = 999
       },
     ],
     [
       '한쪽 SHA 불일치',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.feeds.sourceCommit = 'f'.repeat(40)
       },
     ],
     [
       '양쪽이 지난 SHA',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.summary.sourceCommit = payloads.feeds.sourceCommit = 'f'.repeat(40)
       },
     ],
     [
       '스키마 위반',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.summary.extra = true
       },
     ],
     [
       '다른 generatedAt',
       (payloads) => {
+        assertArtifactPair(payloads)
         payloads.feeds.generatedAt = '2026-08-27T00:00:00.000Z'
       },
     ],
@@ -176,6 +199,7 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
 
   it('빈 기대 SHA를 빈 값끼리의 일치로 통과시키지 않는다', () => {
     const result = runPair((payloads) => {
+      assertArtifactPair(payloads)
       payloads.summary.sourceCommit = payloads.feeds.sourceCommit = ''
     }, '')
     expect(result.status).not.toBe(0)

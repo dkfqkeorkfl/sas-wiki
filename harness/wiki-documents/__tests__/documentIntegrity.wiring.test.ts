@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import type * as Payloads from '../../../scripts/lib/payloads.ts'
 import type * as Parsing from '../../../scripts/lib/parseVault.ts'
+import { readFirst } from '../../test-utils/payloadBuilders.ts'
 
 const payloads = await vi.importActual<typeof Payloads>('../../../scripts/lib/payloads.ts')
 const parsing = await vi.importActual<typeof Parsing>('../../../scripts/lib/parseVault.ts')
@@ -65,7 +66,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
       ...parsing,
       parseVault(...args: Parameters<typeof Parsing.parseVault>) {
         const result = parsing.parseVault(...args)
-        const item = result.wire.items[0]
+        const item = readFirst(result.wire.items)
         result.wire.items = Array.from({ length: 201 }, (_, index) => ({
           ...item,
           id: index.toString(16).padStart(12, '0'),

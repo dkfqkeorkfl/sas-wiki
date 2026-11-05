@@ -1,9 +1,11 @@
 // 문서 검사 정책의 정상·위반 회귀. 실제 wiki 대신 격리 fixture를 사용한다.
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
 import { judgeDocs as judge } from '../documentState.ts'
+import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
+import { readFirst } from '../../test-utils/payloadBuilders.ts'
 import type { Frontmatter } from '../../../scripts/lib/parse.ts'
 import type {
   DocumentExclusion,
@@ -12,8 +14,8 @@ import type {
   JudgedDocuments,
 } from '../documentState.ts'
 
-const WIKI_SCHEMA: unknown = JSON.parse(
-  readFileSync(new URL('../../../scripts/schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
+const WIKI_SCHEMA = loadSchema(
+  fileURLToPath(new URL('../../../scripts/schema/wiki-doc.schema.json', import.meta.url)),
 )
 
 // 유효 UUIDv7 리터럴 — wiki-doc.schema.json 의 pattern 을 만족한다.
@@ -95,7 +97,7 @@ function tamperingRunGit(idBeforeChange = ID_BEFORE_CHANGE) {
     }
     if (args.includes('cat-file')) {
       // 변경 커밋(1111…)에서는 지금 id, 그 부모에서는 바뀌기 전 id 다.
-      return args.at(-1).startsWith('1111') ? doc(ID_TAMPER) : doc(idBeforeChange)
+      return (args.at(-1) ?? '').startsWith('1111') ? doc(ID_TAMPER) : doc(idBeforeChange)
     }
     return ''
   }
@@ -143,8 +145,8 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0].reasonCode).toBe('MISSING_TYPE')
-    expect(result.excluded[0].path).toBe('wiki/concept/타입없음.md')
+    expect(readFirst(result.excluded).reasonCode).toBe('MISSING_TYPE')
+    expect(readFirst(result.excluded).path).toBe('wiki/concept/타입없음.md')
     expect(relPathsOf(result.visible)).toEqual(['company/정상'])
   })
 
@@ -154,12 +156,12 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0].reasonCode).toBe('SCHEMA_VIOLATION')
+    expect(readFirst(result.excluded).reasonCode).toBe('SCHEMA_VIOLATION')
     // 사유만 맞고 "무엇이 틀렸는지" 를 안 알려주는 리포트를 배제한다.
     // ★ `toContain('id')` 로는 부족하다 — 영어 `invalid` 도, 경로 `깨진id.md` 도 부분문자열 `id` 를
     //   갖는다. **필드로서의** id(콜론 뒤 설명이 따라오는 형태)와 어긴 제약 이름을 함께 요구한다.
-    expect(result.excluded[0].message).toMatch(/id:\s/u)
-    expect(result.excluded[0].message).toContain('pattern')
+    expect(readFirst(result.excluded).message).toMatch(/id:\s/u)
+    expect(readFirst(result.excluded).message).toContain('pattern')
     expect(relPathsOf(result.visible)).toEqual(['company/정상'])
   })
 
@@ -174,8 +176,8 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0].reasonCode).toBe('SCHEMA_VIOLATION')
-    expect(result.excluded[0].message).toContain('created')
+    expect(readFirst(result.excluded).reasonCode).toBe('SCHEMA_VIOLATION')
+    expect(readFirst(result.excluded).message).toContain('created')
   })
 
   it('DG5: strayPaths → NO_FRONTMATTER · id 는 **null** 이다', () => {
@@ -186,7 +188,7 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx({ strayPaths: new Set(['wiki/concept/메모장.md']) }))
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0]).toMatchObject({
+    expect(readFirst(result.excluded)).toMatchObject({
       id: null,
       path: 'wiki/concept/메모장.md',
       reasonCode: 'NO_FRONTMATTER',
@@ -237,7 +239,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0].reasonCode).toBe('MISSING_TYPE')
+    expect(readFirst(result.excluded).reasonCode).toBe('MISSING_TYPE')
   })
 
   it('DG10: 무효 id 문서 A + 같은 id 문자열의 문서 B → A=SCHEMA_VIOLATION · B=DUPLICATE_ID (1-pass)', () => {
@@ -281,8 +283,8 @@ describe('judgeDocs — 비용 티어', () => {
     const result = judge(TAMPERED_DOCS, ctx({ runGit: tamperingRunGit() }))
 
     expect(result.excluded).toHaveLength(1)
-    expect(result.excluded[0].reasonCode).toBe('ID_TAMPERED')
-    expect(result.excluded[0].path).toBe('wiki/company/변조.md')
+    expect(readFirst(result.excluded).reasonCode).toBe('ID_TAMPERED')
+    expect(readFirst(result.excluded).path).toBe('wiki/company/변조.md')
   })
 
   it('DG12: **runGit 미주입** + 같은 문서 → excluded 0건 (얕은 티어는 깊은 검사를 하지 않는다)', () => {

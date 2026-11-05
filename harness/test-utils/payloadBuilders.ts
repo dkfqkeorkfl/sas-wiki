@@ -14,8 +14,94 @@ import type {
   DisableStub,
   FeedItem,
   FeedsPagePayload,
+  SummaryDoc,
   SummaryPayload,
+  SummaryTreeNode,
 } from '../../scripts/lib/payloads.ts'
+import type { JsonSchema, JsonSchemaValue } from '../../scripts/lib/schemaValidator.ts'
+
+export function assertObjectRecord(value: unknown): asserts value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('객체 레코드가 필요하다')
+  }
+}
+
+export function assertString(value: unknown): asserts value is string {
+  if (typeof value !== 'string') throw new Error('문자열이 필요하다')
+}
+
+export function assertStringArray(value: unknown): asserts value is string[] {
+  if (!Array.isArray(value) || !value.every((entry: unknown) => typeof entry === 'string')) {
+    throw new Error('문자열 배열이 필요하다')
+  }
+}
+
+export function assertObjectArray(value: unknown): asserts value is Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw new Error('객체 배열이 필요하다')
+  for (const entry of value) assertObjectRecord(entry)
+}
+
+export function assertError(value: unknown): asserts value is Error {
+  if (!(value instanceof Error)) throw new Error('Error 인스턴스가 필요하다')
+}
+
+export function readFirst<T>(values: readonly T[]): T {
+  const [value] = values
+  if (value === undefined) throw new Error('첫 항목이 없다')
+  return value
+}
+
+export function assertSchemaObject(
+  value: JsonSchemaValue | undefined,
+): asserts value is JsonSchema {
+  if (value === undefined || typeof value === 'boolean') throw new Error('객체 스키마가 필요하다')
+}
+
+export function readSchemaProperty(schema: JsonSchema, key: string): JsonSchema {
+  const value = schema.properties?.[key]
+  assertSchemaObject(value)
+  return value
+}
+
+export function readSchemaProperties(schema: JsonSchema): Record<string, JsonSchemaValue> {
+  const { properties } = schema
+  if (properties === undefined) throw new Error('속성 목록이 없다')
+  return properties
+}
+
+export function parseObjectJson(text: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(text)
+  assertObjectRecord(value)
+  return value
+}
+
+export function assertActiveDoc(value: unknown): asserts value is ActiveDoc {
+  assertObjectRecord(value)
+  assertStringArray(value.aliases)
+  assertStringArray(value.breadcrumb)
+  assertStringArray(value.tags)
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.excerpt !== 'string' ||
+    (value.created !== null && typeof value.created !== 'string') ||
+    (value.updated !== null && typeof value.updated !== 'string') ||
+    (value.status !== undefined && typeof value.status !== 'string') ||
+    (value.type !== undefined && typeof value.type !== 'string') ||
+    value.status === 'disable'
+  ) {
+    throw new Error('유효한 active 문서가 필요하다')
+  }
+}
+
+export function assertSummaryDoc(value: unknown): asserts value is SummaryDoc {
+  assertObjectRecord(value)
+  assertStringArray(value.breadcrumb)
+  if (typeof value.id !== 'string' || typeof value.title !== 'string') {
+    throw new Error('유효한 summary 문서가 필요하다')
+  }
+  if (value.status !== 'disable') assertActiveDoc(value)
+}
 
 type KnownPatch<Patch> = {
   [
@@ -123,9 +209,63 @@ export interface SummaryBuilderExtras {
 }
 
 export interface WorldFixture {
-  body: BodyFixture
-  feeds: FeedsFixture
-  summary: SummaryFixture
+  body: BodyPayload
+  feeds: WorldFeeds
+  summary: WorldSummary
+}
+
+interface WorldFeeds extends FeedsPagePayload {
+  items: FeedItem[]
+}
+
+interface WorldSummary extends SummaryPayload {
+  docs: SummaryDoc[]
+  tree: SummaryTreeNode[]
+}
+
+function assertSummaryTree(value: unknown): asserts value is SummaryTreeNode[] {
+  assertObjectArray(value)
+  for (const node of value) {
+    assertString(node.path)
+    assertStringArray(node.docs)
+    assertSummaryTree(node.children)
+  }
+}
+
+function assertSummaryFixture(value: SummaryFixture): asserts value is WorldFixture['summary'] {
+  for (const doc of value.docs) assertSummaryDoc(doc)
+  assertObjectRecord(value.tags)
+  for (const ids of Object.values(value.tags)) assertStringArray(ids)
+  assertSummaryTree(value.tree)
+}
+
+export function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
+  assertObjectArray(value.items)
+  for (const item of value.items) {
+    for (const field of ['body', 'id', 'importance', 'title', 'ts']) assertString(item[field])
+    assertStringArray(item.keywords)
+    assertObjectArray(item.docs)
+    for (const ref of item.docs) assertString(ref.id)
+  }
+}
+
+function assertBodyFixture(value: BodyFixture): asserts value is BodyFixture & BodyPayload {
+  for (const doc of Object.values(value.docs)) {
+    assertObjectRecord(doc)
+    assertString(doc.html)
+    assertObjectRecord(doc.meta)
+    assertObjectArray(doc.headings)
+    for (const heading of doc.headings) {
+      assertString(heading.anchor)
+      assertString(heading.text)
+      if (typeof heading.level !== 'number') throw new Error('제목 단계가 필요하다')
+    }
+    assertObjectArray(doc.sources)
+    for (const source of doc.sources) {
+      assertString(source.label)
+      assertString(source.text)
+    }
+  }
 }
 
 /** disable 문서 D — concept/온디바이스-AI (4키 스텁). id = frontmatter 저작 UUIDv7. */
@@ -304,6 +444,9 @@ export function aWorld(): WorldFixture {
     )
     .build()
 
+  assertSummaryFixture(summary)
+  assertFeedsFixture(feeds)
+  assertBodyFixture(body)
   return { body, feeds, summary }
 }
 

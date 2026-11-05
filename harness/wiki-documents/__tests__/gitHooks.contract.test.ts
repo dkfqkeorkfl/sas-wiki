@@ -5,8 +5,11 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { repoRoot } from '../../test-utils/vitestProbe.ts'
+import { assertObjectRecord, parseObjectJson } from '../../test-utils/payloadBuilders.ts'
 
-const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+const scripts = pkg.scripts
+assertObjectRecord(scripts)
 const commandsOf = (hook: string) =>
   readFileSync(path.join(repoRoot, '.husky', hook), 'utf8')
     .split('\n')
@@ -15,7 +18,7 @@ const commandsOf = (hook: string) =>
 
 describe('git 훅 연결', () => {
   it('prepare가 husky를 설치한다', () => {
-    expect(pkg.scripts.prepare).toBe('husky')
+    expect(scripts.prepare).toBe('husky')
     expect(pkg.devDependencies).toHaveProperty('husky')
   })
   it('pre-commit은 기존 ID 검사를 실행한다', () => {
@@ -55,7 +58,7 @@ describe('실제 pre-push의 순서와 실패 차단', () => {
         timeout: 10000,
         env: {
           ...process.env,
-          PATH: dir + path.delimiter + process.env.PATH,
+          PATH: dir + path.delimiter + String(process.env.PATH),
           GIT_COMMON_DIR: gitDir,
           GIT_DIR: gitDir,
           GIT_INDEX_FILE: path.join(gitDir, 'index'),

@@ -1,5 +1,3 @@
-import path from 'node:path'
-
 import { describe, expect, it } from 'vitest'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
@@ -16,7 +14,8 @@ const SUBJECTS = { chore: 'chore: 제목', feed: 'feed: 제목', legacy: 'cwiki:
 
 /** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
-  return (args: readonly string[]) => (args.includes('show') ? (byHash[args.at(-1)] ?? '') : '')
+  return (args: readonly string[]) =>
+    args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
 }
 
 /** throw 메시지에서 **subject 만** 지운다 — 접두사가 아니라 *그 밖의 모든 것*이 같은지 보기 위해. */
@@ -50,7 +49,7 @@ describe('컨벤션 검사의 접두사 무관성 (FS4 pair)', () => {
     )
     // 앵커(양극성 ①): 실제로 throw 했고 메시지가 비어 있지 않다 — "전부 통과" 구현 배제.
     expect(violating.map((shape) => shape.threw)).toEqual([true, true, true])
-    expect(violating[0].message).toMatch(/컨벤션 위반/)
+    expect(readFirst(violating).message).toMatch(/컨벤션 위반/)
     expect(new Set(violating.map((shape) => shape.message)).size).toBe(1)
 
     // ② M 만(단순 수정) — 셋 다 통과한다. 앵커(양극성 ②): "전부 실패" 구현 배제.
@@ -63,3 +62,4 @@ describe('컨벤션 검사의 접두사 무관성 (FS4 pair)', () => {
     expect(clean.map((shape) => shape.threw)).toEqual([false, false, false])
   })
 })
+import { readFirst } from '../../test-utils/payloadBuilders.ts'

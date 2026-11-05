@@ -10,6 +10,11 @@ import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectedVault, InspectionReportResult } from '../documentIntegrity.ts'
 
 import { createExampleVault } from '../../test-utils/seedExampleVault.ts'
+import {
+  assertObjectRecord,
+  assertString,
+  parseObjectJson,
+} from '../../test-utils/payloadBuilders.ts'
 
 // 결정성: SOURCE_DATE_EPOCH 를 고정해 generatedAt 을 못 박는다(재빌드 byte-identical 의 전제).
 const EPOCH = '1700000000'
@@ -35,7 +40,7 @@ beforeAll(() => {
 
 afterAll(() => {
   if (ctx.first === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = ctx.first
+  else process.env.SOURCE_DATE_EPOCH = String(ctx.first)
   for (const dir of [ctx.vault]) if (dir) rmSync(dir, { force: true, recursive: true })
 })
 
@@ -58,13 +63,17 @@ describe('실 vault ⑧ --out 리포트 파일 쓰기(in-memory 만 검증하면
 
   it('report.jsonPath · report.txtPath 가 실제로 디스크에 쓰인다', () => {
     expect(write.error).toBeNull()
+    assertString(write.jsonPath)
+    assertString(write.txtPath)
     expect(existsSync(write.jsonPath), write.jsonPath).toBe(true)
     expect(existsSync(write.txtPath), write.txtPath).toBe(true)
   })
 
   it('쓰인 json 리포트는 이번 실행의 sourceCommit 을 담는다(빈 파일이 통과하는 것을 막는다)', () => {
-    const written: unknown = JSON.parse(readFileSync(write.jsonPath, 'utf8'))
+    assertString(write.jsonPath)
+    const written = parseObjectJson(readFileSync(write.jsonPath, 'utf8'))
 
+    assertObjectRecord(ctx.result)
     expect(written.sourceCommit).toBe(ctx.result.summary.sourceCommit)
   })
 })

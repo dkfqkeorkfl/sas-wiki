@@ -6,7 +6,9 @@ import { seedCleanVault } from '../../test-utils/pollutedVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 describe('억제 목록의 문서 검사 정책', () => {
   it('존재하지 않는 피드의 억제는 성공을 유지하며 stale 경고를 남긴다', () => {
@@ -19,10 +21,9 @@ describe('억제 목록의 문서 검사 정책', () => {
     )
     const after = inspectVault({ vault, env: 'dev' })
     expect(after.feeds.items).toEqual(before.feeds.items)
+    const reason: unknown = expect.stringMatching(/stale/)
     expect(after.stats.warnings).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ reason: expect.stringMatching(/stale/), sha: '000000000000' }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ reason, sha: '000000000000' })]),
     )
   })
 
