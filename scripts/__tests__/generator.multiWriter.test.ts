@@ -22,6 +22,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce, runGeneratorRace } from '../test-utils/generatorRace.ts'
+import type { GeneratorChildObservation } from '../test-utils/generatorRace.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
@@ -42,7 +43,7 @@ const FEEDS_GENERATOR = {
 }
 const GENERATORS = [SUMMARY_GENERATOR, FEEDS_GENERATOR]
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function seedVault() {
@@ -56,7 +57,7 @@ function seedVault() {
   return vault
 }
 
-const parseStdout = (producer) => {
+const parseStdout: (producer: GeneratorChildObservation) => unknown = (producer) => {
   try {
     return JSON.parse(producer.stdout)
   } catch {

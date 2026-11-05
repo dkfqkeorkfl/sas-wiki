@@ -56,7 +56,7 @@ const ACTIVE_DOC_KEYS = [
 ]
 
 /** active 1(prod 가시) + draft 1(dev/ 폴더) 세계관. */
-function seedMixed(vault) {
+function seedMixed(vault: string) {
   writeDoc(vault, 'company/삼성전자', { id: ID_A, title: '삼성전자', type: 'company' })
   writeDoc(vault, 'dev/실험문서', { id: ID_DRAFT, title: '실험 문서', type: 'concept' })
   commit(vault, 'chore: 삼성전자 + dev 실험문서 생성')

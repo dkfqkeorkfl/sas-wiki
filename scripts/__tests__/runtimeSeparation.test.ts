@@ -11,7 +11,7 @@ import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const originalId = '0192a000-0000-7000-8000-0000000000aa'
 const currentId = '0192b000-0000-7000-8000-0000000000bb'
-const auditCalls = (calls) =>
+const auditCalls = (calls: readonly (readonly string[])[]) =>
   calls.filter(
     (args) =>
       args.includes('blame') ||
@@ -31,11 +31,11 @@ function seedVault({ tampered = false } = {}) {
 }
 
 describe('기능 처리와 문서 감사의 경계', () => {
-  it.each(['dev', 'prod'])(
+  it.each(['dev', 'prod'] as const)(
     '%s summary는 실제 이력을 사용하되 ID를 감사하지 않는다',
     async (env) => {
       const vault = seedVault()
-      const calls = []
+      const calls: (readonly string[])[] = []
       const real = makeGitRunner(vault, { timeoutMs: 30000 })
       try {
         const result = await runSummaryGenerator({

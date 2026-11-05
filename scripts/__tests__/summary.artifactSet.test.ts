@@ -31,11 +31,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runPackageScript } from '../test-utils/artifactKeys.ts'
+import type { Env } from '../lib/cliEnv.ts'
+import type { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts'
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않도록 지연 import 로 붙든다(tdd §7.3).
 //   `rtk` 는 collection error 를 PASS 로 오보고하므로 부재는 **케이스별 명시 실패**여야 한다.
 const generatorModule = await import(new URL('../lib/generator.ts', import.meta.url).href).catch(
-  (error) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
+  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
 )
 const payloadsModule = await import(new URL('../lib/payloads.ts', import.meta.url).href)
 const feedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
@@ -46,9 +48,10 @@ const SUMMARY_CLI = path.join(SCRIPTS_DIR, 'summary.ts')
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 
 /** 산출물 3종의 경로 — **리터럴 조립**이다(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
-const summaryFile = (vault, env) => path.join(vault, 'cache', `summary.${env}.json`)
-const feedsFile = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
-const reportFile = (vault, env) => path.join(vault, 'logs', `summary.report.${env}.json`)
+const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
+const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const reportFile = (vault: string, env: Env) =>
+  path.join(vault, 'logs', `summary.report.${env}.json`)
 
 /** 🔴 v3 P1 · D29(§4.3 ②) — 계약 번호 리셋. 리터럴 복제는 **복제로 유지**한다(규범 A). */
 const SCHEMA_VERSION = 1
@@ -63,10 +66,10 @@ const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 const EPOCH_ZERO = '1970-01-01T00:00:00.000Z'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
-async function generate(options) {
+async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (generatorModule.__loadError !== undefined) {
     throw new Error(
       `[RED] scripts/lib/generator.ts 가 아직 없다 (OQ-P5-1=A · runSummaryGenerator 이동 미구현): ${generatorModule.__loadError}`,
@@ -80,7 +83,11 @@ async function generate(options) {
   return await generatorModule.runSummaryGenerator({ ...options, artifactPath, env })
 }
 
-async function generateFeeds(options) {
+async function generateFeeds(
+  options: Omit<Parameters<typeof runFeedsGenerator>[0], 'artifactPath'> & {
+    artifactPath?: string | undefined
+  },
+) {
   if (generatorModule.__loadError !== undefined) {
     throw new Error(
       `[RED] scripts/lib/generator.ts 가 아직 없다 (runFeedsGenerator 미구현): ${generatorModule.__loadError}`,
@@ -102,8 +109,8 @@ async function generateFeeds(options) {
  */
 const CLI_SPAWN_TIMEOUT_MS = 120_000
 
-/** @param {string} vault 이 spawn 이 실제로 향하는 vault — `safe.directory` 좁힘 대상. */
-function runCli(script, args, vault) {
+/** @param vault 이 spawn 이 실제로 향하는 vault — `safe.directory` 좁힘 대상. */
+function runCli(script: string, args: readonly string[], vault: string) {
   const result = spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8',
     env: {
@@ -131,9 +138,9 @@ function runCli(script, args, vault) {
   return result
 }
 
-const publishSummary = (vault, env = 'dev') =>
+const publishSummary = (vault: string, env: Env = 'dev') =>
   runCli(SUMMARY_CLI, ['--vault', vault, '--env', env, '--out', summaryFile(vault, env)], vault)
-const publishFeeds = (vault, env = 'dev') =>
+const publishFeeds = (vault: string, env: Env = 'dev') =>
   runCli(
     FEEDS_CLI,
     ['--vault', vault, '--env', env, '--count', '200', '--out', feedsFile(vault, env)],
@@ -153,7 +160,7 @@ function seedVault() {
 }
 
 /** 문서 변경을 만든다. */
-function touchDoc(vault, marker) {
+function touchDoc(vault: string, marker: string) {
   writeDoc(vault, REL_B, { body: `## 정의\n\n${marker}\n`, id: ID_B, title: '온디바이스 AI' })
 }
 
@@ -167,12 +174,12 @@ function touchDoc(vault, marker) {
  *   미커밋 저장의 라이브 반영은 D43 이 명시 수용한 손실이므로(§4.10 「승계처 없음」 3형제) 세대를
  *   커밋으로 굴리는 것이 착륙 후 계약과 같은 방향이다.
  */
-function rollGeneration(vault, marker) {
+function rollGeneration(vault: string, marker: string) {
   touchDoc(vault, marker)
   return commit(vault, `chore: ${marker}`)
 }
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED feeds 아티팩트 미발행)', () => {
   // ★ 타임아웃 상향 사유(OQ-P1-2 = c · 전역 상향 금지): Task 7 이 발행 주체를 셋으로 가르면서 이
@@ -260,7 +267,8 @@ describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6 · 🔴RED 
       //   내부 `publishSet` 이 아니라 체인의 `&&` 가 만든다. 그래서 관측을 프로세스 경계로 올리고,
       //   축은 **`sourceCommit`** 으로 옮긴다(§4.10 이 지정한 셋 중 결정적인 것).
       const { vault } = seedVault()
-      const generationOf = (locate) => readJson(locate(vault, 'dev')).sourceCommit
+      const generationOf = (locate: typeof summaryFile) =>
+        readJson(locate(vault, 'dev')).sourceCommit
 
       expect(publishSummary(vault).status).toBe(0)
       expect(publishFeeds(vault).status).toBe(0)

@@ -10,7 +10,7 @@ import {
 } from '../test-utils/pollutedVault.ts'
 
 describe('검증된 정상 입력의 조회', () => {
-  it.each(['dev', 'prod'])('%s의 문서 경로와 실제 피드 참조를 유지한다', async (env) => {
+  it.each(['dev', 'prod'] as const)('%s의 문서 경로와 실제 피드 참조를 유지한다', async (env) => {
     const { vault } = seedCleanVault()
     try {
       const payload = summary(vault, env)

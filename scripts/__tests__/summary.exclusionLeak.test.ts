@@ -31,12 +31,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { walkFeeds } from '../test-utils/walkFeeds.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { BAD_ID, ID_A, ID_B, T1, T2, T3 } from '../test-utils/pollutedVault.ts'
+import type { FeedItem } from '../lib/payloads.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 /** sas-wiki 리포 루트 — `scripts/__tests__` 의 두 단계 위. cwd 무관(import.meta.url 파생). */
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** 실 vault 의 draft 문서를 가리키는 `feed:` 커밋 5건 — prod 에 **하나도** 나와선 안 된다(§2.5 실측). */
 const DRAFT_BACKED_TITLES = [
@@ -50,7 +51,7 @@ const DRAFT_BACKED_TITLES = [
 /** 실 vault 에서 **유일하게** prod 로 나가야 하는 피드 — 참조 문서가 draft 가 아니라 **삭제**됐다. */
 const DELETED_BACKED_TITLE = '폐기예정 메모 관련 소식'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
@@ -93,7 +94,7 @@ describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
  * 전역 config 를 끊으면 `safe.directory` 예외까지 사라져 `git rev-list` 가 *dubious ownership* 로
  * 죽는다 — **테스트가 겨냥한 실패가 아니다**. env 기반 config 로 그 한 줄만 되살린다.
  */
-function withSafeDirectory(run) {
+function withSafeDirectory<T>(run: () => T) {
   const saved = {
     count: process.env.GIT_CONFIG_COUNT,
     key: process.env.GIT_CONFIG_KEY_0,
@@ -111,7 +112,7 @@ function withSafeDirectory(run) {
   }
 }
 
-function restoreEnv(name, value) {
+function restoreEnv(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name]
   else process.env[name] = value
 }

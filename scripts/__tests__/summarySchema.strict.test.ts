@@ -23,7 +23,7 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCHEMA_DIR = path.resolve(HERE, '..', 'schema')
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 describe('P4 배관 — 발행 아티팩트 스키마', () => {
   it('PL8: 스키마가 strict 이고 `env` 가 required 이며 값 domain 이 선언돼 있다', () => {

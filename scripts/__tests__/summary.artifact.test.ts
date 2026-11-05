@@ -31,12 +31,14 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../test-utils/pollutedVault.ts'
+import type { Env } from '../lib/cliEnv.ts'
+import type { runSummaryGenerator } from '../lib/generator.ts'
 
 // P5 · OQ-P5-1=A — runSummaryGenerator 가 CLI 파일(summary.mjs)에서 lib/generator.mjs 로 이동했다.
 //   경로만 바뀐다(§4 원장 ⑬) — 단언·시그니처는 무변경이다.
 const loadedSummary = await import(new URL('../lib/generator.ts', import.meta.url).href)
 
-async function generate(options) {
+async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loadedSummary.runSummaryGenerator !== 'function') {
     throw new Error('[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 없다')
   }
@@ -56,7 +58,7 @@ async function generate(options) {
  * `summary.generator.test.mjs:108` 이 축자로 _"리터럴 조립이다(규범 A) — `artifact.mjs` 의
  * `artifactPath` 를 import 하면 …"_ 라 적고 있다. 약화가 아니라 **관례 복귀**다.
  */
-function artifactPathOf(vaultDir, env) {
+function artifactPathOf(vaultDir: string, env: Env) {
   return path.join(vaultDir, 'cache', `summary.${env}.json`)
 }
 
@@ -82,7 +84,7 @@ const ARTIFACT_KEYS = [
 /** 계약 버전 — **리터럴 1**(v3 P1 · D29 · §4.3 ②). 발행물 3종 + wire 3 페이로드 공용. */
 const SCHEMA_VERSION = 1
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function freshClean() {
@@ -91,7 +93,7 @@ function freshClean() {
   return vault
 }
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 describe('발행 아티팩트 — env 격리 (AR3 · 🔴RED 단일 슬롯)', () => {
   it('AR3: dev·prod 가 **서로 다른 파일**에 공존하고 각자 자기 `env` 를 선언한다', async () => {

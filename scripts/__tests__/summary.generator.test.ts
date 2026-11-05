@@ -39,6 +39,9 @@ import { makeGitRunner } from '../lib/git.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { objectParameterKeys } from '../test-utils/sourceSyntax.ts'
+import type { Env } from '../lib/cliEnv.ts'
+import type { runSummaryGenerator } from '../lib/generator.ts'
+import type { GitRunOptions } from '../lib/git.ts'
 import {
   CONTROL_PATH,
   ID_A,
@@ -50,7 +53,7 @@ import {
 //   경로만 바뀐다(§4 원장 ⑬) — 단언·시그니처는 무변경이다.
 const loaded = await import(new URL('../lib/generator.ts', import.meta.url).href)
 
-function generate(options) {
+function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loaded.runSummaryGenerator !== 'function') {
     throw new Error(
       '[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 아직 없다 (P5 OQ-P5-1=A 미구현)',
@@ -93,7 +96,7 @@ const ENVELOPE_KEYS = [
   'tree',
 ]
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function freshClean() {
@@ -115,8 +118,9 @@ function freshPolluted() {
  * **리터럴 조립이다**(규범 A) — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
-const artifactFile = (vault, env = 'dev') => path.join(vault, 'cache', `summary.${env}.json`)
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const artifactFile = (vault: string, env: Env = 'dev') =>
+  path.join(vault, 'cache', `summary.${env}.json`)
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 // ────────────────────────────────────────────────────────────────────────────
 // GN — 생성기 본체
@@ -172,11 +176,11 @@ describe('runSummaryGenerator — 주입한 runGit 이 실제로 쓰인다 (FR7)
     //   쓰이는(조용히 기본 러너로 되돌아가는) 구현을 잡으려면 **호출을 실제로 계수**해야 한다 —
     //   `generate()` 가 실제로 산출물을 냈다는 앵커만으로는 어느 러너가 불렸는지 구분되지 않는다.
     const vault = freshClean()
-    const calls = []
+    const calls: (readonly string[])[] = []
     // 실제 git 실행은 기본 러너에 위임하므로 생성기가 정상적으로 완주한다(스텁이 아니다). 두 번째
     //   인자(stdin 등 `runGit` 계약의 옵션)도 그대로 넘긴다.
     const real = makeGitRunner(vault)
-    const spyRunGit = (args, options) => {
+    const spyRunGit = (args: readonly string[], options?: GitRunOptions) => {
       calls.push(args)
       return real(args, options)
     }

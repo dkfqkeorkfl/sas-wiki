@@ -32,6 +32,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce } from '../test-utils/generatorRace.ts'
+import type { Env } from '../lib/cliEnv.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
@@ -45,10 +46,10 @@ const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 /** 스키마 위반 억제 목록 — `id` 가 12hex 가 아니다. 리터럴이다. */
 const IGNORE_BROKEN = '[{"id":"not-12hex","when":"nope"}]'
 
-const summaryFile = (vault, env) => path.join(vault, 'cache', `summary.${env}.json`)
-const feedsFile = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
+const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function seedVault() {
@@ -62,14 +63,14 @@ function seedVault() {
   return { feedId: feedSha.slice(0, 12), vault }
 }
 
-const suppressAll = (vault, feedId) =>
+const suppressAll = (vault: string, feedId: string) =>
   writeFileSync(
     path.join(vault, IGNORE_FILE),
     JSON.stringify([{ id: feedId, when: IGNORE_WHEN }]),
     'utf8',
   )
 
-async function buildStatus(vault, env = 'dev') {
+async function buildStatus(vault: string, env: Env = 'dev') {
   try {
     const result = await prebuildArtifacts(vault, env)
     return { exitCode: 0, result, stderr: '' }
@@ -82,8 +83,22 @@ async function buildStatus(vault, env = 'dev') {
   }
 }
 
+interface ArtifactBytes {
+  feeds: string | null
+  summary: string | null
+}
+
+interface Independence {
+  feedId: string
+  first: Awaited<ReturnType<typeof buildStatus>>
+  second: Awaited<ReturnType<typeof buildStatus>>
+  vault: string
+  withIgnore: ArtifactBytes
+  withoutIgnore: ArtifactBytes
+}
+
 /** SU6·SU7 공용 — 억제 없음 / 억제 전량을 각각 발행해 바이트를 뜬다. */
-let independence
+let independence: Independence
 
 beforeAll(async () => {
   const { feedId, vault } = seedVault()
@@ -103,7 +118,7 @@ beforeAll(async () => {
   independence = { feedId, first, second, vault, withIgnore, withoutIgnore }
 }, 300_000)
 
-function readOrNull(file) {
+function readOrNull(file: string) {
   try {
     return readFileSync(file, 'utf8')
   } catch {
@@ -223,7 +238,7 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · �
 })
 
 /** CLI 로 feeds 아티팩트를 발행한다 — `--ignore` 는 **명시 인자**여야 관측이 성립한다(IW6). */
-function publishFeeds(vault, env = 'dev', ignorePath) {
+function publishFeeds(vault: string, env: Env = 'dev', ignorePath?: string) {
   const args = ['--env', env, '--count', '200', '--out', feedsFile(vault, env)]
   if (ignorePath !== undefined) args.push('--ignore', ignorePath)
   return runGeneratorOnce({ args, script: 'feeds.ts', vault })

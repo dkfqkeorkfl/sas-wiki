@@ -10,7 +10,7 @@ describe('기능 처리에서 ID 감사를 분리한다', () => {
     ['삭제 ID 재사용', seedIdReuseVault],
   ])('%s 입력을 전체 감사 호출 없이 처리한다', async (_label, seed) => {
     const { vault } = seed()
-    const calls = []
+    const calls: (readonly string[])[] = []
     const real = makeGitRunner(vault)
     try {
       const { payload } = await runSummaryGenerator({

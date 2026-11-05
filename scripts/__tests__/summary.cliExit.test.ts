@@ -33,6 +33,7 @@ import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
+import type { Env } from '../lib/cliEnv.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
@@ -68,7 +69,7 @@ const ACTIVE_DOC_KEYS = [
  */
 const CLI_SPAWN_TIMEOUT_MS = 120_000
 
-function runCli(script, args, safeDirectory) {
+function runCli(script: string, args: readonly string[], safeDirectory?: string) {
   // `safe.directory` 값은 `'*'`가 아니라 호출이 겨냥하는 vault다. 기존 CLI는 `--vault`에서 유도하고,
   // `--file`만 받는 wiki는 호출자가 별도 인자로 같은 범위를 명시한다. 둘 다 없으면 크게 실패한다.
   const vaultIndex = args.indexOf('--vault')
@@ -101,7 +102,7 @@ function runCli(script, args, safeDirectory) {
   return result
 }
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function freshClean() {
@@ -123,7 +124,8 @@ function freshPolluted() {
  * **리터럴 조립이다**(규범 A) — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
-const artifactFile = (vault, env = 'dev') => path.join(vault, 'cache', `summary.${env}.json`)
+const artifactFile = (vault: string, env: Env = 'dev') =>
+  path.join(vault, 'cache', `summary.${env}.json`)
 // ────────────────────────────────────────────────────────────────────────────
 // XC — 종료코드 6종
 // ────────────────────────────────────────────────────────────────────────────
@@ -254,7 +256,7 @@ describe('stdout 계약 (PC1·PC2)', () => {
 
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout.split('\n').filter((line) => line !== '')).toHaveLength(1)
-    const payload = JSON.parse(result.stdout)
+    const payload: unknown = JSON.parse(result.stdout)
     expect(Array.isArray(payload.docs)).toBe(true)
   })
 
@@ -262,7 +264,7 @@ describe('stdout 계약 (PC1·PC2)', () => {
     const vault = freshClean()
 
     const result = runCli(SUMMARY, ['--vault', vault])
-    const payload = JSON.parse(result.stdout)
+    const payload: unknown = JSON.parse(result.stdout)
 
     expect(payload.docs.length).toBeGreaterThan(0) // 앵커: 빈 배열에서 공허 통과 배제
     expect(Object.keys(payload.docs[0]).toSorted()).toEqual(ACTIVE_DOC_KEYS)
@@ -328,7 +330,7 @@ describe('`--out` / stdout 계약 (OT1~OT4 · 🔴RED(flip) 미구현)', () => {
     expect(result.status, result.stderr).toBe(0)
     // ★ 앵커: 파일 내용이 **파싱 가능한 7키 봉투**다 — 빈 파일을 쓰고 stdout 만 비운 구현을 배제한다.
     expect(existsSync(out)).toBe(true)
-    const payload = JSON.parse(readFileSync(out, 'utf8'))
+    const payload: unknown = JSON.parse(readFileSync(out, 'utf8'))
     expect(Object.keys(payload).toSorted()).toEqual(OUT_ENVELOPE_KEYS)
     expect(payload.docs.length).toBeGreaterThan(0)
 

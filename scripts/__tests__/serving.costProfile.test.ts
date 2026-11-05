@@ -37,6 +37,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
+import type { CliObservation } from '../test-utils/runtimeLoad.ts'
 import { DRIFT_REL, seedControlVault } from '../test-utils/driftedVault.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -69,15 +70,15 @@ const NODE_MODULES = '/node_modules/'
 /** Task 9 가 근절하는 심볼 — 리터럴이다. `ctx.runGit`(티어 개념)은 **남는다**(§4.6 · TR6 경계). */
 const SHALLOW_TIER_SYMBOLS = ['deepDocGate', 'walkFeeds', 'buildWirePayload']
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
-let argumentErrorSummary
-let coldFeeds
-let hitFeeds
-let hitWiki
-let warm
-let warmFeeds
+let argumentErrorSummary: CliObservation
+let coldFeeds: CliObservation
+let hitFeeds: CliObservation
+let hitWiki: CliObservation
+let warm: CliObservation
+let warmFeeds: CliObservation
 
 beforeAll(async () => {
   // 워밍 vault — 드리프트 없는 대조 vault(문서 2건 + 피드 1건). 아티팩트를 먼저 발행해 둔다.
@@ -121,9 +122,9 @@ beforeAll(async () => {
   coldFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: cold.vault })
 }, 420_000)
 
-const countUrls = (observation, fragment) =>
+const countUrls = (observation: CliObservation, fragment: string) =>
   observation.loadedUrls.filter((url) => url.includes(fragment)).length
-const gitVerbs = (observation) =>
+const gitVerbs = (observation: CliObservation) =>
   observation.gitCalls.map((argv) => argv.filter((token) => !token.startsWith('-')).join(' '))
 
 /**
@@ -132,7 +133,7 @@ const gitVerbs = (observation) =>
  * 토큰"을 그대로 verb 로 삼으면 그 값을 verb 로 오인한다(`gitVerbs` 의 문자열 표현이 같은 이유로
  * 이 자리에 못 쓰인다 — 그 주석). `-c` 뒤 토큰은 항상 그 값이므로 함께 건너뛴다.
  */
-function gitVerb(argv) {
+function gitVerb(argv: readonly string[]) {
   let index = 0
   while (index < argv.length) {
     if (argv[index] === '-c') {
@@ -153,7 +154,7 @@ function gitVerb(argv) {
  * 위장돼 있어도(예: `git log --grep rev-list` — 'rev-list' 가 grep 패턴 값일 뿐 verb 가 아니다) 참이
  * 되므로 위치 무관 매칭은 위장에 취약하다 — verb 위치만 본다.
  */
-const verbCount = (observation, verb) =>
+const verbCount = (observation: CliObservation, verb: string) =>
   observation.gitCalls.filter((argv) => gitVerb(argv) === verb).length
 
 /** 프로덕션 소스만 읽어 붙인다(테스트 트리 제외) — 트립와이어가 자기 자신을 물지 않게.
@@ -400,7 +401,7 @@ describe('얕은 티어 근절 게이트 (TR6 · 🔴RED 후행 · Task 9 · CX-
     //     확정한다. 남기기로 하면 이 케이스의 대상에서 **명시적으로 제외**하고 사유를 여기 남긴다.
     const production = productionSources()
     const tests = testSources()
-    const count = (text, token) => text.split(token).length - 1
+    const count = (text: string, token: string) => text.split(token).length - 1
 
     // 앵커: `__tests__` 에는 `walkFeeds` 가 **여전히 있다**(심볼 자체는 살아 있고, 스캐너도 살아 있다).
     expect(count(tests, 'walkFeeds')).toBeGreaterThan(0)
