@@ -378,3 +378,49 @@ describe('readFrontmatterFieldChange — 실패를 삼키지 않는다', () => {
     )
   })
 })
+
+describe('readFrontmatterFieldChange — blame 출력의 filename 계약', () => {
+  const contents = `---\nid: '${X}'\n---\n`
+
+  function blameRunner(porcelain: string) {
+    return (args: readonly string[]) => {
+      if (args.includes('rev-parse')) return 'head\n'
+      if (args.includes('ls-tree')) return `100644 blob abc\t${HBM}\0`
+      if (args.includes('blame')) return porcelain
+      if (args.includes('cat-file')) return contents
+      throw new Error(`예상하지 못한 호출: ${args.join(' ')}`)
+    }
+  }
+
+  it.each(['a'.repeat(40), '0'.repeat(40)])(
+    'filename이 없으면 sha %s도 명시적으로 거절한다',
+    (sha) => {
+      const porcelain = `${sha} 2 2 1\nauthor tester\n\tfilename ${HBM}\n비공개 본문`
+      const readChange = () =>
+        readFrontmatterFieldChange(blameRunner(porcelain), HBM, {
+          contents,
+          pattern: ID_LINE,
+        })
+      expect(readChange).toThrow('git blame --porcelain')
+      expect(readChange).toThrow(HBM)
+      expect(readChange).toThrow(`${sha} 2 2 1`)
+      expect(readChange).not.toThrow('비공개 본문')
+    },
+  )
+
+  it.each(['a'.repeat(40), '0'.repeat(40)])(
+    'filename이 있고 previous가 없으면 sha %s는 정상이다',
+    (sha) => {
+      expect(
+        readFrontmatterFieldChange(
+          blameRunner(`${sha} 2 2 1\nfilename ${HBM}\n\tid: '${X}'`),
+          HBM,
+          {
+            contents,
+            pattern: ID_LINE,
+          },
+        ),
+      ).toEqual([undefined, X])
+    },
+  )
+})

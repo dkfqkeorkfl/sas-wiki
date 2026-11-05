@@ -10,7 +10,7 @@
 import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   isMergeInProgress,
@@ -32,6 +32,19 @@ type IndexCase = [
 const isWikiDoc = underWikiPrefix('wiki/')
 
 describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => {
+  it.each([
+    { name: '누락', header: ':100644 100644 aaaa bbbb' },
+    { name: '빈 문자열', header: ':100644 100644 aaaa bbbb ' },
+  ])('상태 칸이 $name이면 명령과 경로를 담은 오류를 던진다', ({ header }) => {
+    const parse = () =>
+      listStagedDocChanges(() => `${header}\0wiki/tech/HBM.md\0`, {
+        isDocPath: isWikiDoc,
+      })
+    expect(parse).toThrow('git diff --cached --raw -z')
+    expect(parse).toThrow('wiki/tech/HBM.md')
+    expect(parse).toThrow(header)
+  })
+
   it('추가·수정·이동한 문서를 내고, 이동은 이동 전 경로를 함께 낸다. 삭제·범위 밖은 뺀다', () => {
     const vault = initVault()
     try {
@@ -158,6 +171,33 @@ describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => 
 })
 
 describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', () => {
+  function missingTagRunner() {
+    return vi.fn((args: readonly string[]) => {
+      if (args.includes('--stage')) return `100644 ${'a'.repeat(40)} 0\twiki/tech/HBM.md\0`
+      if (args.includes('-v')) return ''
+      if (args.includes('hash-object')) return 'b'.repeat(40)
+      if (args.includes('update-index')) return ''
+      throw new Error(`예상하지 못한 호출: ${args.join(' ')}`)
+    })
+  }
+
+  it('태그가 없으면 ls-files 명령과 경로를 담은 오류를 던진다', () => {
+    const runGit = missingTagRunner()
+    expect(() => {
+      writeStagedFile(runGit, 'wiki/tech/HBM.md', 'content')
+    }).toThrow('git ls-files -v -z 출력의 태그가 없습니다(wiki/tech/HBM.md)')
+  })
+
+  it('태그가 없으면 hash-object와 update-index를 호출하지 않는다', () => {
+    const runGit = missingTagRunner()
+    expect(() => {
+      writeStagedFile(runGit, 'wiki/tech/HBM.md', 'content')
+    }).toThrow()
+    expect(runGit.mock.calls.some(([args]) => args.includes('update-index'))).toBe(false)
+    expect(runGit.mock.calls.some(([args]) => args.includes('hash-object'))).toBe(false)
+    expect(runGit).toHaveBeenCalledTimes(2)
+  })
+
   it('readStagedBytes 는 작업 트리가 달라도 인덱스 내용을 바이트 그대로 돌려준다', () => {
     const vault = initVault()
     try {

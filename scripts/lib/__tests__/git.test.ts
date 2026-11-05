@@ -189,6 +189,17 @@ describe('UTC 표기 — git 버전과 무관하게 `Z` 하나다', () => {
 })
 
 describe('getFileHistory (신설 — 당시 경로)', () => {
+  it.each([
+    { name: '시각 칸 누락', header: 'sha02' },
+    { name: '빈 시각 칸', header: 'sha02\t' },
+    { name: '공백뿐인 시각 칸', header: 'sha02\t   ' },
+  ])('$name는 명령과 경로를 담은 오류다', ({ header }) => {
+    const parse = () => getFileHistory(() => `${header}\n\nM\t${HBM_NOW}\n`, HBM_NOW)
+    expect(parse).toThrow('git log --follow --name-status')
+    expect(parse).toThrow(HBM_NOW)
+    expect(parse).toThrow(header)
+  })
+
   it('--name-status 출력에서 상태와 **당시 경로**를 낸다(rename 은 탭 2개)', () => {
     const history = getFileHistory(() => HBM_LOG, HBM_NOW)
 

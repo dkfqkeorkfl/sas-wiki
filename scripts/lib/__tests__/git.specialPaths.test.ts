@@ -8,6 +8,7 @@ import {
   getCommitDocStatuses,
   getFileHistory,
   makeGitRunner,
+  readFrontmatterFieldChange,
 } from '../git.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import type { RunGit } from '../git.ts'
@@ -95,4 +96,59 @@ it('8진 바이트로 인용된 UTF-8 경로도 복원한다', () => {
   expect(getCommitDocStatuses(() => `A\t${quoted}\n`, 'sha', anyMarkdown)).toEqual([
     { path: 'wiki/한글.md', status: 'A' },
   ])
+})
+
+describe('git — 잘못된 인용 경로를 거절한다', () => {
+  it.each([
+    { name: '알 수 없는 이스케이프', quoted: '"wiki/bad\\q.md"' },
+    { name: '역슬래시에서 잘린 경로', quoted: '"wiki/bad\\' },
+    { name: '마지막 따옴표를 이스케이프한 경로', quoted: '"wiki/bad\\"' },
+    { name: '한 자리 8진 표기', quoted: '"wiki/bad\\1.md"' },
+    { name: '두 자리 8진 표기', quoted: '"wiki/bad\\12.md"' },
+    { name: '8진수가 아닌 마지막 자리', quoted: '"wiki/bad\\128.md"' },
+    { name: '바이트 범위 밖의 8진 표기', quoted: '"wiki/bad\\400.md"' },
+  ])('$name는 명령과 경로를 담은 오류다', ({ quoted }) => {
+    const parse = () => getCommitDocStatuses(() => `A\t${quoted}\n`, 'sha', anyMarkdown)
+    expect(parse).toThrow('git show --name-status')
+    expect(parse).toThrow(quoted)
+  })
+
+  it('잘못된 경로는 삭제 목록과 파일 이력에서도 오류로 전파된다', () => {
+    const deletion = 'abc\nD\t"wiki/bad\\q.md"\n'
+    expect(() => collectDeletedDocEvents(() => deletion, { isDocPath: anyMarkdown })).toThrow(
+      'git log --diff-filter=D --name-status',
+    )
+    expect(() => collectEverDeletedDocPaths(() => deletion, { isDocPath: anyMarkdown })).toThrow(
+      'git log --diff-filter=D --name-status',
+    )
+    expect(() =>
+      getFileHistory(() => 'abc\t2026-01-01T00:00:00Z\nA\t"wiki/bad\\q.md"\n', 'wiki/file.md'),
+    ).toThrow('git log --follow --name-status')
+  })
+
+  it.each(['filename "wiki/bad\\q.md"', 'filename wiki/file.md\nprevious abc "wiki/bad\\q.md"'])(
+    'blame의 잘못된 경로도 오류로 전파된다: %s',
+    (metadata) => {
+      const runGit = (args: readonly string[]) => {
+        if (args.includes('rev-parse')) return 'head\n'
+        if (args.includes('ls-tree')) return 'tracked\0'
+        if (args.includes('blame'))
+          return `0000000000000000000000000000000000000000 2 2 1\n${metadata}\n\tid: value`
+        throw new Error(`예상하지 못한 호출: ${args.join(' ')}`)
+      }
+      expect(() =>
+        readFrontmatterFieldChange(runGit, 'wiki/file.md', {
+          contents: '---\nid: value\n---\n',
+          pattern: /^id\s*:([\s\S]*)$/u,
+        }),
+      ).toThrow('git blame --porcelain')
+    },
+  )
+
+  it('알려진 이스케이프와 완전한 8진 바이트는 원문으로 복원한다', () => {
+    const quoted = '"wiki/\\\"\\\\\\a\\b\\f\\n\\r\\t\\v\\141.md"'
+    expect(getCommitDocStatuses(() => `A\t${quoted}\n`, 'sha', anyMarkdown)).toEqual([
+      { path: 'wiki/"\\\x07\b\f\n\r\t\va.md', status: 'A' },
+    ])
+  })
 })

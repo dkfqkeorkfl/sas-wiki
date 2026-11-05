@@ -102,7 +102,7 @@ export interface FrontmatterFieldChangeOptions {
 export interface StagedDocChange {
   oldPath?: string | undefined
   path: string
-  status: string | undefined
+  status: string
 }
 
 export interface TemporaryIndexOptions {
@@ -116,7 +116,7 @@ export interface GitBlobReference {
 }
 
 export interface GitBlameRecord {
-  path: string | null
+  path: string
   previous: GitBlobReference | null
   sha: string
 }
@@ -258,7 +258,10 @@ export function collectEverDeletedDocPaths(
     const match = STATUS_LINE_RE.exec(line)
     if (match?.[1] !== 'D') continue
     const [, , , rawPaths = ''] = match
-    const filePath = unquoteGitPath(rawPaths.split('\t').at(-1) ?? '')
+    const filePath = unquoteGitPath(
+      rawPaths.split('\t').at(-1) ?? '',
+      'git log --diff-filter=D --name-status',
+    )
     if (!isDocPath(filePath)) continue
     deleted.add(filePath)
   }
@@ -297,7 +300,10 @@ export function collectDeletedDocEvents(
     }
     if (match[1] !== 'D' || sha === null) continue
     const [, , , rawPaths = ''] = match
-    const filePath = unquoteGitPath(rawPaths.split('\t').at(-1) ?? '')
+    const filePath = unquoteGitPath(
+      rawPaths.split('\t').at(-1) ?? '',
+      'git log --diff-filter=D --name-status',
+    )
     if (!isDocPath(filePath)) continue
     events.push({ path: filePath, sha })
   }
@@ -413,7 +419,9 @@ export function getCommitDocStatuses(
     const match = STATUS_LINE_RE.exec(line)
     if (!match) continue
     const [, code = '', , rawPaths = ''] = match
-    const paths = rawPaths.split('\t').map(unquoteGitPath)
+    const paths = rawPaths
+      .split('\t')
+      .map((rawPath) => unquoteGitPath(rawPath, 'git show --name-status'))
     const filePath = paths.at(-1) ?? ''
     if (!isDocPath(filePath)) continue
     const entry: GitDocStatus = { path: filePath, status: code }
@@ -473,7 +481,11 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
     const status = STATUS_LINE_RE.exec(line)
     if (status && header) {
       const [, code = '', , rawPaths = ''] = status
-      const paths = rawPaths.split('\t').map(unquoteGitPath)
+      const paths = rawPaths
+        .split('\t')
+        .map((rawPath) =>
+          unquoteGitPath(rawPath, `git log --follow --name-status (${relFilePath})`),
+        )
       const entry: GitFileHistoryEntry = {
         pathAtCommit: paths.at(-1) ?? '',
         sha: header.sha,
@@ -491,6 +503,11 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
       continue
     }
     const [sha = '', ts] = line.split('\t')
+    if (ts === undefined || ts.trim() === '') {
+      throw new Error(
+        `git log --follow --name-status 출력 헤더에 시각이 없습니다(${relFilePath}): ${line.slice(0, 120)}`,
+      )
+    }
     header = { sha, ts: normalizeUtcOffset(ts) }
   }
   return history
@@ -564,7 +581,7 @@ export function readFrontmatterFieldChange(
     })
   }
 
-  const blamed = parseBlamePorcelain(porcelain)
+  const blamed = parseBlamePorcelain(porcelain, relFilePath)
   // blame 은 줄 글자를 따라간다. 그 줄이 생긴 커밋에서 그 줄이 실제로 쓰이던 값이 아니었다면(같은
   //   키가 뒤에 또 있었거나 frontmatter 밖 본문이었다) 그 뒤 다른 줄을 지우거나 경계를 옮기는 커밋만으로
   //   값이 바뀐 것이다. 그때는 그 커밋에서 실제로 쓰이던 값이 전이다.
@@ -605,11 +622,14 @@ export function listStagedDocChanges(
   ]).split('\0')
   const changes: StagedDocChange[] = []
   for (let index = 0; index < fields.length - 1;) {
-    const [, newMode = '', , , statusField] = (fields[index] ?? '').split(' ')
-    if (statusField === undefined) {
-      throw new TypeError("Cannot read properties of undefined (reading '0')")
+    const record = fields[index] ?? ''
+    const [, newMode = '', , , statusField] = record.split(' ')
+    if (statusField === undefined || statusField === '') {
+      throw new Error(
+        `git diff --cached --raw -z 출력의 상태 칸이 없습니다(${fields[index + 1] ?? ''}): ${record.slice(0, 120)}`,
+      )
     }
-    const status = statusField[0]
+    const status = statusField.charAt(0)
     const paths = fields.slice(index + 1, index + (status === 'R' ? 3 : 2))
     index += 1 + paths.length
     const docPath = paths.at(-1) ?? ''
@@ -665,12 +685,12 @@ export function writeStagedFile(
   //   태그로 읽어 두었다가 다시 건다(`git-ls-files(1)` `-v`: 대문자 S = skip-worktree, 소문자 태그 =
   //   assume-unchanged).
   const tag = runGit(['ls-files', '-v', '-z', '--', `:(literal)${relFilePath}`])[0]
+  if (tag === undefined) {
+    throw new Error(`git ls-files -v -z 출력의 태그가 없습니다(${relFilePath})`)
+  }
   const blob = runGit(['hash-object', '-w', '--stdin'], { input: content }).trim()
   runGit(['update-index', '--cacheinfo', `${mode},${blob},${relFilePath}`])
   if (tag === 'S' || tag === 's') runGit(['update-index', '--skip-worktree', '--', relFilePath])
-  if (tag === undefined) {
-    throw new TypeError("Cannot read properties of undefined (reading 'toUpperCase')")
-  }
   if (tag !== tag.toUpperCase()) runGit(['update-index', '--assume-unchanged', '--', relFilePath])
 }
 
@@ -806,26 +826,43 @@ function readBlob(runGit: RunGitText, rev: string, relFilePath: string | null) {
  *
  * 경로는 `core.quotepath=false` 여도 `"`·`\\`·제어문자가 들어 있으면 C 식으로 따옴표를 친다.
  */
-function parseBlamePorcelain(porcelain: string) {
+function parseBlamePorcelain(porcelain: string, relFilePath: string) {
   const lines = porcelain.split('\n')
   const [firstLine = ''] = lines
   const [sha = ''] = firstLine.split(' ')
-  const result: GitBlameRecord = { path: null, previous: null, sha }
+  let filePath: string | undefined
+  let previous: GitBlobReference | null = null
   for (const line of lines.slice(1)) {
     if (line.startsWith('\t')) break
-    if (line.startsWith('filename ')) result.path = unquoteGitPath(line.slice('filename '.length))
+    if (line.startsWith('filename ')) {
+      filePath = unquoteGitPath(
+        line.slice('filename '.length),
+        `git blame --porcelain (${relFilePath})`,
+      )
+    }
     if (line.startsWith('previous ')) {
       const rest = line.slice('previous '.length)
       const space = rest.indexOf(' ')
-      result.previous = { path: unquoteGitPath(rest.slice(space + 1)), sha: rest.slice(0, space) }
+      previous = {
+        path: unquoteGitPath(rest.slice(space + 1), `git blame --porcelain (${relFilePath})`),
+        sha: rest.slice(0, space),
+      }
     }
   }
-  return result
+  if (filePath === undefined) {
+    throw new Error(
+      `git blame --porcelain 출력에 filename 줄이 없습니다(${relFilePath}): ${firstLine.slice(0, 120)}`,
+    )
+  }
+  return { path: filePath, previous, sha } satisfies GitBlameRecord
 }
 
 /** git 의 C 식 경로 따옴표를 푼다(`quote.c` `unquote_c_style`: `\\a` 류 이스케이프와 3자리 8진 바이트). */
-function unquoteGitPath(text: string) {
+function unquoteGitPath(text: string, command: string) {
   if (!text.startsWith('"')) return text
+  const invalidPath = () =>
+    new Error(`${command} 출력의 인용 경로를 해석할 수 없습니다: ${text.slice(0, 120)}`)
+  if (text.length < 2 || !text.endsWith('"')) throw invalidPath()
   const escapes: Readonly<Record<string, number>> = {
     '"': 0x22,
     '\\': 0x5c,
@@ -846,11 +883,16 @@ function unquoteGitPath(text: string) {
       continue
     }
     const next = text[index + 1]
+    if (index + 1 >= text.length - 1) throw invalidPath()
     if (/[0-3]/u.test(String(next))) {
-      bytes.push(Number.parseInt(text.slice(index + 1, index + 4), 8))
+      const octal = text.slice(index + 1, index + 4)
+      if (!/^[0-3][0-7]{2}$/u.test(octal)) throw invalidPath()
+      bytes.push(Number.parseInt(octal, 8))
       index += 3
     } else {
-      bytes.push(escapes[String(next)] ?? 0)
+      const escaped = escapes[String(next)]
+      if (escaped === undefined) throw invalidPath()
+      bytes.push(escaped)
       index += 1
     }
   }
@@ -867,10 +909,7 @@ function unquoteGitPath(text: string) {
  * 버전에 따라 결과가 다른 글자가 된다. 최신 git 의 표기인 `Z` 로 맞추고, 다른 오프셋(`+09:00` 등)은
  * 커밋한 시간대 그대로 둔다.
  */
-function normalizeUtcOffset(isoDate: string | undefined) {
-  if (isoDate === undefined) {
-    throw new TypeError("Cannot read properties of undefined (reading 'replace')")
-  }
+function normalizeUtcOffset(isoDate: string) {
   return isoDate.replace(/\+00:00$/u, 'Z')
 }
 
