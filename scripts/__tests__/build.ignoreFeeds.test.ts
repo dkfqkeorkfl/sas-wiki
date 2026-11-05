@@ -8,7 +8,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { generatePayloads } from '../test-utils/generatedPayloads.ts'
-import { cleanup, commit, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault } from '../test-utils/tmpGitVault.ts'
 import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 
 interface WikiDocOptions {
@@ -61,15 +61,12 @@ function ignorePath(vault: string) {
 
 let ctx: BuildContext
 let vault: string | null = null
-const outs: string[] = []
 
-/** entries=null → ignore-feeds.json 제거(fail-open), 아니면 기록. 매 호출 새 out 으로 격리 빌드. */
+/** entries=null이면 ignore-feeds.json을 제거하고, 아니면 기록한 뒤 페이로드를 생성한다. */
 async function build(entries: unknown) {
   if (vault === null) throw new Error('빌드할 vault가 준비되지 않았다')
   if (entries === null) rmSync(ignorePath(vault), { force: true })
   else writeFileSync(ignorePath(vault), JSON.stringify(entries), 'utf8')
-  const out = makeOut()
-  outs.push(out)
   return generatePayloads({ env: 'dev', vault })
 }
 
@@ -83,7 +80,7 @@ beforeAll(async () => {
 })
 
 afterAll(() => {
-  cleanup(vault, ...outs)
+  cleanup(vault)
 })
 
 describe('build 배선 — 실존 feed 억제', () => {

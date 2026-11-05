@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { memoizeGitRunner } from '../git.ts'
 import type { SpawnSyncReturns } from 'node:child_process'
-import type { GitBufferOptions, GitFailure, GitRunOptions, GitTextOptions } from '../git.ts'
+import type { GitFailure, GitRunOptions, GitTextOptions } from '../git.ts'
 
 interface MemoFixtureOptions {
   input: string
@@ -16,10 +16,7 @@ interface MemoFixtureOptions {
 type FixtureGitRunner = (args: readonly string[], options?: GitRunOptions) => string
 
 function forwardFixtureRunner(stub: FixtureGitRunner) {
-  function run(args: readonly string[], options?: GitTextOptions): string
-  function run(args: readonly string[], options: GitBufferOptions): Buffer
-  function run(args: readonly string[], options: GitRunOptions): string | Buffer
-  function run(...args: Parameters<FixtureGitRunner>): string | Buffer {
+  function run(...args: Parameters<FixtureGitRunner>) {
     return stub(...args)
   }
   return run

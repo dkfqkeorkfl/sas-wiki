@@ -20,7 +20,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { envEnumError } from './lib/cliEnv.ts'
+import { envEnumError, isEnv } from './lib/cliEnv.ts'
 import { LIVE_WALK_TIMEOUT_MS, isCursorFormat, walkCursorPage } from './lib/feedCursor.ts'
 import {
   checkGitAvailable,
@@ -91,8 +91,7 @@ export function feeds(
 }
 
 function computeFeeds(vault: string, env: string, window: FeedsWindow) {
-  const envError = envEnumError(env)
-  if (env !== 'dev' && env !== 'prod') throw new Error(String(envError))
+  if (!isEnv(env)) throw new Error(String(envEnumError(env)))
   if (window.count !== undefined && !(Number.isSafeInteger(window.count) && window.count >= 1)) {
     throw new Error(
       `feeds() 의 count 는 1 이상의 안전정수여야 합니다: ${JSON.stringify(window.count)}`,
@@ -203,15 +202,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
   //   문구 소유자만 다르다: env 는 `lib/cli-env.mjs`, 나머지는 여기다. **종료는 전부 여기서** 한다
   //   (아래 `.catch` 는 exit 1 이라 던져서는 안 된다).
-  const envError = envEnumError(values.env)
-  if (values.env !== 'dev' && values.env !== 'prod') {
-    fail(String(envError))
+  if (!isEnv(values.env)) {
+    fail(String(envEnumError(values.env)))
     return
   }
 
+  if (values.count === undefined) {
+    fail('--count 는 필수 인자입니다 — 페이지 크기를 명시하세요(예: --count 40).')
+    return
+  }
   const countError = countValueError(values.count)
-  if (countError !== null || values.count === undefined) {
-    fail(String(countError))
+  if (countError !== null) {
+    fail(countError)
     return
   }
 
@@ -273,10 +275,7 @@ const MAX_COUNT = 10_000
  *   통과한다 — 오배선이 관측되지 않는 것이 정확히 D16 이 없애려는 상태다. 그래서 파싱 결과를 다시
  *   문자열로 만들어 **원문과 대조**한다(`plugin.ts` 의 `parseCountParam` 이 이미 그 형태다).
  */
-function countValueError(raw: string | undefined) {
-  if (raw === undefined) {
-    return '--count 는 필수 인자입니다 — 페이지 크기를 명시하세요(예: --count 40).'
-  }
+function countValueError(raw: string) {
   const parsed = Number.parseInt(raw, 10)
   if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
     return `--count 값이 1 이상의 정수가 아닙니다: ${JSON.stringify(raw)}`

@@ -33,9 +33,9 @@ import { describe, expect, it } from 'vitest'
 import { judgeFeedSurvival } from '../feedSurvival.ts'
 import type { FeedSurvivalRef, FeedSurvivalResult } from '../feedSurvival.ts'
 
-interface SurvivalInput {
-  importance: string
-  refs: readonly FeedSurvivalRef[]
+type FeedSurvivalInput = Parameters<typeof judgeFeedSurvival>[0]
+
+interface SurvivalInput extends FeedSurvivalInput {
   env?: string | undefined
 }
 

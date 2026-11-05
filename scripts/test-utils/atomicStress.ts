@@ -53,9 +53,8 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function assertCacheDir(value: unknown): asserts value is string {
-  // 누락 입력도 기존 Node 경로 검증으로 거절한다.
   if (typeof value !== 'string') {
-    Reflect.apply(path.join.bind(path), undefined, [value, 'summary.json'])
+    throw new Error('CACHE_DIR 환경 변수가 필요합니다')
   }
 }
 

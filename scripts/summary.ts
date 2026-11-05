@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// summary **생성기 CLI 껍데기** — 계산은 `lib/generator.mjs`(`runSummaryGenerator`)가 한다.
+// summary **생성기 CLI 껍데기** — 계산은 `lib/generator.ts`(`runSummaryGenerator`)가 한다.
 //
-// ★ OQ-P5-1 = A: `runSummaryGenerator` 는 `lib/generator.mjs` 로 옮겼다(재export 없음). 이 파일은
-//   argv 파싱·exit code·stdout 포맷만 남은 **CLI 껍데기**다 — `feeds.mjs`·`wiki.mjs` 는 이 파일이
-//   아니라 `lib/generator.mjs` 를 직접 문다(CLI 가 CLI 를 물지 않는다).
-//   이 파일의 **정적** import 그래프에도 여전히 파싱·렌더 툴체인이 들어오면 안 된다 — `lib/generator.mjs`
+// `runSummaryGenerator` 는 `lib/generator.ts` 가 소유한다(재export 없음). 이 파일은
+//   argv 파싱·exit code·stdout 포맷만 남은 **CLI 껍데기**다. `feeds.ts`·`wiki.ts` 도
+//   각자의 생성기를 `lib/generator.ts` 에서 직접 부른다(CLI 가 CLI 를 물지 않는다).
+//   이 파일의 **정적** import 그래프에도 여전히 파싱·렌더 툴체인이 들어오면 안 된다 — `lib/generator.ts`
 //   가 재생성 분기에서만 동적으로 열기 때문이다. 이 규칙은 산문이 아니라 인자 오류 실행의 런타임 로드
 //   관측(`serving.costProfile.test.ts` 의 IG1′·IG6′)이 지킨다.
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { envEnumError } from './lib/cliEnv.ts'
+import { envEnumError, isEnv } from './lib/cliEnv.ts'
 import { runSummaryGenerator } from './lib/generator.ts'
 
 import type { Env } from './lib/cliEnv.ts'
@@ -51,11 +51,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 function parseCliArgs(argv: readonly string[]) {
   const options: SummaryCliOptions = { env: 'prod', vault: REPO_ROOT }
   let artifactPathRaw: string | undefined
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
-    if (arg === undefined) {
-      throw new TypeError("Cannot read properties of undefined (reading 'indexOf')")
-    }
+  const args = argv.values()
+  for (const arg of args) {
     // `arg.split('=', 2)` 는 `String.prototype.split` 의 `limit` 인자를 쓴다 — limit 은 "몇 조각을
     //   낼지"가 아니라 "결과 배열에서 몇 개를 **잘라 버릴지**"다(잘린 나머지는 유실, 재합류가 아니다).
     //   그래서 `--out=a=b` 는 `['--out', 'a', 'b']` 중 앞 2개만 남아 `inlineValue` 가 `'a'` 가 되고
@@ -66,9 +63,8 @@ function parseCliArgs(argv: readonly string[]) {
     const inlineValue = eqIndex === -1 ? undefined : arg.slice(eqIndex + 1)
     const readValue = () => {
       if (inlineValue !== undefined) return inlineValue
-      const value = argv[i + 1]
+      const { value } = args.next()
       if (value === undefined) throw new Error(`${arg} 값이 필요합니다`)
-      i += 1
       return value
     }
     if (name === '--vault') {
@@ -77,10 +73,9 @@ function parseCliArgs(argv: readonly string[]) {
     }
     if (name === '--env') {
       const value = readValue()
-      // 문구는 `lib/cli-env.mjs` 가 소유하고, **종료는 여기서** 한다 — 던지면 `main()` 이 받아
+      // 문구는 `lib/cliEnv.ts` 가 소유하고, **종료는 여기서** 한다 — 던지면 `main()` 이 받아
       //   exitCode 2 를 세운다(다른 인자 오류와 같은 경로).
-      const envError = envEnumError(value)
-      if (value !== 'dev' && value !== 'prod') throw new Error(String(envError))
+      if (!isEnv(value)) throw new Error(String(envEnumError(value)))
       options.env = value
       continue
     }

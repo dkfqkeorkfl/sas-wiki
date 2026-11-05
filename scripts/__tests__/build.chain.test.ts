@@ -12,7 +12,6 @@
 //   다른 케이스를 오염시킨다.
 import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -30,10 +29,6 @@ interface ImportOutcome {
 interface ErrnoError {
   code: unknown
 }
-
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const SCRIPTS_DIR = path.resolve(HERE, '..')
-path.resolve(SCRIPTS_DIR, '..')
 
 /** 체인 스텝 순서 — **계약이다**(D3). summary 뒤에 feeds를 생성한다. */
 const CHAIN_ORDER = ['summary', 'feeds']

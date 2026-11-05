@@ -4,6 +4,7 @@ import {
   checkGitAvailable,
   checkHistoryIntegrity,
   GIT_HISTORY_TIMEOUT_MS,
+  isGitFailure,
   makeGitRunner,
   memoizeGitRunner,
 } from './git.ts'
@@ -151,15 +152,11 @@ function readSourceCommit(runGit: RunGitText) {
   try {
     return runGit(['rev-parse', '--verify', '-q', 'HEAD']).trim()
   } catch (error: unknown) {
-    // null·undefined 속성 접근에서 나던 예외의 종류와 메시지를 유지한다.
+    // null·undefined 실패도 기존과 같은 예외 종류로 거절한다.
     if (error === null || error === undefined) {
-      throw new TypeError(`Cannot read properties of ${String(error)} (reading 'status')`)
+      throw new TypeError(`Git 실패의 상태를 읽을 수 없습니다: ${String(error)}`)
     }
     if (isGitFailure(error) && error.status === 1) return null
     throw error
   }
-}
-
-function isGitFailure(error: unknown): error is { status?: unknown } {
-  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }

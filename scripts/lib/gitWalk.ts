@@ -6,6 +6,7 @@ import {
   COMMIT_RECORD_FORMAT,
   collectEverDeletedDocPaths,
   getCommitDocStatuses,
+  isGitFailure,
   makeGitRunner,
   parseCommitRecords,
 } from './git.ts'
@@ -15,7 +16,7 @@ import { extractFrontmatterField } from './parse.ts'
 
 import type { FeedParseStats, ParsedFeedCommit } from './feed.ts'
 import type { FeedSurvivalRef } from './feedSurvival.ts'
-import type { GitCommitRecord, GitDocStatus, GitFailure, RunGitText } from './git.ts'
+import type { GitCommitRecord, GitDocStatus, RunGitText } from './git.ts'
 import type { HeadDocState } from './headState.ts'
 
 export interface FeedWalkOptions {
@@ -339,10 +340,6 @@ function resolveDocRef(
   //   `checkFeedResolution` 이 빌드를 중단시키는 게이트라서, 위키 밖 `.md` 를 건드린 feed 처럼 정상적으로
   //   여기까지 오는 참조를 기록하면 평범한 커밋이 빌드를 죽인다. 기록 대상은 stray 문서 분기 하나뿐이다.
   return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
-}
-
-function isGitFailure(error: unknown): error is GitFailure {
-  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
 /**

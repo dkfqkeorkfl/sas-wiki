@@ -46,10 +46,10 @@
 // ── ★ `--max-count=0` 은 exit 0 + 0줄이다 ───────────────────────────────────────────────────
 //   그래서 D13(stdout 줄 수) 판정에서 **「히스토리 끝」과 구분 불가**다. git 에 넘기는 `--max-count`
 //   은 **항상 ≥ 1**(M8) — 아래 `batchMaxCount` 가 그 하한을 구조적으로 보장한다.
-import { makeGitRunner } from './git.ts'
+import { isEmptyHistory, isGitFailure, makeGitRunner } from './git.ts'
 import { applyIgnoreFeeds } from './ignore.ts'
 
-import type { GitFailure, RunGitText } from './git.ts'
+import type { RunGitText } from './git.ts'
 import type { FeedItemResolver } from './gitWalk.ts'
 import type { IgnoreEntry } from './ignore.ts'
 
@@ -155,12 +155,6 @@ const MAX_BATCHES = 2
  *   ⇒ 전체 조회의 상한은 이 상수가 아니라 **배치 2회(D23)** 와 서버의 `SCRIPT_TIMEOUT_MS` 가 진다.
  */
 export const LIVE_WALK_TIMEOUT_MS = 5000
-
-/**
- * 빈 저장소만 흡수한다 — `git-walk.mjs:135` 의 EMPTY_REPO_TOLERANCE 와 **같은 극성**이다.
- * ★ **무효 커서는 흡수하지 않는다**(D9) — 그 경로는 `resolveCursorCommit` 의 `null` 이 진다.
- */
-const EMPTY_HISTORY_RE = /does not have any commits yet|unknown revision|bad revision/iu
 
 /**
  * D10 ① — 값이 커서 **형식**인가. git 을 부르기 전에 판정하므로 boolean 이다.
@@ -373,17 +367,6 @@ function revParseCommit(
   }
   const objectName = raw.trim()
   return objectName === '' ? null : objectName
-}
-
-function isGitFailure(error: unknown): error is GitFailure {
-  return (typeof error === 'object' && error !== null) || typeof error === 'function'
-}
-
-function isEmptyHistory(error: unknown) {
-  const failure = isGitFailure(error) ? error : undefined
-  const stderr = typeof failure?.stderr === 'string' ? failure.stderr : ''
-  const message = typeof failure?.message === 'string' ? failure.message : ''
-  return EMPTY_HISTORY_RE.test(`${message}\n${stderr}`)
 }
 
 /**

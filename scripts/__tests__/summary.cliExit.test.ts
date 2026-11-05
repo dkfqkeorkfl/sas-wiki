@@ -38,7 +38,6 @@ import type { Env } from '../lib/cliEnv.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
-path.join(SCRIPT_DIR, 'schema')
 const SUMMARY = path.join(SCRIPT_DIR, 'summary.ts')
 const WIKI = path.join(SCRIPT_DIR, 'wiki.ts')
 

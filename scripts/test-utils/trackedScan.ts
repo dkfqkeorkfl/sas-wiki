@@ -14,7 +14,7 @@
 //        **영구 red** 가 된다(실측 33 vs 35). `--exclude-standard` 가 그 경계를 그대로 지킨다 —
 //        상세 근거는 `listTracked` 도크.
 //
-// (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest 기본 include 는 테스트 파일만 잡으므로 test-utils 모듈은 테스트로 수집되지 않는다.
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -64,7 +64,7 @@ function isErrnoError(error: unknown): error is ErrnoError {
 /**
  * 9p 공유 마운트의 소유자 불일치로 git 이 _"detected dubious ownership"_ 로 죽는 것은 **이 스캔이
  * 겨냥한 실패가 아니다.** git 정식 env config(`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`)로 그 한 줄만
- * 되살린다 — `feeds.env-leak.verify.test.mjs:104` 의 `withSafeDirectory` 와 같은 조치를 **프로세스
+ * 되살린다 — `feeds.envLeak.test.ts` 의 `withSafeDirectory` 와 같은 조치를 **프로세스
  * 전역 변이 없이 자식 env 로만** 건다(전역 변이는 병렬 실행 중 다른 스펙과 경합한다).
  *
  * identity(`GIT_AUTHOR_*`)는 여전히 주입하지 않으므로 헤르메틱 규약은 깨지지 않는다.

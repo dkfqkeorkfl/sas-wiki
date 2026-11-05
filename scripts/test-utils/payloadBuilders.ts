@@ -61,7 +61,6 @@ export interface DocRecordsObservation extends DocsObservation, Record<string, u
 }
 
 export function assertDocRecordsPayload(value: unknown): asserts value is DocRecordsObservation {
-  assertObjectRecord(value)
   assertDocsPayload(value)
   assertObjectArray(value.docs)
 }
@@ -71,7 +70,6 @@ export interface ItemRecordsObservation extends ItemsObservation, Record<string,
 }
 
 export function assertItemRecordsPayload(value: unknown): asserts value is ItemRecordsObservation {
-  assertObjectRecord(value)
   assertItemsPayload(value)
   assertObjectArray(value.items)
 }

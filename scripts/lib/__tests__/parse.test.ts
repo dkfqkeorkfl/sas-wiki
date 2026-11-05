@@ -170,9 +170,8 @@ describe('slugifyHeading', () => {
 describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 들여쓰기는 보존한다', () => {
   const tmpDirs: string[] = []
   afterEach(() => {
-    while (tmpDirs.length > 0) {
-      const dir = tmpDirs.pop()
-      if (dir === undefined) throw new Error('정리할 임시 경로가 없다')
+    let dir
+    while ((dir = tmpDirs.pop()) !== undefined) {
       rmSync(dir, { force: true, recursive: true })
     }
   })

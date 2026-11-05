@@ -18,6 +18,10 @@ export type Env = 'dev' | 'prod'
 /** `--env` 로 받을 수 있는 값. 순서가 곧 안내 문구의 순서다. */
 const ALLOWED: readonly unknown[] = ['dev', 'prod'] satisfies readonly Env[]
 
+export function isEnv(value: unknown): value is Env {
+  return ALLOWED.includes(value)
+}
+
 /**
  * 열거에 없는 값이면 **표준 문구**를, 유효하면 `null` 을 돌려준다.
  *
@@ -32,6 +36,6 @@ const ALLOWED: readonly unknown[] = ['dev', 'prod'] satisfies readonly Env[]
  * @returns 거절 사유 문구 · 유효하면 null
  */
 export function envEnumError(value: unknown): string | null {
-  if (ALLOWED.includes(value)) return null
+  if (isEnv(value)) return null
   return `알 수 없는 --env 값: ${JSON.stringify(value)} — ${ALLOWED.join('|')} 만 허용합니다`
 }

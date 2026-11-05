@@ -135,7 +135,7 @@ export function extractFrontmatterField(markdown: string, pattern: RegExp): unkn
   if (!target?.match) return undefined
   const raw = target.match[1]
   if (raw === undefined) {
-    throw new TypeError("Cannot read properties of undefined (reading 'trim')")
+    throw new TypeError('frontmatter 필드 정규식에 값 캡처 그룹이 필요합니다')
   }
   return parseScalar(raw)
 }

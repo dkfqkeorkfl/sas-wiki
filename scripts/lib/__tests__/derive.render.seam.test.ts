@@ -14,17 +14,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
+import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
 
 import type { RunGitText } from '../git.ts'
-import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
 
 interface ParsedDocPatch extends Partial<Parameters<typeof derive>[0][number]> {
   id: string
   relPath: string
-}
-
-function assertActiveDoc(doc: SummaryDoc | undefined): asserts doc is ActiveDoc {
-  if (doc === undefined || !('excerpt' in doc)) throw new Error('활성 문서를 찾지 못했습니다')
 }
 
 const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>

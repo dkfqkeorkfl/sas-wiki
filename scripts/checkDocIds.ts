@@ -185,9 +185,9 @@ function planFill(vaultDir: string, relPath: string, staged: string) {
   // 작업 트리는 일반 파일일 때만 고친다. 없거나 심볼릭 링크 등이면 인덱스만 채운다 — 링크를 따라가
   //   쓰면 링크가 일반 파일로 바뀐다.
   const entry = lstatSync(absPath, { throwIfNoEntry: false })
-  const isFile = entry?.isFile() === true
-  const worktree = isFile ? decodeUtf8(readFileSync(absPath)) : null
-  if (isFile && worktree === null) {
+  const mode = entry?.isFile() ? entry.mode & 0o7777 : undefined
+  const worktree = mode === undefined ? null : decodeUtf8(readFileSync(absPath))
+  if (mode !== undefined && worktree === null) {
     return '작업 트리 파일이 UTF-8 이 아닙니다 — UTF-8 로 저장해 다시 커밋하세요'
   }
   const worktreeId = worktree === null ? undefined : extractFrontmatterField(worktree, DOC_ID_FIELD)
@@ -206,7 +206,7 @@ function planFill(vaultDir: string, relPath: string, staged: string) {
   return {
     absPath,
     id,
-    mode: worktree === null || entry === undefined ? undefined : entry.mode & 0o7777,
+    mode,
     path: relPath,
     staged: nextStaged,
     worktree: nextWorktree,

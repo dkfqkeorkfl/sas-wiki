@@ -11,18 +11,6 @@ import { cleanup, feedCommit, git, initVault, writeDoc } from '../test-utils/tmp
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
-// FP4 전용 본문 — 서로 겹치는 줄이 없어야 `--find-renames` 가 A+D 를 rename 으로 합치지 않는다.
-Array.of(
-  '## 정의',
-  '',
-  '고대역폭 메모리 적층 공정의 열 관리 지표를 다룬다.',
-  '접합부 온도, 열저항, 냉각 유로 설계가 핵심 변수다.',
-  '',
-  '## 배경',
-  '',
-  '적층 단수가 늘수록 중간층 방열 경로가 길어진다.',
-).join('\n')
-
 Array.of(
   '## 개요',
   '',

@@ -38,13 +38,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
 import { callableArity } from '../../test-utils/sourceSyntax.ts'
+import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
-
-import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
-
-function assertActiveDoc(doc: SummaryDoc): asserts doc is ActiveDoc {
-  if (!('excerpt' in doc)) throw new Error('활성 문서가 아닙니다')
-}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..', '..')

@@ -26,6 +26,8 @@ export interface RunGit {
 
 export type RunGitText = (args: readonly string[], options?: GitTextOptions) => string
 
+type GitQuery<Result> = (args: readonly string[], options?: GitRunOptions) => Result
+
 export interface GitRunnerOptions {
   timeoutMs?: number | undefined
   killSignal?: NodeJS.Signals | number | undefined
@@ -121,7 +123,7 @@ export interface GitBlameRecord {
   sha: string
 }
 
-function isGitFailure(error: unknown): error is GitFailure {
+export function isGitFailure(error: unknown): error is GitFailure {
   return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
@@ -769,14 +771,18 @@ export function makeGitRunner(
 export const GIT_HISTORY_TIMEOUT_MS = 600_000
 
 /** 한 실행의 성공 질의만 공유한다. stdin·encoding 차이와 실패는 숨기지 않는다. */
-export function memoizeGitRunner(runGit: RunGit): RunGit {
-  const cache = new Map<string, string | Buffer>()
-  function run(args: readonly string[], options?: GitTextOptions): string
-  function run(args: readonly string[], options: GitBufferOptions): Buffer
-  function run(args: readonly string[], options: GitRunOptions): string | Buffer
-  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer | undefined {
+export function memoizeGitRunner(runGit: RunGit): RunGit
+export function memoizeGitRunner<Result extends string | Buffer>(
+  runGit: (args: readonly string[], options: GitRunOptions) => Result,
+): GitQuery<Result>
+export function memoizeGitRunner<Result extends string | Buffer>(
+  runGit: (args: readonly string[], options: GitRunOptions) => Result,
+): GitQuery<Result> {
+  const cache = new Map<string, Result>()
+  function run(args: readonly string[], options: GitRunOptions = {}) {
     const key = JSON.stringify([args, options.input ?? null, options.encoding ?? null])
-    if (cache.has(key)) return cache.get(key)
+    const cached = cache.get(key)
+    if (cached !== undefined) return cached
     const value = runGit(args, options)
     cache.set(key, value)
     return value
@@ -946,7 +952,7 @@ function isBenignConfigMiss(args: readonly string[], error: unknown) {
  *
  * **범위는 여전히 좁다**: 고장난 러너·권한 오류·잘못된 인자는 그대로 던진다(F-20 의 취지 유지).
  */
-function isEmptyHistory(error: unknown) {
+export function isEmptyHistory(error: unknown): boolean {
   const failure = isGitFailure(error) ? error : undefined
   const message = typeof failure?.message === 'string' ? failure.message : ''
   const stderr = typeof failure?.stderr === 'string' ? failure.stderr : ''

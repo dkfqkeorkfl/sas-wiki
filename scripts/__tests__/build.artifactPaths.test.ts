@@ -35,7 +35,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
 const REPO_GITIGNORE = path.join(REPO_ROOT, '.gitignore')
-path.join(SCRIPTS_DIR, 'schema', 'report.schema.json')
 const PACKAGE_JSON = path.join(REPO_ROOT, 'package.json')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'

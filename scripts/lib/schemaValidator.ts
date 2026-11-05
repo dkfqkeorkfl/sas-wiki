@@ -66,7 +66,7 @@ function isSchemaObject(value: unknown): value is JsonSchema {
 // 신뢰 경계에서 읽은 값의 기존 처리를 보존한다. 참조 대상의 형태는 resolveRef에서 따로 검증한다.
 function readSchema(value: unknown) {
   if (isSchemaObject(value)) return value
-  if (value === null) throw new TypeError("Cannot read properties of null (reading 'type')")
+  if (value === null) throw new Error('스키마는 null일 수 없습니다')
   return {}
 }
 
