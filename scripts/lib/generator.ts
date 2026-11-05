@@ -17,6 +17,40 @@ import { GIT_HISTORY_TIMEOUT_MS, makeGitRunner, memoizeGitRunner } from './git.t
 import { loadIgnoreFeedsAt } from './ignore.ts'
 import { buildFeeds, buildSummary } from './payloads.ts'
 
+import type { Env } from './cliEnv.ts'
+import type { RunGit } from './git.ts'
+import type { FeedsPagePayload, SummaryPayload } from './payloads.ts'
+
+interface SummaryGeneratorInput {
+  artifactPath?: string | undefined
+  env?: Env | undefined
+  runGit?: RunGit | undefined
+  vault: string
+}
+
+interface FeedsGeneratorInput {
+  after?: string | undefined
+  artifactPath: string
+  count?: number | undefined
+  doc?: string | undefined
+  env?: Env | undefined
+  ignore?: string | undefined
+  runGit?: RunGit | undefined
+  vault: string
+}
+
+export interface SummaryGeneratorResult {
+  artifactPath: string | null
+  payload: SummaryPayload
+  sourceCommit: string
+}
+
+export interface FeedsGeneratorResult {
+  artifactPath: string
+  payload: FeedsPagePayload
+  sourceCommit: string
+}
+
 /**
  * summary 산출물을 계산하고, `artifactPath` 가 있을 때만 발행한다.
  *
@@ -28,7 +62,6 @@ import { buildFeeds, buildSummary } from './payloads.ts'
  * 예전 스킵 판정의 교훈 중 살아남는 것은 "모르면 다시 만든다"가 아니라 "모르면 서빙하지 않는다"다.
  * 조회 스크립트는 이제 직접 만들지 않고, 부재·손상 캐시는 fail-loud 로 드러낸다.
  *
- * @param {{ artifactPath?: string, env?: 'dev'|'prod', runGit?: Function, vault: string }} input
  */
 export async function runSummaryGenerator({
   // `--out` 로 들어오는 경로 **덮어쓰기**다. 미지정이면 파일을 쓰지 않는다.
@@ -36,7 +69,7 @@ export async function runSummaryGenerator({
   env = 'prod',
   runGit,
   vault,
-}) {
+}: SummaryGeneratorInput): Promise<SummaryGeneratorResult> {
   const vaultDir = path.resolve(vault)
   const git = memoizeGitRunner(
     runGit ??
@@ -91,8 +124,6 @@ export async function runSummaryGenerator({
  * `after`·`doc` 은 조회 경로와 같은 의미다(커서 다음부터 · 그 문서를 가리키는 항목만). `--out` 은
  * 출력 위치만 바꾸므로 같은 인자를 주면 stdout 응답과 같은 페이지가 파일로 나온다.
  *
- * @param {{ after?: string, artifactPath: string, count?: number, doc?: string,
- *           env?: 'dev'|'prod', ignore?: string, runGit?: Function, vault: string }} input
  */
 export async function runFeedsGenerator({
   after,
@@ -103,7 +134,7 @@ export async function runFeedsGenerator({
   ignore,
   runGit,
   vault,
-}) {
+}: FeedsGeneratorInput): Promise<FeedsGeneratorResult> {
   const vaultDir = path.resolve(vault)
   const git = memoizeGitRunner(
     runGit ??
@@ -152,6 +183,6 @@ export async function runFeedsGenerator({
  * `--ignore <경로>` → 억제 목록 **파일 경로**. 상대 경로는 vault 기준이다(D20).
  * basename 을 버리면 사용자가 지정하지 않은 파일을 조용히 읽게 된다 — 경로를 그대로 보존한다.
  */
-function resolveIgnorePath(vaultDir, ignoreArg) {
+function resolveIgnorePath(vaultDir: string, ignoreArg: string) {
   return path.isAbsolute(ignoreArg) ? ignoreArg : path.join(vaultDir, ignoreArg)
 }

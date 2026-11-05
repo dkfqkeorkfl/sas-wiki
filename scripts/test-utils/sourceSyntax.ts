@@ -166,3 +166,40 @@ export function callableArity(source, name) {
     ),
   }
 }
+
+/** 함수 구현의 단일 객체 구조분해 매개변수에서 입력 키를 읽는다. */
+export function objectParameterKeys(source: string, name: string): string[] {
+  const declarations: ts.FunctionDeclaration[] = []
+  function visit(node: ts.Node): void {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name && node.body !== undefined) {
+      declarations.push(node)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true))
+  if (declarations.length !== 1) {
+    throw new Error(`${name} 구현 선언이 ${declarations.length}개다(1개여야 한다)`)
+  }
+  const [declaration] = declarations
+  const parameters = declaration?.parameters.filter(
+    (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === 'this'),
+  )
+  const [parameter] = parameters ?? []
+  if (
+    parameters?.length !== 1 ||
+    parameter === undefined ||
+    !ts.isObjectBindingPattern(parameter.name)
+  ) {
+    throw new Error(`${name} 의 매개변수가 단일 객체 구조분해가 아니다`)
+  }
+  return parameter.name.elements.map((element) => {
+    const key = element.propertyName ?? element.name
+    if (
+      element.dotDotDotToken !== undefined ||
+      !(ts.isIdentifier(key) || ts.isStringLiteral(key))
+    ) {
+      throw new Error(`${name} 의 매개변수 키를 정적으로 읽을 수 없다: ${element.getText()}`)
+    }
+    return key.text
+  })
+}

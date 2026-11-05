@@ -9,19 +9,42 @@ import {
 } from './git.ts'
 import { WIKI_PREFIX, loadHeadDocState } from './headState.ts'
 
+import type { Env } from './cliEnv.ts'
+import type { DerivedVault } from './derive.ts'
+import type { RunGit, RunGitText } from './git.ts'
+import type { CollectedFeedItems, FeedWalkStats } from './gitWalk.ts'
+import type { HeadDocState } from './headState.ts'
+
+interface ParseVaultOptions {
+  headState?: HeadDocState | undefined
+  runGit?: RunGit | undefined
+}
+
+export interface ParsedVault {
+  context: {
+    derived: DerivedVault
+    headState: HeadDocState
+    runGit: RunGit
+  }
+  stats: FeedWalkStats & { excluded?: HeadDocState['excluded'] | undefined }
+  wire: Pick<DerivedVault, 'bodies' | 'docs' | 'tags' | 'tree'> & {
+    generatedAt: string | undefined
+    items: CollectedFeedItems['items']
+    sourceCommit: string | null
+  }
+}
+
 /**
  * 기능 파싱·렌더·피드 해석의 공통 경로. 문서 감사와 억제 목록 위생 검사는 하네스가 소유한다.
  *
- * @param {string} vaultDir vault 리포 루트(절대경로)
- * @param {'dev'|'prod'} env
- * @param {{ runGit?: Function, headState?: object }} options 한 실행에서 재사용할 처리 상태
- * @returns {{ context: object, stats: object, wire: object }}
+ * @param vaultDir vault 리포 루트(절대경로)
+ * @param options 한 실행에서 재사용할 처리 상태
  */
 export function parseVault(
-  vaultDir,
-  env,
-  { runGit: injectedRunGit, headState: injectedHeadState } = {},
-) {
+  vaultDir: string,
+  env: Env,
+  { runGit: injectedRunGit, headState: injectedHeadState }: ParseVaultOptions = {},
+): ParsedVault {
   // 한 실행에서 반복되는 성공 조회를 공유한다. 이력 도출과 피드 해석이 같은 문서를 조회한다.
   const runGit = memoizeGitRunner(
     injectedRunGit ??
@@ -36,7 +59,13 @@ export function parseVault(
 
   const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env)
   const derived = derive(headState.visibleDocs, runGit, { wikiPrefix: WIKI_PREFIX })
-  const { items, stats } = collectFeedItems(vaultDir, { env, headState, runGit })
+  const {
+    items,
+    stats,
+  }: {
+    items: CollectedFeedItems['items']
+    stats: ParsedVault['stats']
+  } = collectFeedItems(vaultDir, { env, headState, runGit })
   stats.excluded = headState.excluded
 
   return {
@@ -67,7 +96,9 @@ export function parseVault(
 // value` 만 남는다(값도 허용범위도 노출하지 않는 불투명 실패).
 const MAX_DATE_VALUE_MS = 8_640_000_000_000_000
 
-export function deriveGeneratedAt(docs) {
+export function deriveGeneratedAt<T extends object>(
+  docs: readonly (T & { updated?: string | null | undefined })[],
+): string | undefined {
   const epoch = process.env.SOURCE_DATE_EPOCH
   if (epoch) {
     if (!/^\d+$/.test(epoch)) {
@@ -95,7 +126,7 @@ export function deriveGeneratedAt(docs) {
  * 얕은/부분 클론 선제 fail. 얕은 히스토리는 생성 커밋을 잘라 **문서 id 와 피드를 조용히 틀리게 만든다**
  * — 빌드는 exit 0, 스키마는 통과, 화면은 정상 렌더. 데이터만 틀린다. 그래서 여기서 시끄럽게 끊는다.
  */
-export function assertHistoryIntegrity(runGit, vaultDir) {
+export function assertHistoryIntegrity(runGit: RunGitText, vaultDir: string): void {
   const { partialFilter, shallow } = checkHistoryIntegrity(runGit)
   if (shallow) {
     throw new Error(
@@ -116,10 +147,10 @@ export function assertHistoryIntegrity(runGit, vaultDir) {
 /**
  * 커밋이 없는 저장소의 exit 1만 null로 표현한다. 다른 Git 실패는 원인 그대로 전파한다.
  */
-function readSourceCommit(runGit) {
+function readSourceCommit(runGit: RunGitText) {
   try {
     return runGit(['rev-parse', '--verify', '-q', 'HEAD']).trim()
-  } catch (error) {
+  } catch (error: unknown) {
     if (error.status === 1) return null
     throw error
   }

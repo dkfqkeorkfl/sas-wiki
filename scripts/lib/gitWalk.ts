@@ -21,7 +21,8 @@ import type { HeadDocState } from './headState.ts'
 
 export interface FeedWalkOptions {
   env?: Env | undefined
-  headState?: HeadDocState | undefined
+  headState?:
+    Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined
   runGit?: RunGitText | undefined
 }
 
@@ -132,7 +133,8 @@ function buildResolveContext(
   vaultDir: string,
   resolvedRunGit: RunGitText,
   env: Env | undefined,
-  injectedHeadState: HeadDocState | undefined,
+  injectedHeadState:
+    Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined,
 ) {
   // 판정은 **`dev` 만 전량, 그 외는 전부 prod**(fail-closed) — parse-vault.mjs 의 visibleDocs 와
   // 같은 극성이어야 한다. `pathIndex` 는 draft 포함 전 문서로 만들어야 삭제와 draft 배제 사유를 가른다.

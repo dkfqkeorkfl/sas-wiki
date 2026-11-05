@@ -1,3 +1,114 @@
+import type { Env } from './cliEnv.ts'
+import type { Heading } from './parse.ts'
+
+export interface ActiveDoc {
+  aliases: string[]
+  breadcrumb: string[]
+  created: string
+  excerpt: string
+  id: string
+  status: 'active'
+  tags: string[]
+  title: string
+  type: 'concept' | 'company' | 'moc'
+  updated: string
+}
+
+export interface DisableStub {
+  breadcrumb: string[]
+  id: string
+  status: 'disable'
+  title: string
+}
+
+export type SummaryDoc = ActiveDoc | DisableStub
+
+export interface SummaryTreeNode {
+  children: SummaryTreeNode[]
+  docs: string[]
+  path: string
+}
+
+export interface BodySource {
+  label: string
+  text: string
+}
+
+export interface BodyDoc {
+  headings: Heading[]
+  html: string
+  meta: Record<string, unknown>
+  sources: BodySource[]
+}
+
+export interface BodyRecord extends BodyDoc {
+  breadcrumb: string[]
+  status: 'active' | 'disable'
+}
+
+export interface FeedDocRef {
+  id: string
+}
+
+export interface FeedItem {
+  body: string
+  docs: FeedDocRef[]
+  id: string
+  importance: 'normal' | 'highlight' | 'breaking' | 'fix'
+  keywords: string[]
+  title: string
+  ts: string
+}
+
+export interface BodyPayload {
+  docs: Record<string, BodyDoc>
+  schemaVersion: number
+  sourceCommit: string | null
+}
+
+export interface FeedsPayload {
+  env: Env
+  generatedAt: string
+  items: readonly FeedItem[]
+  schemaVersion: number
+  sourceCommit: string | null
+}
+
+export interface FeedsPagePayload extends FeedsPayload {
+  nextCursor: string | null
+}
+
+export interface SummaryPayload {
+  docs: SummaryDoc[]
+  env: Env
+  generatedAt: string
+  schemaVersion: number
+  sourceCommit: string | null
+  tags: Record<string, string[]>
+  tree: readonly SummaryTreeNode[]
+}
+
+interface BodyInput {
+  docs: readonly BodyRecord[]
+  sourceCommit: string | null
+}
+
+interface FeedsInput {
+  env: Env
+  generatedAt: string
+  items: readonly FeedItem[]
+  sourceCommit: string | null
+}
+
+interface SummaryInput {
+  docs: readonly SummaryDoc[]
+  env: Env
+  generatedAt: string
+  sourceCommit: string | null
+  tags: Record<string, string[]>
+  tree: readonly SummaryTreeNode[]
+}
+
 // 3 페이로드 조립 — **wire 경계**다.
 //
 // 투영(projection)이 여기 있는 이유: 파생 단계의 레코드에 본문(html·md)이 섞여 들어와도 부팅
@@ -25,23 +136,33 @@ const ACTIVE_DOC_KEYS = [
   'title',
   'type',
   'updated',
-]
+] as const satisfies readonly (keyof ActiveDoc)[]
 
 /** body.docs[path] — 4키. `md`·`links`·`footnotes`·`excerpt` 는 계약에 없다. */
-const BODY_DOC_KEYS = ['headings', 'html', 'meta', 'sources']
+const BODY_DOC_KEYS = [
+  'headings',
+  'html',
+  'meta',
+  'sources',
+] as const satisfies readonly (keyof BodyDoc)[]
 
 /** disable 스텁 — 4키. 링크를 살려두는 최소 정보만. */
-const DISABLE_STUB_KEYS = ['breadcrumb', 'id', 'status', 'title']
+const DISABLE_STUB_KEYS = [
+  'breadcrumb',
+  'id',
+  'status',
+  'title',
+] as const satisfies readonly (keyof DisableStub)[]
 
 /** `wiki_body.json` — 봉투에 **`generatedAt` 이 없다**(schema/body.schema.json). 키는 active 문서의 path. */
-export function buildBody({ docs, sourceCommit }) {
+export function buildBody({ docs, sourceCommit }: BodyInput): BodyPayload {
   // ★ `Object.create(null)` 방어 심층화(defense-in-depth) — `record.breadcrumb.join('/')` 가
   //   문자열 `"__proto__"` 를 낳으면 일반 `{}` 리터럴에서는 `projected["__proto__"] = value` 가
   //   own 프로퍼티가 아니라 **프로토타입 세터**를 타 `projected` 자신의 프로토타입을 바꾼다(재현됨).
   //   다운스트림 산출물 검증기는 `Object.hasOwn`/`Object.keys` 기반이라 이미 그 상태에 속지 않지만
   //   (own-key 만 본다), 오염 가능한 대입 지점 자체를 없애 그 안전망에만 기대지 않는다.
   //   `Object.create(null)` 은 `__proto__` 를 포함해 모든 키를 순수 own 데이터 프로퍼티로만 받는다.
-  const projected = Object.create(null)
+  const projected: Record<string, BodyDoc> = Object.create(null)
   for (const record of docs) {
     if (record.status === 'disable') continue
     projected[record.breadcrumb.join('/')] = pick(record, BODY_DOC_KEYS)
@@ -67,7 +188,7 @@ export function buildBody({ docs, sourceCommit }) {
  *
  * 담기는 항목은 **이미 걸러진** 것뿐이다(자르는 것은 호출부다 — 여기서 자르면 필터가 조용히 틀어진다).
  */
-export function buildFeeds({ env, generatedAt, items, sourceCommit }) {
+export function buildFeeds({ env, generatedAt, items, sourceCommit }: FeedsInput): FeedsPayload {
   return { env, generatedAt, items, schemaVersion: SCHEMA_VERSION, sourceCommit }
 }
 
@@ -83,7 +204,14 @@ export function buildFeeds({ env, generatedAt, items, sourceCommit }) {
  * `buildBody` 는 `env` 를 스탬프하지 **않는다** — 본문은 발행 아티팩트가 아니라 파생 페이로드다.
  * `buildFeeds` 는 v3 P2(D22)에서 `env` 를 얻었다 — 캐시 최소 검증의 유일한 판별축이기 때문이다.
  */
-export function buildSummary({ docs, env, generatedAt, sourceCommit, tags, tree }) {
+export function buildSummary({
+  docs,
+  env,
+  generatedAt,
+  sourceCommit,
+  tags,
+  tree,
+}: SummaryInput): SummaryPayload {
   return {
     docs: docs.map((doc) =>
       pick(doc, doc.status === 'disable' ? DISABLE_STUB_KEYS : ACTIVE_DOC_KEYS),
@@ -98,8 +226,8 @@ export function buildSummary({ docs, env, generatedAt, sourceCommit, tags, tree 
 }
 
 /** 계약 키만 남긴다. 키 순서는 상수 배열이 정한다 → JSON 직렬화가 결정적이다. */
-function pick(source, keys) {
-  const out = {}
+function pick<T, K extends keyof T>(source: T, keys: readonly K[]) {
+  const out: Partial<Pick<T, K>> = {}
   for (const key of keys) {
     if (source[key] !== undefined) out[key] = source[key]
   }

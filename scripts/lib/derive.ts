@@ -8,19 +8,70 @@ import {
 } from './parse.ts'
 import { renderMarkdownToHtml } from './render.ts'
 
+import type { GitFileCommitDates, RunGitText } from './git.ts'
+import type { HeadDocument } from './headState.ts'
+import type { HeadingWithLine } from './parse.ts'
+import type { BodyRecord, SummaryDoc, SummaryTreeNode } from './payloads.ts'
+
+interface EnrichedDocument extends Pick<
+  HeadDocument,
+  'body' | 'breadcrumb' | 'filePath' | 'frontmatter' | 'relPath'
+> {
+  created: GitFileCommitDates['created']
+  id: unknown
+  updated: GitFileCommitDates['updated']
+}
+
+interface ResolvedDocument extends EnrichedDocument {
+  blockIds: Set<string>
+  headingsWithLines: HeadingWithLine[]
+}
+
+interface AnchorDocument {
+  blockIds: ReadonlySet<string>
+  headingsWithLines: readonly Pick<HeadingWithLine, 'anchor'>[]
+}
+
+interface TargetResolution {
+  ambiguous: boolean
+  candidates?: readonly string[] | undefined
+  path: string | null | undefined
+}
+
+type TargetResolver = (targetRaw: string) => TargetResolution
+
+interface TreeBuilderNode {
+  children: Map<string, TreeBuilderNode>
+  docs: string[]
+  path: string
+}
+
+export interface DerivedVault {
+  bodies: BodyRecord[]
+  docs: SummaryDoc[]
+  pathToDoc: Map<string, ResolvedDocument>
+  resolveTargetPath: TargetResolver
+  tags: Record<string, string[]>
+  tree: SummaryTreeNode[]
+}
+
 /** excerpt 최대 길이(평문 기준). 초과하면 말줄임표 없이 자른다. */
 const EXCERPT_MAX = 160
 const ASCII_LETTER_START = /^[A-Za-z]/
 
-function scriptRank(text) {
+function scriptRank(text: string) {
   return ASCII_LETTER_START.test(text) ? 0 : 1
 }
 
-function compareLocale(a, b) {
+function compareLocale(a: string, b: string) {
   return scriptRank(a) - scriptRank(b) || a.localeCompare(b, 'ko')
 }
 
-export function checkAnchorExists(pathToDoc, targetPath, anchorRaw) {
+export function checkAnchorExists(
+  pathToDoc: ReadonlyMap<string, AnchorDocument>,
+  targetPath: string,
+  anchorRaw: string | null | undefined,
+): boolean {
   if (!anchorRaw) return true
   const targetDoc = pathToDoc.get(targetPath)
   if (!targetDoc) return false
@@ -42,7 +93,14 @@ export function checkAnchorExists(pathToDoc, targetPath, anchorRaw) {
  * 전체 감사를 수행하지 않는다. 하네스의 검사 경로에서는 감사한 제외 목록을 먼저 반영한다.
  * 운영 산출물에 사용할 입력의 유효성은 생성 전에 실행하는 문서 집행 테스트로 확인한다.
  */
-export function derive(parsedDocs, runGit, { wikiPrefix }) {
+export function derive(
+  parsedDocs: readonly Pick<
+    HeadDocument,
+    'body' | 'breadcrumb' | 'filePath' | 'frontmatter' | 'relPath'
+  >[],
+  runGit: RunGitText,
+  { wikiPrefix }: { wikiPrefix: string },
+): DerivedVault {
   const enriched = parsedDocs.map((parsed) => {
     const relFilePath = `${wikiPrefix}${parsed.relPath}.md`
     const dates = getFileCommitDates(runGit, relFilePath)
@@ -57,7 +115,7 @@ export function derive(parsedDocs, runGit, { wikiPrefix }) {
     }
   })
 
-  const pathToDoc = new Map()
+  const pathToDoc = new Map<string, ResolvedDocument>()
   for (const doc of enriched) {
     pathToDoc.set(doc.relPath, {
       ...doc,
@@ -67,9 +125,9 @@ export function derive(parsedDocs, runGit, { wikiPrefix }) {
   }
   const resolveTargetPath = makeTargetResolver(pathToDoc)
 
-  const bodies = []
-  const docs = []
-  const tags = new Map()
+  const bodies: BodyRecord[] = []
+  const docs: SummaryDoc[] = []
+  const tags = new Map<string, string[]>()
 
   for (const doc of enriched) {
     if (doc.frontmatter.status === 'disable') {
@@ -125,8 +183,8 @@ export function derive(parsedDocs, runGit, { wikiPrefix }) {
   }
 }
 
-function buildBasenameIndex(pathToDoc) {
-  const basenameIndex = new Map()
+function buildBasenameIndex(pathToDoc: ReadonlyMap<string, unknown>) {
+  const basenameIndex = new Map<string | undefined, string[]>()
   for (const relPath of pathToDoc.keys()) {
     const base = relPath.split('/').pop()
     if (!basenameIndex.has(base)) basenameIndex.set(base, [])
@@ -136,14 +194,15 @@ function buildBasenameIndex(pathToDoc) {
 }
 
 /** 폴더 트리 — 노드 키는 누적 경로(`company/반도체`), 문서는 **id 배열**. 최상위가 배열이다. */
-function buildTree(activeDocs) {
+function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'breadcrumb'>[]) {
   const idToTitle = new Map(activeDocs.map((doc) => [doc.id, doc.title]))
-  const byTitle = (a, b) => compareLocale(idToTitle.get(a) ?? '', idToTitle.get(b) ?? '')
-  const nodeName = (path) => path.split('/').at(-1) ?? path
-  const byPath = (a, b) =>
+  const byTitle = (a: string, b: string) =>
+    compareLocale(idToTitle.get(a) ?? '', idToTitle.get(b) ?? '')
+  const nodeName = (path: string) => path.split('/').at(-1) ?? path
+  const byPath = (a: Pick<SummaryTreeNode, 'path'>, b: Pick<SummaryTreeNode, 'path'>) =>
     scriptRank(nodeName(a.path)) - scriptRank(nodeName(b.path)) || compareLocale(a.path, b.path)
 
-  const root = { children: new Map(), docs: [], path: '' }
+  const root: TreeBuilderNode = { children: new Map(), docs: [], path: '' }
   let hasRootDocs = false
 
   for (const doc of activeDocs) {
@@ -164,7 +223,7 @@ function buildTree(activeDocs) {
     node.docs.push(doc.id)
   }
 
-  function toArray(node) {
+  function toArray(node: TreeBuilderNode): SummaryTreeNode {
     return {
       children: [...node.children.values()].map(toArray).toSorted(byPath),
       docs: node.docs.toSorted(byTitle),
@@ -182,7 +241,7 @@ function buildTree(activeDocs) {
  * HTML 이 아니다(`<`·`&` 를 이스케이프하지 않는다) — 소비 측이 텍스트 노드로 렌더한다.
  * heading 라인은 건너뛴다(vault 문서는 `## 정의` 로 시작한다).
  */
-function deriveExcerpt(body) {
+function deriveExcerpt(body: string) {
   const block = []
   for (const rawLine of body.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -198,9 +257,9 @@ function deriveExcerpt(body) {
   return stripMarkdown(block.join('\n')).slice(0, EXCERPT_MAX)
 }
 
-function makeTargetResolver(pathToDoc) {
+function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
   const basenameIndex = buildBasenameIndex(pathToDoc)
-  return (targetRaw) => {
+  return (targetRaw: string) => {
     if (pathToDoc.has(targetRaw)) return { ambiguous: false, path: targetRaw }
     const candidates = basenameIndex.get(targetRaw) || []
     if (candidates.length === 1) return { ambiguous: false, path: candidates[0] }
@@ -217,8 +276,12 @@ function makeTargetResolver(pathToDoc) {
  * 동명충돌은 검증에서 계속 선차단하고, 미해결 문서·앵커는 `--deadlinks` 심각도에 따라 런타임에
  * 도달할 수 있다.
  */
-function makeWikilinkResolver(pathToDoc, resolveTargetPath, selfPath) {
-  return (target, _anchor) => {
+function makeWikilinkResolver(
+  pathToDoc: ReadonlyMap<string, unknown>,
+  resolveTargetPath: TargetResolver,
+  selfPath: string,
+) {
+  return (target: string | null | undefined, _anchor: string | undefined) => {
     const targetRaw = (target || '').trim()
     if (targetRaw === '') return { exists: pathToDoc.has(selfPath), path: selfPath }
     const resolved = resolveTargetPath(targetRaw)
@@ -228,7 +291,7 @@ function makeWikilinkResolver(pathToDoc, resolveTargetPath, selfPath) {
 }
 
 /** 마크다운 마커 제거 — 불릿 · 위키링크(표시 ?? 대상) · 각주 마커 · 강조 · 인라인 코드. */
-function stripMarkdown(text) {
+function stripMarkdown(text: string) {
   // 닫는 구분자로 나눠 미종료 꼬리는 탐색하지 않는다. 각 절도 256자로 제한해 되추적 범위를 고정한다.
   const parts = text.replaceAll(/^[-*]\s+/gm, '').split(']]')
   return parts
@@ -237,7 +300,12 @@ function stripMarkdown(text) {
         ? part
         : `${part}]]`.replaceAll(
             /\[\[([^\]|#]{1,256})?(?:#([^\]|]{1,256}))?(?:\|([^\]]{1,256}))?\]\]/g,
-            (_, target, anchor, display) => (display || target || anchor || '').trim(),
+            (
+              _: string,
+              target: string | undefined,
+              anchor: string | undefined,
+              display: string | undefined,
+            ) => (display || target || anchor || '').trim(),
           ),
     )
     .join('')

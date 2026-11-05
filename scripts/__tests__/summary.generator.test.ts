@@ -38,6 +38,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { makeGitRunner } from '../lib/git.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
+import { objectParameterKeys } from '../test-utils/sourceSyntax.ts'
 import {
   CONTROL_PATH,
   ID_A,
@@ -339,22 +340,13 @@ describe('항상 생성한다 (RG1~RG3 · 🔴RED 미구현)', () => {
     // `generator.mjs:42-45` 가 이미 세운 규범 — 본문에서 안 쓰는 구조분해 인자를 남기면 "이 함수가
     //   임계를 강제한다" 는 **거짓 인상**만 준다. 스킵 블록이 사라지면 `force` 가 정확히 그 형태가 된다.
     const source = readFileSync(path.resolve(HERE, '..', 'lib', 'generator.ts'), 'utf8')
-    const startToken = 'export async function runSummaryGenerator({'
-    const startIndex = source.indexOf(startToken)
-    // ★ 시작 토큰을 못 찾으면 `slice(-1, …)` 이 우연히 빈 문자열을 낼 때가 많지만 그건 계약이
-    //   아니다 — 종료 토큰이 시작 자리보다 뒤에서 다른 함수에 우연히 걸리면 비어 있지 않은 엉뚱한
-    //   구간이 나올 수 있다(포맷 변경에 조용히 어긋난다). "못 찾았다" 자체를 여기서 즉시 red 로
-    //   만들어 원인을 지목한다(빈 결과가 통과가 되지 않게 한다).
-    expect(startIndex, `시그니처 시작 토큰을 찾지 못했다: ${startToken}`).not.toBe(-1)
-    const endIndex = source.indexOf('}) {', startIndex)
-    expect(endIndex, '시그니처 종료 토큰(}) {)을 찾지 못했다').not.toBe(-1)
-    const signature = source.slice(startIndex, endIndex)
+    const keys = objectParameterKeys(source, 'runSummaryGenerator')
 
-    // 앵커: 시그니처 구간을 **실제로 찾았고** 살아남는 파라미터가 그 안에 있다(빈 문자열 통과 배제).
-    expect(signature.length).toBeGreaterThan(0)
-    expect(signature).toContain('vault')
-    expect(signature).toContain('env')
+    // 실제 입력 키가 있어야 부재 단언이 빈 결과로 통과하지 않는다.
+    expect(keys.length).toBeGreaterThan(0)
+    expect(keys).toContain('vault')
+    expect(keys).toContain('env')
 
-    expect(signature).not.toMatch(/\bforce\b/u)
+    expect(keys).not.toContain('force')
   })
 })

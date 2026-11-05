@@ -13,6 +13,25 @@ import path from 'node:path'
 
 import { SCHEMA_VERSION } from './payloads.ts'
 
+import type { Env } from './cliEnv.ts'
+
+interface ArtifactInput {
+  expect: { env: string; schemaVersion: number }
+  path: string
+}
+
+interface FreshArtifact {
+  fresh: true
+  payload: unknown
+}
+
+interface StaleArtifact {
+  fresh: false
+  reason: string
+}
+
+export type ArtifactReadResult = FreshArtifact | StaleArtifact
+
 export { SCHEMA_VERSION }
 
 /**
@@ -26,12 +45,12 @@ export { SCHEMA_VERSION }
  * 신규 적대적 테스트(`artifact.feeds.test.mjs`)는 호출자를 우회해 이 함수를 직접 겨냥하므로 그
  * 테스트의 red→green 관측이 이 가드의 존재에 의존한다.
  *
- * @param {string} target `path.resolve`/`path.join` 을 거친 후보 절대경로
- * @param {string} boundary 허용 루트(`path.resolve`/`path.join` 을 거친 절대경로)
- * @param {string} label 오류 메시지에 실을 인자 이름
- * @param {unknown} value 오류 메시지에 실을 원본 값(진단용 — 신뢰 데이터가 아니므로 `JSON.stringify`)
+ * @param target `path.resolve`/`path.join` 을 거친 후보 절대경로
+ * @param boundary 허용 루트(`path.resolve`/`path.join` 을 거친 절대경로)
+ * @param label 오류 메시지에 실을 인자 이름
+ * @param value 오류 메시지에 실을 원본 값(진단용 — 신뢰 데이터가 아니므로 `JSON.stringify`)
  */
-function assertWithinBoundary(target, boundary, label, value) {
+function assertWithinBoundary(target: string, boundary: string, label: string, value: unknown) {
   if (target !== boundary && !target.startsWith(`${boundary}${path.sep}`)) {
     throw new Error(
       `${label} 값이 허용 경로(${boundary}) 밖으로 벗어납니다: ${label}=${JSON.stringify(value)}`,
@@ -50,11 +69,10 @@ function assertWithinBoundary(target, boundary, label, value) {
  * 서로를 덮어쓴다. `cache/` 하위라는 자리는 같다 — 원자 쓰기 규율
  * (`writeFileAtomic`)과 `.gitignore` 경계를 그대로 물려받기 위해서다.
  *
- * @param {string} vaultDir vault 리포 루트
- * @param {'dev'|'prod'} env
- * @returns {string} 절대 경로
+ * @param vaultDir vault 리포 루트
+ * @returns 절대 경로
  */
-export function feedsArtifactPath(vaultDir, env) {
+export function feedsArtifactPath(vaultDir: string, env: Env): string {
   const cacheDir = path.join(path.resolve(vaultDir), 'cache')
   const target = path.join(cacheDir, `feeds.${env}.json`)
   assertWithinBoundary(target, cacheDir, 'env', env)
@@ -65,12 +83,10 @@ export function feedsArtifactPath(vaultDir, env) {
  * 리포트(관측 채널)의 경로 — **env 별로 갈린다**(F-29). 예전엔 `logs/summary.report.{json,txt}`
  * 단일 슬롯이라 dev·prod 교대 실행이 서로의 리포트를 덮어썼다.
  *
- * @param {string} vaultDir vault 리포 루트
- * @param {'dev'|'prod'} env
- * @param {'json'|'txt'} ext
- * @returns {string} 절대 경로
+ * @param vaultDir vault 리포 루트
+ * @returns 절대 경로
  */
-export function reportPath(vaultDir, env, ext) {
+export function reportPath(vaultDir: string, env: Env, ext: 'json' | 'txt'): string {
   const logsDir = path.join(path.resolve(vaultDir), 'logs')
   const target = path.join(logsDir, `summary.report.${env}.${ext}`)
   assertWithinBoundary(target, logsDir, 'env/ext', `${env}/${ext}`)
@@ -98,18 +114,19 @@ export function reportPath(vaultDir, env, ext) {
  * ★ 미지 버전을 throw 가 아니라 stale 로 접는 것도 계약이다. hard-fail 로 만들면 옛 파일 하나가
  *   dev 를 통째로 죽이는데, 그 파일은 **다시 만들면 그만인 파생 데이터**다.
  *
- * @param {{ expect: { env: string, schemaVersion: number }, path: string }} input
- * @returns {{ fresh: true, payload: object } | { fresh: false, reason: string }}
  */
-export function readArtifact({ expect: expected, path: artifactFile }) {
-  let raw
+export function readArtifact({
+  expect: expected,
+  path: artifactFile,
+}: ArtifactInput): ArtifactReadResult {
+  let raw: string
   try {
     raw = fs.readFileSync(artifactFile, 'utf8')
-  } catch (error) {
+  } catch (error: unknown) {
     return stale(error?.code === 'ENOENT' ? 'missing' : 'unreadable')
   }
 
-  let payload
+  let payload: unknown
   try {
     payload = JSON.parse(raw)
   } catch {
@@ -126,6 +143,6 @@ export function readArtifact({ expect: expected, path: artifactFile }) {
 }
 
 /** stale 은 본문을 흘리지 않는다 — 검증에 실패한 값이 호출부로 새면 불신이 무의미해진다. */
-function stale(reason) {
-  return { fresh: false, reason }
+function stale(reason: string) {
+  return { fresh: false as const, reason }
 }

@@ -17,11 +17,13 @@ import path from 'node:path'
 import { parseVault } from './parseVault.ts'
 import { buildSummary } from './payloads.ts'
 
+import type { Env } from './cliEnv.ts'
+import type { SummaryPayload } from './payloads.ts'
+
 /**
- * @param {string} vault git vault repository root — **기본값을 흡수하지 않는다**(순수 함수 격리 불변식).
- * @param {'dev'|'prod'} env
+ * @param vault git vault repository root — **기본값을 흡수하지 않는다**(순수 함수 격리 불변식).
  */
-export function summary(vault, env = 'prod') {
+export function summary(vault: string, env: Env = 'prod'): SummaryPayload {
   const vaultDir = path.resolve(vault)
   const payload = parseVault(vaultDir, env).wire
   return buildSummary({
