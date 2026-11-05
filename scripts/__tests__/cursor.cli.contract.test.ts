@@ -38,6 +38,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
 import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
 import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
+import type { FeedsPagePayload } from '../lib/payloads.ts'
+import type { FeedVault } from '../test-utils/cursorVault.ts'
+import type * as CursorModule from '../lib/feedCursor.ts'
 import {
   initTinyRepo,
   makeRealGitRunner,
@@ -84,11 +87,19 @@ const BAD_COUNTS = ['abc', '0', '-5', '1.9', '5e2', ' 7', '0x10', '', 'Infinity'
 /** pair 앵커 — 정상값은 통과해야 한다("전부 거부" 구현 배제). */
 const GOOD_COUNTS = ['1', '5', '200']
 
-const tmps = []
+interface SpawnFailure extends NodeJS.ErrnoException {
+  status?: number | null | undefined
+}
+
+interface CursorLoadFailure {
+  __loadError: string
+}
+
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /** 공용 vault — feed 커밋 4건. 케이스마다 다시 시딩하면 파일 전체가 분 단위로 늘어난다. */
-let base
+let base: FeedVault
 beforeAll(() => {
   base = seedFeedVault({ feedCount: 4 })
   tmps.push(base.vault)
@@ -111,7 +122,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
   //   전체 목록이 되어 같은 인자의 두 출력이 어긋난다.
   // `generatedAt` 만 비교에서 뺀다 — 층이 다른 값이다: 파일의 것은 vault 전체의 `max(doc.updated)`(summary
   //   아티팩트와 같은 세대 표지)이고, stdout 의 것은 필터·억제를 거친 응답 항목 ts 의 max 다.
-  const withoutGeneratedAt = ({ generatedAt: _generatedAt, ...page }) => page
+  const withoutGeneratedAt = ({ generatedAt: _generatedAt, ...page }: FeedsPagePayload) => page
 
   it('`--after` 를 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
@@ -123,7 +134,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
     const out = 'cache/after.json'
     const result = runFeedsCli(base.vault, { after, count: 200, out, timeoutMs: CLI_TIMEOUT_MS })
     expect(result.status).toBe(0)
-    const written = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
+    const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
     expect(withoutGeneratedAt(written)).toEqual(withoutGeneratedAt(live))
   })
 
@@ -148,7 +159,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
       timeoutMs: CLI_TIMEOUT_MS,
     })
     expect(result.status).toBe(0)
-    const written = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
+    const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
     expect(withoutGeneratedAt(written)).toEqual(withoutGeneratedAt(live))
   })
 
@@ -235,7 +246,7 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
       //   「피드 끝」으로 오인된다. 정상 arm 이 **items 를 실제로 낸다**는 것으로 그 형태를 가른다.
       const healthy = runFeedsCli(base.vault, { after: base.feedIds[0], count: 2, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
       expect(healthy.status, healthy.stderr).toBe(0)
-      const page = JSON.parse(healthy.stdout)
+      const page: unknown = JSON.parse(healthy.stdout)
       expect(Array.isArray(page.items)).toBe(true)
       expect(page.items.length, '정상 커서인데 0건이다 — 「끝」과 구분되지 않는다').toBeGreaterThan(
         0,
@@ -259,9 +270,9 @@ describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
       // prettier-ignore
       // ★★ **실 vault 변형 절대 금지.** 12-hex 태그는 그 리포의 모든 축약 해석을 오염시킨다
       //   (실측: `rev-list` 가 _"refname is ambiguous"_ 경고와 함께 **태그 커밋**을 쓴다). tmp 리포에서만.
-      const module = await import(new URL('../lib/feedCursor.ts', import.meta.url).href).then(
+      const module: typeof CursorModule | CursorLoadFailure = await import(new URL('../lib/feedCursor.ts', import.meta.url).href).then(
       (loaded) => loaded,
-      (error) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
+      (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
     )
       expect(module.__loadError, 'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)').toBeUndefined()
       expect(typeof module.isCursorFormat).toBe('function')
@@ -475,7 +486,7 @@ describe('빈 저장소 관용', () => {
     //   `git rev-parse --verify --quiet` 는 실패 **사유를 stderr 에 남기지 않는다**(git 문서:
     //   "instead exit with non-zero status silently"). 그래서 문구 대조만으로는 이 상태를 원리적으로
     //   식별할 수 없고, 흡수 분기가 도달 불가가 된 채 사유 없는 예외가 올라왔다.
-    const walkCursorPage = await loadCursor()
+    const walkCursorPage: typeof CursorModule.walkCursorPage = await loadCursor()
     const empty = initVault() // git init 만 — 커밋 0건
     tmps.push(empty)
 
@@ -488,7 +499,7 @@ describe('빈 저장소 관용', () => {
   it('앵커: git 저장소가 아닌 경로는 여전히 던진다', async () => {
     // 위 흡수가 「비0 종료는 전부 빈 페이지」로 넓어지면 진짜 고장(권한·손상·경로 오류)이 조용히
     //   "피드 끝" 으로 둔갑한다 — 그 방향을 이 앵커가 막는다. 이쪽은 git 이 사유를 말한다.
-    const walkCursorPage = await loadCursor()
+    const walkCursorPage: typeof CursorModule.walkCursorPage = await loadCursor()
     const notARepo = makeOut()
     tmps.push(notARepo)
 
@@ -499,9 +510,9 @@ describe('빈 저장소 관용', () => {
     // 위 앵커와 **다른 축**이다. 저쪽은 git 이 사유를 말하므로 침묵 판정만으로도 걸러지지만, 이쪽은
     //   git 실행 자체가 안 된 경우(미설치·권한)라 **사유도 침묵**이다. 침묵만 보고 흡수하면 이
     //   실패가 "커밋 0건" 으로 둔갑해 피드가 통째로 빈 채 exit 0 이 된다.
-    const walkCursorPage = await loadCursor()
+    const walkCursorPage: typeof CursorModule.walkCursorPage = await loadCursor()
     const spawnFailure = () => {
-      const error = new Error('spawn git ENOENT')
+      const error: SpawnFailure = new Error('spawn git ENOENT')
       error.code = 'ENOENT'
       error.status = null // 프로세스가 시작되지 못했다 — 종료코드 자체가 없다
       throw error
@@ -533,7 +544,7 @@ describe('진단 마스킹 — spawnEnv 가 진단 메시지로 새지 않는다
     }
 
     // `--after` 형식 위반은 git 을 부르기 전에 exit 2 로 거부된다(D10 ①) — 결정적이고 빠르다.
-    let thrown
+    let thrown: unknown
     try {
       readFeedPage(base.vault, { after: 'not-a-valid-cursor', count: 1, spawnEnv })
     } catch (error) {

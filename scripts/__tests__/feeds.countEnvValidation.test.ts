@@ -21,12 +21,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runFeedsCli, seedFeedVault } from '../test-utils/cursorVault.ts'
+import type * as FeedsModule from '../feeds.ts'
 
-const { feeds } = await import(new URL('../feeds.ts', import.meta.url).href)
+const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
 const ID_DOC = '0192f000-0000-7000-8000-0000000000f1'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /** HEAD 가 있는(커밋 1건) vault — `feed:` 접두 커밋은 없다(= 피드 0건 상태). */

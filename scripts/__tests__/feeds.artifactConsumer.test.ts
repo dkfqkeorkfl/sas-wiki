@@ -42,11 +42,15 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
+import type { Env } from '../lib/cliEnv.ts'
+import type { FeedsPayload } from '../lib/payloads.ts'
+import type * as CursorModule from '../lib/feedCursor.ts'
+import type * as FeedsModule from '../feeds.ts'
 
-const feedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const feedsModule: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
 /** feeds 아티팩트 경로 — **리터럴 조립**(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
-const feedsFile = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 
 const FEEDS_SOURCE = new URL('../feeds.ts', import.meta.url)
 const FEED_CURSOR_SOURCE = new URL('../lib/feedCursor.ts', import.meta.url)
@@ -60,7 +64,7 @@ const TITLE_NEW = '최신 소식'
 const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function feedsFn() {
@@ -95,13 +99,13 @@ function seedTwoFeeds() {
   return { newFeedId: newSha.slice(0, 12), oldFeedId: oldSha.slice(0, 12), vault }
 }
 
-async function seedTwoFeedsWithArtifacts(env = 'dev') {
+async function seedTwoFeedsWithArtifacts(env: Env = 'dev') {
   const seeded = seedTwoFeeds()
   await prebuildArtifacts(seeded.vault, env)
   return seeded
 }
 
-function suppress(vault, feedId) {
+function suppress(vault: string, feedId: string) {
   writeFileSync(
     path.join(vault, IGNORE_FILE),
     JSON.stringify([{ id: feedId, when: IGNORE_WHEN }]),
@@ -109,9 +113,9 @@ function suppress(vault, feedId) {
   )
 }
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
-const idsOf = (page) => page.items.map((item) => item.id)
-const titlesOf = (page) => page.items.map((item) => item.title)
+const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
+const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
+const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
 
 describe('feeds 는 async 다 (FC2 · 🔴RED 오늘 동기)', () => {
   it('FC2: `feeds` 가 함수이고 호출 결과가 **Promise** 다', async () => {
@@ -184,7 +188,7 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     //   `pageFeeds` 는 프로덕션에서 사라졌으므로(호출자 0) 그 토큰은 이제 **부재 축**이다.
     const source = readFileSync(FEEDS_SOURCE, 'utf8')
     const owner = readFileSync(FEED_CURSOR_SOURCE, 'utf8')
-    const count = (text, token) => text.split(token).length - 1
+    const count = (text: string, token: string) => text.split(token).length - 1
     // ★ 주석을 걷어낸 텍스트만 센다 — `feed-cursor.mjs` 는 git 문서 인용·설계 근거 주석에서
     //   `rev-list`·`--skip=1` 을 반복 언급한다(원시 카운트로는 11건 중 10건이 주석). 주석을 안
     //   걷으면 실제 코드가 그 토큰을 더는 안 써도(재구현·삭제) 카운트가 조용히 그대로 남는다.
@@ -212,18 +216,22 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     const { items } = await feedsFn()(vault, 'dev', {})
     const expectedItems = structuredClone(items)
     const page = { items, nextCursor: 'aaaaaaaaaaaa' }
-    const walkCursorPage = vi.fn(() => page)
+    const walkCursorPage = vi.fn<
+      (...args: Parameters<typeof CursorModule.walkCursorPage>) => typeof page
+    >(() => page)
 
     // 앵커: 페이지가 `count` 보다 실제로 크다(같은 크기면 잘라도 응답이 같아 아래 단언이 공허하다).
     expect(expectedItems.length).toBeGreaterThan(1)
 
     vi.resetModules()
     vi.doMock('../lib/feedCursor.ts', async (importOriginal) => ({
-      ...(await importOriginal()),
+      ...(await importOriginal<typeof CursorModule>()),
       walkCursorPage,
     }))
     try {
-      const isolated = await import(new URL('../feeds.ts', import.meta.url).href)
+      const isolated: typeof FeedsModule = await import(
+        new URL('../feeds.ts', import.meta.url).href
+      )
 
       const response = await isolated.feeds(vault, 'dev', { count: 1 })
 

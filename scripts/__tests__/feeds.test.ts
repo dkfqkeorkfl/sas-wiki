@@ -24,8 +24,16 @@ import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
+import type { FeedsPayload } from '../lib/payloads.ts'
+import type { FeedCommitSpec } from '../test-utils/tmpGitVault.ts'
+import type * as FeedsModule from '../feeds.ts'
 
-const { feeds } = await import(new URL('../feeds.ts', import.meta.url).href)
+interface FeedSeedSpec extends FeedCommitSpec {
+  date: string
+  subject: string
+}
+
+const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const T1 = '2026-01-01T00:00:00Z'
@@ -46,16 +54,16 @@ const T4 = '2026-01-04T00:00:00Z'
  *   그래서 wire 응답에도 실린다(규범 Q 층 ① = **6키**). 값은 **리터럴**이다(규범 A).
  */
 const PAGE_KEYS = ['env', 'generatedAt', 'items', 'nextCursor', 'schemaVersion', 'sourceCommit']
-const titlesOf = (page) => page.items.map((item) => item.title)
-const idsOf = (page) => page.items.map((item) => item.id)
+const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
+const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 
-function seedFeed(vault, { date, subject }) {
+function seedFeed(vault: string, { date, subject }: FeedSeedSpec) {
   writeDoc(vault, 'company/삼성', { body: `## 정의\n\n${subject} 갱신.\n`, id: ID_A })
   return feedCommit(vault, { date, subject }).slice(0, 12)
 }
 
 /** 4 feed(ts T1..T4, 제목 n1..n4). */
-function seedFour(vault) {
+function seedFour(vault: string) {
   writeDoc(vault, 'company/삼성', { id: ID_A })
   commit(vault, 'chore: 삼성 생성')
   seedFeed(vault, { date: T1, subject: 'n1' })

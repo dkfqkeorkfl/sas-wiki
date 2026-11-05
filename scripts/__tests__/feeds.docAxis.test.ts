@@ -45,8 +45,17 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { runFeedsCli } from '../test-utils/cursorVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { FeedsPayload } from '../lib/payloads.ts'
+import type * as FeedsModule from '../feeds.ts'
 
-const { feeds } = await import(new URL('../feeds.ts', import.meta.url).href)
+interface DocFeedSpec {
+  body: string
+  id: string
+  rel: string
+  subject: string
+}
+
+const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
 /** 문서 frontmatter id — **리터럴**이다(규범 A). UUIDv7 형태는 `feeds.schema.json` docRef 계약. */
 const ID_A = '0192d100-0000-7000-8000-0000000000a1'
@@ -63,7 +72,7 @@ const REL_EMPTY = 'concept/이력없는문서'
 const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-09-01T00:00:00Z'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /** 새 tmp git vault. 규범 D: 사실만 돌려준다. */
@@ -74,7 +83,7 @@ function newVault() {
 }
 
 /** 문서 1건을 디스크에 쓴다(커밋하지 않는다). */
-function putDoc(vault, rel, id, body) {
+function putDoc(vault: string, rel: string, id: string, body: string) {
   writeDoc(vault, rel, { body: `## 정의\n\n${body}\n`, id, title: rel.split('/').at(-1) })
 }
 
@@ -84,12 +93,12 @@ function putDoc(vault, rel, id, body) {
  * `feedCommit` 이 `git add -A` 로 스테이징 전량을 담으므로, 직전에 쓴 문서가 그 커밋이 가리키는
  * 문서가 된다(`feed.mjs` 의 diff→docs 해석 계약 · `helpers/cursor-vault.mjs:62-78` 과 같은 형태).
  */
-function pushDocFeed(vault, { body, id, rel, subject }) {
+function pushDocFeed(vault: string, { body, id, rel, subject }: DocFeedSpec) {
   putDoc(vault, rel, id, body)
   return feedCommit(vault, { subject }).slice(0, 12)
 }
 
-const idsOf = (page) => page.items.map((item) => item.id)
+const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 
 describe('문서 축 — 그 문서를 가리키는 항목만 남는다 (D1 · 🔴RED `doc` 옵션 부재)', () => {
   it('D1: 항목 3건 중 그 문서를 가리키는 2건만 · **입력(워크) 순서 보존**', async () => {

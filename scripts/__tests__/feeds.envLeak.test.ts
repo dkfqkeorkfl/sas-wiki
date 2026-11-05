@@ -28,14 +28,18 @@ import { describe, expect, it } from 'vitest'
 import { ID_A, ID_B, ID_C, T1, T2, T3 } from '../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
+import type { FeedItem } from '../lib/payloads.ts'
+import type * as WalkFeedsModule from '../test-utils/walkFeeds.ts'
 
-const { walkFeeds } = await import(new URL('../test-utils/walkFeeds.ts', import.meta.url).href)
+const { walkFeeds }: typeof WalkFeedsModule = await import(
+  new URL('../test-utils/walkFeeds.ts', import.meta.url).href
+)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 /** sas-wiki 리포 루트 — `scripts/__tests__` 의 두 단계 위. cwd 무관(import.meta.url 파생). */
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** 실 vault 의 draft 문서를 가리키는 `feed:` 커밋 5건 — prod 에 **하나도** 나와선 안 된다(§2.5 실측). */
 const DRAFT_BACKED_TITLES = [
@@ -107,7 +111,7 @@ describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
  * git 이 정식 지원하는 env 기반 config(`GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`)로 그 한 줄만 되살린다
  * (identity 는 여전히 주입되지 않으므로 헤르메틱 규약은 깨지지 않는다).
  */
-function withSafeDirectory(run) {
+function withSafeDirectory<T>(run: () => T) {
   const saved = {
     count: process.env.GIT_CONFIG_COUNT,
     key: process.env.GIT_CONFIG_KEY_0,
@@ -125,7 +129,7 @@ function withSafeDirectory(run) {
   }
 }
 
-function restoreEnv(name, value) {
+function restoreEnv(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name]
   else process.env[name] = value
 }

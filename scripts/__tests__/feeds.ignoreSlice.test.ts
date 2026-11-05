@@ -38,8 +38,17 @@ import { describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
+import type { Env } from '../lib/cliEnv.ts'
+import type { FeedItem, FeedsPayload } from '../lib/payloads.ts'
+import type { FeedCommitSpec } from '../test-utils/tmpGitVault.ts'
+import type * as FeedsModule from '../feeds.ts'
 
-const { feeds } = await import(new URL('../feeds.ts', import.meta.url).href)
+interface FeedSeedSpec extends FeedCommitSpec {
+  date: string
+  subject: string
+}
+
+const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const T1 = '2026-01-01T00:00:00Z'
@@ -48,23 +57,24 @@ const T3 = '2026-01-03T00:00:00Z'
 const T4 = '2026-01-04T00:00:00Z'
 const T5 = '2026-01-05T00:00:00Z'
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** feeds 아티팩트 경로 — **리터럴 조립**(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
-const feedsArtifactFile = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const feedsArtifactFile = (vault: string, env: Env) =>
+  path.join(vault, 'cache', `feeds.${env}.json`)
 
-function seedFeed(vault, { date, subject }) {
+function seedFeed(vault: string, { date, subject }: FeedSeedSpec) {
   writeDoc(vault, 'company/삼성', { body: `## 정의\n\n${subject} 갱신.\n`, id: ID_A })
   return feedCommit(vault, { date, subject }).slice(0, 12)
 }
 
-function writeIgnore(vault, feedIds) {
+function writeIgnore(vault: string, feedIds: readonly string[]) {
   const entries = feedIds.map((id) => ({ id, when: '2026-07-23T00:00:00Z' }))
   writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(entries), 'utf8')
 }
 
 /** 아티팩트 파일에서 읽은 item(id 매칭). */
-function artifactItemsOf(vault, env = 'dev') {
+function artifactItemsOf(vault: string, env: Env = 'dev') {
   return JSON.parse(readFileSync(feedsArtifactFile(vault, env), 'utf8')).items
 }
 
@@ -75,7 +85,7 @@ function artifactItemsOf(vault, env = 'dev') {
  * ★ 이것은 **위임 증명이 아니다.** 값이 같기만 하면 통과하므로, 서빙 층이 억제·정렬·슬라이스를
  *   재구현해도 결과가 같으면 그대로 통과한다(실측 확인). 그 축은 소스를 읽는 정적 케이스가 소유한다.
  */
-function expectItemsMatchArtifact(page, vault) {
+function expectItemsMatchArtifact(page: Pick<FeedsPayload, 'items'>, vault: string) {
   const byId = new Map(artifactItemsOf(vault).map((item) => [item.id, item]))
   expect(page.items.length).toBeGreaterThan(0) // 앵커: 빈 응답으로 공허 통과하는 것을 배제
   for (const item of page.items) expect(item).toEqual(byId.get(item.id))

@@ -31,6 +31,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { FeedsPayload } from '../lib/payloads.ts'
 import {
   collectPages,
   readFeedPage,
@@ -47,11 +48,11 @@ const WALK_TIMEOUT = 300_000
 /** 억제 엔트리의 감사 메타 — 리터럴(규범 A). */
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
-const idsOf = (page) => page.items.map((item) => item.id)
-const sortedUnique = (values) => [...new Set(values)].sort()
+const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
+const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
 
 // ────────────────────────────────────────────────────────────────────────────
 // WA4·WA5·WA6 — 인접 페이지 경계 (CJ2 · D45)
