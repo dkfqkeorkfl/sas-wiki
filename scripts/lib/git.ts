@@ -5,6 +5,120 @@ import path from 'node:path'
 import { DOC_ID_FIELD } from './docId.ts'
 import { extractFrontmatterField, findFrontmatterFieldLine } from './parse.ts'
 
+export interface GitRunOptions {
+  encoding?: BufferEncoding | 'buffer' | null | undefined
+  input?: string | NodeJS.ArrayBufferView | undefined
+}
+
+export interface GitTextOptions extends GitRunOptions {
+  encoding?: BufferEncoding | undefined
+}
+
+export interface GitBufferOptions extends GitRunOptions {
+  encoding: 'buffer' | null
+}
+
+export interface RunGit {
+  (args: readonly string[], options?: GitTextOptions): string
+  (args: readonly string[], options: GitBufferOptions): Buffer
+  (args: readonly string[], options: GitRunOptions): string | Buffer
+}
+
+export type RunGitText = (args: readonly string[], options?: GitTextOptions) => string
+
+export interface GitRunnerOptions {
+  timeoutMs?: number | undefined
+  killSignal?: NodeJS.Signals | number | undefined
+}
+
+export interface GitFailure {
+  code?: unknown
+  status?: unknown
+  stderr?: unknown
+  message?: unknown
+}
+
+export interface PathIndexDocument {
+  filePath: string
+  id: string
+}
+
+export type DocPathPredicate = (filePath: string) => boolean
+
+export interface DocPathOptions {
+  isDocPath: DocPathPredicate
+}
+
+export interface GitHistoryIntegrity {
+  partialFilter: string
+  shallow: boolean
+}
+
+export interface DeletedDocEvent {
+  path: string
+  sha: string
+}
+
+export interface GitCommitRecord {
+  authorDate: string
+  body: string
+  hash: string
+  subject: string
+}
+
+export interface GitDocStatus {
+  oldPath?: string | undefined
+  path: string
+  status: string
+}
+
+export interface GitCommitStatusOptions {
+  diffMerges?: string | undefined
+}
+
+export interface GitHistoryHeader {
+  sha: string
+  ts: string
+}
+
+export interface GitFileHistoryEntry extends GitHistoryHeader {
+  oldPath?: string | undefined
+  pathAtCommit: string
+  status: string
+}
+
+export interface GitFileCommitDates {
+  created: string | null
+  hash: string | null
+  updated: string | null
+}
+
+export interface FrontmatterFieldChangeOptions {
+  contents: string
+  headPath?: string | undefined
+  pattern: RegExp
+}
+
+export interface StagedDocChange extends GitDocStatus {
+  status: 'A' | 'M' | 'R' | 'T'
+}
+
+export interface TemporaryIndexOptions {
+  cwd: string
+  indexFile: string | undefined
+}
+
+export interface GitBlobReference {
+  path: string
+  sha: string
+}
+
+export interface GitBlameRecord {
+  path: string | null
+  previous: GitBlobReference | null
+  sha: string
+}
+
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
 // 커밋 헤더줄(`<hash>\t<date>`)은 소문자 hex 로 시작하므로 이 패턴에 걸리지 않는다.
 const STATUS_LINE_RE = /^([A-Z])(\d*)\t(.+)$/
@@ -30,11 +144,13 @@ const COMMIT_HASH_RE = /^[0-9a-f]{40}$/u
 const COMMIT_HEADER_RE = /^\r?\n?(?:commit [0-9a-f]{40}\r?\n)?/u
 
 /** 히스토리 계층 술어 — 경로 prefix 는 HEAD 상태 개념이라 과거 경로에 걸면 안 된다. */
-export const anyMarkdown = (filePath) => filePath.endsWith('.md')
+export const anyMarkdown = (filePath: string): boolean => filePath.endsWith('.md')
 
 /** 계약 계층 술어 — "지금 규약의 경로" 안에 있는가. */
-export const underWikiPrefix = (wikiPrefix) => (filePath) =>
-  filePath.startsWith(wikiPrefix) && filePath.endsWith('.md')
+export const underWikiPrefix =
+  (wikiPrefix: string): DocPathPredicate =>
+  (filePath) =>
+    filePath.startsWith(wikiPrefix) && filePath.endsWith('.md')
 
 /**
  * (커밋, 당시경로) → 현재 문서 id 역인덱스.
@@ -42,12 +158,14 @@ export const underWikiPrefix = (wikiPrefix) => (filePath) =>
  * 피드 커밋의 diff 경로는 **그 커밋 당시의 경로**다. 문서가 이후 이동했다면 현재 경로로는 절대
  * 조회되지 않는다 — 이 역인덱스가 없으면 이동한 문서의 과거 피드가 **에러 없이 사라진다**.
  *
- * @param {{ filePath: string, id: string }[]} docs HEAD 문서(리포 상대 posix 경로 + 문서 id)
- * @param {(args: string[]) => string} runGit
- * @returns {Map<string, string>} `${sha}:${당시경로}` → docId
+ * @param docs HEAD 문서(리포 상대 posix 경로 + 문서 id)
+ * @returns `${sha}:${당시경로}` → docId
  */
-export function buildPathIndex(docs, runGit) {
-  const index = new Map()
+export function buildPathIndex(
+  docs: readonly PathIndexDocument[],
+  runGit: RunGitText,
+): Map<string, string> {
+  const index = new Map<string, string>()
   for (const doc of docs) {
     for (const entry of getFileHistory(runGit, doc.filePath)) {
       index.set(`${entry.sha}:${entry.pathAtCommit}`, doc.id)
@@ -59,12 +177,12 @@ export function buildPathIndex(docs, runGit) {
   return index
 }
 
-export function checkGitAvailable(runGit) {
+export function checkGitAvailable(runGit: RunGitText): boolean {
   try {
     runGit(['--version'])
     runGit(['rev-parse', '--git-dir'])
     return true
-  } catch (error) {
+  } catch (error: unknown) {
     throw new Error(
       `git CLI 또는 저장소를 사용할 수 없습니다: ${error instanceof Error ? error.message : String(error)}`,
     )
@@ -80,7 +198,7 @@ export function checkGitAvailable(runGit) {
  * 필터·promisor 설정을 확인한다. 필터 없는 promisor 도 객체가 빠질 수 있으므로 설정 키를 사유로 낸다.
  * boolean 은 git 에게 정규화시켜 yes·on·1 같은 표기도 같은 의미로 판정한다.
  */
-export function checkHistoryIntegrity(runGit) {
+export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
   const shallow = tryGit(runGit, ['rev-parse', '--is-shallow-repository']).trim() === 'true'
   const promisorRemote = tryGit(runGit, ['config', '--get', 'extensions.partialClone']).trim()
   const filterRemote = promisorRemote || 'origin'
@@ -110,7 +228,10 @@ export function checkHistoryIntegrity(runGit) {
 }
 
 /** 과거에 한 번이라도 삭제된 vault 문서 경로. HEAD 재생성 여부와 무관하게 feed prune 설명에 쓴다. */
-export function collectEverDeletedDocPaths(runGit, { isDocPath }) {
+export function collectEverDeletedDocPaths(
+  runGit: RunGitText,
+  { isDocPath }: DocPathOptions,
+): Set<string> {
   const raw = tryGit(runGit, [
     ...QUOTEPATH_OFF,
     'log',
@@ -118,7 +239,7 @@ export function collectEverDeletedDocPaths(runGit, { isDocPath }) {
     '--name-status',
     '--format=',
   ])
-  const deleted = new Set()
+  const deleted = new Set<string>()
   for (const line of raw.split(/\r?\n/)) {
     const match = line.match(STATUS_LINE_RE)
     if (!match || match[1] !== 'D') continue
@@ -138,7 +259,10 @@ export function collectEverDeletedDocPaths(runGit, { isDocPath }) {
  * 그 사람 환경에 따라 달라진다(정당한 `git mv` 가 삭제로 보인다). 커맨드라인 플래그가 config 를
  * 이기므로 여기서 못박는다 — `getFileHistory` 가 이미 같은 이유로 같은 플래그를 쓴다.
  */
-export function collectDeletedDocEvents(runGit, { isDocPath }) {
+export function collectDeletedDocEvents(
+  runGit: RunGitText,
+  { isDocPath }: DocPathOptions,
+): DeletedDocEvent[] {
   const raw = tryGit(runGit, [
     ...QUOTEPATH_OFF,
     'log',
@@ -147,8 +271,8 @@ export function collectDeletedDocEvents(runGit, { isDocPath }) {
     '--name-status',
     '--format=%H',
   ])
-  const events = []
-  let sha = null
+  const events: DeletedDocEvent[] = []
+  let sha: string | null = null
   for (const line of raw.split(/\r?\n/)) {
     if (line.trim() === '') continue
     const match = line.match(STATUS_LINE_RE)
@@ -171,13 +295,16 @@ export function collectDeletedDocEvents(runGit, { isDocPath }) {
  * **삭제 후 재생성된 경로에서는 새 문서의 id** 를 본다(의도된 동작 — 재생성은 새 문서다). 삭제된
  * 쪽의 id 를 알아야 하는 이 게이트에는 정반대 값이다.
  *
- * @returns {string|null} id. frontmatter·id 가 없으면 null(pre-id era).
+ * @returns id. frontmatter·id 가 없으면 null(pre-id era).
  */
-export function readIdAtDeletion(runGit, { path: relFilePath, sha }) {
-  let blob
+export function readIdAtDeletion(
+  runGit: RunGitText,
+  { path: relFilePath, sha }: DeletedDocEvent,
+): unknown {
+  let blob: string
   try {
     blob = runGit([...QUOTEPATH_OFF, 'show', `${sha}^:${relFilePath}`])
-  } catch (error) {
+  } catch (error: unknown) {
     // 조회 실패를 null(=pre-id era = 면제)로 삼키면 게이트가 조용히 꺼진다 — 멈춘다(H6 와 같은 규칙).
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`삭제 직전 blob 을 읽지 못했습니다(${relFilePath} @ ${sha}^): ${message}`, {
@@ -187,11 +314,11 @@ export function readIdAtDeletion(runGit, { path: relFilePath, sha }) {
   return extractFrontmatterField(blob, DOC_ID_FIELD) ?? null
 }
 
-export function collectGitLog(runGit) {
-  let raw
+export function collectGitLog(runGit: RunGitText): GitCommitRecord[] {
+  let raw: string
   try {
     raw = runGit(['log', `--format=${COMMIT_RECORD_FORMAT}`, '--date=iso-strict'])
-  } catch (error) {
+  } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
     if (/does not have any commits yet|unknown revision/i.test(message)) return []
     throw error
@@ -206,7 +333,7 @@ export function collectGitLog(runGit) {
  * 은 그 잉여 토큰만 가진다. `git rev-list --format` 이 붙이는 `commit <hash>` 헤더와 레코드 사이
  * 개행은 hash 토큰에서 제거하되, arity 와 40-hex hash 가 깨지면 조용히 필드를 밀지 않고 멈춘다.
  */
-export function parseCommitRecords(raw) {
+export function parseCommitRecords(raw: string): GitCommitRecord[] {
   if (raw === '') return []
 
   const tokens = raw.split('\x00')
@@ -219,7 +346,7 @@ export function parseCommitRecords(raw) {
     throw new Error('git 커밋 레코드 프레이밍이 올바르지 않습니다: 잘못된 후행 데이터')
   }
 
-  const records = []
+  const records: GitCommitRecord[] = []
   for (let index = 0; index < tokens.length; index += 4) {
     const hash = tokens[index].replace(COMMIT_HEADER_RE, '')
     if (!COMMIT_HASH_RE.test(hash)) {
@@ -241,9 +368,13 @@ export function parseCommitRecords(raw) {
  * 컨벤션 검사는 커밋 전체의 A/D/R 을 봐야 한다. `git log --follow` 는 문서 단위라 여기엔 맞지 않고,
  * `git show --name-status` 가 커밋 당시의 실제 판정을 그대로 준다.
  *
- * @returns {{ oldPath?: string, path: string, status: string }[]}
  */
-export function getCommitDocStatuses(runGit, sha, isDocPath, { diffMerges } = {}) {
+export function getCommitDocStatuses(
+  runGit: RunGitText,
+  sha: string,
+  isDocPath: DocPathPredicate,
+  { diffMerges }: GitCommitStatusOptions = {},
+): GitDocStatus[] {
   const raw = tryGit(runGit, [
     ...QUOTEPATH_OFF,
     'show',
@@ -260,7 +391,7 @@ export function getCommitDocStatuses(runGit, sha, isDocPath, { diffMerges } = {}
     '--end-of-options',
     sha,
   ])
-  const statuses = []
+  const statuses: GitDocStatus[] = []
   for (const line of raw.split(/\r?\n/)) {
     const match = line.match(STATUS_LINE_RE)
     if (!match) continue
@@ -268,7 +399,7 @@ export function getCommitDocStatuses(runGit, sha, isDocPath, { diffMerges } = {}
     const paths = match[3].split('\t').map(unquoteGitPath)
     const filePath = paths.at(-1)
     if (!isDocPath(filePath)) continue
-    const entry = { path: filePath, status: code }
+    const entry: GitDocStatus = { path: filePath, status: code }
     if ((code === 'R' || code === 'C') && paths.length > 1) entry.oldPath = paths[0]
     statuses.push(entry)
   }
@@ -282,7 +413,7 @@ export function getCommitDocStatuses(runGit, sha, isDocPath, { diffMerges } = {}
  * 만들면 그것은 **새 문서**이고(README · 문서 id), 옛 생성 해시를 부활시키면 과거 피드가 엉뚱한
  * 새 문서를 가리킨다.
  */
-export function getFileCommitDates(runGit, relFilePath) {
+export function getFileCommitDates(runGit: RunGitText, relFilePath: string): GitFileCommitDates {
   const history = getFileHistory(runGit, relFilePath)
   if (history.length === 0) return { created: null, hash: null, updated: null }
   const addition = history.find((entry) => isCreation(entry)) ?? history.at(-1)
@@ -294,10 +425,9 @@ export function getFileCommitDates(runGit, relFilePath) {
  *
  * `--follow` 는 단일 경로에만 동작한다(git 제약) → 문서마다 호출한다.
  *
- * @returns {{ oldPath?: string, pathAtCommit: string, sha: string, status: string, ts: string }[]}
  */
-export function getFileHistory(runGit, relFilePath) {
-  let raw
+export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFileHistoryEntry[] {
+  let raw: string
   try {
     raw = runGit([
       // 글롭 문자(`[`·`*` 등)가 든 이름이 비슷한 다른 파일에 맞지 않도록 pathspec 을 글자 그대로 읽게 한다
@@ -312,21 +442,26 @@ export function getFileHistory(runGit, relFilePath) {
       '--',
       relFilePath,
     ])
-  } catch (error) {
+  } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
     if (/does not have any commits yet|unknown revision/i.test(message)) return []
     throw error
   }
 
-  const history = []
-  let header = null
+  const history: GitFileHistoryEntry[] = []
+  let header: GitHistoryHeader | null = null
   for (const line of raw.split(/\r?\n/)) {
     if (line.trim() === '') continue
     const status = line.match(STATUS_LINE_RE)
     if (status && header) {
       const code = status[1]
       const paths = status[3].split('\t').map(unquoteGitPath)
-      const entry = { pathAtCommit: paths.at(-1), sha: header.sha, status: code, ts: header.ts }
+      const entry: GitFileHistoryEntry = {
+        pathAtCommit: paths.at(-1),
+        sha: header.sha,
+        status: code,
+        ts: header.ts,
+      }
       if ((code === 'R' || code === 'C') && paths.length > 1) entry.oldPath = paths[0]
       history.push(entry)
       // 생성 커밋에서 끊는다. 그 이전은 **이 문서의 히스토리가 아니다** —
@@ -360,17 +495,16 @@ export function getFileHistory(runGit, relFilePath) {
  * followed across whole-file renames"_), 비교는 줄 글자가 아니라 해석한 값으로 한다 — 따옴표나
  * 공백만 바꾼 커밋은 전과 후가 같은 값이 된다.
  *
- * @param {(args: string[], options?: { input?: string }) => string} runGit
- * @param {string} relFilePath 리포 상대 posix 경로
- * @param {{ contents: string, headPath?: string, pattern: RegExp }} options `pattern` 은
+ * @param relFilePath 리포 상대 posix 경로
+ * @param options `pattern` 은
  *   `extractFrontmatterField` 규약. `headPath` 는 HEAD 에서의 경로(기본: `relFilePath`)
- * @returns {[unknown, unknown]} [전, 후]
+ * @returns [전, 후]
  */
 export function readFrontmatterFieldChange(
-  runGit,
-  relFilePath,
-  { contents, headPath = relFilePath, pattern },
-) {
+  runGit: RunGitText,
+  relFilePath: string,
+  { contents, headPath = relFilePath, pattern }: FrontmatterFieldChangeOptions,
+): [unknown, unknown] {
   const after = extractFrontmatterField(contents, pattern)
   const line = findFrontmatterFieldLine(contents, pattern)
   if (line === undefined) {
@@ -382,7 +516,7 @@ export function readFrontmatterFieldChange(
   //   그 문구는 로케일에 따라 번역된다.
   if (!hasHead(runGit) || !isTracked(runGit, relFilePath)) return [undefined, after]
 
-  let porcelain
+  let porcelain: string
   try {
     porcelain = runGit(
       [
@@ -401,7 +535,7 @@ export function readFrontmatterFieldChange(
       ],
       { input: contents },
     )
-  } catch (error) {
+  } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
     const stderr = typeof error?.stderr === 'string' && error.stderr ? `\n${error.stderr}` : ''
     throw new Error(`필드 줄의 변경 이력을 읽지 못했습니다(${relFilePath}): ${message}${stderr}`, {
@@ -433,9 +567,12 @@ export function readFrontmatterFieldChange(
  * 탭이 든 경로도 그대로 읽는다. HEAD 가 없는 첫 커밋 전에는 git 이 빈 트리와 비교하므로 전부 A 다.
  * 일반 파일(모드 100644·100755)만 낸다 — validate 도 일반 파일만 문서로 읽는다.
  *
- * @returns {{ oldPath?: string, path: string, status: 'A' | 'M' | 'R' | 'T' }[]} 리포 상대 posix 경로
+ * @returns 리포 상대 posix 경로
  */
-export function listStagedDocChanges(runGit, { isDocPath }) {
+export function listStagedDocChanges(
+  runGit: RunGitText,
+  { isDocPath }: DocPathOptions,
+): StagedDocChange[] {
   // `--raw -z` 한 항목: `:<옛 모드> <새 모드> <옛 blob> <새 blob> <상태>\0<경로>\0`, 이동은 경로 둘.
   const fields = runGit([
     'diff',
@@ -445,7 +582,7 @@ export function listStagedDocChanges(runGit, { isDocPath }) {
     '--find-renames',
     '--diff-filter=AMRT',
   ]).split('\0')
-  const changes = []
+  const changes: StagedDocChange[] = []
   for (let index = 0; index < fields.length - 1;) {
     const [, newMode, , , statusField] = fields[index].split(' ')
     const status = statusField[0]
@@ -466,18 +603,18 @@ export function listStagedDocChanges(runGit, { isDocPath }) {
  * `rev-parse -q --verify` 는 ref 가 없으면 아무것도 출력하지 않고 exit 1 로 끝낸다(`git-rev-parse(1)`
  * `--quiet`). 그 한 가지 실패만 "진행 중 아님" 으로 읽고, 나머지는 그대로 던진다.
  */
-export function isMergeInProgress(runGit) {
+export function isMergeInProgress(runGit: RunGitText): boolean {
   try {
     runGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD'])
     return true
-  } catch (error) {
+  } catch (error: unknown) {
     if (error?.status === 1 && !error?.stderr) return false
     throw error
   }
 }
 
 /** 인덱스(stage 0)에 올라간 파일 내용 — 작업 트리가 아니라 이번 커밋에 들어갈 내용이다. 바이트 그대로. */
-export function readStagedBytes(runGit, relFilePath) {
+export function readStagedBytes(runGit: RunGit, relFilePath: string): Buffer {
   return runGit(['cat-file', 'blob', `:${relFilePath}`], { encoding: 'buffer' })
 }
 
@@ -489,7 +626,11 @@ export function readStagedBytes(runGit, relFilePath) {
  * `git-update-index(1)` 의 `--cacheinfo`). 모드를 읽을 때 경로를 `:(literal)` 로 넘긴다 — 글롭으로
  * 읽으면 `[2024]` 같은 이름이 비슷한 다른 파일에 맞아 그 파일의 모드를 씌운다.
  */
-export function writeStagedFile(runGit, relFilePath, content) {
+export function writeStagedFile(
+  runGit: RunGitText,
+  relFilePath: string,
+  content: string | NodeJS.ArrayBufferView,
+): void {
   const record = runGit(['ls-files', '--stage', '-z', '--', `:(literal)${relFilePath}`])
   const match = /^(\d{6}) [0-9a-f]+ (\d)\t([^\0]*)\0$/u.exec(record)
   if (!match || match[2] !== '0' || match[3] !== relFilePath) {
@@ -514,9 +655,12 @@ export function writeStagedFile(runGit, relFilePath, content) {
  * 변경을 되돌린다. 커밋 뒤 저장소 인덱스로 남는 것은 `<git-dir>/index`(일반 커밋)와 그 잠금 파일
  * `<git-dir>/index.lock`(`commit -a`·`--include`) 둘뿐이다.
  *
- * @param {{ cwd: string, indexFile: string | undefined }} options `indexFile` 이 상대 경로면 `cwd` 기준
+ * @param options `indexFile` 이 상대 경로면 `cwd` 기준
  */
-export function isTemporaryIndex(runGit, { cwd, indexFile }) {
+export function isTemporaryIndex(
+  runGit: RunGitText,
+  { cwd, indexFile }: TemporaryIndexOptions,
+): boolean {
   if (!indexFile) return false
   const repositoryIndex = canonicalPath(
     path.join(runGit(['rev-parse', '--absolute-git-dir']).trim(), 'index'),
@@ -526,7 +670,7 @@ export function isTemporaryIndex(runGit, { cwd, indexFile }) {
 }
 
 /** 디렉터리 부분의 심볼릭 링크를 풀어 같은 파일을 같은 문자열로 만든다(파일 자체는 없어도 된다). */
-function canonicalPath(file) {
+function canonicalPath(file: string) {
   return path.join(realpathSync(path.dirname(file)), path.basename(file))
 }
 
@@ -547,10 +691,11 @@ function canonicalPath(file) {
  * ★ `killSignal` 기본은 `SIGTERM`(문서)이고 **포착 가능한 신호**다 — "타임아웃 = 즉시 회수" 를
  * 가정하지 않는다.
  *
- * @param {string} cwd
- * @param {{ timeoutMs?: number, killSignal?: string }} [options]
  */
-export function makeGitRunner(cwd, { timeoutMs, killSignal } = {}) {
+export function makeGitRunner(
+  cwd: string,
+  { timeoutMs, killSignal }: GitRunnerOptions = {},
+): RunGit {
   return (args, { encoding = 'utf8', input } = {}) =>
     execFileSync('git', args, {
       cwd,
@@ -568,8 +713,8 @@ export function makeGitRunner(cwd, { timeoutMs, killSignal } = {}) {
 export const GIT_HISTORY_TIMEOUT_MS = 600_000
 
 /** 한 실행의 성공 질의만 공유한다. stdin·encoding 차이와 실패는 숨기지 않는다. */
-export function memoizeGitRunner(runGit) {
-  const cache = new Map()
+export function memoizeGitRunner(runGit: RunGit): RunGit {
+  const cache = new Map<string, string | Buffer>()
   return (args, options = {}) => {
     const key = JSON.stringify([args, options.input ?? null, options.encoding ?? null])
     if (cache.has(key)) return cache.get(key)
@@ -580,7 +725,7 @@ export function memoizeGitRunner(runGit) {
 }
 
 /** HEAD 의 파일 내용. HEAD 가 없거나(커밋 0건) HEAD 에 그 경로가 없으면 `undefined`. */
-export function readHeadFile(runGit, relFilePath) {
+export function readHeadFile(runGit: RunGitText, relFilePath: string): string | undefined {
   if (!hasHead(runGit) || !isInHead(runGit, relFilePath)) return undefined
   return readBlob(runGit, 'HEAD', relFilePath)
 }
@@ -589,29 +734,29 @@ export function readHeadFile(runGit, relFilePath) {
  * 커밋이 하나라도 있는가. `-q --verify` 는 ref 가 없으면 출력 없이 exit 1 로 끝난다
  * (`git-rev-parse(1)` `--quiet`). 그 한 가지 실패만 "없음" 으로 읽는다.
  */
-function hasHead(runGit) {
+function hasHead(runGit: RunGitText) {
   try {
     runGit(['rev-parse', '-q', '--verify', 'HEAD'])
     return true
-  } catch (error) {
+  } catch (error: unknown) {
     if (error?.status === 1 && !error?.stderr) return false
     throw error
   }
 }
 
-function isInHead(runGit, relFilePath) {
+function isInHead(runGit: RunGitText, relFilePath: string) {
   return (
     runGit([...QUOTEPATH_OFF, 'ls-tree', '-z', 'HEAD', '--', `:(literal)${relFilePath}`]) !== ''
   )
 }
 
 /** HEAD 나 인덱스에 있는 경로인가 — blame 이 받는 경로다. */
-function isTracked(runGit, relFilePath) {
+function isTracked(runGit: RunGitText, relFilePath: string) {
   if (isInHead(runGit, relFilePath)) return true
   return runGit([...QUOTEPATH_OFF, 'ls-files', '-z', '--', `:(literal)${relFilePath}`]) !== ''
 }
 
-function readBlob(runGit, rev, relFilePath) {
+function readBlob(runGit: RunGitText, rev: string, relFilePath: string) {
   return runGit(['cat-file', 'blob', `${rev}:${relFilePath}`])
 }
 
@@ -621,9 +766,9 @@ function readBlob(runGit, rev, relFilePath) {
  *
  * 경로는 `core.quotepath=false` 여도 `"`·`\\`·제어문자가 들어 있으면 C 식으로 따옴표를 친다.
  */
-function parseBlamePorcelain(porcelain) {
+function parseBlamePorcelain(porcelain: string) {
   const lines = porcelain.split('\n')
-  const result = { path: null, previous: null, sha: lines[0].split(' ')[0] }
+  const result: GitBlameRecord = { path: null, previous: null, sha: lines[0].split(' ')[0] }
   for (const line of lines.slice(1)) {
     if (line.startsWith('\t')) break
     if (line.startsWith('filename ')) result.path = unquoteGitPath(line.slice('filename '.length))
@@ -637,9 +782,9 @@ function parseBlamePorcelain(porcelain) {
 }
 
 /** git 의 C 식 경로 따옴표를 푼다(`quote.c` `unquote_c_style`: `\\a` 류 이스케이프와 3자리 8진 바이트). */
-function unquoteGitPath(text) {
+function unquoteGitPath(text: string) {
   if (!text.startsWith('"')) return text
-  const escapes = {
+  const escapes: Readonly<Record<string, number>> = {
     '"': 0x22,
     '\\': 0x5c,
     a: 0x07,
@@ -650,7 +795,7 @@ function unquoteGitPath(text) {
     t: 0x09,
     v: 0x0b,
   }
-  const bytes = []
+  const bytes: number[] = []
   for (let index = 1; index < text.length - 1; index += 1) {
     const char = String.fromCodePoint(text.codePointAt(index))
     if (char !== '\\') {
@@ -680,7 +825,7 @@ function unquoteGitPath(text) {
  * 버전에 따라 결과가 다른 글자가 된다. 최신 git 의 표기인 `Z` 로 맞추고, 다른 오프셋(`+09:00` 등)은
  * 커밋한 시간대 그대로 둔다.
  */
-function normalizeUtcOffset(isoDate) {
+function normalizeUtcOffset(isoDate: string) {
   return isoDate.replace(/\+00:00$/u, 'Z')
 }
 
@@ -690,7 +835,7 @@ function normalizeUtcOffset(isoDate) {
  * `A`(추가)뿐 아니라 `C`(copy)도 생성이다 — copy 는 원본이 **지금도 살아 있는 다른 문서**라는
  * 뜻이므로, 복사본은 그 순간 태어난 새 문서다. rename(`R`)만이 "같은 문서가 옮겨졌다"를 뜻한다.
  */
-function isCreation(entry) {
+function isCreation(entry: Pick<GitFileHistoryEntry, 'status'>) {
   return entry.status === 'A' || entry.status === 'C'
 }
 
@@ -701,7 +846,7 @@ function isCreation(entry) {
  * 없음" 으로 둔갑해 피드 사유가 `deleted` → `unresolved` 로 뒤집히고 fail-closed 드랍이 된다
  * (AG4). 여기서 흡수 범위를 이 한 가지 알려진 양성 실패로만 좁힌다.
  */
-function isBenignConfigMiss(args, error) {
+function isBenignConfigMiss(args: readonly string[], error: unknown) {
   return args[0] === 'config' && error?.status === 1 && !error?.stderr
 }
 
@@ -717,7 +862,7 @@ function isBenignConfigMiss(args, error) {
  *
  * **범위는 여전히 좁다**: 고장난 러너·권한 오류·잘못된 인자는 그대로 던진다(F-20 의 취지 유지).
  */
-function isEmptyHistory(error) {
+function isEmptyHistory(error: unknown) {
   const text = `${error?.message ?? ''}\n${typeof error?.stderr === 'string' ? error.stderr : ''}`
   return /does not have any commits yet|unknown revision|bad revision/iu.test(text)
 }
@@ -729,10 +874,10 @@ function isEmptyHistory(error) {
  * 않고(`Command failed: …`) 실제 사유는 `stderr` 에 있다. 합치지 않으면 "고장났다" 는 알아도
  * "왜" 는 알 수 없다.
  */
-function tryGit(runGit, args) {
+function tryGit(runGit: RunGitText, args: readonly string[]) {
   try {
     return runGit(args)
-  } catch (error) {
+  } catch (error: unknown) {
     if (isBenignConfigMiss(args, error) || isEmptyHistory(error)) return ''
     const message = error instanceof Error ? error.message : String(error)
     const stderr = typeof error?.stderr === 'string' && error.stderr ? `\n${error.stderr}` : ''
