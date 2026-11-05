@@ -59,16 +59,30 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import type * as GitModule from '../git.ts'
+import type * as WalkModule from '../gitWalk.ts'
 
-const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch((error) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
-const walkModule = await import(new URL('../gitWalk.ts', import.meta.url).href).catch((error) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+interface ModuleLoadState {
+  __loadError?: string | undefined
+}
+
+const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }),
+)
+const walkModule = await import(new URL('../gitWalk.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }),
+)
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
-function seam(module, name, label) {
+function seam(
+  module: Readonly<Record<string, unknown>> & ModuleLoadState,
+  name: string,
+  label: string,
+) {
   if (module.__loadError !== undefined) {
     throw new Error(`[RED] ${label} 로드 실패: ${module.__loadError}`)
   }
@@ -77,9 +91,11 @@ function seam(module, name, label) {
   return module[name]
 }
 
-const collectGitLog = (...args) => seam(gitModule, 'collectGitLog', 'scripts/lib/git.ts')(...args)
-const makeGitRunner = (...args) => seam(gitModule, 'makeGitRunner', 'scripts/lib/git.ts')(...args)
-const collectFeedItems = (...args) =>
+const collectGitLog: typeof GitModule.collectGitLog = (...args) =>
+  seam(gitModule, 'collectGitLog', 'scripts/lib/git.ts')(...args)
+const makeGitRunner: typeof GitModule.makeGitRunner = (...args) =>
+  seam(gitModule, 'makeGitRunner', 'scripts/lib/git.ts')(...args)
+const collectFeedItems: typeof WalkModule.collectFeedItems = (...args) =>
   seam(walkModule, 'collectFeedItems', 'scripts/lib/gitWalk.ts')(...args)
 
 /** 규범 C10 — 각 케이스가 seam 존재를 먼저 단언한다. */
@@ -132,7 +148,7 @@ const HOSTILE_BODIES = [
   ],
 ]
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /**
@@ -141,9 +157,9 @@ afterAll(() => cleanup(...tmps))
  * 정상 커밋을 앞뒤로 두는 이유: 경계가 밀리면 주입 레코드가 **정상 레코드 사이에** 끼어들어,
  * "레코드가 늘었다" 와 "정상 레코드가 깨졌다" 를 함께 관측할 수 있다.
  *
- * @returns {{ shas: string[], vault: string }} shas 는 오래된 순(첫·둘째·셋째)
+ * @returns shas 는 오래된 순(첫·둘째·셋째)
  */
-function seedVault(body) {
+function seedVault(body: string) {
   const vault = initVault()
   tmps.push(vault)
   writeDoc(vault, REL_PUBLIC, { id: ID_A })

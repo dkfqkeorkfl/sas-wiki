@@ -8,6 +8,14 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { parseCommitForFeed } from '../feed.ts'
+import type { FeedParseStats } from '../feed.ts'
+
+interface SubjectPrefixSite {
+  file: string
+  form: 'regex' | 'startsWith'
+  line: number
+  token: string | undefined
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
@@ -35,7 +43,7 @@ const PREFIX_STARTSWITH_RE = /startsWith\('([A-Za-z|]+):'\)/
  *   설명" 하는 자기참조가 되어, 코드와 기대가 **함께 틀린** 상태를 통과시킨다.
  */
 function productionSources() {
-  const sources = new Map()
+  const sources = new Map<string, string>()
   for (const dir of ['scripts', 'scripts/lib']) {
     for (const name of readdirSync(path.join(REPO_ROOT, dir))) {
       if (!/\.(?:mjs|ts)$/u.test(name)) continue
@@ -56,8 +64,8 @@ function productionSources() {
  * ①이 없으면 `extractTrailers` 의 `/^[A-Za-z][A-Za-z-]*:\s*.+$/`(커밋 **본문 트레일러** 파서)와
  * `parse.mjs` 의 각주 파서까지 걸려 폐쇄 주장이 거짓양성으로 무너진다 — 실측으로 확인한 경계다.
  */
-function subjectPrefixSites(sources) {
-  const sites = []
+function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
+  const sites: SubjectPrefixSite[] = []
   for (const [file, source] of sources) {
     source.split('\n').forEach((text, index) => {
       if (!/subject/i.test(text)) return
@@ -71,14 +79,14 @@ function subjectPrefixSites(sources) {
 }
 
 /** `FEED_SUBJECT_RE` 의 정규식 리터럴을 **소스 텍스트에서** 회수한다(못 찾으면 null). */
-function feedSubjectLiteral(source) {
+function feedSubjectLiteral(source: string) {
   const line = source.split('\n').find((text) => text.includes('FEED_SUBJECT_RE ='))
   const match = line?.match(/=\s*\/(.+)\/([a-z]*)\s*$/)
   return match ? { flags: match[2], source: match[1] } : null
 }
 
 /** 부작용 관측용 sink — `parseCommitForFeed` 가 건드리는 두 배열만 담는다. */
-const statsSink = () => ({ unpublishedFeedCommits: [], warnings: [] })
+const statsSink: () => FeedParseStats = () => ({ unpublishedFeedCommits: [], warnings: [] })
 
 describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 심사하는 곳 (FS1 pin · CX-6D)', () => {
   it('FS1: subject 접두사 심사 지점이 `feed.ts` 의 `feed:` 뿐이다', () => {
@@ -112,7 +120,7 @@ describe('행동 무해성 — 옛 접두사와 임의 접두사가 구분되지
     //   (강하다: 마스킹 없이 전량 비교한다 · 싸다: 산출물을 만들지 않는다.)
     const legacyStats = statsSink()
     const choreStats = statsSink()
-    const commit = (subject) => ({ authorDate: '2026-01-01T00:00:00Z', body: '', hash: 'c0ffee00fs02', subject }) // prettier-ignore
+    const commit = (subject: string) => ({ authorDate: '2026-01-01T00:00:00Z', body: '', hash: 'c0ffee00fs02', subject }) // prettier-ignore
 
     const legacyResult = parseCommitForFeed(commit(SUBJECTS.legacy), legacyStats)
     const choreResult = parseCommitForFeed(commit(SUBJECTS.chore), choreStats)

@@ -13,8 +13,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { byRecencyThenId, extractTrailers, parseCommitForFeed } from '../feed.ts'
+import type { FeedCommitInput } from '../feed.ts'
 
-function aCommit(patch) {
+function aCommit(patch: Partial<FeedCommitInput>) {
   return {
     authorDate: '2026-01-06T00:00:00Z',
     body: '본문 한 줄.\n\nKeywords: HBM\nImportance: normal',

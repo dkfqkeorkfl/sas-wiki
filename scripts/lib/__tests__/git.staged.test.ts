@@ -23,6 +23,12 @@ import {
 } from '../git.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 
+type IndexCase = [
+  label: string,
+  indexFileOf: (gitDir: string) => string | undefined,
+  expected: boolean,
+]
+
 const isWikiDoc = underWikiPrefix('wiki/')
 
 describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => {
@@ -270,7 +276,7 @@ describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', ()
 })
 
 describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱스만 영속으로 본다', () => {
-  it.each([
+  it.each<IndexCase>([
     ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', () => undefined, false],
     ['상대 경로 .git/index (일반 커밋)', () => '.git/index', false],
     ['절대 경로 <git-dir>/index.lock (commit -a · --include)', (gitDir) => path.join(gitDir, 'index.lock'), false], // prettier-ignore

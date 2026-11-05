@@ -28,8 +28,8 @@ import * as gitModule from '../git.ts'
 const SHOW_OUT = ['M\twiki/company/삼성.md', 'A\tREADME.md'].join('\n')
 
 /** args 를 관측하는 stub 러너 — 실 git 불요(빠르고 결정적). 규범 D: 헬퍼에 expect 를 넣지 않는다. */
-function recordingRunner(calls, stdout = SHOW_OUT) {
-  return (args) => {
+function recordingRunner(calls: (readonly string[])[], stdout = SHOW_OUT) {
+  return (args: readonly string[]) => {
     calls.push(args)
     return stdout
   }
@@ -95,7 +95,7 @@ describe('상수·레거시 (PR5 트립와이어)', () => {
 
 describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', () => {
   it('PR6a: 3번째 인자로 받은 **술어**가 문서 판정 주체다', () => {
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     const statuses = gitModule.getCommitDocStatuses(
       recordingRunner(calls),
@@ -108,7 +108,7 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
   })
 
   it('PR6b: `{ diffMerges: "first-parent" }` 를 주면 그 플래그를 붙인다', () => {
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     gitModule.getCommitDocStatuses(recordingRunner(calls), 'abc123', () => true, {
       diffMerges: 'first-parent',
@@ -123,7 +123,7 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
   it('PR6c: 옵션 미지정이면 `--diff-merges` 를 **붙이지 않는다**(공유 함수 기본값 금지)', () => {
     // plan GOTCHA 를 구조로 고정한다: 공유 함수에 diffMerges 기본값을 박으면 병합이 브랜치 전체를
     // 한 커밋의 저작으로 이중계상해 컨벤션 오탐이 난다(FP4 가 그 상황을 문다).
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     gitModule.getCommitDocStatuses(recordingRunner(calls), 'abc123', () => true)
 
@@ -137,7 +137,7 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
   it('PR6d: rename 탐지를 **항상 명시**한다(config 에 맡기지 않는다)', () => {
     // MIRROR: RENAME_DETECTION_EXPLICIT(git.mjs:110-117) — `diff.renames=false` 를 로컬에 설정한
     // 사람의 환경에서 정당한 이동이 삭제로 보이면 게이트의 의미가 그 사람 환경에 따라 달라진다.
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     gitModule.getCommitDocStatuses(recordingRunner(calls), 'abc123', () => true)
 

@@ -26,21 +26,23 @@ import { describe, expect, it } from 'vitest'
 
 import { cleanup, feedCommit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import { walkFeeds } from '../../test-utils/walkFeeds.ts'
+import type { FeedItem } from '../payloads.ts'
+import type { WriteDocOptions } from '../../test-utils/tmpGitVault.ts'
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** 이관 **전** 루트에 문서를 쓴다 — 리터럴 `'vault/wiki'`(규범 A · 헬퍼 기본값에 기대지 않는다). */
-function writeOldDoc(vault, rel, options) {
+function writeOldDoc(vault: string, rel: string, options: WriteDocOptions) {
   return writeDoc(vault, rel, { ...options, wikiRoot: 'vault/wiki' })
 }
 
 /** author-date 를 명시 주입하는 일반 커밋(헬퍼 `commit` 은 자동 tick 이라 순서를 통제할 수 없다). */
-function commitAt(vault, message, date) {
+function commitAt(vault: string, message: string, date: string) {
   git(vault, ['add', '-A'])
   git(vault, ['commit', '--no-gpg-sign', '-m', message], {
     GIT_AUTHOR_DATE: date,
@@ -50,7 +52,7 @@ function commitAt(vault, message, date) {
 }
 
 /** 문서를 건드리는 `feed:` 커밋(본문에 subject 를 심어 빈 커밋을 피한다). */
-function feedOn(vault, rel, id, subject, date) {
+function feedOn(vault: string, rel: string, id: string, subject: string, date: string) {
   writeOldDoc(vault, rel, { body: `## 정의\n\n${subject} 갱신.\n`, id })
   return feedCommit(vault, { date, subject })
 }
@@ -59,7 +61,7 @@ function feedOn(vault, rel, id, subject, date) {
  * MG-BASE — 문서 3건 · main 에 feed 3건(a) · topic 에 feed 4건(b·c) · 병합 1건 · 병합 위 feed 2건(a)
  * → `git mv vault/wiki wiki`. 병합 제목만 바꿔 MG1·MG2(피드 병합)와 MG3(비-feed 병합)를 가른다.
  */
-function seedMergeVault(mergeSubject) {
+function seedMergeVault(mergeSubject: string) {
   const vault = initVault()
   writeOldDoc(vault, 'company/a', { id: ID_A })
   writeOldDoc(vault, 'company/b', { id: ID_B })

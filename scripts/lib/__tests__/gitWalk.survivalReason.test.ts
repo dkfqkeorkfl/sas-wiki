@@ -29,9 +29,10 @@ import { describe, expect, it } from 'vitest'
 import { ID_A, ID_B, T2, seedSurvivalVault } from '../../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 import { walkFeeds } from '../../test-utils/walkFeeds.ts'
+import type { FeedItem } from '../payloads.ts'
 
-const titlesOf = (items) => items.map((item) => item.title)
-const docIdsOf = (items, title) =>
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
+const docIdsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs.map((doc) => doc.id)
 
 describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (RR1 🔴RED(flip) · 원장 ①)', () => {

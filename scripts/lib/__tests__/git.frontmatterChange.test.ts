@@ -25,12 +25,12 @@ const ID_LINE = /^id\s*:([\s\S]*)$/u
 const TITLE_LINE = /^title\s*:([\s\S]*)$/u
 const HBM = 'wiki/tech/HBM.md'
 
-const read = (vault, rel = HBM) => readFileSync(path.join(vault, rel), 'utf8')
+const read = (vault: string, rel = HBM) => readFileSync(path.join(vault, rel), 'utf8')
 /** 인덱스(stage 0)의 내용 그대로. 테스트 헬퍼 `git` 은 출력을 trim 하므로 쓰지 않는다. */
-const staged = (vault, rel) =>
+const staged = (vault: string, rel: string) =>
   execFileSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8' })
 
-function change(vault, rel = HBM, contents = read(vault, rel), pattern = ID_LINE) {
+function change(vault: string, rel = HBM, contents = read(vault, rel), pattern = ID_LINE) {
   return readFrontmatterFieldChange(makeGitRunner(vault), rel, { contents, pattern })
 }
 
@@ -327,8 +327,8 @@ describe('readFrontmatterFieldChange — 이력이 없음을 오류 문구가 �
   const contents = `---\ntitle: HBM\nid: '${X}'\n---\n`
 
   it('HEAD 가 없으면 blame 을 부르지 않고 전이 없다', () => {
-    const calls = []
-    const runGit = (args) => {
+    const calls: (readonly string[])[] = []
+    const runGit = (args: readonly string[]) => {
       calls.push(args)
       if (args.includes('rev-parse'))
         throw Object.assign(new Error('no HEAD'), { status: 1, stderr: '' })
@@ -343,8 +343,8 @@ describe('readFrontmatterFieldChange — 이력이 없음을 오류 문구가 �
   })
 
   it('HEAD 에도 인덱스에도 없는 경로면 blame 을 부르지 않고 전이 없다', () => {
-    const calls = []
-    const runGit = (args) => {
+    const calls: (readonly string[])[] = []
+    const runGit = (args: readonly string[]) => {
       calls.push(args)
       if (args.includes('blame')) throw new Error('Schwerwiegend: no such path')
       return args.includes('rev-parse') ? 'abc\n' : ''
@@ -361,7 +361,7 @@ describe('readFrontmatterFieldChange — 이력이 없음을 오류 문구가 �
 describe('readFrontmatterFieldChange — 실패를 삼키지 않는다', () => {
   it('이력이 있는 경로에서 blame 이 실패하면 던진다', () => {
     // "이력 없음" 으로 삼키면 조회 실패가 "처음 등록" 으로 둔갑해 변경 판별이 조용히 꺼진다.
-    const failing = (args) => {
+    const failing = (args: readonly string[]) => {
       if (args.includes('ls-tree')) return `100644 blob abc\t${HBM}\0`
       if (args.includes('blame')) {
         throw Object.assign(new Error('Command failed: git blame'), {

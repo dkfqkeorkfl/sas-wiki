@@ -10,11 +10,21 @@ import {
   makeGitRunner,
 } from '../git.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import type { RunGit } from '../git.ts'
+
+interface HistoryFixture {
+  added: string
+  deleted: string
+  newPath: string
+  oldPath: string
+  renamed: string
+  runGit: RunGit
+}
 
 const NAMES = ['따옴표"', '역슬래시\\', '탭\t', '개행\n', '캐리지\r', '제어\x01\x07\b\f\v']
 
 /** 추가·이동·삭제를 모두 남긴다. 본문은 같아야 git 이 이동으로 판정한다. */
-function withHistory(name, check) {
+function withHistory(name: string, check: (history: HistoryFixture) => void) {
   const vault = initVault()
   try {
     const oldPath = `wiki/old-${name}.md`

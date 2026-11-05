@@ -37,6 +37,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 import { runCliWithLoadLog } from '../../test-utils/runtimeLoad.ts'
+import type { CliObservation } from '../../test-utils/runtimeLoad.ts'
 import {
   initTinyRepo,
   makeRealGitRunner,
@@ -44,6 +45,16 @@ import {
   runFeedsCli,
   seedFeedVault,
 } from '../../test-utils/cursorVault.ts'
+
+interface CursorFixtureError extends Error {
+  status?: number | undefined
+  stderr?: string | undefined
+}
+
+interface WalkObservationOptions {
+  count: number
+  feedCount: number
+}
 
 // ── 계약 리터럴 (규범 A) ─────────────────────────────────────────────────────────────────────
 /** 정상 커서 — 12-hex 소문자. */
@@ -61,12 +72,12 @@ const BAD_CURSORS = [
   '  ',
 ]
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 const cursorModule = await import(new URL('../feedCursor.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
+  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
 )
 
 /** 규범 C10 — seam 부재를 **케이스 실패**로 만든다(파일 통째 collection error 금지). */
@@ -79,8 +90,8 @@ function seam() {
 
 /** argv 를 기록하면서 지정한 stdout 을 돌려주는 러너(주입 seam). 판정하지 않는다. */
 function recordingRunner(stdout = `${GOOD_CURSOR}${'0'.repeat(28)}`) {
-  const calls = []
-  const run = (args) => {
+  const calls: string[][] = []
+  const run = (args: readonly string[]) => {
     calls.push([...args])
     return stdout
   }
@@ -89,9 +100,9 @@ function recordingRunner(stdout = `${GOOD_CURSOR}${'0'.repeat(28)}`) {
 }
 
 /** `execFileSync` 처럼 **비0 종료를 throw** 로 표현하는 실패 러너. `status` 를 실어 층을 가른다. */
-function failingRunner(status) {
+function failingRunner(status: number) {
   return () => {
-    const error = new Error(`Command failed with exit code ${status}`)
+    const error: CursorFixtureError = new Error(`Command failed with exit code ${status}`)
     error.status = status
     throw error
   }
@@ -214,7 +225,7 @@ describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
 //   feed 생존 판정은 이 축과 무관하므로 `resolveItems` 는 sha 를 그대로 되돌리는 최소 stub 을 쓴다.
 
 /** count 축만 겨냥한 최소 resolveItems — sha 를 feed item 으로 그대로 접는다(생존 판정 무관). */
-const echoResolver = (shas) => shas.map((sha) => ({ id: sha.slice(0, 12) }))
+const echoResolver = (shas: readonly string[]) => shas.map((sha) => ({ id: sha.slice(0, 12) }))
 
 describe('walkCursorPage — count 방어 (CX · walkCursorPage 모듈 직접 호출)', () => {
   it('CX1: count:0 을 커밋 있는 vault 에서 직접 주면 TypeError 대신 명확한 오류로 거부한다', () => {
@@ -260,11 +271,11 @@ describe('walkCursorPage — count 방어 (CX · walkCursorPage 모듈 직접 �
 //   — "비0 종료는 전부 거부" 계약은 그대로다. 좁히는 것은 `after` 가 없어 HEAD 를 구할 때뿐이다.
 
 /** `isEmptyHistory` 매치 여부를 자유로이 고르는 실패 러너 — stderr 로 매치를 통제한다. */
-function stderrFailingRunner(stderr) {
+function stderrFailingRunner(stderr: string) {
   return () => {
     // execFileSync 실측 형태를 흉내낸다 — stderr 가 있으면 message 에도 그대로 실린다
     // ("Command failed: <cmd>\n<stderr>", 위 파일 CY 절 실측).
-    const error = new Error(`Command failed: git rev-parse\n${stderr}`)
+    const error: CursorFixtureError = new Error(`Command failed: git rev-parse\n${stderr}`)
     error.status = 128
     error.stderr = stderr
     throw error
@@ -300,14 +311,14 @@ describe('walkCursorPage — HEAD 해석 실패 전파 (CY · walkCursorPage 모
 // ────────────────────────────────────────────────────────────────────────────
 
 /** git 이 받은 argv 중 **배치 워크**만 — `rev-list` + `--max-count=` 를 함께 가진 호출. */
-function batchCalls(gitCalls) {
+function batchCalls(gitCalls: readonly (readonly string[])[]) {
   return gitCalls.filter(
     (argv) => argv.includes('rev-list') && argv.some((token) => token.startsWith('--max-count=')),
   )
 }
 
 /** `--max-count=<n>` 의 n. 없으면 `null`(사실 보고). */
-function maxCountOf(argv) {
+function maxCountOf(argv: readonly string[]) {
   const token = argv.find((value) => value.startsWith('--max-count='))
   return token === undefined ? null : Number(token.slice('--max-count='.length))
 }
@@ -317,7 +328,7 @@ function maxCountOf(argv) {
  * stdout 이 깨졌다" 를 놓친다(SILENT_PASS — argv 단언은 exitCode/stdout 을 전혀 보지 않는다).
  * git 호출 **이후**에 CLI 가 실제로 건강하게 끝났는지를 짝으로 확인한다.
  */
-function expectHealthyCliRun(run) {
+function expectHealthyCliRun(run: CliObservation) {
   expect(run.exitCode, `CLI 가 비정상 종료했다(exit=${run.exitCode})\n${run.stderr}`).toBe(0)
   expect(
     () => JSON.parse(run.stdout),
@@ -326,7 +337,7 @@ function expectHealthyCliRun(run) {
 }
 
 /** 워크 argv 관측 1회 — tmp vault 를 시딩해 조회 CLI 를 띄운다. */
-function observeWalk({ count, feedCount }) {
+function observeWalk({ count, feedCount }: WalkObservationOptions) {
   const seeded = seedFeedVault({ feedCount })
   tmps.push(seeded.vault)
   const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', `--count=${count}`], {

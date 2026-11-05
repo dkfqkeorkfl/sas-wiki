@@ -16,9 +16,16 @@ import { describe, expect, it } from 'vitest'
 
 import { makeGitRunner } from '../git.ts'
 import { collectFeedItems } from '../gitWalk.ts'
+import type { FeedItem } from '../payloads.ts'
+import type { RunGitText } from '../git.ts'
 import { walkFeeds } from '../../test-utils/walkFeeds.ts'
 import { seedStrayVault } from '../../test-utils/pollutedVault.ts'
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+
+interface BlobFixtureError extends Error {
+  status?: number | undefined
+  stderr?: string | undefined
+}
 
 const ID_MOVED = '0192a000-0000-7000-8000-0000000000aa'
 const ID_REUSER = '0192b000-0000-7000-8000-0000000000bb'
@@ -29,12 +36,17 @@ const ID_DELETED = '0192e000-0000-7000-8000-0000000000e2'
 const T1 = '2026-03-01T00:00:00Z'
 const T2 = '2026-03-02T00:00:00Z'
 
-const docsOf = (items, title) => items.find((item) => item.title === title)?.docs
+const docsOf = (items: readonly FeedItem[], title: string) =>
+  items.find((item) => item.title === title)?.docs
 
 /** blob 조회 오류만 주입한다. HEAD 상태·커밋·삭제 이력은 각각 별도 입력이다. */
-function collectWithBlobFailure(filePath, failure, { deleted = false, stray = false } = {}) {
+function collectWithBlobFailure(
+  filePath: string,
+  failure: unknown,
+  { deleted = false, stray = false } = {},
+) {
   const sha = 'a'.repeat(40)
-  const runGit = (args) => {
+  const runGit = (args: readonly string[]) => {
     if (args[0] === 'rev-list') {
       return `${sha}\x002026-03-01T00:00:00Z\x00feed: 참조 소식\x00본문.\n\nImportance: normal\x00\n`
     }
@@ -64,7 +76,9 @@ describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', (
     '파일명에 %s 가 있어도 I/O 실패를 전파한다',
     (phrase) => {
       const filePath = `wiki/${phrase}.md`
-      const failure = new Error(`Command failed: git show ${'a'.repeat(40)}:${filePath}`)
+      const failure: BlobFixtureError = new Error(
+        `Command failed: git show ${'a'.repeat(40)}:${filePath}`,
+      )
       failure.stderr = 'fatal: unable to read sha1 file: Input/output error\n'
       expect(() => collectWithBlobFailure(filePath, failure)).toThrow(/Input\/output error/u)
     },
@@ -82,7 +96,7 @@ describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', (
     "fatal: path 'wiki/gone.md' exists on disk, but not in 'HEAD'",
     "fatal: invalid object name 'HEAD^'",
   ])('실제 stderr 의 정상 부재는 null 로 해석한다: %s', (stderr) => {
-    const failure = new Error('Command failed: git show HEAD:wiki/gone.md')
+    const failure: BlobFixtureError = new Error('Command failed: git show HEAD:wiki/gone.md')
     failure.stderr = stderr
     const { items, stats } = collectWithBlobFailure('wiki/gone.md', failure, { deleted: true })
     expect(items).toHaveLength(1)
@@ -94,7 +108,7 @@ describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', (
 describe('unresolved 진단 — stray 가 아닌 미해석 참조는 게이트에 기록하지 않는다', () => {
   it('프루닝은 세되 `unresolvedPaths` 는 비워 둔다(기록하면 평범한 커밋이 빌드를 죽인다)', () => {
     const filePath = 'wiki/unresolved.md'
-    const failure = new Error('Command failed: git show')
+    const failure: BlobFixtureError = new Error('Command failed: git show')
     failure.stderr = "fatal: path 'wiki/unresolved.md' does not exist in 'HEAD'"
     const { items, stats } = collectWithBlobFailure(filePath, failure, { stray: false })
 
@@ -212,9 +226,9 @@ describe('walkFeeds — blob 조회 실패는 "id 없음"으로 삼켜지지 않
       const failingArgs = ['-c', 'core.quotepath=false', 'show', failingRef].join(',')
 
       const real = makeGitRunner(vault)
-      const hostileRunGit = (args, options) => {
+      const hostileRunGit: RunGitText = (args, options) => {
         if (args.join(',') === failingArgs) {
-          const error = new Error(`Command failed: git show ${failingRef}`)
+          const error: BlobFixtureError = new Error(`Command failed: git show ${failingRef}`)
           // 실 git 이 정상 부재에 쓰는 어휘(`does not exist in`·`invalid object name` 등)를 **일부러
           //   피한다** — 이 실패가 "정말로 없다"가 아니라 "조회할 수 없었다"임을 못박는다.
           error.stderr = 'fatal: unable to read sha1 file(권한/I·O 실패 시뮬레이션)\n'

@@ -30,8 +30,17 @@ import {
   initVault,
   writeDoc,
 } from '../../test-utils/tmpGitVault.ts'
+import type { FeedCommitSpec } from '../../test-utils/tmpGitVault.ts'
+import type * as WalkFeedsModule from '../../test-utils/walkFeeds.ts'
+import type { FeedItem } from '../payloads.ts'
 
-const { walkFeeds } = await import(new URL('../../test-utils/walkFeeds.ts', import.meta.url).href)
+interface SeedFeedSpec extends FeedCommitSpec {
+  subject: string
+}
+
+const { walkFeeds }: typeof WalkFeedsModule = await import(
+  new URL('../../test-utils/walkFeeds.ts', import.meta.url).href
+)
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -46,11 +55,11 @@ const T4 = '2026-01-04T00:00:00Z'
 const T5 = '2026-01-05T00:00:00Z'
 const T6 = '2026-01-06T00:00:00Z'
 
-const titlesOf = (items) => items.map((item) => item.title)
-const tsOf = (items) => items.map((item) => item.ts)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
+const tsOf = (items: readonly FeedItem[]) => items.map((item) => item.ts)
 
 /** 문서 생성 커밋 — 문서 하나를 frontmatter id 와 함께 만든다. */
-function seedDoc(vault, rel, id) {
+function seedDoc(vault: string, rel: string, id: string) {
   writeDoc(vault, rel, { id })
   commit(vault, `chore: ${rel} 생성`)
 }
@@ -60,14 +69,19 @@ function seedDoc(vault, rel, id) {
  * 매 호출 본문에 subject 를 심어 diff 를 보장한다(같은 내용이면 빈 커밋이라 git 이 거부).
  * feedId(hash.slice(0,12)) 를 돌려준다.
  */
-function seedFeed(vault, rel, id, { date, importance, keywords, subject }) {
+function seedFeed(
+  vault: string,
+  rel: string,
+  id: string,
+  { date, importance, keywords, subject }: SeedFeedSpec,
+) {
   writeDoc(vault, rel, { body: `## 정의\n\n${subject} 갱신.\n`, id })
   const hash = feedCommit(vault, { date, importance, keywords, subject })
   return hash.slice(0, 12)
 }
 
 /** vault 루트 ignore-feeds.json 억제 목록(작업트리 — loadIgnoreFeeds 는 fs 를 읽는다). */
-function writeIgnore(vault, feedIds) {
+function writeIgnore(vault: string, feedIds: readonly string[]) {
   const entries = feedIds.map((id) => ({ id, when: '2026-07-23T00:00:00Z' }))
   writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(entries), 'utf8')
 }

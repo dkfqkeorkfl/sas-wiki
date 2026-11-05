@@ -36,7 +36,14 @@ import {
 
 const GIT_SOURCE = new URL('../git.ts', import.meta.url)
 
-const rec = (h, d, s, b) => `${h}\x00${d}\x00${s}\x00${b}\x00\n`
+interface StubRunnerOptions {
+  filter?: string | undefined
+  promisorRemote?: string | undefined
+  shallow?: string | undefined
+  upstreamFilter?: string | undefined
+}
+
+const rec = (h: string, d: string, s: string, b: string) => `${h}\x00${d}\x00${s}\x00${b}\x00\n`
 
 /**
  * `rev-parse --is-shallow-repository` · `config --get extensions.partialClone` ·
@@ -48,8 +55,8 @@ function stubRunner({
   promisorRemote = '',
   shallow = 'false',
   upstreamFilter = '',
-} = {}) {
-  return (args) => {
+}: StubRunnerOptions = {}) {
+  return (args: readonly string[]) => {
     if (args.includes('--is-shallow-repository')) return shallow
     if (args.includes('extensions.partialClone')) return promisorRemote
     if (args.includes('remote.origin.partialclonefilter')) return filter
@@ -121,7 +128,7 @@ describe('collectGitLog', () => {
       ) +
       rec('2222222222222222222222222222222222222222', '2026-01-01T00:00:00+00:00', 'chore: b', '')
 
-    const calls = []
+    const calls: (readonly string[])[] = []
     const log = collectGitLog((args) => {
       calls.push(args)
       return stdout
@@ -190,7 +197,7 @@ describe('getFileHistory (신설 — 당시 경로)', () => {
 
   it('--follow · --name-status · core.quotepath=false 로 호출하고 경로를 마지막에 둔다', () => {
     // quotepath 를 빼면 한글 경로가 octal escape 로 나와 **역인덱스 키가 통째로 어긋난다**.
-    const calls = []
+    const calls: (readonly string[])[] = []
     getFileHistory((args) => {
       calls.push(args)
       return ''
@@ -297,7 +304,7 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
   ].join('\n')
 
   it('계약 계층 술어는 현재 wiki prefix 의 md 경로만 골라 파싱한다', () => {
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     const statuses = getCommitDocStatuses(
       (args) => {
@@ -320,7 +327,7 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
   })
 
   it('히스토리 계층 술어는 prefix 없이 모든 markdown 상태를 파싱한다', () => {
-    const calls = []
+    const calls: (readonly string[])[] = []
 
     const statuses = getCommitDocStatuses(
       (args) => {
@@ -355,7 +362,7 @@ describe('checkHistoryIntegrity — shallow · partial clone 판정', () => {
       'remote.backup.promisor=true',
     ],
   ])('%s 만 설정돼도 부분 클론을 검출한다', (_label, filters, promisors, expected) => {
-    const runGit = (args) => {
+    const runGit = (args: readonly string[]) => {
       if (args.includes('--is-shallow-repository')) return 'false'
       if (args.includes('--get-regexp')) {
         return args.includes('--type=bool') ? promisors : filters
@@ -366,7 +373,7 @@ describe('checkHistoryIntegrity — shallow · partial clone 판정', () => {
   })
 
   it('false 인 remote 를 건너뛰고 뒤의 promisor 를 검출한다', () => {
-    const runGit = (args) =>
+    const runGit = (args: readonly string[]) =>
       args.includes('--get-regexp') && args.includes('--type=bool')
         ? 'remote.origin.promisor false\nremote.backup.promisor true\n'
         : ''
@@ -377,7 +384,7 @@ describe('checkHistoryIntegrity — shallow · partial clone 판정', () => {
   })
 
   it('모든 remote 의 promisor 가 false 이고 필터가 비면 full clone 이다', () => {
-    const runGit = (args) => {
+    const runGit = (args: readonly string[]) => {
       if (!args.includes('--get-regexp')) return ''
       return args.includes('--type=bool')
         ? 'remote.origin.promisor false\nremote.backup.promisor false\n'

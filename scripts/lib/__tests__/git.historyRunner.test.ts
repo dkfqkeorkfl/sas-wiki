@@ -5,20 +5,29 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import { memoizeGitRunner } from '../git.ts'
+import type { SpawnSyncReturns } from 'node:child_process'
+import type { GitTextOptions } from '../git.ts'
+
+interface MemoFixtureOptions {
+  input: string
+  encoding: 'utf8' | 'buffer'
+}
 
 describe('한 실행의 Git 조회 공유', () => {
   it('같은 질의는 성공 결과를 공유하고 인자를 그대로 전달한다', () => {
     const real = vi.fn(() => 'result')
     const run = memoizeGitRunner(real)
     const args = ['show', 'HEAD:wiki/문서.md']
-    const options = { input: '문서 원문', encoding: 'utf8' }
+    const options: GitTextOptions = { input: '문서 원문', encoding: 'utf8' }
     expect(run(args, options)).toBe('result')
     expect(run([...args], { ...options })).toBe('result')
     expect(real).toHaveBeenCalledExactlyOnceWith(args, options)
   })
 
   it('stdin·encoding·명령이 다르면 별도로 조회한다', () => {
-    const real = vi.fn((_args, options) => `${options.input}:${options.encoding}`)
+    const real = vi.fn<(args: readonly string[], options: MemoFixtureOptions) => string>(
+      (_args, options) => `${options.input}:${options.encoding}`,
+    )
     const run = memoizeGitRunner(real)
     expect(run(['blame'], { input: '첫 원문', encoding: 'utf8' })).toBe('첫 원문:utf8')
     expect(run(['blame'], { input: '다른 원문', encoding: 'utf8' })).toBe('다른 원문:utf8')
@@ -30,7 +39,7 @@ describe('한 실행의 Git 조회 공유', () => {
   it('실패는 캐시하지 않고 다음 시도에서 성공할 수 있다', () => {
     const failure = new Error('fixture Git I/O')
     const real = vi
-      .fn()
+      .fn<() => string>()
       .mockImplementationOnce(() => {
         throw failure
       })
@@ -43,7 +52,7 @@ describe('한 실행의 Git 조회 공유', () => {
   })
 
   it('서로 다른 실행 사이에는 결과를 공유하지 않는다', () => {
-    const real = vi.fn().mockReturnValueOnce('old').mockReturnValueOnce('new')
+    const real = vi.fn<() => string>().mockReturnValueOnce('old').mockReturnValueOnce('new')
     expect(memoizeGitRunner(real)(['rev-parse', 'HEAD'])).toBe('old')
     expect(memoizeGitRunner(real)(['rev-parse', 'HEAD'])).toBe('new')
   })
@@ -53,7 +62,7 @@ describe('Git 자식의 유한 종료', () => {
   it('SIGTERM을 무시하는 Git도 지정한 종료 신호로 중단하고 원인을 반환한다', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'wiki-git-timeout-'))
     const pidFile = path.join(dir, 'pid')
-    let result
+    let result: SpawnSyncReturns<string> | undefined
     try {
       const shim = path.join(dir, 'git')
       writeFileSync(

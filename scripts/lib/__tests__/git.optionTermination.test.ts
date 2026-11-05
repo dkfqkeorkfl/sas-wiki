@@ -52,13 +52,16 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import type * as GitModule from '../git.ts'
 
-const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch((error) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }),
+)
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
-function seam(name) {
+function seam(name: keyof typeof GitModule) {
   if (gitModule.__loadError !== undefined) {
     throw new Error(`[RED] scripts/lib/git.ts 로드 실패: ${gitModule.__loadError}`)
   }
@@ -68,9 +71,10 @@ function seam(name) {
   return gitModule[name]
 }
 
-const getCommitDocStatuses = (...args) => seam('getCommitDocStatuses')(...args)
-const makeGitRunner = (...args) => seam('makeGitRunner')(...args)
-const anyMarkdown = (...args) => seam('anyMarkdown')(...args)
+const getCommitDocStatuses: typeof GitModule.getCommitDocStatuses = (...args) =>
+  seam('getCommitDocStatuses')(...args)
+const makeGitRunner: typeof GitModule.makeGitRunner = (...args) => seam('makeGitRunner')(...args)
+const anyMarkdown: typeof GitModule.anyMarkdown = (...args) => seam('anyMarkdown')(...args)
 
 /** 규범 C10 — 각 케이스가 seam 존재를 먼저 단언한다. */
 function expectSeamPresent() {
@@ -88,13 +92,13 @@ const CONCEPT_PATH = 'wiki/concept/개념.md'
 /** 스텁 argv 관측용 리비전. 스텁은 git 을 부르지 않으므로 실재할 필요가 없다. */
 const STUB_SHA = 'abc123'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /**
  * 문서 2건 · 커밋 2건짜리 tmp vault. 둘째 커밋이 문서 1건을 추가한다.
  *
- * @returns {{ sha: string, vault: string }} sha 는 둘째 커밋(문서 1건 추가)
+ * @returns sha 는 둘째 커밋(문서 1건 추가)
  */
 function seedVault() {
   const vault = initVault()
@@ -106,8 +110,8 @@ function seedVault() {
 }
 
 /** argv 를 값으로 만드는 스텁 러너. git 을 부르지 않는다. */
-function collectArgv(sha) {
-  const calls = []
+function collectArgv(sha: string) {
+  const calls: (readonly string[])[] = []
   getCommitDocStatuses(
     (args) => {
       calls.push(args)
