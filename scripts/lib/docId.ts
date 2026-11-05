@@ -67,8 +67,12 @@ export function findDuplicateIds<T>(
   for (const item of items) {
     const id = getId(item)
     if (typeof id !== 'string') continue
-    if (!itemsById.has(id)) itemsById.set(id, [])
-    itemsById.get(id).push(item)
+    let group = itemsById.get(id)
+    if (group === undefined) {
+      group = []
+      itemsById.set(id, group)
+    }
+    group.push(item)
   }
   return new Map([...itemsById].filter(([, group]) => group.length > 1))
 }

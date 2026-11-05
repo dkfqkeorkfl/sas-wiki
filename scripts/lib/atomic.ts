@@ -12,6 +12,14 @@ interface RenameRetryOptions {
   retries: number
 }
 
+interface ErrnoError {
+  code?: unknown
+}
+
+function isErrnoError(error: unknown): error is ErrnoError {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
 export function classifyFsError(code: unknown): 'retry' | 'fatal' {
   const retryable = new Set<unknown>(['EPERM', 'EACCES', 'EBUSY'])
   return retryable.has(code) ? 'retry' : 'fatal'
@@ -53,7 +61,7 @@ export function writeFileAtomic(
   //   파일부터 만들 수 없다.
   const tmp = path.join(
     dir,
-    `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    `.tmp-${String(process.pid)}-${String(Date.now())}-${Math.random().toString(16).slice(2)}`,
   )
 
   let fd: number | undefined
@@ -104,8 +112,8 @@ function renameWithRetry(
     try {
       fs.renameSync(tmp, finalPath)
       return
-    } catch (error) {
-      const action = classifyFsError(error?.code)
+    } catch (error: unknown) {
+      const action = classifyFsError(isErrnoError(error) ? error.code : undefined)
       if (action === 'fatal' || attempt >= retries || Date.now() - start >= retryBudgetMs) {
         throw error
       }

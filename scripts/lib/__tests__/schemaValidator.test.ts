@@ -298,3 +298,60 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
     expect(errors).toEqual([])
   })
 })
+
+describe('validateItem — boolean과 참조 대상의 현재 동작을 고정한다', () => {
+  interface SchemaCase {
+    name: string
+    schema: Parameters<typeof validateItem>[1]
+    expected: readonly string[] | Error
+  }
+
+  const cases: readonly SchemaCase[] = [
+    {
+      name: '직접 false는 검증 오류를 낸다',
+      schema: false,
+      expected: ['$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다'],
+    },
+    { name: 'false 참조는 통과한다', schema: { $ref: '#/target', target: false }, expected: [] },
+    { name: 'true 참조는 통과한다', schema: { $ref: '#/target', target: true }, expected: [] },
+    { name: '문자열 참조는 통과한다', schema: { $ref: '#/target', target: 'text' }, expected: [] },
+    { name: '숫자 참조는 통과한다', schema: { $ref: '#/target', target: 42 }, expected: [] },
+    { name: '배열 참조는 통과한다', schema: { $ref: '#/target', target: [] }, expected: [] },
+    {
+      name: '문자열 인덱스 참조는 통과한다',
+      schema: { $ref: '#/target/0', target: 'text' },
+      expected: [],
+    },
+    {
+      name: 'null 참조는 기존 TypeError를 던진다',
+      schema: { $ref: '#/target', target: null },
+      expected: new TypeError("Cannot read properties of null (reading 'type')"),
+    },
+    {
+      name: '없는 경로는 기존 참조 오류를 던진다',
+      schema: { $ref: '#/missing' },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/missing'),
+    },
+    {
+      name: '중간 null 뒤의 상속 키도 없는 경로다',
+      schema: { $ref: '#/target/constructor', target: null },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target/constructor'),
+    },
+    {
+      name: '중간 undefined 뒤의 상속 키도 없는 경로다',
+      schema: { $ref: '#/missing/constructor' },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/missing/constructor'),
+    },
+  ]
+
+  it.each(cases)('$name', ({ schema, expected }) => {
+    if (expected instanceof Error) {
+      expect(() => validateItem({}, schema)).toThrowError(expected)
+      expect(() => validateItem({}, schema)).toThrowError(
+        expected instanceof TypeError ? TypeError : Error,
+      )
+    } else {
+      expect(validateItem({}, schema)).toEqual(expected)
+    }
+  })
+})

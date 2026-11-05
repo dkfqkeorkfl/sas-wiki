@@ -26,6 +26,10 @@ export interface JsonSchema {
 
 export type JsonSchemaValue = JsonSchema | boolean
 
+interface ConditionalSchema extends JsonSchema {
+  if: JsonSchema | true
+}
+
 export function loadSchema(schemaPath: string): unknown {
   return JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
 }
@@ -48,8 +52,19 @@ function checkType(
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isSchemaObject(value: unknown): value is JsonSchema {
+  return typeof value === 'object' && value !== null
+}
+
+// 참조 대상의 기존 처리를 보존한다. 배열은 그대로, 원시값은 빈 스키마, null은 같은 예외로 읽는다.
+function readSchema(value: unknown) {
+  if (isSchemaObject(value)) return value
+  if (value === null) throw new TypeError("Cannot read properties of null (reading 'type')")
+  return {}
 }
 
 /**
@@ -68,16 +83,15 @@ function hasOwnField(data: object, key: PropertyKey) {
 
 function matchesCondition(data: unknown, condition: JsonSchemaValue) {
   if (!isPlainObject(data)) return false
-  if (condition.required) {
-    for (const req of condition.required)
+  const schema = readSchema(condition)
+  if (schema.required) {
+    for (const req of schema.required)
       if (!hasOwnField(data, req) || data[req] === undefined) return false
   }
-  if (condition.properties) {
-    for (const [key, propSchema] of Object.entries(condition.properties)) {
-      if (
-        propSchema.const !== undefined &&
-        (!hasOwnField(data, key) || data[key] !== propSchema.const)
-      )
+  if (schema.properties) {
+    for (const [key, propSchema] of Object.entries(schema.properties)) {
+      const property = readSchema(propSchema)
+      if (property.const !== undefined && (!hasOwnField(data, key) || data[key] !== property.const))
         return false
     }
   }
@@ -91,7 +105,7 @@ function matchesCondition(data: unknown, condition: JsonSchemaValue) {
  * 그 깊이를 넘는 폴더가 무검증이 된다. 외부 URI 는 지원하지 않는다(의존성 0 유지).
  */
 function resolveRef(schema: JsonSchemaValue, root: JsonSchemaValue) {
-  let current = schema
+  let current: unknown = schema
   const seen = new Set<string>()
   while (isPlainObject(current) && typeof current.$ref === 'string') {
     const ref = current.$ref
@@ -100,7 +114,14 @@ function resolveRef(schema: JsonSchemaValue, root: JsonSchemaValue) {
     if (!ref.startsWith('#/')) throw new Error(`지원하지 않는 $ref(로컬만 허용): ${ref}`)
     let target: unknown = root
     for (const segment of ref.slice(2).split('/')) {
-      target = target?.[segment.replaceAll('~1', '/').replaceAll('~0', '~')]
+      target =
+        target === null || target === undefined
+          ? undefined
+          : Reflect.get(
+              new Object(target),
+              segment.replaceAll('~1', '/').replaceAll('~0', '~'),
+              target,
+            )
     }
     if (target === undefined) throw new Error(`$ref 를 찾을 수 없습니다: ${ref}`)
     current = target
@@ -137,7 +158,7 @@ function validateAgainstSchema(
     errors.push(`${fieldPath}: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다`)
     return
   }
-  const schema = resolveRef(rawSchema, root)
+  const schema = readSchema(resolveRef(rawSchema, root))
 
   if (schema.type) checkType(data, schema.type, errors, fieldPath)
   if (schema.enum && !schema.enum.includes(data)) {
@@ -159,19 +180,19 @@ function validateAgainstSchema(
     errors.push(`${fieldPath}: format 위반(date-time 아님: "${data}")`)
   }
   if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum) {
-    errors.push(`${fieldPath}: minimum 위반(>= ${schema.minimum} 필요)`)
+    errors.push(`${fieldPath}: minimum 위반(>= ${String(schema.minimum)} 필요)`)
   }
   if (
     schema.minLength !== undefined &&
     typeof data === 'string' &&
     data.length < schema.minLength
   ) {
-    errors.push(`${fieldPath}: minLength 위반(>= ${schema.minLength} 필요)`)
+    errors.push(`${fieldPath}: minLength 위반(>= ${String(schema.minLength)} 필요)`)
   }
 
   if (schema.items && Array.isArray(data)) {
     for (const [index, item] of data.entries())
-      validateAgainstSchema(item, schema.items, errors, `${fieldPath}[${index}]`, root)
+      validateAgainstSchema(item, schema.items, errors, `${fieldPath}[${String(index)}]`, root)
   }
 
   if (isPlainObject(data)) {
@@ -209,7 +230,8 @@ function validateAgainstSchema(
   //   ★ 이 갈래가 없으면 `anyOf` 를 쓴 필드가 **무검증으로 통과**한다 — 선언은 있는데 거동이 없는
   //   상태이고, 그것은 스키마 계층의 결속을 조용히 비운다(feeds 의 `nextCursor` 가 그 자리다).
   if (Array.isArray(schema.anyOf)) {
-    const branchErrors = schema.anyOf.map((branch) => {
+    const alternatives: readonly JsonSchemaValue[] = schema.anyOf
+    const branchErrors = alternatives.map((branch) => {
       const probe: string[] = []
       validateAgainstSchema(data, branch, probe, fieldPath, root)
       return probe
@@ -223,14 +245,15 @@ function validateAgainstSchema(
 
   if (schema.allOf) {
     for (const rule of schema.allOf) {
-      if (!rule.if) {
+      const conditional = readSchema(rule)
+      if (!conditional.if) {
         validateAgainstSchema(data, rule, errors, fieldPath, root)
         continue
       }
-      if (matchesCondition(data, rule.if)) {
-        if (rule.then) validateAgainstSchema(data, rule.then, errors, fieldPath, root)
-      } else if (rule.else) {
-        validateAgainstSchema(data, rule.else, errors, fieldPath, root)
+      if (matchesCondition(data, conditional.if)) {
+        if (conditional.then) validateAgainstSchema(data, conditional.then, errors, fieldPath, root)
+      } else if (conditional.else) {
+        validateAgainstSchema(data, conditional.else, errors, fieldPath, root)
       }
     }
   }
@@ -240,7 +263,9 @@ function validateAgainstSchema(
   // — "제거된 필드가 있으면 fail 한다"는 이 검증기의 존재 이유가 그 경우에만 무력화된다.
   // 스키마가 `discriminator` 를 선언하면 "어느 분기에도 안 걸림" 자체를 에러로 만든다.
   if (schema.discriminator && isPlainObject(data)) {
-    const branches = (schema.allOf ?? []).filter((rule) => rule.if)
+    const branches = (schema.allOf ?? [])
+      .map((rule) => readSchema(rule))
+      .filter((rule): rule is ConditionalSchema => Boolean(rule.if))
     if (branches.length > 0 && !branches.some((rule) => matchesCondition(data, rule.if))) {
       errors.push(
         `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
