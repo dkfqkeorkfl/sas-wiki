@@ -37,13 +37,13 @@ export function remarkWikiLink(resolve: ResolveWikiLink): Transformer<MdastRoot>
         WIKILINK_RE,
         (
           _full: string,
-          targetRaw: string | undefined,
-          anchorRaw: string | undefined,
-          displayRaw: string | undefined,
+          targetRaw: string | undefined = '',
+          anchorRaw: string | undefined = '',
+          displayRaw: string | undefined = '',
         ) => {
-          const target = (targetRaw || '').trim()
-          const anchor = (anchorRaw || '').trim() || undefined
-          const display = (displayRaw || '').trim() || undefined
+          const target = targetRaw.trim()
+          const anchor = anchorRaw.trim() || undefined
+          const display = displayRaw.trim() || undefined
           const { path, exists } = resolve(target, anchor)
 
           // label 우선순위: display ?? targetRaw ?? #anchor ?? path

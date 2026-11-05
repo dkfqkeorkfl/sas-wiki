@@ -11,13 +11,33 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { loadSchema, validateItem } from './schemaValidator.ts'
+import { isPlainObject, loadSchema, validateItem } from './schemaValidator.ts'
 
 export interface IgnoreEntry {
   id: string
   when: string
   reason?: string | undefined
   by?: string | undefined
+}
+
+interface ErrnoError extends Error {
+  code?: unknown
+}
+
+function isErrnoError(error: unknown): error is ErrnoError {
+  return error instanceof Error
+}
+
+function isIgnoreEntries(value: unknown): value is IgnoreEntry[] {
+  if (!Array.isArray(value)) return false
+  return value.every(
+    (entry: unknown) =>
+      isPlainObject(entry) &&
+      typeof entry.id === 'string' &&
+      typeof entry.when === 'string' &&
+      (entry.reason === undefined || typeof entry.reason === 'string') &&
+      (entry.by === undefined || typeof entry.by === 'string'),
+  )
 }
 
 /** 생산 JSON Schema 디렉토리 — 이 모듈은 scripts/lib/ 이므로 상위 scripts/schema. */
@@ -68,6 +88,7 @@ export function loadIgnoreFeedsAt(ignorePath: string, schemaDir = SCHEMA_DIR): I
   try {
     entries = JSON.parse(fs.readFileSync(ignorePath, 'utf8'))
   } catch (error: unknown) {
+    if (!isErrnoError(error)) throw error
     if (error.code === 'ENOENT') return []
     throw new Error(`${ignorePath}: ${error.message}`, { cause: error })
   }
@@ -78,9 +99,12 @@ export function loadIgnoreFeedsAt(ignorePath: string, schemaDir = SCHEMA_DIR): I
   )
   if (errors.length > 0) {
     throw new Error(
-      `${IGNORE_FEEDS_FILE} 스키마 위반 ${errors.length}건 — 신뢰할 수 없는 억제 목록으로 빌드를 중단한다:\n` +
+      `${IGNORE_FEEDS_FILE} 스키마 위반 ${String(errors.length)}건 — 신뢰할 수 없는 억제 목록으로 빌드를 중단한다:\n` +
         errors.map((message) => `  - ${message}`).join('\n'),
     )
+  }
+  if (!isIgnoreEntries(entries)) {
+    throw new TypeError(`${IGNORE_FEEDS_FILE}: 억제 목록의 구조가 올바르지 않습니다`)
   }
   return entries
 }

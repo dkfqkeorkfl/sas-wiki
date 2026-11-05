@@ -64,6 +64,7 @@ export function collectHeadDocuments(vaultDir: string): CollectedHeadDocuments {
     try {
       parsed = parseMarkdownFile(filePath)
     } catch (error: unknown) {
+      if (!(error instanceof Error)) throw error
       throw new Error(`${path.relative(vaultDir, filePath)}: PARSE ${error.message}`, {
         cause: error,
       })

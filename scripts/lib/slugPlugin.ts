@@ -1,7 +1,7 @@
 import { toString } from 'hast-util-to-string'
 import { visit } from 'unist-util-visit'
 
-import type { Root } from 'hast'
+import type { Properties, Root } from 'hast'
 import type { Transformer } from 'unified'
 
 import { slugifyHeading, withDedupSuffix } from './parse.ts'
@@ -18,7 +18,13 @@ export function rehypeSlugSas(): Transformer<Root> {
     const used = new Map<string, number>()
     visit(tree, 'element', (node) => {
       if (/^h[1-6]$/.test(node.tagName)) {
-        node.properties = node.properties || {}
+        const target: { properties?: Properties | null | undefined } = node
+        const properties = target.properties
+        if (properties) {
+          node.properties = properties
+        } else {
+          node.properties = {}
+        }
         node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
       }
     })

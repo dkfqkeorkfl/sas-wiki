@@ -51,7 +51,7 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
   let i = 0
 
   while (i < lines.length) {
-    const line = lines[i]
+    const line = lines[i] ?? ''
     if (line.trim() === '' || line.trim().startsWith('#')) {
       i += 1
       continue
@@ -76,7 +76,7 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
 
     const blockLines: string[] = []
     while (i < lines.length) {
-      const next = lines[i]
+      const next = lines[i] ?? ''
       if (next.trim() === '') {
         i += 1
         continue
@@ -132,7 +132,12 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
  */
 export function extractFrontmatterField(markdown: string, pattern: RegExp): unknown {
   const target = findFieldLine(markdown, pattern)
-  return target?.match ? parseScalar(target.match[1]) : undefined
+  if (!target?.match) return undefined
+  const raw = target.match[1]
+  if (raw === undefined) {
+    throw new TypeError("Cannot read properties of undefined (reading 'trim')")
+  }
+  return parseScalar(raw)
 }
 
 /**
@@ -190,9 +195,10 @@ export function slugifyHeading(text: unknown): string {
 }
 
 export function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
-  const n = usedCount.get(baseSlug) || 0
+  const previous = usedCount.get(baseSlug)
+  const n = previous === undefined || Number.isNaN(previous) ? 0 : previous
   usedCount.set(baseSlug, n + 1)
-  return n === 0 ? baseSlug : `${baseSlug}-${n + 1}`
+  return n === 0 ? baseSlug : `${baseSlug}-${String(n + 1)}`
 }
 
 const WIKILINK_RE = /\[\[([^\]|#]+)?(#([^\]|]+))?(\|([^\]]+))?\]\]/g
@@ -229,8 +235,9 @@ export function extractBlockIds(body: string, filePath = ''): Set<string> {
   const re = /\^([a-zA-Z0-9-]+)\s*$/gm
   let match
   while ((match = re.exec(body)) !== null) {
-    if (ids.has(match[1])) throw new Error(`중복 블록 id 발견: ${filePath}#${match[1]}`)
-    ids.add(match[1])
+    const [, id = ''] = match
+    if (ids.has(id)) throw new Error(`중복 블록 id 발견: ${filePath}#${id}`)
+    ids.add(id)
   }
   return ids
 }
@@ -240,7 +247,8 @@ export function extractFootnoteDefs(body: string): Record<string, string> {
   const re = /^\[\^([^\]]+)\]:\s*(.+)$/gm
   let match
   while ((match = re.exec(body)) !== null) {
-    defs[match[1]] = match[2].trim()
+    const [, id = '', text = ''] = match
+    defs[id] = text.trim()
   }
   return defs
 }
@@ -253,10 +261,11 @@ export function extractHeadingsWithLines(body: string): HeadingWithLine[] {
   const headings: HeadingWithLine[] = []
   const usedSlugCounts = new Map<string, number>()
   for (const [idx, line] of body.split(/\r?\n/).entries()) {
-    const match = line.match(/^(#{1,6})\s+(.+)$/)
+    const match = /^(#{1,6})\s+(.+)$/.exec(line)
     if (!match) continue
-    const level = match[1].length
-    const text = match[2].trim()
+    const [, marks = '', rawText = ''] = match
+    const level = marks.length
+    const text = rawText.trim()
     const anchor = withDedupSuffix(slugifyHeading(text), usedSlugCounts)
     headings.push({ anchor, level, line: idx + 1, text })
   }
@@ -268,11 +277,12 @@ export function extractWikilinks(body: string): Wikilink[] {
   let match
   WIKILINK_RE.lastIndex = 0
   while ((match = WIKILINK_RE.exec(body)) !== null) {
+    const [raw, targetRaw = '', , anchorRaw = '', , displayRaw = ''] = match
     links.push({
-      anchorRaw: (match[3] || '').trim() || undefined,
-      display: (match[5] || '').trim() || undefined,
-      raw: match[0],
-      targetRaw: (match[1] || '').trim(),
+      anchorRaw: anchorRaw.trim() || undefined,
+      display: displayRaw.trim() || undefined,
+      raw,
+      targetRaw: targetRaw.trim(),
     })
   }
   return links
@@ -280,9 +290,9 @@ export function extractWikilinks(body: string): Wikilink[] {
 
 export function parseMarkdownFile(filePath: string): ParsedMarkdown | null {
   const raw = fs.readFileSync(filePath, 'utf8')
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw)
   if (!match) return null
-  const [, yamlText, body] = match
+  const [, yamlText = '', body = ''] = match
   // 프론트매터 뒤에 남는 **빈 줄만** 벗긴다 — `[ \t]*\r?\n` 한 덩이는 "공백/탭만 있다가 개행으로
   // 끝나는 한 줄"만 매치하므로, 들여쓰기로 시작하는 실제 본문 줄(예: 4-space 들여쓰기 코드블록)의
   // 앞쪽 공백은 건드리지 않는다. `\s` 하나로 뭉뚱그리면 개행과 들여쓰기 공백을 구분하지 못해 그
@@ -313,7 +323,7 @@ const FRONTMATTER_BLOCK_RE = /^---(\r?\n)([\s\S]*?)\r?\n---/u
 function findFieldLine(markdown: string, pattern: RegExp) {
   const block = FRONTMATTER_BLOCK_RE.exec(markdown)
   if (!block) return null
-  const [, eol, yamlText] = block
+  const [, eol = '', yamlText = ''] = block
   try {
     parseFrontmatterYaml(yamlText)
   } catch {
@@ -349,8 +359,10 @@ function setOwnField(target: Frontmatter, key: string, value: unknown) {
 }
 
 function indentOf(line: string) {
-  const match = line.match(/^(\s*)/)
-  return match ? match[1].length : 0
+  const match = /^(\s*)/.exec(line)
+  if (!match) return 0
+  const [, indent = ''] = match
+  return indent.length
 }
 
 function parseScalar(raw: string): unknown {

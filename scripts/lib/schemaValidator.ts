@@ -30,8 +30,9 @@ interface ConditionalSchema extends JsonSchema {
   if: JsonSchema | true
 }
 
-export function loadSchema(schemaPath: string): unknown {
-  return JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
+export function loadSchema(schemaPath: string): JsonSchemaValue {
+  const schema: unknown = JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
+  return typeof schema === 'boolean' ? schema : readSchema(schema)
 }
 
 export function validateItem(data: unknown, schema: JsonSchemaValue, label?: string): string[] {
