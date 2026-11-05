@@ -1,4 +1,46 @@
 const FEED_SUBJECT_RE = /^feed:\s+(.+)$/
+
+import type { GitCommitRecord } from './git.ts'
+
+interface FeedRecencyKey {
+  id: string
+  ts: string
+}
+
+export interface ExtractedTrailers {
+  articleBody: string
+  trailers: Record<string, string | undefined>
+}
+
+export interface FeedCommitInput extends Pick<GitCommitRecord, 'authorDate' | 'hash'> {
+  body?: string | null | undefined
+  subject?: string | null | undefined
+}
+
+export interface UnpublishedFeedCommit {
+  sha: string
+  subject: string
+}
+
+export interface FeedWarning {
+  reason: string
+  sha: string
+}
+
+export interface FeedParseStats {
+  unpublishedFeedCommits?: UnpublishedFeedCommit[] | undefined
+  warnings: FeedWarning[]
+}
+
+export interface ParsedFeedCommit {
+  articleBody: string
+  authorDate: string
+  hash: string
+  headline: string
+  importance: string
+  keywords: string[]
+}
+
 export const IMPORTANCE = new Set(['breaking', 'fix', 'highlight', 'normal'])
 
 /**
@@ -9,18 +51,18 @@ export const IMPORTANCE = new Set(['breaking', 'fix', 'highlight', 'normal'])
  * 실제로는 2시간 **과거**다). `Date.parse` 로 epoch 를 비교해 offset 을 정규화한다. 파싱 불가(NaN)면
  * 결정적 id tie-break 로 폴백한다(순서 붕괴 방지). 현 vault 는 전부 `Z` 라 기존 산출과 동치.
  */
-export const byRecencyThenId = (a, b) => {
+export const byRecencyThenId = (a: FeedRecencyKey, b: FeedRecencyKey): number => {
   const diff = Date.parse(b.ts) - Date.parse(a.ts)
   return diff !== 0 && !Number.isNaN(diff) ? diff : a.id.localeCompare(b.id)
 }
 
-export function extractTrailers(body) {
+export function extractTrailers(body: string): ExtractedTrailers {
   // 종단 개행(들)을 먼저 벗긴다 — git 커밋 본문은 흔히 개행으로 끝난다(`%b` 포맷). 벗기지 않으면
   // split 의 마지막 원소가 빈 문자열이 되어 그 빈 줄이 "trailer 블록과 본문을 가르는 구분자"로
   // 잘못 인식되고, 그 뒤(=아무것도 없음)가 candidateLines 가 되어 길이 0 → trailer 블록 전체가
   // 파싱되지 않고 본문 텍스트로 조용히 뭉개진다. 개행 없는 입력과 동치로 만드는 정규화다.
   const lines = body.replace(/\s+$/, '').split(/\r?\n/)
-  const trailers = {}
+  const trailers: ExtractedTrailers['trailers'] = {}
   let trailerStart = lines.length
   let lastBlankIdx = -1
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -57,7 +99,10 @@ export function extractTrailers(body) {
  *
  * 이름 유지: `build.entry-guard.test.mjs` 가 이 export 를 단언한다.
  */
-export function parseCommitForFeed(commit, stats) {
+export function parseCommitForFeed(
+  commit: FeedCommitInput,
+  stats?: FeedParseStats | null,
+): ParsedFeedCommit | null {
   const sink = stats ?? { unpublishedFeedCommits: [], warnings: [] }
   const subject = commit.subject || ''
   const match = subject.match(FEED_SUBJECT_RE)

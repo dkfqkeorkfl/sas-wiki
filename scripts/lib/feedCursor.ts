@@ -49,6 +49,47 @@
 import { makeGitRunner } from './git.ts'
 import { applyIgnoreFeeds } from './ignore.ts'
 
+import type { RunGitText } from './git.ts'
+import type { FeedItemResolver } from './gitWalk.ts'
+import type { IgnoreEntry } from './ignore.ts'
+
+export interface ResolveCursorCommitDependencies {
+  runGit: RunGitText
+}
+
+export interface CursorPage {
+  items: ReturnType<FeedItemResolver>
+  nextCursor: string | null
+}
+
+export interface CursorOptions {
+  after?: string | undefined
+  count?: number | undefined
+  doc?: string | undefined
+  ignoreEntries?: readonly IgnoreEntry[] | undefined
+  resolveItems: FeedItemResolver
+  runGit?: RunGitText | undefined
+  timeoutMs?: number | undefined
+}
+
+interface CursorProgress {
+  collected: readonly ReturnType<FeedItemResolver>[number][]
+  count: number | undefined
+  historyEnded: boolean
+  items: readonly ReturnType<FeedItemResolver>[number][]
+  lastWalked: string | null | undefined
+}
+
+interface CursorBatchOptions {
+  maxCount: number | null
+  skipStart: boolean
+  start: string
+}
+
+interface RevParseCommitOptions {
+  narrowCatch?: boolean | undefined
+}
+
 /**
  * D10 ① — 커서 형식. **git 을 부르기 전에** 판정하는 방어의 주력이다:
  * `main`·`HEAD~1`·`--all`·`--output=…` 이 전부 여기서 탈락한다.
@@ -123,11 +164,8 @@ const EMPTY_HISTORY_RE = /does not have any commits yet|unknown revision|bad rev
 
 /**
  * D10 ① — 값이 커서 **형식**인가. git 을 부르기 전에 판정하므로 boolean 이다.
- *
- * @param {unknown} value
- * @returns {boolean}
  */
-export function isCursorFormat(value) {
+export function isCursorFormat(value: unknown): boolean {
   return typeof value === 'string' && CURSOR_RE.test(value)
 }
 
@@ -150,11 +188,18 @@ export function isCursorFormat(value) {
  *   아닌** 실패(권한·손상 등)를 `walkCursorPage` 가 "커밋 0건" 으로 오번역하지 않기 위해서다. 커서
  *   갈래(`cursor` 가 값을 가짐)는 「비0 종료는 전부 거부」 계약을 그대로 유지한다(CR2b~CR6).
  *
- * @param {string|undefined} cursor 12-hex 커서. `undefined` 면 HEAD.
- * @param {{ runGit: (args: string[]) => string }} deps vault 를 cwd 로 고정한 러너(주입 seam)
- * @returns {string|null} 전체 객체명(40 또는 64 hex). 거부·미해석은 `null`.
+ * @param cursor 12-hex 커서. `undefined` 면 HEAD.
+ * @param deps vault 를 cwd 로 고정한 러너(주입 seam)
+ * @returns 전체 객체명(40 또는 64 hex). 거부·미해석은 `null`.
  */
-export function resolveCursorCommit(cursor, { runGit } = {}) {
+export function resolveCursorCommit(
+  cursor: string | undefined,
+  deps: ResolveCursorCommitDependencies,
+): string | null
+export function resolveCursorCommit(
+  cursor: string | undefined,
+  { runGit }: ResolveCursorCommitDependencies = {},
+): string | null {
   if (cursor === undefined) return revParseCommit(runGit, 'HEAD', { narrowCatch: true })
   if (!isCursorFormat(cursor)) return null
   const objectName = revParseCommit(runGit, cursor)
@@ -177,16 +222,8 @@ export function resolveCursorCommit(cursor, { runGit } = {}) {
  *
  * ★ **`parseVault` 를 경유하지 않는다.** 커서 워크는 생성기 툴체인(render·derive)을 쓰지 않는다.
  *
- * @param {string} vaultDir git vault repository root
- * @param {{
- *   after?: string,
- *   count?: number,
- *   doc?: string,
- *   ignoreEntries?: object[],
- *   resolveItems: (shas: string[]) => object[],
- *   runGit?: (args: string[]) => string,
- *   timeoutMs?: number,
- * }} options
+ * @param vaultDir git vault repository root
+ * @param options
  *   `resolveItems` 는 커밋 해시 배열을 **워크 순서 그대로** 받아 살아남은 feed item 을 돌려준다
  *   (③④ 중 ③). 주입인 이유는 그 해석기가 HEAD 문서 상태·경로 역인덱스를 들고 있어 이 파일의
  *   책임(배치·커서)과 층이 다르기 때문이다. `timeoutMs` 는 러너를 직접 주입하지 않을 때만 쓰인다.
@@ -198,13 +235,14 @@ export function resolveCursorCommit(cursor, { runGit } = {}) {
  *   비고, 그 빈 배열 위에서 `nextCursorFor` 가 마지막 항목에 접근해 `TypeError` 로 죽는다(P5
  *   FIX-NOW 재현됨). 이 함수는 CLI 를 거치지 않는 모듈 직접 호출자(`generator.mjs` 등)도 있어
  *   호출부마다 검증을 반복하는 대신 여기서 한 번 막는다.
- * @returns {{ items: object[], nextCursor: string|null }}
+ * @returns
  *   `nextCursor` 는 **12-hex 문자열**이고 히스토리 끝에서만 `null` 이다(D45 · C12).
  */
+export function walkCursorPage(vaultDir: string, options: CursorOptions): CursorPage
 export function walkCursorPage(
-  vaultDir,
-  { after, count, doc, ignoreEntries = [], resolveItems, runGit, timeoutMs } = {},
-) {
+  vaultDir: string,
+  { after, count, doc, ignoreEntries = [], resolveItems, runGit, timeoutMs }: CursorOptions = {},
+): CursorPage {
   if (count !== undefined && !(Number.isSafeInteger(count) && count >= 1)) {
     throw new Error(
       `walkCursorPage() 의 count 는 1 이상의 안전정수이거나 미지정(상한 없음)이어야 합니다: ${JSON.stringify(count)}`,
@@ -223,12 +261,12 @@ export function walkCursorPage(
     return { items: [], nextCursor: null }
   }
 
-  const collected = []
-  const seen = new Set()
+  const collected: ReturnType<FeedItemResolver> = []
+  const seen = new Set<string>()
   let walkFrom = start
   // ① 의 귀결 — 시작점은 포함하고, 이어받은 커서는 건너뛴다.
   let skipStart = after !== undefined
-  let lastWalked = null
+  let lastWalked: string | null | undefined = null
   let historyEnded = false
   // 상한 없는 호출(모듈 층)은 배치 개념이 성립하지 않는다 — 한 번에 끝까지 훑는다.
   const bounded = count !== undefined
@@ -265,7 +303,7 @@ export function walkCursorPage(
  * M8 — git 에 넘어가는 `--max-count` 의 **하한 1** 을 구조적으로 보장한다.
  * `--max-count=0` 은 exit 0 + 0줄이라 「히스토리 끝」과 구분되지 않는다.
  */
-function batchMaxCount(count, factor) {
+function batchMaxCount(count: number, factor: number) {
   const oversampled = Math.floor(count * factor)
   return Number.isFinite(oversampled) && oversampled >= 1 ? oversampled : 1
 }
@@ -278,7 +316,7 @@ function batchMaxCount(count, factor) {
  * _"including zero results, even if not at the end"_ 로 정상 경로다. ⇒ 0건에 `null` 을 주면
  * 「끝」을 **거짓 신고**하는 것이고, 그 순간 §7 무유실 논거가 깨진다.
  */
-function nextCursorFor({ collected, count, historyEnded, items, lastWalked }) {
+function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: CursorProgress) {
   // 아직 남은 것이 손에 있다 — 다음 페이지는 이 페이지 **마지막 항목**부터 이어받는다.
   if (count !== undefined && collected.length > count) return items.at(-1).id
   if (historyEnded) return null
@@ -292,7 +330,7 @@ function nextCursorFor({ collected, count, historyEnded, items, lastWalked }) {
  *
  * argv 순서가 계약이다 — 옵션은 전부 `--end-of-options` **앞**, revision 은 **뒤**.
  */
-function revListBatch(runGit, { maxCount, skipStart, start }) {
+function revListBatch(runGit: RunGitText, { maxCount, skipStart, start }: CursorBatchOptions) {
   // `maxCount === null` = 상한 없는 1회 워크. `--max-count=0` 은 exit 0 + 0줄이라 「끝」과 구분
   //   불가이므로(M8) **0 을 붙이는 경로는 없다** — 붙이거나 아예 안 붙이거나 둘 뿐이다.
   const args = ['rev-list', ...(maxCount === null ? [] : [`--max-count=${maxCount}`])]
@@ -302,7 +340,7 @@ function revListBatch(runGit, { maxCount, skipStart, start }) {
   let raw
   try {
     raw = runGit(args)
-  } catch (error) {
+  } catch (error: unknown) {
     if (isEmptyHistory(error)) return []
     throw error
   }
@@ -324,11 +362,15 @@ function revListBatch(runGit, { maxCount, skipStart, start }) {
  * 거부"가 여전히 계약이라 좁히지 않는다. 좁히는 것은 `HEAD` 해석 갈래(빈 저장소 허용, 그 밖의
  * 실패는 "커밋 0건" 으로 오번역하면 안 된다) 하나뿐이다.
  */
-function revParseCommit(runGit, rev, { narrowCatch = false } = {}) {
+function revParseCommit(
+  runGit: RunGitText,
+  rev: string,
+  { narrowCatch = false }: RevParseCommitOptions = {},
+) {
   let raw
   try {
     raw = runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}^{commit}`])
-  } catch (error) {
+  } catch (error: unknown) {
     if (narrowCatch && !isEmptyHistory(error) && !isSilentNameMiss(error)) throw error
     return null
   }
@@ -336,7 +378,7 @@ function revParseCommit(runGit, rev, { narrowCatch = false } = {}) {
   return objectName === '' ? null : objectName
 }
 
-function isEmptyHistory(error) {
+function isEmptyHistory(error: unknown) {
   const stderr = typeof error?.stderr === 'string' ? error.stderr : ''
   return EMPTY_HISTORY_RE.test(`${error?.message ?? ''}\n${stderr}`)
 }
@@ -360,6 +402,6 @@ function isEmptyHistory(error) {
  * 실측(git 2.51.1): 커밋 0건 리포 `status:1 stderr:""` · 비-git 경로 `status:128 stderr:"fatal: not a
  * git repository…"` · git 미설치 `status:null stderr:undefined`.
  */
-function isSilentNameMiss(error) {
+function isSilentNameMiss(error: unknown) {
   return typeof error?.status === 'number' && error.status !== 0 && !error.stderr
 }

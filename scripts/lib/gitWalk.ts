@@ -13,6 +13,55 @@ import { judgeFeedSurvival } from './feedSurvival.ts'
 import { loadHeadDocState } from './headState.ts'
 import { extractFrontmatterField } from './parse.ts'
 
+import type { Env } from './cliEnv.ts'
+import type { FeedParseStats, ParsedFeedCommit } from './feed.ts'
+import type { FeedSurvivalRef } from './feedSurvival.ts'
+import type { GitCommitRecord, GitDocStatus, RunGitText } from './git.ts'
+import type { HeadDocState } from './headState.ts'
+
+export interface FeedWalkOptions {
+  env?: Env | undefined
+  headState?: HeadDocState | undefined
+  runGit?: RunGitText | undefined
+}
+
+export interface FeedWalkStats extends FeedParseStats {
+  invalidExcludedRefs: FeedPathReference[]
+  prunedDocRefs: number
+  prunedFeeds: number
+  unpublishedFeedCommits: NonNullable<FeedParseStats['unpublishedFeedCommits']>
+  unresolvedPaths: FeedPathReference[]
+}
+
+interface FeedPathReference {
+  path: string
+  sha: string
+}
+
+interface ParsedFeedEntry {
+  commit: GitCommitRecord
+  post: ParsedFeedCommit
+}
+
+interface FeedResolveContext {
+  allHeadIds: ReadonlySet<string>
+  headIds: ReadonlySet<string>
+  invalidIds: ReadonlySet<unknown>
+  resolveInvalidPathIndex: () => Map<string, string>
+  resolveEverDeletedPaths: () => Set<string>
+  resolvePathIndex: () => Map<string, string>
+  runGit: RunGitText
+  stats: FeedWalkStats
+  strayDocPaths: ReadonlySet<string>
+}
+
+export interface CollectedFeedItems {
+  items: ReturnType<typeof resolveFeedItems>
+  stats: FeedWalkStats
+}
+
+export type FeedItemResolver = (shas: readonly string[]) => ReturnType<typeof resolveFeedItems>
+
 // ★ P5 Task 9(D-I) — 독립 실행형 피드 워크(수집+페이지 합성)는 `scripts/__tests__/helpers/`로
 //   옮겼다(테스트 전용 참조 구현이라는 그 성격 자체는 P1 부터 그대로다 — 자리만 프로덕션 스캔
 //   범위 밖으로 이동했다).
@@ -27,10 +76,13 @@ import { extractFrontmatterField } from './parse.ts'
 // 이 파일이 프로덕션에 내보내는 것은 `collectFeedItems`(생성기·문서 집행이 쓴다)와
 //   `makeFeedItemResolver`(커서 워크가 주입받는 해석기) 둘뿐이다.
 
-export function collectFeedItems(vaultDir, { env, headState: injectedHeadState, runGit } = {}) {
+export function collectFeedItems(
+  vaultDir: string,
+  { env, headState: injectedHeadState, runGit }: FeedWalkOptions = {},
+): CollectedFeedItems {
   const resolvedRunGit = runGit ?? makeGitRunner(vaultDir)
   const { context, stats } = buildResolveContext(vaultDir, resolvedRunGit, env, injectedHeadState)
-  const collected = new Map()
+  const collected = new Map<string, ReturnType<typeof resolveFeedItems>[number]>()
 
   // F1: **전량 워크(count 기반 조기 종료 금지)**.
   //   ★ v3 P2(D39) — 이 사유가 「정렬 권위」에서 **「조회가 아니라 검증·생성이 전량을 요구한다」**로
@@ -58,13 +110,14 @@ export function collectFeedItems(vaultDir, { env, headState: injectedHeadState, 
  * ★ 컨텍스트(HEAD 문서 상태·역인덱스)는 **첫 호출에서 한 번만** 만든다 — 2차 배치가 그것을 다시
  *   만들면 워크 1회의 비용이 두 배가 된다(D23 이 막으려는 바로 그 비용).
  *
- * @param {string} vaultDir
- * @param {{ env?: 'dev'|'prod', headState?: object, runGit?: (args: string[]) => string }} [options]
- * @returns {(shas: string[]) => object[]} 커밋 해시 배열을 **워크 순서 그대로** 받아 살아남은 item
+ * @returns 커밋 해시 배열을 **워크 순서 그대로** 받아 살아남은 item
  */
-export function makeFeedItemResolver(vaultDir, { env, headState, runGit } = {}) {
+export function makeFeedItemResolver(
+  vaultDir: string,
+  { env, headState, runGit }: FeedWalkOptions = {},
+): FeedItemResolver {
   const resolvedRunGit = runGit ?? makeGitRunner(vaultDir)
-  let prepared = null
+  let prepared: ReturnType<typeof buildResolveContext> | null = null
   const ensure = () => (prepared ??= buildResolveContext(vaultDir, resolvedRunGit, env, headState))
 
   return (shas) => {
@@ -75,7 +128,12 @@ export function makeFeedItemResolver(vaultDir, { env, headState, runGit } = {}) 
 }
 
 /** `resolveFeedItems` 가 요구하는 HEAD 상태·역인덱스·통계 — 수집 경로와 커서 경로가 공유한다. */
-function buildResolveContext(vaultDir, resolvedRunGit, env, injectedHeadState) {
+function buildResolveContext(
+  vaultDir: string,
+  resolvedRunGit: RunGitText,
+  env: Env | undefined,
+  injectedHeadState: HeadDocState | undefined,
+) {
   // 판정은 **`dev` 만 전량, 그 외는 전부 prod**(fail-closed) — parse-vault.mjs 의 visibleDocs 와
   // 같은 극성이어야 한다. `pathIndex` 는 draft 포함 전 문서로 만들어야 삭제와 draft 배제 사유를 가른다.
   const excludeDrafts = env !== 'dev'
@@ -88,15 +146,15 @@ function buildResolveContext(vaultDir, resolvedRunGit, env, injectedHeadState) {
   // id 부여 이전 피드의 경로 역인덱스(경로→현재 doc-id · rename 추적). 전량 수집(collectFeedItems)과
   // 커서 조회(makeFeedItemResolver)가 이 컨텍스트를 공유하고, HEAD 전 문서로 buildPathIndex 를 1회
   // 구성한다. **지연**: blob id 로 전부 풀리면 만들지 않아 비용 0이다.
-  let pathIndex = null
+  let pathIndex: Map<string, string> | null = null
   const resolvePathIndex = () => (pathIndex ??= buildPathIndex(headDocs, resolvedRunGit))
-  let invalidPathIndex = null
+  let invalidPathIndex: Map<string, string> | null = null
   const resolveInvalidPathIndex = () =>
     (invalidPathIndex ??= buildPathIndex(headState.invalidRefs, resolvedRunGit))
-  let everDeletedPaths = null
+  let everDeletedPaths: Set<string> | null = null
   const resolveEverDeletedPaths = () =>
     (everDeletedPaths ??= collectEverDeletedDocPaths(resolvedRunGit, { isDocPath: anyMarkdown }))
-  const stats = {
+  const stats: FeedWalkStats = {
     invalidExcludedRefs: [],
     prunedDocRefs: 0,
     prunedFeeds: 0,
@@ -121,11 +179,11 @@ function buildResolveContext(vaultDir, resolvedRunGit, env, injectedHeadState) {
   }
 }
 
-function revListFeedCandidates(runGit) {
+function revListFeedCandidates(runGit: RunGitText) {
   let raw
   try {
     raw = runGit(['rev-list', '--author-date-order', 'HEAD', `--format=${COMMIT_RECORD_FORMAT}`])
-  } catch (error) {
+  } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
     if (/does not have any commits yet|unknown revision|bad revision/i.test(message)) return []
     throw error
@@ -142,7 +200,7 @@ function revListFeedCandidates(runGit) {
  * `--max-count` 은 **붙이지 않는다**: 이 호출은 배치 워크가 아니라 메타 조회이고, 붙이면 배치 관측
  * (WA1~WA3·WA9 가 `rev-list` + `--max-count=` 로 배치를 식별한다)이 오염된다.
  */
-function readCommitRecords(runGit, shas) {
+function readCommitRecords(runGit: RunGitText, shas: readonly string[]) {
   const raw = runGit([
     'rev-list',
     '--no-walk=unsorted',
@@ -153,14 +211,19 @@ function readCommitRecords(runGit, shas) {
   return parseCommitRecords(raw)
 }
 
-function resolveFeedItems(vaultDir, runGit, commits, context) {
+function resolveFeedItems(
+  vaultDir: string,
+  runGit: RunGitText,
+  commits: readonly GitCommitRecord[],
+  context: FeedResolveContext,
+) {
   const stats = context.stats
   const feedCommits = commits
     .map((commit) => ({ commit, post: parseCommitForFeed(commit, stats) }))
-    .filter((entry) => entry.post !== null)
+    .filter((entry): entry is ParsedFeedEntry => entry.post !== null)
 
   // 커밋별 touched 문서 상태. 현재 id 해석은 rename-aware pathIndex 로 통일한다.
-  const statusesByCommit = new Map()
+  const statusesByCommit = new Map<string, GitDocStatus[]>()
   for (const { commit } of feedCommits) {
     const statuses = getCommitDocStatuses(runGit, commit.hash, anyMarkdown, {
       diffMerges: 'first-parent',
@@ -223,8 +286,8 @@ function resolveFeedItems(vaultDir, runGit, commits, context) {
  *   시도하는 비용만 추가된다). 이득은 피드 id 부여 이후에 생긴 커밋이 실제로 쌓여야 나타난다.
  */
 function resolveDocRef(
-  status,
-  sha,
+  status: GitDocStatus,
+  sha: string,
   {
     allHeadIds,
     headIds,
@@ -235,44 +298,46 @@ function resolveDocRef(
     runGit,
     stats,
     strayDocPaths,
-  },
+  }: FeedResolveContext,
 ) {
   for (const ref of refsForStatus(sha, status)) {
     const id = readBlobId(runGit, ref)
-    if (id && headIds.has(id)) return { id, reason: null }
+    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
     if (id && invalidIds.has(id)) {
       stats.invalidExcludedRefs.push({ path: status.path, sha })
-      return { id: null, reason: 'invalid-excluded' }
+      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
     }
-    if (id && allHeadIds.has(id)) return { id: null, reason: 'draft-excluded' }
+    if (id && allHeadIds.has(id))
+      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
   }
   const pathIndex = resolvePathIndex()
   const invalidPathIndex = resolveInvalidPathIndex()
   for (const key of [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]) {
     if (key !== null) {
       const id = pathIndex.get(key)
-      if (id && headIds.has(id)) return { id, reason: null }
+      if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
       const invalidId = invalidPathIndex.get(key)
       if (invalidId && invalidIds.has(invalidId)) {
         stats.invalidExcludedRefs.push({ path: status.path, sha })
-        return { id: null, reason: 'invalid-excluded' }
+        return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
       }
-      if (id && allHeadIds.has(id)) return { id: null, reason: 'draft-excluded' }
+      if (id && allHeadIds.has(id))
+        return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
     }
   }
   if (strayDocPaths.has(status.path) || (status.oldPath && strayDocPaths.has(status.oldPath))) {
     stats.invalidExcludedRefs.push({ path: status.path, sha })
     stats.unresolvedPaths.push({ path: status.path, sha })
-    return { id: null, reason: 'unresolved' }
+    return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
   }
   const deleted = resolveEverDeletedPaths()
   if (deleted.has(status.path) || (status.oldPath && deleted.has(status.oldPath))) {
-    return { id: null, reason: 'deleted' }
+    return { id: null, reason: 'deleted' } satisfies FeedSurvivalRef
   }
   // ★ 여기서 `stats.unresolvedPaths` 에 기록하지 않는 것이 의도다. 그 목록은 "프루닝된 모든 경로"가 아니라
   //   `checkFeedResolution` 이 빌드를 중단시키는 게이트라서, 위키 밖 `.md` 를 건드린 feed 처럼 정상적으로
   //   여기까지 오는 참조를 기록하면 평범한 커밋이 빌드를 죽인다. 기록 대상은 stray 문서 분기 하나뿐이다.
-  return { id: null, reason: 'unresolved' }
+  return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
 }
 
 /**
@@ -284,17 +349,17 @@ function resolveDocRef(
  * (예: 부모 없는 커밋의 `^`)는 `"invalid object name..."` 로 답한다 — 전부 `fatal:` 접두의 정상 종료
  * 메시지다. 이 셋 밖은 흡수하지 않는다.
  */
-function isMissingBlobRef(error) {
+function isMissingBlobRef(error: unknown) {
   // execFileSync 의 message 에는 경로를 포함한 명령 인자도 들어간다. git 의 stderr 만 판정한다.
   const text = typeof error?.stderr === 'string' ? error.stderr : ''
   return /does not exist in|exists on disk, but not in|invalid object name/iu.test(text)
 }
 
-function readBlobId(runGit, ref) {
+function readBlobId(runGit: RunGitText, ref: string) {
   let blob
   try {
     blob = runGit(['-c', 'core.quotepath=false', 'show', ref])
-  } catch (error) {
+  } catch (error: unknown) {
     if (isMissingBlobRef(error)) return null
     // 정상 부재가 아닌 실패(권한·I/O·타임아웃 등)를 "id 없음"으로 삼키면 그 status 가 조용히
     //   `unresolved`/`deleted` 로 접혀 피드가 이유 없이 사라진다 — 멈춘다(git.mjs `tryGit` 과 같은 규칙).
@@ -308,7 +373,7 @@ function readBlobId(runGit, ref) {
   return typeof id === 'string' ? id : null
 }
 
-function refsForStatus(sha, status) {
+function refsForStatus(sha: string, status: GitDocStatus) {
   const refs = [`${sha}:${status.path}`]
   if (status.oldPath) {
     refs.push(`${sha}:${status.oldPath}`, `${sha}^:${status.oldPath}`)
