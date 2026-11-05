@@ -36,6 +36,10 @@ export function assertObjectRecord(value: unknown): asserts value is Record<stri
   }
 }
 
+export function assertString(value: unknown): asserts value is string {
+  if (typeof value !== 'string') throw new Error('문자열이 필요하다')
+}
+
 export function assertStringArray(value: unknown): asserts value is string[] {
   if (!Array.isArray(value) || !value.every((entry: unknown) => typeof entry === 'string')) {
     throw new Error('문자열 배열이 필요하다')
@@ -63,6 +67,18 @@ export interface ItemsObservation {
 export function assertItemsPayload(value: unknown): asserts value is ItemsObservation {
   assertObjectRecord(value)
   if (!Array.isArray(value.items)) throw new Error('항목 배열이 필요하다')
+}
+
+export interface FeedIdsObservation extends ItemsObservation, Record<string, unknown> {
+  items: Pick<FeedItem, 'id'>[]
+}
+
+export function assertFeedIdsPayload(value: unknown): asserts value is FeedIdsObservation {
+  assertItemsPayload(value)
+  for (const item of value.items) {
+    assertObjectRecord(item)
+    assertString(item.id)
+  }
 }
 
 export function assertActiveDoc(value: unknown): asserts value is ActiveDoc {

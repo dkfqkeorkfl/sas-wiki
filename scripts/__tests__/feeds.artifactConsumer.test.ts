@@ -42,12 +42,12 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
+import { assertFeedIdsPayload, assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
 import type * as CursorModule from '../lib/feedCursor.ts'
-import type * as FeedsModule from '../feeds.ts'
 
-const feedsModule: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const feedsModule = await import('../feeds.ts')
 
 /** feeds 아티팩트 경로 — **리터럴 조립**(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
@@ -65,7 +65,9 @@ const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function feedsFn() {
   // 규범 C10 seam 가드 — 대상이 실제로 함수인지 먼저 확인한다.
@@ -113,7 +115,11 @@ function suppress(vault: string, feedId: string) {
   )
 }
 
-const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson = (file: string) => {
+  const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  assertObjectRecord(value)
+  return value
+}
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
 
@@ -140,7 +146,9 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
     const page = await feedsFn()(vault, 'dev', {})
 
     expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
-    const artifactItems = readJson(feedsFile(vault, 'dev')).items
+    const artifact = readJson(feedsFile(vault, 'dev'))
+    assertFeedIdsPayload(artifact)
+    const artifactItems = artifact.items
     const byId = new Map(artifactItems.map((item) => [item.id, item]))
 
     // 앵커 ①·②: 아티팩트도 응답도 **비어 있지 않다**(빈 아티팩트로 공허 통과 배제 · plan 비공허성 ①).
@@ -159,6 +167,7 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
     const oldItem = page.items.find((item) => item.id === oldFeedId)
     expect(newItem, 'newFeedId 로 찾은 item 이 없다').toBeDefined()
     expect(oldItem, 'oldFeedId 로 찾은 item 이 없다').toBeDefined()
+    if (newItem === undefined || oldItem === undefined) throw new Error('비교할 피드 항목이 없다')
     expect(newItem.title).toBe(TITLE_NEW)
     expect(oldItem.title).toBe(TITLE_OLD)
   })
@@ -229,15 +238,15 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
       walkCursorPage,
     }))
     try {
-      const isolated: typeof FeedsModule = await import(
-        new URL('../feeds.ts', import.meta.url).href
-      )
+      const isolated = await import('../feeds.ts')
 
       const response = await isolated.feeds(vault, 'dev', { count: 1 })
 
       // 앵커: 응답이 이 워크를 실제로 탔고 `count` 가 워크로 넘어갔다.
       expect(walkCursorPage).toHaveBeenCalledOnce()
-      expect(walkCursorPage.mock.calls[0][1].count).toBe(1)
+      const [call] = walkCursorPage.mock.calls
+      if (call === undefined) throw new Error('커서 워크 호출이 없다')
+      expect(call[1].count).toBe(1)
 
       expect(response.items).toEqual(expectedItems)
       expect(page.items).toEqual(expectedItems)
@@ -263,6 +272,7 @@ describe('페이지·커서 위임 2축 (FC6 · 🟩pair)', () => {
     const limited = await feeds(vault, 'dev', { count: 1 })
     expect(titlesOf(limited)).toEqual([TITLE_NEW])
 
+    if (limited.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
     const after = await feeds(vault, 'dev', { after: limited.nextCursor, count: 1 })
     expect(titlesOf(after)).toEqual([TITLE_OLD])
   })

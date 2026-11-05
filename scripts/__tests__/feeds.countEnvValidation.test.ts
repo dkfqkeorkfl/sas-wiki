@@ -21,14 +21,16 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runFeedsCli, seedFeedVault } from '../test-utils/cursorVault.ts'
-import type * as FeedsModule from '../feeds.ts'
+import { assertString } from '../test-utils/payloadBuilders.ts'
 
-const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const { feeds } = await import('../feeds.ts')
 
 const ID_DOC = '0192f000-0000-7000-8000-0000000000f1'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /** HEAD 가 있는(커밋 1건) vault — `feed:` 접두 커밋은 없다(= 피드 0건 상태). */
 function seedNoFeedVault() {
@@ -72,7 +74,7 @@ describe('feeds CLI — `--count` 상한 부재 회귀 프로브', () => {
 
     const result = runFeedsCli(vault, { count: '1000000000' })
 
-    expect(result.status, `stdout=${result.stdout}`).toBe(2)
+    expect(result.status, `stdout=${String(result.stdout)}`).toBe(2)
     expect(result.stdout).toBe('')
     expect(result.stderr).toMatch(/count/iu)
   })
@@ -82,6 +84,7 @@ describe('feeds CLI — `--count` 상한 부재 회귀 프로브', () => {
 
     const result = runFeedsCli(vault, { count: '200' })
 
+    assertString(result.stderr)
     expect(result.status, result.stderr).toBe(0)
   })
 })

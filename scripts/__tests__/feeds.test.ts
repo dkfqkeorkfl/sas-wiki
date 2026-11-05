@@ -26,14 +26,13 @@ import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { FeedsPayload } from '../lib/payloads.ts'
 import type { FeedCommitSpec } from '../test-utils/tmpGitVault.ts'
-import type * as FeedsModule from '../feeds.ts'
 
 interface FeedSeedSpec extends FeedCommitSpec {
   date: string
   subject: string
 }
 
-const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const { feeds } = await import('../feeds.ts')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const T1 = '2026-01-01T00:00:00Z'
@@ -104,6 +103,7 @@ describe('endpoints.feeds — nextCursor 연속 seam (E-F2 🔴RED 신규 필드
       await prebuildArtifacts(vault, 'dev')
 
       const page1 = await feeds(vault, 'dev', { count: 2 }) // [n4, n3]
+      if (page1.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
       const page2 = await feeds(vault, 'dev', { after: page1.nextCursor, count: 2 }) // [n2, n1]
 
       expect(titlesOf(page1)).toEqual(['n4', 'n3'])

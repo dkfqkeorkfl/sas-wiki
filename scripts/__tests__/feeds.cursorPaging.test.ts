@@ -31,6 +31,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { assertFeedIdsPayload, assertItemsPayload } from '../test-utils/payloadBuilders.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
 import {
   collectPages,
@@ -49,7 +50,9 @@ const WALK_TIMEOUT = 300_000
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
@@ -76,6 +79,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 
       )
       expect(page1.nextCursor).toMatch(HEX12)
 
+      if (page1.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
       const page2 = readFeedPage(seeded.vault, { after: page1.nextCursor, count: 3 })
 
       const ids1 = idsOf(page1)
@@ -106,7 +110,9 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 
       expect(page.items.length, '앵커: 페이지가 비어 있지 않다').toBe(2)
       expect(page.nextCursor, '빈 문자열은 커서가 아니다').not.toBe('')
       expect(page.nextCursor).toMatch(HEX12)
-      expect(page.nextCursor).toBe(page.items.at(-1).id)
+      const last = page.items.at(-1)
+      if (last === undefined) throw new Error('마지막 피드 항목이 없다')
+      expect(page.nextCursor).toBe(last.id)
     },
   )
 
@@ -119,6 +125,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 
     const middle = readFeedPage(seeded.vault, { count: 2 })
     expect(middle.nextCursor, '끝이 아닌 페이지인데 null 이다').not.toBeNull()
 
+    if (middle.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
     const rest = readFeedPage(seeded.vault, { after: middle.nextCursor, count: 10 })
     expect(rest.items.length, '앵커: 남은 항목을 실제로 냈다').toBeGreaterThan(0)
     expect(rest.nextCursor, '히스토리 끝인데 커서가 남았다').toBeNull()
@@ -152,13 +159,16 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3 · 🔴RED `--ignore` 미구현
       expect(page0.nextCursor, '0건 페이지가 커서를 끊었다').not.toBeNull()
       expect(page0.nextCursor).toMatch(HEX12)
 
+      if (page0.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
       const page1 = readFeedPage(seeded.vault, {
         after: page0.nextCursor,
         count: 1,
         ignore: seeded.ignorePath,
       })
       expect(page1.items).toHaveLength(1)
-      expect(survivors).toContain(page1.items[0].id)
+      const [first] = page1.items
+      if (first === undefined) throw new Error('첫 피드 항목이 없다')
+      expect(survivors).toContain(first.id)
       // ★ 앵커 ②: 커서가 **전진**한다(같은 자리를 맴도는 무한 루프 배제).
       expect(page1.nextCursor).not.toBe(page0.nextCursor)
     },
@@ -178,9 +188,10 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3 · 🔴RED `--ignore` 미구현
         { maxPages: MAX_PAGES },
       )
 
-      expect(walked.exhausted, `상한 ${MAX_PAGES}페이지를 넘겼다 — 커서가 전진하지 않는다`).toBe(
-        true,
-      )
+      expect(
+        walked.exhausted,
+        `상한 ${String(MAX_PAGES)}페이지를 넘겼다 — 커서가 전진하지 않는다`,
+      ).toBe(true)
       // 앵커: **0건인데 커서가 남은 페이지가 실제로 있었다**(없으면 이 케이스는 공허하다).
       const emptyMidPages = walked.pages
         .map((ids, index) => ({ ids, next: walked.cursors[index] }))
@@ -212,12 +223,12 @@ describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워
         maxPages: MAX_PAGES,
       })
 
-      expect(walked.exhausted, `상한 ${MAX_PAGES}페이지 초과`).toBe(true)
+      expect(walked.exhausted, `상한 ${String(MAX_PAGES)}페이지 초과`).toBe(true)
       // ★ 앵커 ①: 페이지 수 ≥ 2 — 1페이지로 끝나면 이 케이스는 공허하다.
       expect(walked.pages.length).toBeGreaterThanOrEqual(2)
       // ★ 앵커 ②: 각 페이지가 비어 있지 않다(이 vault 에는 억제가 없다).
       for (const [index, ids] of walked.pages.entries()) {
-        expect(ids.length, `page ${index} 가 비었다`).toBeGreaterThan(0)
+        expect(ids.length, `page ${String(index)} 가 비었다`).toBeGreaterThan(0)
       }
 
       const flat = walked.pages.flat()
@@ -316,8 +327,10 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
 
       // ★ 앵커: **워크가 실제로 1회 돌았다**. 이 줄이 없으면 "실패해도 정적 import 는 로드된다" 는
       //   사실 때문에 케이스가 공허하게 통과한다.
-      expect(run.exitCode, `exit=${run.exitCode}\n${run.stderr}`).toBe(0)
-      expect(JSON.parse(run.stdout).items.length).toBeGreaterThan(0)
+      expect(run.exitCode, `exit=${String(run.exitCode)}\n${run.stderr}`).toBe(0)
+      const page: unknown = JSON.parse(run.stdout)
+      assertItemsPayload(page)
+      expect(page.items.length).toBeGreaterThan(0)
 
       expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedSurvival.ts'))).toBe(true)
       // ★ §4.2 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 3종은 **0회**여야 한다.
@@ -352,12 +365,15 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       // ★ 앵커: 정상 참조 feed 는 **양쪽 다 포함**되고 문서 연결도 산다(전부 거르는 구현 배제).
       expect(idsOf(dev), 'dev 에 정상 feed 가 없다').toContain(seeded.normalFeed)
       expect(idsOf(prod), 'prod 에 정상 feed 가 없다').toContain(seeded.normalFeed)
-      expect(dev.items.find((item) => item.id === seeded.normalFeed).docs.length).toBeGreaterThan(0)
+      const normal = dev.items.find((item) => item.id === seeded.normalFeed)
+      if (normal === undefined) throw new Error('정상 문서 피드 항목이 없다')
+      expect(normal.docs.length).toBeGreaterThan(0)
 
       // 삭제된 문서만 가리키는 feed 는 **살아남되 연결이 끊긴다**(docs 가 빈 배열).
       for (const page of [dev, prod]) {
         const orphan = page.items.find((item) => item.id === seeded.deletedFeed)
         expect(orphan, '삭제 문서 feed 가 통째로 사라졌다').toBeDefined()
+        if (orphan === undefined) throw new Error('삭제 문서 피드 항목이 없다')
         expect(orphan.docs, '삭제된 문서 참조가 응답에 남았다').toEqual([])
       }
 
@@ -384,9 +400,13 @@ describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)'
       out: 'cache/feeds.dev.json',
     })
     if (built.status !== 0) {
-      throw new Error(`[RED] feeds --ignore --out exit=${built.status}\n${built.stderr}`)
+      throw new Error(
+        `[RED] feeds --ignore --out exit=${String(built.status)}\n${String(built.stderr)}`,
+      )
     }
-    return { cache: JSON.parse(readFileSync(cachePath, 'utf8')), seeded }
+    const cache: unknown = JSON.parse(readFileSync(cachePath, 'utf8'))
+    assertFeedIdsPayload(cache)
+    return { cache, seeded }
   }
 
   it(
@@ -403,6 +423,7 @@ describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)'
       expect(cacheIds.length, '캐시 윈도우 6건').toBe(6)
 
       const boundary = cacheIds[1]
+      if (boundary === undefined) throw new Error('캐시 경계 커서가 없다')
       const sliced = cacheIds.slice(cacheIds.indexOf(boundary) + 1, cacheIds.indexOf(boundary) + 3)
       const live = readFeedPage(seeded.vault, {
         after: boundary,
@@ -432,8 +453,10 @@ describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)'
       // 앵커: 파일 꼬리 커서가 실재한다(6건 윈도우 뒤로 히스토리가 남아 있다).
       expect(tail, '캐시 꼬리 커서가 없다').toMatch(HEX12)
 
+      const middleAfter = cacheIds[1]
+      if (middleAfter === undefined) throw new Error('중간 페이지 커서가 없다')
       const middle = readFeedPage(seeded.vault, {
-        after: cacheIds[1],
+        after: middleAfter,
         count: 2,
         ignore: seeded.ignorePath,
       })
@@ -441,8 +464,10 @@ describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)'
       expect(middle.nextCursor, '중간 페이지가 파일 꼬리 커서를 흘렸다').not.toBe(tail)
 
       // ★ 짝(방향 가르기): **마지막 페이지**에서는 두 값이 같다.
+      const lastAfter = cacheIds[3]
+      if (lastAfter === undefined) throw new Error('마지막 페이지 커서가 없다')
       const last = readFeedPage(seeded.vault, {
-        after: cacheIds[3],
+        after: lastAfter,
         count: 2,
         ignore: seeded.ignorePath,
       })

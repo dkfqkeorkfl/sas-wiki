@@ -45,8 +45,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { runFeedsCli } from '../test-utils/cursorVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { assertFeedIdsPayload, assertString } from '../test-utils/payloadBuilders.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
-import type * as FeedsModule from '../feeds.ts'
 
 interface DocFeedSpec {
   body: string
@@ -55,7 +55,7 @@ interface DocFeedSpec {
   subject: string
 }
 
-const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const { feeds } = await import('../feeds.ts')
 
 /** 문서 frontmatter id — **리터럴**이다(규범 A). UUIDv7 형태는 `feeds.schema.json` docRef 계약. */
 const ID_A = '0192d100-0000-7000-8000-0000000000a1'
@@ -73,7 +73,9 @@ const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-09-01T00:00:00Z'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /** 새 tmp git vault. 규범 D: 사실만 돌려준다. */
 function newVault() {
@@ -139,7 +141,9 @@ describe('문서 축 — `docs: []` 항목은 어떤 문서에도 매칭되지 �
     // 앵커 ⓐ(오늘도 green): 그 항목이 **실재**하고 ⓑ 그 `docs` 가 **정말 비어 있다**.
     //   두 줄이 없으면 아래 부재 단언은 「애초에 없어서 통과」와 구분되지 않는다.
     expect(idsOf(all)).toEqual([fNoDoc, fa1])
-    expect(all.items.find((item) => item.id === fNoDoc).docs).toEqual([])
+    const noDoc = all.items.find((item) => item.id === fNoDoc)
+    if (noDoc === undefined) throw new Error('문서 없는 피드 항목이 없다')
+    expect(noDoc.docs).toEqual([])
 
     expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
   })
@@ -177,10 +181,14 @@ describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건�
     const all = await feeds(vault, 'dev', { count: 10 })
     // 앵커 ⓐ(오늘도 green): 그 항목이 **정말 두 문서를 가리킨다** — 「하나만 가리켜서 1건」이라는
     //   공허 통과를 배제한다. 순서는 diff status 순이라 집합으로 문다.
-    const bothDocs = all.items.find((item) => item.id === fBoth).docs.map((ref) => ref.id).toSorted() // prettier-ignore
+    const both = all.items.find((item) => item.id === fBoth)
+    if (both === undefined) throw new Error('두 문서를 참조하는 피드 항목이 없다')
+    const bothDocs = both.docs.map((ref) => ref.id).toSorted() // prettier-ignore
     expect(bothDocs).toEqual([ID_A, ID_B].toSorted())
     // 앵커 ⓑ: 대조군 항목은 B 만 가리킨다(두 항목이 같은 모양이 아니다).
-    expect(all.items.find((item) => item.id === fOnlyB).docs).toEqual([{ id: ID_B }])
+    const onlyB = all.items.find((item) => item.id === fOnlyB)
+    if (onlyB === undefined) throw new Error('대조군 피드 항목이 없다')
+    expect(onlyB.docs).toEqual([{ id: ID_B }])
 
     // A 축에는 그 항목이 **정확히 1번** — 참조 단위 fan-out 이면 여기가 무너진다.
     expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fBoth])
@@ -283,7 +291,7 @@ describe('CLI — `--doc` 이 `--count` 필수 계약을 깨지 않는다 (D8)',
   it('D8-a: `--count` 미지정 → **exit 2** · stdout 침묵 (🟢회귀 가드 — 오늘도 green)', () => {
     const result = runDocOnly()
 
-    expect(result.status, `stderr=${result.stderr}`).toBe(2)
+    expect(result.status, `stderr=${String(result.stderr)}`).toBe(2)
     expect(result.stdout).toBe('')
   })
 
@@ -309,12 +317,19 @@ describe('CLI — `--doc` 이 `--count` 필수 계약을 깨지 않는다 (D8)',
 
     // 양성 대조(오늘도 green): `--doc` 없는 같은 CLI 호출은 **2건**을 낸다.
     const all = runFeedsCli(vault, { count: 10 })
+    assertString(all.stderr)
     expect(all.status, all.stderr).toBe(0)
-    expect(JSON.parse(all.stdout).items.map((item) => item.id)).toEqual([fb1, fa1])
+    assertString(all.stdout)
+    const allPage: unknown = JSON.parse(all.stdout)
+    assertFeedIdsPayload(allPage)
+    expect(allPage.items.map((item) => item.id)).toEqual([fb1, fa1])
 
     const scoped = runFeedsCli(vault, { count: 10, extraArgs: ['--doc', ID_A] })
 
-    expect(scoped.status, `stderr=${scoped.stderr}`).toBe(0)
-    expect(JSON.parse(scoped.stdout).items.map((item) => item.id)).toEqual([fa1])
+    expect(scoped.status, `stderr=${String(scoped.stderr)}`).toBe(0)
+    assertString(scoped.stdout)
+    const scopedPage: unknown = JSON.parse(scoped.stdout)
+    assertFeedIdsPayload(scopedPage)
+    expect(scopedPage.items.map((item) => item.id)).toEqual([fa1])
   })
 })

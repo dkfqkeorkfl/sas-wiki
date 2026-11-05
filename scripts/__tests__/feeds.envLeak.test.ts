@@ -29,11 +29,8 @@ import { ID_A, ID_B, ID_C, T1, T2, T3 } from '../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
 import type { FeedItem } from '../lib/payloads.ts'
-import type * as WalkFeedsModule from '../test-utils/walkFeeds.ts'
 
-const { walkFeeds }: typeof WalkFeedsModule = await import(
-  new URL('../test-utils/walkFeeds.ts', import.meta.url).href
-)
+const { walkFeeds } = await import('../test-utils/walkFeeds.ts')
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 /** sas-wiki 리포 루트 — `scripts/__tests__` 의 두 단계 위. cwd 무관(import.meta.url 파생). */
@@ -130,7 +127,7 @@ function withSafeDirectory<T>(run: () => T) {
 }
 
 function restoreEnv(name: string, value: string | undefined) {
-  if (value === undefined) delete process.env[name]
+  if (value === undefined) Reflect.deleteProperty(process.env, name)
   else process.env[name] = value
 }
 
@@ -167,7 +164,7 @@ describe('prod 누출 가드 — 실 vault 신원 고정 (LK2 🔴RED(flip) · O
       //   "예제 vault 내용이 바뀌었다"와 "prod 로 누출됐다"를 갈라 준다 — 이 앵커가 잡는 것은 전자다.
       expect(
         dev,
-        `dev 건수가 신원 목록(${EXPECTED_DEV_COUNT}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
+        `dev 건수가 신원 목록(${String(EXPECTED_DEV_COUNT)}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
       ).toHaveLength(EXPECTED_DEV_COUNT)
       expect(
         titlesOf(dev),
@@ -185,7 +182,9 @@ describe('prod 누출 가드 — 실 vault 신원 고정 (LK2 🔴RED(flip) · O
         titlesOf(prod),
         'prod 가 삭제 유래 1건 그대로가 아니다 — prod 로 누출됐을 수 있다',
       ).toEqual([DELETED_BACKED_TITLE])
-      expect(prod[0].docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(문서는 draft 였던 적이 없다)
+      const [first] = prod
+      if (first === undefined) throw new Error('상용 피드 항목이 없다')
+      expect(first.docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(문서는 draft 였던 적이 없다)
       for (const title of DRAFT_BACKED_TITLES) {
         expect(titlesOf(prod), `draft 유래 신원 "${title}" 이 prod 로 누출됐다`).not.toContain(
           title,

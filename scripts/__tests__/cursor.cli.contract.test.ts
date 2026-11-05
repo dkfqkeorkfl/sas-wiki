@@ -38,7 +38,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
 import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
 import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
-import type { FeedsPagePayload } from '../lib/payloads.ts'
+import {
+  assertItemsPayload,
+  assertObjectRecord,
+  assertString,
+} from '../test-utils/payloadBuilders.ts'
 import type { FeedVault } from '../test-utils/cursorVault.ts'
 import type * as CursorModule from '../lib/feedCursor.ts'
 import {
@@ -91,12 +95,10 @@ interface SpawnFailure extends NodeJS.ErrnoException {
   status?: number | null | undefined
 }
 
-interface CursorLoadFailure {
-  __loadError: string
-}
-
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /** 공용 vault — feed 커밋 4건. 케이스마다 다시 시딩하면 파일 전체가 분 단위로 늘어난다. */
 let base: FeedVault
@@ -109,7 +111,9 @@ beforeAll(() => {
   //   이 Arrange 는 무해한 잔재가 된다 — 라이브 워크 계약 자체는 `feed-cursor.test.mjs` WA11-전제가 문다.
   const prebuilt = runFeedsCli(base.vault, { count: 200, out: 'cache/feeds.dev.json', timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
   if (prebuilt.status !== 0) {
-    throw new Error(`[Arrange] feeds --out 실패 exit=${prebuilt.status}\n${prebuilt.stderr}`)
+    throw new Error(
+      `[Arrange] feeds --out 실패 exit=${String(prebuilt.status)}\n${String(prebuilt.stderr)}`,
+    )
   }
 }, 300_000)
 
@@ -122,11 +126,18 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
   //   전체 목록이 되어 같은 인자의 두 출력이 어긋난다.
   // `generatedAt` 만 비교에서 뺀다 — 층이 다른 값이다: 파일의 것은 vault 전체의 `max(doc.updated)`(summary
   //   아티팩트와 같은 세대 표지)이고, stdout 의 것은 필터·억제를 거친 응답 항목 ts 의 max 다.
-  const withoutGeneratedAt = ({ generatedAt: _generatedAt, ...page }: FeedsPagePayload) => page
+  const withoutGeneratedAt = (value: unknown) => {
+    assertObjectRecord(value)
+    const page = { ...value }
+    Reflect.deleteProperty(page, 'generatedAt')
+    return page
+  }
 
   it('`--after` 를 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
-    const after = full.items[0].id
+    const [first] = full.items
+    if (first === undefined) throw new Error('첫 피드 항목이 없다')
+    const after = first.id
     const live = readFeedPage(base.vault, { after, count: 200, timeoutMs: CLI_TIMEOUT_MS })
     // 앵커: 커서가 실제로 목록을 줄인다(필터를 버리는 구현이 같은 값으로 통과하는 것을 배제).
     expect(live.items.length).toBeLessThan(full.items.length)
@@ -140,7 +151,11 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
 
   it('`--doc` 을 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
-    const doc = full.items.find((item) => item.docs.length > 0)?.docs[0].id
+    const item = full.items.find((entry) => entry.docs.length > 0)
+    if (item === undefined) throw new Error('문서를 참조하는 피드 항목이 없다')
+    const [ref] = item.docs
+    if (ref === undefined) throw new Error('피드의 문서 참조가 없다')
+    const doc = ref.id
     expect(doc).toBeDefined()
     const live = readFeedPage(base.vault, {
       count: 200,
@@ -178,7 +193,9 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
       timeoutMs: CLI_TIMEOUT_MS,
     })
     expect(result.status).toBe(0)
-    expect(JSON.parse(readFileSync(path.join(base.vault, out), 'utf8')).items).toEqual([])
+    const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
+    assertItemsPayload(written)
+    expect(written.items).toEqual([])
   })
 })
 
@@ -206,12 +223,12 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
       const result = runFeedsCli(base.vault, { after: `--output=${target}`, count: 5, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
 
       // 숫자를 요구하지 않는다(규범 P·C9 — 문서 보증은 _"non-zero"_ 까지다).
-      expect(result.status, `stdout=${result.stdout}`).not.toBe(0)
+      expect(result.status, `stdout=${String(result.stdout)}`).not.toBe(0)
       // ★ 이 줄이 이 케이스의 존재 이유다.
       expect(existsSync(target), '주입된 `--output=` 이 파일을 만들었다').toBe(false)
       expect(result.stdout).toBe('')
       // ★ 사유 축(규범 P) — 오늘은 `JSON.parse` 실패라 이 어휘가 없다.
-      expect(result.stderr, `stderr 가 커서 사유를 말하지 않는다: ${result.stderr}`).toMatch(CURSOR_VOCAB) // prettier-ignore
+      expect(result.stderr, `stderr 가 커서 사유를 말하지 않는다: ${String(result.stderr)}`).toMatch(CURSOR_VOCAB) // prettier-ignore
     },
   )
 
@@ -245,18 +262,22 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
       //   동시에 이것이 **M3 방어**다: `--` 로 "막았다" 는 구현은 exit 0 + 빈 결과를 내므로 항목 수 0 이
       //   「피드 끝」으로 오인된다. 정상 arm 이 **items 를 실제로 낸다**는 것으로 그 형태를 가른다.
       const healthy = runFeedsCli(base.vault, { after: base.feedIds[0], count: 2, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
+      assertString(healthy.stderr)
       expect(healthy.status, healthy.stderr).toBe(0)
+      assertString(healthy.stdout)
       const page: unknown = JSON.parse(healthy.stdout)
+      assertObjectRecord(page)
       expect(Array.isArray(page.items)).toBe(true)
+      assertItemsPayload(page)
       expect(page.items.length, '정상 커서인데 0건이다 — 「끝」과 구분되지 않는다').toBeGreaterThan(
         0,
       )
 
       for (const bad of ['--all', 'main']) {
         const result = runFeedsCli(base.vault, { after: bad, count: 5, timeoutMs: CLI_TIMEOUT_MS })
-        expect(result.status, `${bad}: stdout=${result.stdout}`).not.toBe(0)
+        expect(result.status, `${bad}: stdout=${String(result.stdout)}`).not.toBe(0)
         expect(result.stdout, bad).toBe('')
-        expect(result.stderr, `${bad}: ${result.stderr}`).toMatch(CURSOR_VOCAB)
+        expect(result.stderr, `${bad}: ${String(result.stderr)}`).toMatch(CURSOR_VOCAB)
       }
     },
   )
@@ -270,11 +291,15 @@ describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
       // prettier-ignore
       // ★★ **실 vault 변형 절대 금지.** 12-hex 태그는 그 리포의 모든 축약 해석을 오염시킨다
       //   (실측: `rev-list` 가 _"refname is ambiguous"_ 경고와 함께 **태그 커밋**을 쓴다). tmp 리포에서만.
-      const module: typeof CursorModule | CursorLoadFailure = await import(new URL('../lib/feedCursor.ts', import.meta.url).href).then(
+      const module = await import('../lib/feedCursor.ts').then(
       (loaded) => loaded,
       (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
     )
-      expect(module.__loadError, 'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)').toBeUndefined()
+      expect(
+        '__loadError' in module ? module.__loadError : undefined,
+        'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)',
+      ).toBeUndefined()
+      if ('__loadError' in module) throw new Error(module.__loadError)
       expect(typeof module.isCursorFormat).toBe('function')
       expect(typeof module.resolveCursorCommit).toBe('function')
 
@@ -309,12 +334,18 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0
       // prettier-ignore
       // 앵커(pair): `--count=5` 는 exit 0 + 파싱 가능 JSON 이다(파서 전체가 죽은 것을 배제).
       const healthy = runFeedsCli(base.vault, { count: 5, timeoutMs: CLI_TIMEOUT_MS })
+      assertString(healthy.stderr)
       expect(healthy.status, healthy.stderr).toBe(0)
-      expect(() => JSON.parse(healthy.stdout)).not.toThrow()
+      const { stdout } = healthy
+      assertString(stdout)
+      expect(() => {
+        JSON.parse(stdout)
+      }).not.toThrow()
 
       const missing = runFeedsCli(base.vault, { timeoutMs: CLI_TIMEOUT_MS })
-      expect(missing.status, `stdout=${missing.stdout}`).toBe(2)
+      expect(missing.status, `stdout=${String(missing.stdout)}`).toBe(2)
       expect(missing.stdout).toBe('')
+      assertString(missing.stderr)
       expect(missing.stderr, missing.stderr).toMatch(COUNT_VOCAB)
     },
   )
@@ -331,14 +362,17 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0
       // ★ 전부 **등호 결합**이다 — 공백 형태는 값이 `-` 로 시작하는 순간 parseArgs 가 먼저 throw 한다.
       for (const good of GOOD_COUNTS) {
       const result = runFeedsCli(base.vault, { count: good, timeoutMs: CLI_TIMEOUT_MS })
-      expect(result.status, `정상값 ${JSON.stringify(good)}: ${result.stderr}`).toBe(0)
+      expect(result.status, `정상값 ${JSON.stringify(good)}: ${String(result.stderr)}`).toBe(0)
     }
 
       for (const bad of BAD_COUNTS) {
         const result = runFeedsCli(base.vault, { count: bad, timeoutMs: CLI_TIMEOUT_MS })
+        assertString(result.stdout)
         expect(result.status, `무효값 ${JSON.stringify(bad)}: stdout=${result.stdout.slice(0, 80)}`).toBe(2) // prettier-ignore
         expect(result.stdout, JSON.stringify(bad)).toBe('')
-        expect(result.stderr, `${JSON.stringify(bad)}: ${result.stderr}`).toMatch(COUNT_VOCAB)
+        expect(result.stderr, `${JSON.stringify(bad)}: ${String(result.stderr)}`).toMatch(
+          COUNT_VOCAB,
+        )
       }
     },
   )
@@ -387,14 +421,18 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
     expect(alive.hits.length, 'SCHEMA_VERSION 앵커').toBeGreaterThan(0)
 
     const dead = scanTracked({ files, pattern: /DEFAULT_FEED_LIMIT/u, repoRoot: REPO_ROOT })
-    expect(dead.hits.map((hit) => `${hit.path}:${hit.line}`)).toEqual([])
+    expect(dead.hits.map((hit) => `${hit.path}:${String(hit.line)}`)).toEqual([])
   })
 
   it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다 (flip)', () => {
     // ★ §4.5-⑤ 인계: `cli-contract.test.mjs:330`·`build.p5-plumbing.test.mjs:166` 이 이 문자열을
     //   **정확 pin** 한다. 이 케이스가 green 이 되는 순간 그 둘이 red 가 되며 그것은 **의도된 부수
     //   효과**다(C4 가 함께 flip 한다). 회귀로 읽지 마라.
-    const scripts = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).scripts
+    const manifest: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
+    assertObjectRecord(manifest)
+    const scripts = manifest.scripts
+    assertObjectRecord(scripts)
+    assertString(scripts.feeds)
 
     // 앵커: 빌드 두 줄은 이미 `--count 200` 을 싣는다(스크립트 맵 자체가 죽은 것을 배제).
     expect(scripts.build, 'build 앵커').toContain('--count 200')
@@ -418,7 +456,9 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
       pattern: /--from|--to\b|window\.(from|to)\b|params\.(from|to)\b/u,
       repoRoot: REPO_ROOT,
     })
-    expect(dead.hits.map((hit) => `${hit.path}:${hit.line} ${hit.text}`.slice(0, 120))).toEqual([])
+    expect(
+      dead.hits.map((hit) => `${hit.path}:${String(hit.line)} ${hit.text}`.slice(0, 120)),
+    ).toEqual([])
 
     // ★ 둘째 축 — **인자 선언 자체**를 본다. 텍스트 스캔은 `from: { type: 'string' }` 같은 선언을
     //   구조적으로 못 본다(맨단어 금지 규칙의 대가). `parseArgs` 옵션 키는 소스 구조로 읽는다.
@@ -442,11 +482,14 @@ describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6 · 규범 P)'
 
     // ★ 두 사유의 어휘가 **서로 다르다** — 같으면 규범 P 위반이고, 그때 exit 2 단언은 엉뚱한 사유로
     //   green 이 된다.
+    assertString(envOnly.stderr)
+    assertString(countOnly.stderr)
     expect(envOnly.stderr, envOnly.stderr).toMatch(ENV_VOCAB)
     expect(countOnly.stderr, countOnly.stderr).toMatch(COUNT_VOCAB)
     expect(countOnly.stderr, 'count 사유가 env 어휘로 말한다').not.toMatch(ENV_VOCAB)
 
     // 둘 다 무효면 **어느 사유인지 stderr 가 말한다**(OQ-P2-4 (a) = env 먼저).
+    assertString(both.stderr)
     expect(both.stderr, both.stderr).toMatch(ENV_VOCAB)
   })
 
@@ -478,8 +521,7 @@ describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6 · 규범 P)'
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('빈 저장소 관용', () => {
-  const loadCursor = () =>
-    import(new URL('../lib/feedCursor.ts', import.meta.url).href).then((m) => m.walkCursorPage)
+  const loadCursor = () => import('../lib/feedCursor.ts').then((m) => m.walkCursorPage)
 
   it('커밋 0건 vault 에서 빈 페이지를 낸다', async () => {
     // `walkCursorPage` 는 이 상태를 흡수하도록 설계돼 있지만, HEAD 해석이 쓰는
@@ -552,6 +594,7 @@ describe('진단 마스킹 — spawnEnv 가 진단 메시지로 새지 않는다
     }
 
     expect(thrown, '잘못된 --after 인데도 readFeedPage 가 throw 하지 않았다').toBeInstanceOf(Error)
+    if (!(thrown instanceof Error)) throw new Error('던져진 값이 Error가 아니다')
     // ① 원문 부재
     expect(thrown.message, '진단 메시지에 spawnEnv 원문 값이 그대로 남아 있다').not.toContain(
       secretValue,

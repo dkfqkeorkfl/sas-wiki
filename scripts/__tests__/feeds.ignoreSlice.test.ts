@@ -38,17 +38,17 @@ import { describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
+import { assertFeedIdsPayload } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { FeedItem, FeedsPayload } from '../lib/payloads.ts'
 import type { FeedCommitSpec } from '../test-utils/tmpGitVault.ts'
-import type * as FeedsModule from '../feeds.ts'
 
 interface FeedSeedSpec extends FeedCommitSpec {
   date: string
   subject: string
 }
 
-const { feeds }: typeof FeedsModule = await import(new URL('../feeds.ts', import.meta.url).href)
+const { feeds } = await import('../feeds.ts')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const T1 = '2026-01-01T00:00:00Z'
@@ -75,7 +75,9 @@ function writeIgnore(vault: string, feedIds: readonly string[]) {
 
 /** 아티팩트 파일에서 읽은 item(id 매칭). */
 function artifactItemsOf(vault: string, env: Env = 'dev') {
-  return JSON.parse(readFileSync(feedsArtifactFile(vault, env), 'utf8')).items
+  const artifact: unknown = JSON.parse(readFileSync(feedsArtifactFile(vault, env), 'utf8'))
+  assertFeedIdsPayload(artifact)
+  return artifact.items
 }
 
 /**
@@ -176,7 +178,8 @@ describe('endpoints.feeds.verify — offset 무드리프트 (V3 🔴RED)', () =>
       expectItemsMatchArtifact(page, vault)
       expect(page.items).toHaveLength(3) // 드리프트로 length 2 가 되면 안 된다
       expect(titlesOf(page.items)).toEqual(['n5', 'n4', 'n2']) // n3 자리를 n2 가 승격
-      expect(page.items.every((item) => item && typeof item.ts === 'string')).toBe(true)
+      const observedItems: readonly (FeedItem | null | undefined)[] = page.items
+      expect(observedItems.every((item) => item && typeof item.ts === 'string')).toBe(true)
     } finally {
       cleanup(vault)
     }
