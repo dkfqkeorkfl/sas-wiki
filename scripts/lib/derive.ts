@@ -10,7 +10,7 @@ import { renderMarkdownToHtml } from './render.ts'
 
 import type { GitFileCommitDates, RunGitText } from './git.ts'
 import type { HeadDocument } from './headState.ts'
-import type { HeadingWithLine } from './parse.ts'
+import type { Frontmatter, HeadingWithLine } from './parse.ts'
 import type { BodyRecord, SummaryDoc, SummaryTreeNode } from './payloads.ts'
 
 interface EnrichedDocument extends Pick<
@@ -18,7 +18,7 @@ interface EnrichedDocument extends Pick<
   'body' | 'breadcrumb' | 'filePath' | 'frontmatter' | 'relPath'
 > {
   created: GitFileCommitDates['created']
-  id: unknown
+  id: string
   updated: GitFileCommitDates['updated']
 }
 
@@ -110,7 +110,7 @@ export function derive(
     return {
       ...parsed,
       created: dates.created,
-      id: parsed.frontmatter.id,
+      id: readString(parsed.frontmatter.id) ?? '',
       updated: dates.updated,
     }
   })
@@ -119,7 +119,7 @@ export function derive(
   for (const doc of enriched) {
     pathToDoc.set(doc.relPath, {
       ...doc,
-      blockIds: extractBlockIds(doc.body, doc.filePath || doc.relPath),
+      blockIds: extractBlockIds(doc.body, doc.filePath === '' ? doc.relPath : doc.filePath),
       headingsWithLines: extractHeadingsWithLines(doc.body),
     })
   }
@@ -130,33 +130,40 @@ export function derive(
   const tags = new Map<string, string[]>()
 
   for (const doc of enriched) {
-    if (doc.frontmatter.status === 'disable') {
+    const status = readString(doc.frontmatter.status)
+    const title = doc.relPath.split('/').at(-1) ?? ''
+    if (status === 'disable') {
       // 스텁 4키 — 다른 문서가 [[폐업기업]] 으로 링크할 때 그 링크를 살려두기 위함.
       docs.push({
         breadcrumb: doc.breadcrumb,
         id: doc.id,
         status: 'disable',
-        title: doc.relPath.split('/').at(-1),
+        title,
       })
       continue
     }
 
     const resolver = makeWikilinkResolver(pathToDoc, resolveTargetPath, doc.relPath)
-    for (const tag of doc.frontmatter.tags || []) {
-      if (!tags.has(tag)) tags.set(tag, [])
-      tags.get(tag).push(doc.id)
+    const fields = readFrontmatter(doc.frontmatter)
+    for (const tag of fields.tags) {
+      let taggedDocs = tags.get(tag)
+      if (taggedDocs === undefined) {
+        taggedDocs = []
+        tags.set(tag, taggedDocs)
+      }
+      taggedDocs.push(doc.id)
     }
 
     docs.push({
-      aliases: doc.frontmatter.aliases || [],
+      aliases: fields.aliases,
       breadcrumb: doc.breadcrumb,
       created: doc.created,
       excerpt: deriveExcerpt(doc.body),
       id: doc.id,
-      status: doc.frontmatter.status,
-      tags: doc.frontmatter.tags || [],
-      title: doc.relPath.split('/').at(-1),
-      type: doc.frontmatter.type,
+      status,
+      tags: fields.tags,
+      title,
+      type: fields.type,
       updated: doc.updated,
     })
 
@@ -164,12 +171,12 @@ export function derive(
       breadcrumb: doc.breadcrumb,
       headings: extractHeadings(doc.body),
       html: renderMarkdownToHtml(doc.body, resolver),
-      meta: doc.frontmatter.meta || {},
+      meta: fields.meta,
       sources: Object.entries(extractFootnoteDefs(doc.body)).map(([label, text]) => ({
         label,
         text,
       })),
-      status: doc.frontmatter.status,
+      status,
     })
   }
 
@@ -183,12 +190,42 @@ export function derive(
   }
 }
 
+function readString(value: unknown) {
+  return typeof value === 'string' ? value : undefined
+}
+
+function isStringArray(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false
+  const entries: readonly unknown[] = value
+  for (const entry of entries) {
+    if (typeof entry !== 'string') return false
+  }
+  return true
+}
+
+function isMetadata(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readFrontmatter(frontmatter: Frontmatter) {
+  return {
+    aliases: isStringArray(frontmatter.aliases) ? frontmatter.aliases : [],
+    meta: isMetadata(frontmatter.meta) ? frontmatter.meta : {},
+    tags: isStringArray(frontmatter.tags) ? frontmatter.tags : [],
+    type: readString(frontmatter.type),
+  }
+}
+
 function buildBasenameIndex(pathToDoc: ReadonlyMap<string, unknown>) {
-  const basenameIndex = new Map<string | undefined, string[]>()
+  const basenameIndex = new Map<string, string[]>()
   for (const relPath of pathToDoc.keys()) {
-    const base = relPath.split('/').pop()
-    if (!basenameIndex.has(base)) basenameIndex.set(base, [])
-    basenameIndex.get(base).push(relPath)
+    const base = relPath.split('/').pop() ?? ''
+    let paths = basenameIndex.get(base)
+    if (paths === undefined) {
+      paths = []
+      basenameIndex.set(base, paths)
+    }
+    paths.push(relPath)
   }
   return basenameIndex
 }
@@ -216,9 +253,12 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
     let acc = ''
     for (const part of folders) {
       acc = acc ? `${acc}/${part}` : part
-      if (!node.children.has(part))
-        node.children.set(part, { children: new Map(), docs: [], path: acc })
-      node = node.children.get(part)
+      let child = node.children.get(part)
+      if (child === undefined) {
+        child = { children: new Map(), docs: [], path: acc }
+        node.children.set(part, child)
+      }
+      node = child
     }
     node.docs.push(doc.id)
   }
@@ -261,7 +301,7 @@ function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
   const basenameIndex = buildBasenameIndex(pathToDoc)
   return (targetRaw: string) => {
     if (pathToDoc.has(targetRaw)) return { ambiguous: false, path: targetRaw }
-    const candidates = basenameIndex.get(targetRaw) || []
+    const candidates = basenameIndex.get(targetRaw) ?? []
     if (candidates.length === 1) return { ambiguous: false, path: candidates[0] }
     if (candidates.length > 1) return { ambiguous: true, candidates, path: null }
     return { ambiguous: false, path: null }
@@ -281,8 +321,8 @@ function makeWikilinkResolver(
   resolveTargetPath: TargetResolver,
   selfPath: string,
 ) {
-  return (target: string | null | undefined, _anchor: string | undefined) => {
-    const targetRaw = (target || '').trim()
+  return (target: string | null | undefined) => {
+    const targetRaw = (target ?? '').trim()
     if (targetRaw === '') return { exists: pathToDoc.has(selfPath), path: selfPath }
     const resolved = resolveTargetPath(targetRaw)
     if (!resolved.path) return { exists: false, path: targetRaw }
@@ -305,7 +345,13 @@ function stripMarkdown(text: string) {
               target: string | undefined,
               anchor: string | undefined,
               display: string | undefined,
-            ) => (display || target || anchor || '').trim(),
+            ) =>
+              (display === undefined || display === ''
+                ? target === undefined || target === ''
+                  ? (anchor ?? '')
+                  : target
+                : display
+              ).trim(),
           ),
     )
     .join('')

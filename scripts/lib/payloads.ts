@@ -4,14 +4,14 @@ import type { Heading } from './parse.ts'
 export interface ActiveDoc {
   aliases: string[]
   breadcrumb: string[]
-  created: string
+  created: string | null
   excerpt: string
   id: string
-  status: 'active'
+  status: string | undefined
   tags: string[]
   title: string
-  type: 'concept' | 'company' | 'moc'
-  updated: string
+  type: string | undefined
+  updated: string | null
 }
 
 export interface DisableStub {
@@ -43,7 +43,7 @@ export interface BodyDoc {
 
 export interface BodyRecord extends BodyDoc {
   breadcrumb: string[]
-  status: 'active' | 'disable'
+  status: string | undefined
 }
 
 export interface FeedDocRef {
@@ -54,14 +54,14 @@ export interface FeedItem {
   body: string
   docs: FeedDocRef[]
   id: string
-  importance: 'normal' | 'highlight' | 'breaking' | 'fix'
+  importance: string
   keywords: string[]
   title: string
   ts: string
 }
 
 export interface BodyPayload {
-  docs: Record<string, BodyDoc>
+  docs: Record<string, Partial<BodyDoc>>
   schemaVersion: number
   sourceCommit: string | null
 }
@@ -79,7 +79,7 @@ export interface FeedsPagePayload extends FeedsPayload {
 }
 
 export interface SummaryPayload {
-  docs: SummaryDoc[]
+  docs: Partial<SummaryDoc>[]
   env: Env
   generatedAt: string
   schemaVersion: number
@@ -162,7 +162,8 @@ export function buildBody({ docs, sourceCommit }: BodyInput): BodyPayload {
   //   다운스트림 산출물 검증기는 `Object.hasOwn`/`Object.keys` 기반이라 이미 그 상태에 속지 않지만
   //   (own-key 만 본다), 오염 가능한 대입 지점 자체를 없애 그 안전망에만 기대지 않는다.
   //   `Object.create(null)` 은 `__proto__` 를 포함해 모든 키를 순수 own 데이터 프로퍼티로만 받는다.
-  const projected: Record<string, BodyDoc> = Object.create(null)
+  const createRecord: <T>(prototype: null) => Record<string, T> = Object.create
+  const projected = createRecord<Partial<BodyDoc>>(null)
   for (const record of docs) {
     if (record.status === 'disable') continue
     projected[record.breadcrumb.join('/')] = pick(record, BODY_DOC_KEYS)
@@ -214,7 +215,10 @@ export function buildSummary({
 }: SummaryInput): SummaryPayload {
   return {
     docs: docs.map((doc) =>
-      pick(doc, doc.status === 'disable' ? DISABLE_STUB_KEYS : ACTIVE_DOC_KEYS),
+      pick<Partial<ActiveDoc>, keyof ActiveDoc>(
+        doc,
+        doc.status === 'disable' ? DISABLE_STUB_KEYS : ACTIVE_DOC_KEYS,
+      ),
     ),
     env,
     generatedAt,

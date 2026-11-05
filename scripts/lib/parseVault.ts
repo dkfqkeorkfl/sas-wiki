@@ -28,7 +28,7 @@ export interface ParsedVault {
   }
   stats: FeedWalkStats & { excluded?: HeadDocState['excluded'] | undefined }
   wire: Pick<DerivedVault, 'bodies' | 'docs' | 'tags' | 'tree'> & {
-    generatedAt: string | undefined
+    generatedAt: string
     items: CollectedFeedItems['items']
     sourceCommit: string | null
   }
@@ -96,9 +96,9 @@ export function parseVault(
 // value` 만 남는다(값도 허용범위도 노출하지 않는 불투명 실패).
 const MAX_DATE_VALUE_MS = 8_640_000_000_000_000
 
-export function deriveGeneratedAt<T extends object>(
-  docs: readonly (T & { updated?: string | null | undefined })[],
-): string | undefined {
+export function deriveGeneratedAt(
+  docs: readonly (object & { updated?: string | null | undefined })[],
+): string {
   const epoch = process.env.SOURCE_DATE_EPOCH
   if (epoch) {
     if (!/^\d+$/.test(epoch)) {
@@ -110,16 +110,16 @@ export function deriveGeneratedAt<T extends object>(
     if (!Number.isFinite(epochMs) || epochMs > MAX_DATE_VALUE_MS) {
       throw new Error(
         `SOURCE_DATE_EPOCH 값이 표현 가능한 날짜 범위를 벗어났습니다: "${epoch}"` +
-          `(허용: 0 ~ ${MAX_DATE_VALUE_MS / 1000}초)`,
+          `(허용: 0 ~ ${String(MAX_DATE_VALUE_MS / 1000)}초)`,
       )
     }
     return new Date(epochMs).toISOString()
   }
   const timestamps = []
   for (const doc of docs) if (doc.updated) timestamps.push(new Date(doc.updated).toISOString())
-  if (timestamps.length === 0) return '1970-01-01T00:00:00.000Z'
   timestamps.sort()
-  return timestamps.at(-1)
+  const [latest = '1970-01-01T00:00:00.000Z'] = timestamps.slice(-1)
+  return latest
 }
 
 /**
@@ -151,7 +151,15 @@ function readSourceCommit(runGit: RunGitText) {
   try {
     return runGit(['rev-parse', '--verify', '-q', 'HEAD']).trim()
   } catch (error: unknown) {
-    if (error.status === 1) return null
+    // null·undefined 속성 접근에서 나던 예외의 종류와 메시지를 유지한다.
+    if (error === null || error === undefined) {
+      throw new TypeError(`Cannot read properties of ${String(error)} (reading 'status')`)
+    }
+    if (isGitFailure(error) && error.status === 1) return null
     throw error
   }
+}
+
+function isGitFailure(error: unknown): error is { status?: unknown } {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }

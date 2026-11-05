@@ -123,7 +123,7 @@ export function readArtifact({
   try {
     raw = fs.readFileSync(artifactFile, 'utf8')
   } catch (error: unknown) {
-    return stale(error?.code === 'ENOENT' ? 'missing' : 'unreadable')
+    return stale(isErrnoError(error) && error.code === 'ENOENT' ? 'missing' : 'unreadable')
   }
 
   let payload: unknown
@@ -134,8 +134,9 @@ export function readArtifact({
   }
 
   // 평평한 early-return 사슬이다 — 사유를 하나로 뭉개면 "왜 재생성됐는지" 를 영영 모른다.
-  //   `payload?.` 는 배열·문자열·null 같은 비-객체 JSON 도 각 층에서 걸리게 한다.
-  if (payload?.schemaVersion !== expected.schemaVersion) return stale('schema-version-mismatch')
+  //   배열은 버전을 대조하고, 원시값·null은 같은 버전 불일치 사유로 접는다.
+  if (!isArtifactEnvelope(payload) || payload.schemaVersion !== expected.schemaVersion)
+    return stale('schema-version-mismatch')
   if (payload.env !== expected.env) return stale('env-mismatch')
 
   // 봉투는 **검증자이지 필터가 아니다** — 읽은 것을 깎지 않고 원본을 그대로 넘긴다.
@@ -145,4 +146,12 @@ export function readArtifact({
 /** stale 은 본문을 흘리지 않는다 — 검증에 실패한 값이 호출부로 새면 불신이 무의미해진다. */
 function stale(reason: string) {
   return { fresh: false as const, reason }
+}
+
+function isErrnoError(error: unknown): error is { code?: unknown } {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
+function isArtifactEnvelope(value: unknown): value is { env?: unknown; schemaVersion?: unknown } {
+  return typeof value === 'object' && value !== null
 }
