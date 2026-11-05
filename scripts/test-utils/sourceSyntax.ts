@@ -8,12 +8,13 @@
 //   공허하게 만들기 때문이다.
 import ts from 'typescript'
 
-const parse = (source) => ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true)
+const parse = (source: string) =>
+  ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true)
 
 /** 구문 트리 전체에서 조건에 맞는 노드를 소스 순서대로 모은다. */
-function collectNodes(source, matches) {
-  const found = []
-  const visit = (node) => {
+function collectNodes<T extends ts.Node>(source: string, matches: (node: ts.Node) => node is T) {
+  const found: T[] = []
+  const visit = (node: ts.Node): void => {
     if (matches(node)) found.push(node)
     ts.forEachChild(node, visit)
   }
@@ -82,7 +83,9 @@ function assertStaticConfig(config) {
  *   멤버(spread 등)가 설정 객체나 `options` 에 있으면 던진다
  */
 export function parseArgsOptionKeys(source) {
-  const calls = collectNodes(source, (node) => isCallTo(node, 'parseArgs'))
+  const calls = collectNodes(source, ts.isCallExpression).filter((node) =>
+    isCallTo(node, 'parseArgs'),
+  )
   if (calls.length !== 1) throw new Error(`parseArgs 호출이 ${calls.length}개다(1개여야 한다)`)
 
   const [argument] = calls[0].arguments
@@ -112,10 +115,8 @@ export function parseArgsOptionKeys(source) {
  * @throws 선언이 하나가 아니거나 초기화식이 문자열 리터럴 배열이 아니면 던진다
  */
 export function constStringArray(source, name) {
-  const declarations = collectNodes(
-    source,
-    (node) =>
-      ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name,
+  const declarations = collectNodes(source, ts.isVariableDeclaration).filter(
+    (node) => ts.isIdentifier(node.name) && node.name.text === name,
   )
   if (declarations.length !== 1) {
     throw new Error(`${name} 값 선언이 ${declarations.length}개다(1개여야 한다)`)
@@ -141,8 +142,14 @@ function argumentCount(call, name) {
 }
 
 /** 타입 전용 `this` 매개변수는 실행 때 지워진다. */
-const isThisParameter = (parameter) =>
+const isThisParameter = (parameter: ts.ParameterDeclaration) =>
   ts.isIdentifier(parameter.name) && parameter.name.text === 'this'
+
+function implementationDeclarations(source: string, name: string) {
+  return collectNodes(source, ts.isFunctionDeclaration).filter(
+    (node) => node.name?.text === name && node.body !== undefined,
+  )
+}
 
 /**
  * 함수 `name` 의 선언과 호출을 갈라 인자 노드 수를 센다. 본문 없는 오버로드 시그니처는 세지 않는다.
@@ -154,11 +161,10 @@ const isThisParameter = (parameter) =>
  * @throws 전개 인자나 `call`·`apply`·`bind` 경유 호출이 있으면 던진다
  */
 export function callableArity(source, name) {
-  const declarations = collectNodes(
-    source,
-    (node) => ts.isFunctionDeclaration(node) && node.name?.text === name && node.body !== undefined,
+  const declarations = implementationDeclarations(source, name)
+  const calls = collectNodes(source, ts.isCallExpression).filter(
+    (node) => isCallTo(node, name) || isIndirectCallTo(node, name),
   )
-  const calls = collectNodes(source, (node) => isCallTo(node, name) || isIndirectCallTo(node, name))
   return {
     calls: calls.map((call) => argumentCount(call, name)),
     parameters: declarations.map(
@@ -169,21 +175,12 @@ export function callableArity(source, name) {
 
 /** 함수 구현의 단일 객체 구조분해 매개변수에서 입력 키를 읽는다. */
 export function objectParameterKeys(source: string, name: string): string[] {
-  const declarations: ts.FunctionDeclaration[] = []
-  function visit(node: ts.Node): void {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === name && node.body !== undefined) {
-      declarations.push(node)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true))
+  const declarations = implementationDeclarations(source, name)
   if (declarations.length !== 1) {
     throw new Error(`${name} 구현 선언이 ${declarations.length}개다(1개여야 한다)`)
   }
   const [declaration] = declarations
-  const parameters = declaration?.parameters.filter(
-    (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === 'this'),
-  )
+  const parameters = declaration?.parameters.filter((parameter) => !isThisParameter(parameter))
   const [parameter] = parameters ?? []
   if (
     parameters?.length !== 1 ||

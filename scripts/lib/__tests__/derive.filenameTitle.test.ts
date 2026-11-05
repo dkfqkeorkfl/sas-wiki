@@ -22,6 +22,23 @@ function generate(docs) {
 }
 
 describe('파일명이 표시 제목의 유일한 출처다', () => {
+  it('filePath 없는 문서의 중복 블록 오류에 문서 상대 경로와 블록 id가 담긴다', () => {
+    const doc = {
+      ...document('concept/x'),
+      body: '첫 문단 ^dup\n\n둘째 문단 ^dup\n',
+    }
+
+    expect(() => generate([doc])).toThrow('concept/x#dup')
+  })
+
+  it('경로 폴백이 pathToDoc의 문서에 filePath를 추가하지 않는다', () => {
+    const doc = document('concept/x')
+    const stored = generate([doc]).pathToDoc.get('concept/x')
+
+    expect(stored).toMatchObject(doc)
+    expect(stored).not.toHaveProperty('filePath')
+  })
+
   it.each(['active', 'disable'])('%s 문서는 기존 title 대신 파일명 전체를 표시한다', (status) => {
     const { docs } = generate([
       document('TREND/2026-08/28. 원화 강세', {

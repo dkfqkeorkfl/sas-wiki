@@ -13,10 +13,14 @@ import type { HeadDocument } from './headState.ts'
 import type { Frontmatter, HeadingWithLine } from './parse.ts'
 import type { BodyRecord, SummaryDoc, SummaryTreeNode } from './payloads.ts'
 
-interface EnrichedDocument extends Pick<
+interface DerivableDocument extends Pick<
   HeadDocument,
-  'body' | 'breadcrumb' | 'filePath' | 'frontmatter' | 'relPath'
+  'body' | 'breadcrumb' | 'frontmatter' | 'relPath'
 > {
+  filePath?: string | undefined
+}
+
+interface EnrichedDocument extends DerivableDocument {
   created: GitFileCommitDates['created']
   id: string
   updated: GitFileCommitDates['updated']
@@ -94,10 +98,7 @@ export function checkAnchorExists(
  * 운영 산출물에 사용할 입력의 유효성은 생성 전에 실행하는 문서 집행 테스트로 확인한다.
  */
 export function derive(
-  parsedDocs: readonly Pick<
-    HeadDocument,
-    'body' | 'breadcrumb' | 'filePath' | 'frontmatter' | 'relPath'
-  >[],
+  parsedDocs: readonly DerivableDocument[],
   runGit: RunGitText,
   { wikiPrefix }: { wikiPrefix: string },
 ): DerivedVault {
@@ -119,7 +120,9 @@ export function derive(
   for (const doc of enriched) {
     pathToDoc.set(doc.relPath, {
       ...doc,
-      blockIds: extractBlockIds(doc.body, doc.filePath === '' ? doc.relPath : doc.filePath),
+      blockIds: doc.filePath
+        ? extractBlockIds(doc.body, doc.filePath)
+        : extractBlockIds(doc.body, doc.relPath),
       headingsWithLines: extractHeadingsWithLines(doc.body),
     })
   }
@@ -322,7 +325,7 @@ function makeWikilinkResolver(
   selfPath: string,
 ) {
   return (target: string | null | undefined) => {
-    const targetRaw = (target ?? '').trim()
+    const targetRaw = target ? target.trim() : ''
     if (targetRaw === '') return { exists: pathToDoc.has(selfPath), path: selfPath }
     const resolved = resolveTargetPath(targetRaw)
     if (!resolved.path) return { exists: false, path: targetRaw }
@@ -345,13 +348,7 @@ function stripMarkdown(text: string) {
               target: string | undefined,
               anchor: string | undefined,
               display: string | undefined,
-            ) =>
-              (display === undefined || display === ''
-                ? target === undefined || target === ''
-                  ? (anchor ?? '')
-                  : target
-                : display
-              ).trim(),
+            ) => (display ?? target ?? anchor ?? '').trim(),
           ),
     )
     .join('')
