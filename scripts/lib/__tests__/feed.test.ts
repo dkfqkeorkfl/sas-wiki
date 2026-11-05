@@ -43,6 +43,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
       aCommit({ subject: 'feed: 삼성전자, HBM3E 12단 양산 승인' }),
       stats,
     )
+    if (post === null) throw new Error('발행할 피드가 없다')
 
     expect(post.headline).toBe('삼성전자, HBM3E 12단 양산 승인')
     expect(post.articleBody).toBe('본문 한 줄.')
@@ -69,6 +70,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
       aCommit({ body: '본문\n\nKeywords: HBM, 양산\nImportance: breaking\nTags: 반도체' }),
       emptyStats(),
     )
+    if (post === null) throw new Error('발행할 피드가 없다')
 
     expect(post.keywords).toEqual(['HBM', '양산'])
     expect(post.importance).toBe('breaking')
@@ -80,6 +82,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
     const stats = emptyStats()
 
     const post = parseCommitForFeed(aCommit({ body: '본문\n\nImportance: urgent' }), stats)
+    if (post === null) throw new Error('발행할 피드가 없다')
 
     expect(post.importance).toBe('normal')
     expect(stats.warnings.length).toBeGreaterThan(0)

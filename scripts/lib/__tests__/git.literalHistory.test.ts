@@ -32,7 +32,11 @@ describe.each([
       const renamed = commit(vault, 'chore: 특수 이름으로 이동')
 
       expect(
-        getFileHistory(makeGitRunner(vault), literal).map(({ ts: _ts, ...entry }) => entry),
+        getFileHistory(makeGitRunner(vault), literal).map((entry) => {
+          const result = { ...entry }
+          Reflect.deleteProperty(result, 'ts')
+          return result
+        }),
       ).toEqual([
         { oldPath: 'before.txt', pathAtCommit: literal, sha: renamed, status: 'R' },
         { pathAtCommit: 'before.txt', sha: added, status: 'A' },

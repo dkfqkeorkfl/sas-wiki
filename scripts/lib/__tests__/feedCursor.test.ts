@@ -37,7 +37,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 import { runCliWithLoadLog } from '../../test-utils/runtimeLoad.ts'
+import { aFeedItem } from '../../test-utils/payloadBuilders.ts'
+import { isPlainObject } from '../schemaValidator.ts'
 import type { CliObservation } from '../../test-utils/runtimeLoad.ts'
+import type { FeedsCliResult } from '../../test-utils/cursorVault.ts'
+import type { GitFailure } from '../git.ts'
 import {
   initTinyRepo,
   makeRealGitRunner,
@@ -54,6 +58,33 @@ interface CursorFixtureError extends Error {
 interface WalkObservationOptions {
   count: number
   feedCount: number
+}
+
+interface TextCliResult extends FeedsCliResult {
+  stdout: string
+  stderr: string
+}
+
+interface FeedCountPage {
+  items: readonly unknown[]
+}
+
+function assertCliOutput(run: FeedsCliResult): asserts run is TextCliResult {
+  if (run.stdout === null || run.stderr === null) throw new Error('CLI 출력을 읽을 수 없다')
+}
+
+function assertFeedCountPage(value: unknown): asserts value is FeedCountPage {
+  if (!isPlainObject(value) || !Array.isArray(value.items)) {
+    throw new Error('피드 항목 배열이 없다')
+  }
+}
+
+function isErrnoError(error: unknown): error is GitFailure {
+  return typeof error === 'object' && error !== null
+}
+
+function isCursorValue(value: unknown): value is string | null {
+  return typeof value === 'string' || value === null
 }
 
 // ── 계약 리터럴 (규범 A) ─────────────────────────────────────────────────────────────────────
@@ -73,16 +104,22 @@ const BAD_CURSORS = [
 ]
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
-const cursorModule = await import(new URL('../feedCursor.ts', import.meta.url).href).then(
+const cursorModule = await import('../feedCursor.ts').then(
   (module) => module,
   (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
 )
 
 /** 규범 C10 — seam 부재를 **케이스 실패**로 만든다(파일 통째 collection error 금지). */
 function seam() {
-  expect(cursorModule.__loadError, 'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)').toBeUndefined()
+  expect(
+    '__loadError' in cursorModule ? cursorModule.__loadError : undefined,
+    'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)',
+  ).toBeUndefined()
+  if ('__loadError' in cursorModule) throw new Error(cursorModule.__loadError)
   expect(typeof cursorModule.isCursorFormat, 'isCursorFormat export').toBe('function')
   expect(typeof cursorModule.resolveCursorCommit, 'resolveCursorCommit export').toBe('function')
   return cursorModule
@@ -102,7 +139,7 @@ function recordingRunner(stdout = `${GOOD_CURSOR}${'0'.repeat(28)}`) {
 /** `execFileSync` 처럼 **비0 종료를 throw** 로 표현하는 실패 러너. `status` 를 실어 층을 가른다. */
 function failingRunner(status: number) {
   return () => {
-    const error: CursorFixtureError = new Error(`Command failed with exit code ${status}`)
+    const error: CursorFixtureError = new Error(`Command failed with exit code ${String(status)}`)
     error.status = status
     throw error
   }
@@ -116,7 +153,7 @@ describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
   it('CR1: `lib/feedCursor.ts` 가 resolve 하고 검증 함수가 **함수**다', async () => {
     // 앵커: 같은 방식으로 `git-walk.mjs` 는 **resolve 한다** — 동적 import 자체가 죽은 것을 배제한다
     //   (경로 오타·러너 설정 문제로 red 가 나는 것과 "모듈이 없다" 를 가른다).
-    const anchor = await import(new URL('../gitWalk.ts', import.meta.url).href)
+    const anchor = await import('../gitWalk.ts')
     expect(typeof anchor.collectFeedItems, 'gitWalk.ts 앵커').toBe('function')
 
     seam()
@@ -180,7 +217,8 @@ describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
     resolveCursorCommit(GOOD_CURSOR, { runGit: runner })
 
     expect(runner.calls, 'git 호출이 한 번도 없었다').toHaveLength(1)
-    const argv = runner.calls[0]
+    const [argv] = runner.calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
 
     // ★ 실재 앵커 — 부재 단언(`--` 0건) 앞에 둔다. 수집기가 죽어 빈 배열인 상태를 배제한다.
     expect(argv).toContain('rev-parse')
@@ -225,7 +263,12 @@ describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
 //   feed 생존 판정은 이 축과 무관하므로 `resolveItems` 는 sha 를 그대로 되돌리는 최소 stub 을 쓴다.
 
 /** count 축만 겨냥한 최소 resolveItems — sha 를 feed item 으로 그대로 접는다(생존 판정 무관). */
-const echoResolver = (shas: readonly string[]) => shas.map((sha) => ({ id: sha.slice(0, 12) }))
+const echoResolver = (shas: readonly string[]) =>
+  shas.map((sha) =>
+    aFeedItem()
+      .with({ id: sha.slice(0, 12) })
+      .build(),
+  )
 
 describe('walkCursorPage — count 방어 (CX · walkCursorPage 모듈 직접 호출)', () => {
   it('CX1: count:0 을 커밋 있는 vault 에서 직접 주면 TypeError 대신 명확한 오류로 거부한다', () => {
@@ -257,7 +300,7 @@ describe('walkCursorPage — count 방어 (CX · walkCursorPage 모듈 직접 �
     })
 
     expect(items.length).toBeGreaterThan(0)
-    expect(typeof nextCursor === 'string' || nextCursor === null).toBe(true)
+    expect(isCursorValue(nextCursor)).toBe(true)
   })
 })
 
@@ -329,10 +372,14 @@ function maxCountOf(argv: readonly string[]) {
  * git 호출 **이후**에 CLI 가 실제로 건강하게 끝났는지를 짝으로 확인한다.
  */
 function expectHealthyCliRun(run: CliObservation) {
-  expect(run.exitCode, `CLI 가 비정상 종료했다(exit=${run.exitCode})\n${run.stderr}`).toBe(0)
+  expect(run.exitCode, `CLI 가 비정상 종료했다(exit=${String(run.exitCode)})\n${run.stderr}`).toBe(
+    0,
+  )
   expect(
-    () => JSON.parse(run.stdout),
-    `stdout 이 유효 JSON 이 아니다: ${String(run.stdout).slice(0, 200)}`,
+    () => {
+      JSON.parse(run.stdout)
+    },
+    `stdout 이 유효 JSON 이 아니다: ${run.stdout.slice(0, 200)}`,
   ).not.toThrow()
 }
 
@@ -340,7 +387,7 @@ function expectHealthyCliRun(run: CliObservation) {
 function observeWalk({ count, feedCount }: WalkObservationOptions) {
   const seeded = seedFeedVault({ feedCount })
   tmps.push(seeded.vault)
-  const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', `--count=${count}`], {
+  const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', `--count=${String(count)}`], {
     vault: seeded.vault,
   })
   return { ...run, batches: batchCalls(run.gitCalls), seeded }
@@ -354,7 +401,8 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       // prettier-ignore
       const seeded = seedFeedVault({ feedCount: 4 })
       tmps.push(seeded.vault)
-      const cursor = seeded.feedIds[0]
+      const [cursor] = seeded.feedIds
+      if (cursor === undefined) throw new Error('시딩한 피드 커서가 없다')
 
       const run = runCliWithLoadLog(
         'feeds.ts',
@@ -366,10 +414,11 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       const batches = batchCalls(run.gitCalls)
 
       // ★ 실재 앵커 — 부재 단언(`--author-date-order` 0건) 앞에 둔다.
-      expect(run.gitCalls.length, `git 호출이 0건이다 (exit=${run.exitCode})\n${run.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      expect(run.gitCalls.length, `git 호출이 0건이다 (exit=${String(run.exitCode)})\n${run.stderr}`).toBeGreaterThan(0) // prettier-ignore
       expect(batches.length, `배치 워크(rev-list + --max-count=)가 0건이다\n${run.stderr}`).toBeGreaterThan(0) // prettier-ignore
 
-      const argv = batches[0]
+      const [argv] = batches
+      if (argv === undefined) throw new Error('배치 호출 인자가 없다')
       expect(argv).toContain('--skip=1')
       expect(argv).toContain('--end-of-options')
 
@@ -397,19 +446,24 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       // ★ 배수를 상수 import 로 만들지 않는다 — **리터럴 count 두 값**에 대해 비례를 관측한다.
       //   상수를 import 하면 CX6(배수를 1 로 되돌리는 변이)이 red 를 못 낸다(규범 A 자기참조 검출).
       const small = observeWalk({ count: 2, feedCount: 3 })
-      expect(small.batches.length, `배치 0건 (exit=${small.exitCode})\n${small.stderr}`).toBeGreaterThan(0) // prettier-ignore
-      expect(maxCountOf(small.batches[0])).toBeGreaterThanOrEqual(4)
-      expect(maxCountOf(small.batches[0])).toBeLessThanOrEqual(6)
+      expect(small.batches.length, `배치 0건 (exit=${String(small.exitCode)})\n${small.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      const [smallBatch] = small.batches
+      if (smallBatch === undefined) throw new Error('배치 호출 인자가 없다')
+      expect(maxCountOf(smallBatch)).toBeGreaterThanOrEqual(4)
+      expect(maxCountOf(smallBatch)).toBeLessThanOrEqual(6)
       expectHealthyCliRun(small)
 
       const large = observeWalk({ count: 5, feedCount: 3 })
-      expect(large.batches.length, `배치 0건 (exit=${large.exitCode})\n${large.stderr}`).toBeGreaterThan(0) // prettier-ignore
-      expect(maxCountOf(large.batches[0])).toBeGreaterThanOrEqual(10)
-      expect(maxCountOf(large.batches[0])).toBeLessThanOrEqual(15)
+      expect(large.batches.length, `배치 0건 (exit=${String(large.exitCode)})\n${large.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      const [largeBatch, secondLargeBatch] = large.batches
+      if (largeBatch === undefined) throw new Error('배치 호출 인자가 없다')
+      expect(maxCountOf(largeBatch)).toBeGreaterThanOrEqual(10)
+      expect(maxCountOf(largeBatch)).toBeLessThanOrEqual(15)
 
       // 채워지지 않는 구간(피드 3건 < count 5)이므로 2차 배치가 실재하고 그것이 ×4 다.
       expect(large.batches.length, '2차 배치가 없다 — 채워지지 않았는데 한 번만 훑었다').toBeGreaterThanOrEqual(2) // prettier-ignore
-      expect(maxCountOf(large.batches[1])).toBe(20)
+      if (secondLargeBatch === undefined) throw new Error('두 번째 배치 호출 인자가 없다')
+      expect(maxCountOf(secondLargeBatch)).toBe(20)
       expectHealthyCliRun(large)
     },
   )
@@ -421,7 +475,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       const observed = observeWalk({ count: 5, feedCount: 3 })
 
       // 앵커: 0회·1회로 통과하는 것을 배제한다 — **정확히 2회**를 문다.
-      expect(observed.batches.length, `배치 횟수 (exit=${observed.exitCode})\n${observed.stderr}`).toBe(2) // prettier-ignore
+      expect(observed.batches.length, `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBe(2) // prettier-ignore
       expectHealthyCliRun(observed)
     },
   )
@@ -432,7 +486,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
     //   못 잡는다 — 하한 **1** 은 리터럴이다.
     const observed = observeWalk({ count: 1, feedCount: 3 })
 
-    expect(observed.batches.length, `배치 0건 (exit=${observed.exitCode})\n${observed.stderr}`).toBeGreaterThan(0) // prettier-ignore
+    expect(observed.batches.length, `배치 0건 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBeGreaterThan(0) // prettier-ignore
     for (const argv of observed.batches) {
       expect(maxCountOf(argv), JSON.stringify(argv)).toBeGreaterThanOrEqual(1)
     }
@@ -455,12 +509,16 @@ describe('spawn 타임아웃 (WA11 · 🔴RED git spawn 자체가 없다)', () =
       //   "아티팩트가 없어 exit 1" 로 **공허하게 통과**한다. C4 이후 조회는 아티팩트를 읽지 않으므로
       //   이 Arrange 는 무해한 잔재가 된다(그 계약은 아래 `WA11-전제` 가 따로 문다).
       const prebuild = runFeedsCli(seeded.vault, { count: 200, out: 'cache/feeds.dev.json' })
+      assertCliOutput(prebuild)
       expect(prebuild.status, `Arrange 실패: ${prebuild.stderr}`).toBe(0)
 
       // 앵커: 정상 git 에서는 exit 0 + 파싱 가능 JSON 이다(환경이 통째로 죽은 것을 배제).
       const healthy = runFeedsCli(seeded.vault, { count: 2 })
+      assertCliOutput(healthy)
       expect(healthy.status, healthy.stderr).toBe(0)
-      expect(() => JSON.parse(healthy.stdout)).not.toThrow()
+      expect(() => {
+        JSON.parse(healthy.stdout)
+      }).not.toThrow()
 
       const slow = makeSlowGitShim(45)
       tmps.push(slow.root)
@@ -469,8 +527,9 @@ describe('spawn 타임아웃 (WA11 · 🔴RED git spawn 자체가 없다)', () =
         spawnEnv: slow.env(),
         timeoutMs: 35_000,
       })
+      assertCliOutput(result)
 
-      expect(result.error?.code, '하네스가 죽여야 했다 = 스크립트에 spawn 타임아웃이 없다').toBeUndefined() // prettier-ignore
+      expect(isErrnoError(result.error) ? result.error.code : undefined, '하네스가 죽여야 했다 = 스크립트에 spawn 타임아웃이 없다').toBeUndefined() // prettier-ignore
       expect(result.status, '느린 git 에서 exit 0 이 났다').not.toBe(0)
       expect(result.stdout, '타임아웃인데 페이지를 흘렸다').toBe('')
       // ★ "exit≠0" 만 물으면 **다른 사유**의 비정상 종료(임의 크래시·검증 실패 등)도 통과한다 —
@@ -493,9 +552,12 @@ describe('spawn 타임아웃 (WA11 · 🔴RED git spawn 자체가 없다)', () =
 
       expect(existsSync(path.join(seeded.vault, 'cache', 'feeds.dev.json')), '전제: 캐시가 없다').toBe(false) // prettier-ignore
       const result = runFeedsCli(seeded.vault, { count: 2 })
+      assertCliOutput(result)
 
       expect(result.status, result.stderr).toBe(0)
-      expect(JSON.parse(result.stdout).items.length).toBeGreaterThan(0)
+      const page: unknown = JSON.parse(result.stdout)
+      assertFeedCountPage(page)
+      expect(page.items.length).toBeGreaterThan(0)
     },
   )
 })

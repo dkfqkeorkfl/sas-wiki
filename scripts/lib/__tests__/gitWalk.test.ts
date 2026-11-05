@@ -31,16 +31,13 @@ import {
   writeDoc,
 } from '../../test-utils/tmpGitVault.ts'
 import type { FeedCommitSpec } from '../../test-utils/tmpGitVault.ts'
-import type * as WalkFeedsModule from '../../test-utils/walkFeeds.ts'
 import type { FeedItem } from '../payloads.ts'
 
 interface SeedFeedSpec extends FeedCommitSpec {
   subject: string
 }
 
-const { walkFeeds }: typeof WalkFeedsModule = await import(
-  new URL('../../test-utils/walkFeeds.ts', import.meta.url).href
-)
+const { walkFeeds } = await import('../../test-utils/walkFeeds.ts')
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -140,6 +137,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RE
       const past = items.find((item) => item.title === '과거 소식')
 
       expect(past).toBeDefined()
+      if (past === undefined) throw new Error('과거 소식 피드가 없다')
       expect(past.docs.map((doc) => doc.id)).toContain(ID_A) // 당시경로가 현재 id 로 해석됨
     } finally {
       cleanup(vault)
@@ -165,8 +163,11 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RE
 
       expect(titlesOf(items)).toContain('생존 소식')
       expect(orphan).toBeDefined() // 피드 생존 — 카드가 통째로 사라지지 않는다
+      if (orphan === undefined) throw new Error('삭제될 소식 피드가 없다')
       expect(orphan.docs).toEqual([]) // 연결만 끊긴다("살아 있는 연결" 이 남으면 죽은 링크가 된다)
-      expect(items.find((item) => item.title === '생존 소식').docs.map((doc) => doc.id)).toEqual([ID_A]) // prettier-ignore
+      const survivor = items.find((item) => item.title === '생존 소식')
+      if (survivor === undefined) throw new Error('생존 소식 피드가 없다')
+      expect(survivor.docs.map((doc) => doc.id)).toEqual([ID_A]) // prettier-ignore
     } finally {
       cleanup(vault)
     }
@@ -185,6 +186,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RE
       const feed = items.find((item) => item.title === '개명+소식')
 
       expect(feed).toBeDefined()
+      if (feed === undefined) throw new Error('개명 소식 피드가 없다')
       expect(feed.docs.filter((doc) => doc.id === ID_C)).toHaveLength(1) // dedupe
     } finally {
       cleanup(vault)
@@ -256,7 +258,9 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
         { length: 12 },
         (_, i) => `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
       )
-      dates.forEach((date, i) => seedFeed(vault, 'company/삼성', ID_A, { date, subject: `b${i}` }))
+      dates.forEach((date, i) =>
+        seedFeed(vault, 'company/삼성', ID_A, { date, subject: `b${String(i)}` }),
+      )
 
       const items = walkFeeds(vault, { count: 50 })
       const ts = tsOf(items)
@@ -292,6 +296,7 @@ describe('walkFeeds — pre-D1 blob(id 부재) 폴백 resolve (GW15 🔴RED)', (
       const feed = items.find((item) => item.title === 'pre-D1 소식')
 
       expect(feed).toBeDefined() // 폴백으로 살아남는다(prune 되지 않는다)
+      if (feed === undefined) throw new Error('아이디 부여 전 소식 피드가 없다')
       expect(feed.id).toBe(feedHash.slice(0, 12))
       expect(feed.docs.map((doc) => doc.id)).toEqual([ID_A]) // 당시 blob 엔 id 없었지만 현재 id 로 resolve
     } finally {

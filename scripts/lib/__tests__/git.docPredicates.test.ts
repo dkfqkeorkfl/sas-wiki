@@ -116,8 +116,10 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
 
     // 규범 B: 존재 단언(실제 호출이 있었다) 뒤에 내용 단언.
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toContain('show')
-    expect(calls[0]).toContain('--diff-merges=first-parent')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('show')
+    expect(argv).toContain('--diff-merges=first-parent')
   })
 
   it('PR6c: 옵션 미지정이면 `--diff-merges` 를 **붙이지 않는다**(공유 함수 기본값 금지)', () => {
@@ -129,9 +131,11 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
 
     // 규범 B: 부재 단언 앞에 존재 단언 — 호출 자체가 없으면 "플래그 0개"는 공허하게 참이다.
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toContain('show')
-    expect(calls[0].at(-1)).toBe('abc123')
-    expect(calls[0].filter((arg) => String(arg).startsWith('--diff-merges'))).toEqual([])
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('show')
+    expect(argv.at(-1)).toBe('abc123')
+    expect(argv.filter((arg) => arg.startsWith('--diff-merges'))).toEqual([])
   })
 
   it('PR6d: rename 탐지를 **항상 명시**한다(config 에 맡기지 않는다)', () => {
@@ -142,7 +146,9 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
     gitModule.getCommitDocStatuses(recordingRunner(calls), 'abc123', () => true)
 
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toContain('--find-renames')
-    expect(calls[0]).toContain('--name-status')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('--find-renames')
+    expect(argv).toContain('--name-status')
   })
 })

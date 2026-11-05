@@ -6,17 +6,33 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { memoizeGitRunner } from '../git.ts'
 import type { SpawnSyncReturns } from 'node:child_process'
-import type { GitTextOptions } from '../git.ts'
+import type { GitBufferOptions, GitFailure, GitRunOptions, GitTextOptions } from '../git.ts'
 
 interface MemoFixtureOptions {
   input: string
   encoding: 'utf8' | 'buffer'
 }
 
+type FixtureGitRunner = (args: readonly string[], options?: GitRunOptions) => string
+
+function forwardFixtureRunner(stub: FixtureGitRunner) {
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(...args: Parameters<FixtureGitRunner>): string | Buffer {
+    return stub(...args)
+  }
+  return run
+}
+
+function isErrnoError(error: unknown): error is GitFailure {
+  return typeof error === 'object' && error !== null
+}
+
 describe('한 실행의 Git 조회 공유', () => {
   it('같은 질의는 성공 결과를 공유하고 인자를 그대로 전달한다', () => {
     const real = vi.fn(() => 'result')
-    const run = memoizeGitRunner(real)
+    const run = memoizeGitRunner(forwardFixtureRunner(real))
     const args = ['show', 'HEAD:wiki/문서.md']
     const options: GitTextOptions = { input: '문서 원문', encoding: 'utf8' }
     expect(run(args, options)).toBe('result')
@@ -28,7 +44,8 @@ describe('한 실행의 Git 조회 공유', () => {
     const real = vi.fn<(args: readonly string[], options: MemoFixtureOptions) => string>(
       (_args, options) => `${options.input}:${options.encoding}`,
     )
-    const run = memoizeGitRunner(real)
+    // @ts-expect-error 이 문자열 스텁은 필수 입력 옵션만 받는 의도적인 시험 입력이다
+    const run = memoizeGitRunner(forwardFixtureRunner(real))
     expect(run(['blame'], { input: '첫 원문', encoding: 'utf8' })).toBe('첫 원문:utf8')
     expect(run(['blame'], { input: '다른 원문', encoding: 'utf8' })).toBe('다른 원문:utf8')
     expect(run(['blame'], { input: '첫 원문', encoding: 'buffer' })).toBe('첫 원문:buffer')
@@ -44,7 +61,7 @@ describe('한 실행의 Git 조회 공유', () => {
         throw failure
       })
       .mockReturnValue('recovered')
-    const run = memoizeGitRunner(real)
+    const run = memoizeGitRunner(forwardFixtureRunner(real))
     expect(() => run(['show'])).toThrow(failure)
     expect(run(['show'])).toBe('recovered')
     expect(run(['show'])).toBe('recovered')
@@ -53,8 +70,8 @@ describe('한 실행의 Git 조회 공유', () => {
 
   it('서로 다른 실행 사이에는 결과를 공유하지 않는다', () => {
     const real = vi.fn<() => string>().mockReturnValueOnce('old').mockReturnValueOnce('new')
-    expect(memoizeGitRunner(real)(['rev-parse', 'HEAD'])).toBe('old')
-    expect(memoizeGitRunner(real)(['rev-parse', 'HEAD'])).toBe('new')
+    expect(memoizeGitRunner(forwardFixtureRunner(real))(['rev-parse', 'HEAD'])).toBe('old')
+    expect(memoizeGitRunner(forwardFixtureRunner(real))(['rev-parse', 'HEAD'])).toBe('new')
   })
 })
 
@@ -76,7 +93,7 @@ describe('Git 자식의 유한 종료', () => {
       // 바깥 제한은 회귀가 다시 무한 대기를 만들었을 때 테스트 러너까지 정지하지 않게 한다.
       result = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
         encoding: 'utf8',
-        env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` },
+        env: { ...process.env, PATH: `${dir}${path.delimiter}${String(process.env.PATH)}` },
         timeout: 5000,
         killSignal: 'SIGKILL',
       })
@@ -88,11 +105,11 @@ describe('Git 자식의 유한 종료', () => {
         status: null,
       })
     } finally {
-      if (result?.error?.code === 'ETIMEDOUT' && existsSync(pidFile)) {
+      if (isErrnoError(result?.error) && result.error.code === 'ETIMEDOUT' && existsSync(pidFile)) {
         try {
           process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
-        } catch (error) {
-          if (error.code !== 'ESRCH') throw error
+        } catch (error: unknown) {
+          if (!isErrnoError(error) || error.code !== 'ESRCH') throw error
         }
       }
       rmSync(dir, { recursive: true, force: true })

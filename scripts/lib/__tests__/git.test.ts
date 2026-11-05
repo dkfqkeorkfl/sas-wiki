@@ -140,9 +140,13 @@ describe('collectGitLog', () => {
       hash: '1111111111111111111111111111111111111111',
       subject: 'feed: a',
     })
-    expect(log[1].subject).toBe('chore: b')
-    expect(calls[0][0]).toBe('log')
-    expect(calls[0].some((a) => a.includes('--format'))).toBe(true)
+    const [, second] = log
+    if (second === undefined) throw new Error('두 번째 커밋 레코드가 없다')
+    expect(second.subject).toBe('chore: b')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv[0]).toBe('log')
+    expect(argv.some((a) => a.includes('--format'))).toBe(true)
   })
 
   it('빈 stdout(커밋 0건)은 빈 배열을 반환한다', () => {
@@ -203,10 +207,12 @@ describe('getFileHistory (신설 — 당시 경로)', () => {
       return ''
     }, 'wiki/company/삼성전자.md')
 
-    expect(calls[0]).toContain('--follow')
-    expect(calls[0]).toContain('--name-status')
-    expect(calls[0].join(' ')).toContain('core.quotepath=false')
-    expect(calls[0].at(-1)).toBe('wiki/company/삼성전자.md')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('--follow')
+    expect(argv).toContain('--name-status')
+    expect(argv.join(' ')).toContain('core.quotepath=false')
+    expect(argv.at(-1)).toBe('wiki/company/삼성전자.md')
   })
 
   it('빈 로그는 빈 배열이다', () => {
@@ -321,9 +327,11 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
       { path: 'wiki/company/c.md', status: 'D' },
       { oldPath: 'wiki/company/old.md', path: 'wiki/tech/new.md', status: 'R' },
     ])
-    expect(calls[0]).toContain('--name-status')
-    expect(calls[0]).toContain('--find-renames')
-    expect(calls[0].at(-1)).toBe('abc123')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('--name-status')
+    expect(argv).toContain('--find-renames')
+    expect(argv.at(-1)).toBe('abc123')
   })
 
   it('히스토리 계층 술어는 prefix 없이 모든 markdown 상태를 파싱한다', () => {
@@ -345,9 +353,11 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
       { oldPath: 'wiki/company/old.md', path: 'wiki/tech/new.md', status: 'R' },
       { path: 'README.md', status: 'A' },
     ])
-    expect(calls[0]).toContain('--name-status')
-    expect(calls[0]).toContain('--find-renames')
-    expect(calls[0].at(-1)).toBe('abc123')
+    const [argv] = calls
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
+    expect(argv).toContain('--name-status')
+    expect(argv).toContain('--find-renames')
+    expect(argv.at(-1)).toBe('abc123')
   })
 })
 

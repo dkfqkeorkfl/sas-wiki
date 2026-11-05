@@ -266,9 +266,9 @@ describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', ()
   it('인덱스에 없는 경로를 쓰려 하면 멈춘다', () => {
     const vault = initVault()
     try {
-      expect(() =>
-        writeStagedFile(makeGitRunner(vault), 'wiki/tech/없음.md', '---\ntitle: x\n---\n'),
-      ).toThrow(/인덱스/u)
+      expect(() => {
+        writeStagedFile(makeGitRunner(vault), 'wiki/tech/없음.md', '---\ntitle: x\n---\n')
+      }).toThrow(/인덱스/u)
     } finally {
       cleanup(vault)
     }

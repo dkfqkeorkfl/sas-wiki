@@ -75,7 +75,13 @@ describe.each(NAMES)('git — 특수 경로 %j 원문 보존', (name) => {
   it('파일 이력의 당시 경로와 이동 전 경로를 복원한다', () => {
     withHistory(name, ({ added, deleted, newPath, oldPath, renamed, runGit }) => {
       const history = getFileHistory(runGit, newPath)
-      expect(history.map(({ ts: _ts, ...entry }) => entry)).toEqual([
+      expect(
+        history.map((entry) => {
+          const result = { ...entry }
+          Reflect.deleteProperty(result, 'ts')
+          return result
+        }),
+      ).toEqual([
         { pathAtCommit: newPath, sha: deleted, status: 'D' },
         { oldPath, pathAtCommit: newPath, sha: renamed, status: 'R' },
         { pathAtCommit: oldPath, sha: added, status: 'A' },

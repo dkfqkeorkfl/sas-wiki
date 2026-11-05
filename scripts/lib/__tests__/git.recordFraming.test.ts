@@ -63,27 +63,23 @@ import type * as GitModule from '../git.ts'
 import type * as WalkModule from '../gitWalk.ts'
 
 interface ModuleLoadState {
-  __loadError?: string | undefined
+  __loadError: string
 }
 
-const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }),
-)
-const walkModule = await import(new URL('../gitWalk.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }),
-)
+const gitModule = await import('../git.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
+const walkModule = await import('../gitWalk.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
-function seam(
-  module: Readonly<Record<string, unknown>> & ModuleLoadState,
-  name: string,
+function seam<Module extends object, Name extends keyof Module & string>(
+  module: Module | ModuleLoadState,
+  name: Name,
   label: string,
 ) {
-  if (module.__loadError !== undefined) {
+  if ('__loadError' in module) {
     throw new Error(`[RED] ${label} 로드 실패: ${module.__loadError}`)
   }
   if (typeof module[name] !== 'function')
@@ -100,8 +96,16 @@ const collectFeedItems: typeof WalkModule.collectFeedItems = (...args) =>
 
 /** 규범 C10 — 각 케이스가 seam 존재를 먼저 단언한다. */
 function expectSeamPresent() {
-  expect(gitModule.__loadError, 'scripts/lib/git.ts 로드').toBeUndefined()
-  expect(walkModule.__loadError, 'scripts/lib/gitWalk.ts 로드').toBeUndefined()
+  expect(
+    '__loadError' in gitModule ? gitModule.__loadError : undefined,
+    'scripts/lib/git.ts 로드',
+  ).toBeUndefined()
+  expect(
+    '__loadError' in walkModule ? walkModule.__loadError : undefined,
+    'scripts/lib/gitWalk.ts 로드',
+  ).toBeUndefined()
+  if ('__loadError' in gitModule) throw new Error(gitModule.__loadError)
+  if ('__loadError' in walkModule) throw new Error(walkModule.__loadError)
   expect(typeof gitModule.collectGitLog, 'collectGitLog export').toBe('function')
   expect(typeof gitModule.makeGitRunner, 'makeGitRunner export').toBe('function')
   expect(typeof walkModule.collectFeedItems, 'collectFeedItems export').toBe('function')
@@ -149,7 +153,9 @@ const HOSTILE_BODIES = [
 ]
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /**
  * `feed:` 커밋 3건짜리 tmp vault. **둘째 커밋의 body 에만** `body` 를 심는다.
@@ -308,14 +314,18 @@ describe('body 원문은 탭까지 보존된다 (RF7 · 🟢회귀 pin)', () => 
       records.map((record) => record.subject),
       '레코드 subject',
     ).toEqual([`feed: ${TAB_TITLE}`])
-    expect(records[0].body, 'collectGitLog body 의 탭').toBe(`${TAB_BODY}\n\nImportance: normal`)
+    const [record] = records
+    if (record === undefined) throw new Error('커밋 레코드가 없다')
+    expect(record.body, 'collectGitLog body 의 탭').toBe(`${TAB_BODY}\n\nImportance: normal`)
 
     const { items } = collectFeedItems(vault, { env: 'dev' })
     expect(
       items.map((item) => item.title),
       'feed title',
     ).toEqual([TAB_TITLE])
-    expect(items[0].body, 'feed body 의 탭').toBe(TAB_BODY)
+    const [item] = items
+    if (item === undefined) throw new Error('피드 항목이 없다')
+    expect(item.body, 'feed body 의 탭').toBe(TAB_BODY)
   })
 })
 

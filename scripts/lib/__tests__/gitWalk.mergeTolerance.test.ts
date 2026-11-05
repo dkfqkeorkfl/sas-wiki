@@ -105,6 +105,7 @@ describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
       // 규범 B: 카운트 하한을 **먼저** 통과시킨다(픽스처가 비면 아래 부재/존재 단언이 공허해진다).
       expect(items).toHaveLength(10)
       expect(merged).toBeDefined()
+      if (merged === undefined) throw new Error('병합 피드가 없다')
       // "항목은 살았는데 연결은 빈" 반쪽 구현을 통과시키지 않는다.
       expect(merged.docs.map((doc) => doc.id).toSorted()).toEqual([ID_B, ID_C])
     } finally {

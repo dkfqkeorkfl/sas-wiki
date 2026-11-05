@@ -100,7 +100,9 @@ describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', (
     failure.stderr = stderr
     const { items, stats } = collectWithBlobFailure('wiki/gone.md', failure, { deleted: true })
     expect(items).toHaveLength(1)
-    expect(items[0].docs).toEqual([])
+    const [item] = items
+    if (item === undefined) throw new Error('피드 항목이 없다')
+    expect(item.docs).toEqual([])
     expect(stats.unresolvedPaths).toEqual([])
   })
 })
@@ -199,7 +201,9 @@ describe('walkFeeds — unresolved 진단의 형태와 게이트 (RX3)', () => {
       expect(items.stats.unresolvedPaths).toEqual([
         { path: 'wiki/concept/메모장.md', sha: strayFeedSha },
       ])
-      expect(items.stats.unresolvedPaths[0].sha).toMatch(/^[0-9a-f]{40}$/)
+      const [unresolved] = items.stats.unresolvedPaths
+      if (unresolved === undefined) throw new Error('미해석 참조가 없다')
+      expect(unresolved.sha).toMatch(/^[0-9a-f]{40}$/)
     } finally {
       cleanup(vault)
     }

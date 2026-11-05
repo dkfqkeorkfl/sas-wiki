@@ -69,9 +69,9 @@ function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
   for (const [file, source] of sources) {
     source.split('\n').forEach((text, index) => {
       if (!/subject/i.test(text)) return
-      const asRegex = text.match(PREFIX_REGEX_RE)
+      const asRegex = PREFIX_REGEX_RE.exec(text)
       if (asRegex) sites.push({ file, form: 'regex', line: index + 1, token: asRegex[1] })
-      const asStartsWith = text.match(PREFIX_STARTSWITH_RE)
+      const asStartsWith = PREFIX_STARTSWITH_RE.exec(text)
       if (asStartsWith) sites.push({ file, form: 'startsWith', line: index + 1, token: asStartsWith[1] }) // prettier-ignore
     })
   }
@@ -82,7 +82,9 @@ function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
 function feedSubjectLiteral(source: string) {
   const line = source.split('\n').find((text) => text.includes('FEED_SUBJECT_RE ='))
   const match = line?.match(/=\s*\/(.+)\/([a-z]*)\s*$/)
-  return match ? { flags: match[2], source: match[1] } : null
+  if (match === undefined || match === null) return null
+  const [, sourceLiteral = '', flags = ''] = match
+  return { flags, source: sourceLiteral }
 }
 
 /** 부작용 관측용 sink — `parseCommitForFeed` 가 건드리는 두 배열만 담는다. */
@@ -103,8 +105,11 @@ describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 �
     ])
 
     // 소스 리터럴을 **회수**해 3중 대조(문서 아님 · 소스 · 리터럴 기대)를 완성한다.
-    const literal = feedSubjectLiteral(productionSources().get('scripts/lib/feed.ts'))
+    const source = productionSources().get('scripts/lib/feed.ts')
+    if (source === undefined) throw new Error('피드 소스가 없다')
+    const literal = feedSubjectLiteral(source)
     expect(literal).toEqual({ flags: '', source: String.raw`^feed:\s+(.+)$` })
+    if (literal === null) throw new Error('피드 제목 정규식이 없다')
 
     // ★ 앵커 3개(규범 B) — 스캔이 0을 낸 것과 "정규식이 실제로 그렇게 동작한다" 를 가른다.
     const recovered = new RegExp(literal.source, literal.flags)

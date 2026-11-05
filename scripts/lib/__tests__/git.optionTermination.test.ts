@@ -54,15 +54,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import type * as GitModule from '../git.ts'
 
-const gitModule = await import(new URL('../git.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }),
-)
+const gitModule = await import('../git.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
-function seam(name: keyof typeof GitModule) {
-  if (gitModule.__loadError !== undefined) {
+function seam<Name extends keyof typeof GitModule>(name: Name) {
+  if ('__loadError' in gitModule) {
     throw new Error(`[RED] scripts/lib/git.ts 로드 실패: ${gitModule.__loadError}`)
   }
   if (typeof gitModule[name] !== 'function') {
@@ -78,7 +76,11 @@ const anyMarkdown: typeof GitModule.anyMarkdown = (...args) => seam('anyMarkdown
 
 /** 규범 C10 — 각 케이스가 seam 존재를 먼저 단언한다. */
 function expectSeamPresent() {
-  expect(gitModule.__loadError, 'scripts/lib/git.ts 로드').toBeUndefined()
+  expect(
+    '__loadError' in gitModule ? gitModule.__loadError : undefined,
+    'scripts/lib/git.ts 로드',
+  ).toBeUndefined()
+  if ('__loadError' in gitModule) throw new Error(gitModule.__loadError)
   expect(typeof gitModule.getCommitDocStatuses, 'getCommitDocStatuses export').toBe('function')
   expect(typeof gitModule.makeGitRunner, 'makeGitRunner export').toBe('function')
   expect(typeof gitModule.anyMarkdown, 'anyMarkdown export').toBe('function')
@@ -93,7 +95,9 @@ const CONCEPT_PATH = 'wiki/concept/개념.md'
 const STUB_SHA = 'abc123'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /**
  * 문서 2건 · 커밋 2건짜리 tmp vault. 둘째 커밋이 문서 1건을 추가한다.
@@ -134,11 +138,12 @@ describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', (
   it('OT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다 (🔴RED)', () => {
     expectSeamPresent()
     const calls = collectArgv(STUB_SHA)
-    const argv = calls[0]
+    const [argv] = calls
 
     // 앵커: 러너가 **한 번** 호출됐고 그것이 우리가 아는 그 `git show` 다(스텁이 헛돌지 않았다).
     //   git 호출 **횟수**는 비용 관측 대상이므로 늘리지 않는다 — 토큰 추가는 되고 호출 추가는 안 된다.
     expect(calls, '러너 호출 argv 목록').toHaveLength(1)
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
     expect(
       argv
         .filter((token) => ['--find-renames', '--name-status', 'show'].includes(token))
@@ -166,7 +171,8 @@ describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', (
 describe('`--` 는 대체재가 아니다 (OT2 · 🔴RED)', () => {
   it('OT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다 (🔴RED)', () => {
     expectSeamPresent()
-    const argv = collectArgv(STUB_SHA)[0]
+    const [argv] = collectArgv(STUB_SHA)
+    if (argv === undefined) throw new Error('git 호출 인자가 없다')
 
     // 존재 앵커(규범 B/U): 부재 단언 앞에 양성 대조를 둔다. 이 앵커가 없으면 "`--` 가 없다" 는
     //   **아무 방어도 없는 오늘** 상태에서 공허하게 green 이다.
