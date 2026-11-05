@@ -29,7 +29,12 @@ import { feeds } from '../feeds.ts'
 // summary 는 P4 에서 `lib/summary-endpoint.mjs` 로 옮겼다 — `summary.mjs` 는 생성기 CLI 전용이 되고
 //   판정 경로가 렌더 툴체인을 정적 import 하지 않게 하려면 이 export 가 그 파일에 있으면 안 된다(D-A).
 import { summary } from '../lib/summaryEndpoint.ts'
-import type { SummaryDoc } from '../lib/payloads.ts'
+import {
+  assertDocsPayload,
+  assertItemsPayload,
+  assertObjectRecord,
+  parseDocRecordsJson,
+} from '../test-utils/payloadBuilders.ts'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
@@ -133,16 +138,24 @@ const ABSENT_BASE = mkdtempSync(path.join(tmpdir(), 'wiki-cli-absent-'))
 tmps.push(ABSENT_BASE)
 const ABSENT_VAULT = path.join(ABSENT_BASE, 'no-such-vault')
 
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 // ── C1: 2 스크립트 parametrize — --vault 생략 + --env dev(cwd=repo) → exit0 · 유효 JSON · 페이로드 실질.
 //    RED 단계에서는 `if(!vault) throw` 존치 → exit1 → status 단언 실패. (docs.length>0 는 REPO_ROOT
 //       오파생까지 잡는다 — 단순 exit0 이 아니다.)
 const C1_CASES = [
-  { assert: (p: unknown) => expect(p.docs.length).toBeGreaterThan(0), args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
+  { assert: (p: unknown) => {
+    assertDocsPayload(p)
+    expect(p.docs.length).toBeGreaterThan(0)
+  }, args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
   // ★ v3 P2 · D15(§4.5-③ arm 갱신) — `--count` 는 CLI 필수다. 안 실으면 이 arm 의 red 사유가
   //   「기본 vault 파생이 틀렸다」에서 「인자가 모자라다」로 조용히 바뀐다(규범 P).
-  { assert: (p: unknown) => expect(Array.isArray(p.items)).toBe(true), args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
+  { assert: (p: unknown) => {
+    assertItemsPayload(p)
+    expect(Array.isArray(p.items)).toBe(true)
+  }, args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
   // wiki에는 기본 vault가 없어 이 arm의 대상 자체가 사라졌다. 정상 `--file` 호출은
   // `wiki.file-arg.test.mjs` C-1이 이어받는다.
 ]
@@ -174,9 +187,7 @@ describe('C2 — --vault override 존중 (🟢 회귀)', () => {
     const result = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
 
     expect(result.status).toBe(0)
-    expect(JSON.parse(result.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id)).toContain(
-      ID_A,
-    )
+    expect(parseDocRecordsJson(result.stdout).docs.map((doc) => doc.id)).toContain(ID_A)
   })
 })
 
@@ -192,17 +203,13 @@ describe('C3 — env 기본값(prod) 무변경 · draft 필터 (🟢 회귀)', (
 
     const prod = runCli(SUMMARY, ['--vault', vault]) // --env 생략 → parseArgs default 'prod'
     expect(prod.status).toBe(0)
-    const prodIds: unknown = JSON.parse(prod.stdout).docs.map(
-      (doc: Pick<SummaryDoc, 'id'>) => doc.id,
-    )
+    const prodIds = parseDocRecordsJson(prod.stdout).docs.map((doc) => doc.id)
     expect(prodIds).toContain(ID_A) // active 는 항상 보인다(비공허)
     expect(prodIds).not.toContain(ID_DRAFT) // draft 는 prod 에서 숨는다
 
     const dev = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
     expect(dev.status).toBe(0)
-    expect(JSON.parse(dev.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id)).toContain(
-      ID_DRAFT,
-    )
+    expect(parseDocRecordsJson(dev.stdout).docs.map((doc) => doc.id)).toContain(ID_DRAFT)
   })
 })
 
@@ -234,7 +241,9 @@ describe('C4a — stdout 순수(정확히 1줄 JSON) (RED 단계 회귀 가드)'
       expect(result.status).toBe(0) // RED 단계 신호였던 단언.
       const lines = result.stdout.split('\n').filter((line) => line.length > 0)
       expect(lines).toHaveLength(1) // 선행/후행 비-JSON 로그 0
-      expect(() => JSON.parse(result.stdout)).not.toThrow()
+      expect(() => {
+        JSON.parse(result.stdout)
+      }).not.toThrow()
     },
   )
 })
@@ -308,10 +317,10 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
       const inTmp = runCli(SUMMARY, ['--env', 'dev'], { cwd: tmpdir() })
 
       expect(inTmp.status).toBe(0) // RED 단계 신호였던 단언. 아래 parse 전에 clean 실패했다.
-      const tmpPayload: unknown = JSON.parse(inTmp.stdout)
+      const tmpPayload = parseDocRecordsJson(inTmp.stdout)
       expect(tmpPayload.docs.length).toBeGreaterThan(0)
       // cwd 만 다르고 대상 리포는 같아야 한다 → HEAD sourceCommit 이 동일.
-      expect(tmpPayload.sourceCommit).toBe(JSON.parse(inRepo.stdout).sourceCommit)
+      expect(tmpPayload.sourceCommit).toBe(parseDocRecordsJson(inRepo.stdout).sourceCommit)
     },
   )
 })
@@ -321,6 +330,8 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
 describe('T3 — package.json 사람용 스크립트 (RED 단계 회귀 가드)', () => {
   it('scripts.summary/feeds/wiki 는 node 직행 · validate 에 --vault 없음', () => {
     const pkg: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
+    assertObjectRecord(pkg)
+    assertObjectRecord(pkg.scripts)
 
     expect(pkg.scripts.summary).toBe('node scripts/summary.ts')
     // ★ v3 P2 · D15 — `--count` 가 필수 인자가 됐다(§4.5-⑤ flip). 사람용 스크립트도 그것을 실어야

@@ -79,7 +79,7 @@ describe('실제 pre-push의 문서 집행', () => {
           encoding: 'utf8',
           timeout: 180000,
           killSignal: 'SIGKILL',
-          env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+          env: { ...process.env, PATH: `${bin}${path.delimiter}${String(process.env.PATH)}` },
         })
       const firstId = '0192a000-0000-7000-8000-0000000000aa'
       writeFixtureDoc(vault, 'concept/문서', firstId)

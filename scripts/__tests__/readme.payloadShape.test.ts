@@ -103,16 +103,29 @@ import { describe, expect, it } from 'vitest'
 
 import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
 import type { JsonSchema } from '../lib/schemaValidator.ts'
+import { loadSchema } from '../lib/schemaValidator.ts'
+import {
+  assertDocRecordsPayload,
+  assertObjectArray,
+  assertSchemaObject,
+  assertString,
+  isErrorObject,
+  parseObjectJson,
+  readFirst,
+  readSchemaDefinition,
+  readSchemaProperties,
+  readSchemaRequired,
+} from '../test-utils/payloadBuilders.ts'
 
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
 //   `docs-contract.test.mjs:47` 과 같은 지연 로드 형태를 그대로 쓴다.
-const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
+const slugModule = await import('../test-utils/githubSlug.ts').then(
   (module) => module,
   (error: unknown) => ({ loadError: error }),
 )
 
 function markdownHelpers() {
-  if (slugModule.loadError) throw slugModule.loadError
+  if ('loadError' in slugModule) throw slugModule.loadError
   return slugModule
 }
 
@@ -123,20 +136,27 @@ const README_PATH = path.join(REPO_ROOT, 'README.md')
 /** README 원문 — 헬퍼 경유(규범: 중복 구현 금지)라 **지연**이다(위 C10 과 한 몸). */
 let readmeCache: string | null = null
 function readme() {
-  if (readmeCache === null) readmeCache = markdownHelpers().readMarkdown(README_PATH)
+  readmeCache ??= markdownHelpers().readMarkdown(README_PATH)
   return readmeCache
 }
 
 /** 프로덕션 **소스 텍스트**를 읽는다 — 상수를 import 하지 않는다(규범 A). */
 const readSource = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 /** 스키마는 **JSON 으로** 읽는다 — 문서에서 유도하면 자기참조가 된다. */
-const readSchema = (name: string) =>
-  JSON.parse(readFileSync(path.join(REPO_ROOT, 'scripts/schema', name), 'utf8'))
+function readSchema(name: string) {
+  const schema = loadSchema(path.join(REPO_ROOT, 'scripts/schema', name))
+  assertSchemaObject(schema)
+  return schema
+}
 
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const sorted = <T>(values: readonly T[]) => [...values].sort()
 const captures = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) => match[1])
+  [...text.matchAll(pattern)].map((match) => {
+    const [, capture] = match
+    assertString(capture)
+    return capture
+  })
 
 interface TextScope {
   lines: readonly string[]
@@ -221,6 +241,7 @@ function normalizeJsonc(text: string) {
   let escaped = false
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
+    assertString(char)
     if (inString) {
       out += char
       if (escaped) escaped = false
@@ -244,14 +265,14 @@ function normalizeJsonc(text: string) {
       //   신호도 없이 사라진다. 명시적으로 던져 `exampleObject` 의 catch 가 그 사실을 드러내게 한다.
       const close = text.indexOf('*/', index + 2)
       if (close === -1) {
-        throw new Error(`jsonc 예시에 미종결 블록 주석이 있다(\`/*\` 뒤에 \`*/\` 가 없다) — 문자 위치 ${index}`) // prettier-ignore
+        throw new Error(`jsonc 예시에 미종결 블록 주석이 있다(\`/*\` 뒤에 \`*/\` 가 없다) — 문자 위치 ${String(index)}`) // prettier-ignore
       }
       index = close + 1
       continue
     }
     if (char === ',') {
       let ahead = index + 1
-      while (ahead < text.length && /\s/.test(text[ahead])) ahead += 1
+      while (ahead < text.length && /\s/.test(text[ahead] ?? '')) ahead += 1
       if (text[ahead] === '}' || text[ahead] === ']') continue
     }
     out += char
@@ -287,14 +308,15 @@ function exampleObject(scope: DocScope, marker: string, needle: string) {
   const matched = fencedBlocks(scope).filter((block) => block.includes(needle))
   if (matched.length !== 1) {
     throw new Error(
-      `[${marker}] 결속면(${scope.via})에서 \`${needle}\` 를 담은 예시 블록이 ${matched.length}개다(1개여야 한다). 마커 span 을 확인하라 — 파일 헤더 [1].`,
+      `[${marker}] 결속면(${scope.via})에서 \`${needle}\` 를 담은 예시 블록이 ${String(matched.length)}개다(1개여야 한다). 마커 span 을 확인하라 — 파일 헤더 [1].`,
     )
   }
   try {
-    return JSON.parse(normalizeJsonc(matched[0]))
+    return parseObjectJson(normalizeJsonc(readFirst(matched)))
   } catch (error) {
+    const message = isErrorObject(error) ? error.message : undefined
     throw new Error(
-      `[${marker}] \`${needle}\` 예시 블록이 JSON 으로 읽히지 않는다: ${error.message}\n--- 블록 ---\n${matched[0]}`,
+      `[${marker}] \`${needle}\` 예시 블록이 JSON 으로 읽히지 않는다: ${String(message)}\n--- 블록 ---\n${String(matched[0])}`,
     )
   }
 }
@@ -302,9 +324,13 @@ function exampleObject(scope: DocScope, marker: string, needle: string) {
 /** 표의 **키 행** — 첫 칸이 백틱 식별자인 행만. (헤더·구분선·산문 행은 구조적으로 제외된다.) */
 function tableKeyRows(scope: TextScope) {
   return scope.lines
-    .map((line) => line.match(/^\|\s*`([A-Za-z][A-Za-z0-9_]*)`\s*\|/))
-    .filter(Boolean)
-    .map((match) => match[1])
+    .map((line) => /^\|\s*`([A-Za-z][A-Za-z0-9_]*)`\s*\|/.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => {
+      const [, key] = match
+      assertString(key)
+      return key
+    })
 }
 
 /**
@@ -338,7 +364,7 @@ const diffMessage = (label: string, diff: KeyDifference) =>
 
 /** 줄 목록도 같은 이유로 메시지에 편다. */
 const lineMessage = (label: string, hits: readonly string[]) =>
-  `${label} — ${hits.length}건\n${hits.join('\n')}`
+  `${label} — ${String(hits.length)}건\n${hits.join('\n')}`
 
 /** `<파일>:<줄>  <내용>` — 실패 메시지가 그대로 수정 지시서가 되게 한다. */
 function hitsWithLines(pattern: RegExp) {
@@ -346,7 +372,7 @@ function hitsWithLines(pattern: RegExp) {
     .split('\n')
     .map((line, index) => ({ line, number: index + 1 }))
     .filter((entry) => pattern.test(entry.line))
-    .map((entry) => `README.md:${entry.number}  ${entry.line.trim().slice(0, 90)}`)
+    .map((entry) => `README.md:${String(entry.number)}  ${entry.line.trim().slice(0, 90)}`)
 }
 
 /** `payloads.mjs` 소스가 말하는 계약 버전(문자열 — 소스 텍스트에서 캔 그대로). */
@@ -377,6 +403,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     const block = extractMarkerBlock(readme(), 'summary-payload')
 
     expect(block, 'README `### summary 반환값` 절을 `<!-- contract:summary-payload -->` … `<!-- /contract:summary-payload -->` 로 감싸라(봉투 예시 + 키 설명표를 둘 다 포함).').not.toBeNull() // prettier-ignore
+    if (block === null) throw new Error('summary 예시 구간이 없다')
     expect(block.join('\n')).toContain('"schemaVersion"')
   })
 
@@ -388,7 +415,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     // 🔴 v3 P1(§4.3 ① · KY5): 발행자 표지와 상관 토큰이 사라져 **9 → 7** 이 된다.
     // ★ 규범 N — 개수 단독은 *어느* 7키인지 말하지 않는다. **정렬 집합을 함께** 못박는다.
     expect(schema.required).toHaveLength(7)
-    expect([...schema.required].sort()).toEqual([
+    expect([...readSchemaRequired(schema)].sort()).toEqual([
       'docs',
       'env',
       'generatedAt',
@@ -419,7 +446,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     const scope = docScope('summary-payload')
     const envelope = exampleObject(scope, 'summary-payload', '"schemaVersion"')
 
-    expect(envelope.schemaVersion, `summary 봉투 예시(${scope.via})의 schemaVersion 을 ${fromSource[0]} 로 고쳐라`).toBe(Number(fromSource[0])) // prettier-ignore
+    expect(envelope.schemaVersion, `summary 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`).toBe(Number(fromSource[0])) // prettier-ignore
   })
 
   it('SP3: 키 설명표의 행 == `summary.schema.json` 계약 (양방향)', () => {
@@ -444,6 +471,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     const block = extractMarkerBlock(readme(), 'feeds-payload')
 
     expect(block, 'README `### feeds 반환값` 절을 `<!-- contract:feeds-payload -->` … `<!-- /contract:feeds-payload -->` 로 감싸라(봉투 예시 + items 예시 + docs[] 표 + 그 아래 산문까지).').not.toBeNull() // prettier-ignore
+    if (block === null) throw new Error('feeds 예시 구간이 없다')
     expect(block.join('\n')).toContain('"importance"')
   })
 
@@ -454,7 +482,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     // ★ v3 P2(§4.5-① · D22·D48) — required 가 4 → **6종**이 된다(`env`·`nextCursor` 가산). 그래서
     //   `nextCursor` 는 더 이상 optional 이 아니고, 봉투 예시가 그것을 보여주는 것은 **계약**이다.
     const schema = readSchema('feeds.schema.json')
-    expect([...schema.required].sort()).toEqual([
+    expect([...readSchemaRequired(schema)].sort()).toEqual([
       'env',
       'generatedAt',
       'items',
@@ -462,7 +490,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
       'schemaVersion',
       'sourceCommit',
     ])
-    expect(Object.keys(schema.properties)).toContain('nextCursor')
+    expect(Object.keys(readSchemaProperties(schema))).toContain('nextCursor')
 
     const scope = docScope('feeds-payload')
     const documented = sorted(Object.keys(exampleObject(scope, 'feeds-payload', '"schemaVersion"')))
@@ -481,7 +509,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     const scope = docScope('feeds-payload')
     const envelope = exampleObject(scope, 'feeds-payload', '"schemaVersion"')
 
-    expect(envelope.schemaVersion, `feeds 봉투 예시(${scope.via})의 schemaVersion 을 ${fromSource[0]} 로 고쳐라`).toBe(Number(fromSource[0])) // prettier-ignore
+    expect(envelope.schemaVersion, `feeds 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`).toBe(Number(fromSource[0])) // prettier-ignore
   })
 
   it('FP3: `items[]` 예시의 `docs[0]` 키 == `definitions.docRef` (양방향)', () => {
@@ -490,22 +518,23 @@ describe('결속 — feeds 반환값 (FP)', () => {
     //   `build.contract-shape.test.mjs` AN1·AN2 가 코드·스키마 쪽을 이미 지킨다. **문서만 남았다.**
     // ★ 이 케이스는 앵커가 **되살아나도** red 다(ghost 방향) — 부재 단언이 아니라 집합 동등이다.
     const schema = readSchema('feeds.schema.json')
-    const docRef = schema.definitions.docRef
+    const docRef = readSchemaDefinition(schema, 'docRef')
     expect(docRef.required).toEqual(['id'])
 
     const scope = docScope('feeds-payload')
     const item = exampleObject(scope, 'feeds-payload', '"importance"')
+    assertDocRecordsPayload(item)
     expect(Array.isArray(item.docs), 'items 예시에 `docs` 배열이 없다').toBe(true)
     expect(item.docs.length, 'items 예시의 `docs` 가 비어 있어 키를 대조할 수 없다').toBeGreaterThan(0) // prettier-ignore
 
-    const diff = keyDiff(sorted(Object.keys(item.docs[0])), docRef)
+    const diff = keyDiff(sorted(Object.keys(readFirst(item.docs))), docRef)
     expect(diff, diffMessage(`feeds items 예시의 docs[0](${scope.via}) — ghost 는 P2 가 제거한 죽은 필드다`, diff)).toEqual(NO_DIFF) // prettier-ignore
   })
 
   it('FP4: `docs[]` 설명표의 키 행 == `definitions.docRef` (양방향)', () => {
     // 🔴 왜 지금 red 인가: 표에 `anchor`·`anchorText` 두 행이 남아 있다(README:473·474).
     //   예시(FP3)만 고치고 표를 두면 소비자는 표를 보고 없는 필드를 읽는다.
-    const docRef = readSchema('feeds.schema.json').definitions.docRef
+    const docRef = readSchemaDefinition(readSchema('feeds.schema.json'), 'docRef')
     const scope = docScope('feeds-payload')
     const documented = sorted(unique(tableKeyRows(scope)))
 
@@ -532,7 +561,7 @@ describe('죽은 앵커 어휘 (AN · 짝 = WP2′)', () => {
     const anchorInFeeds = scope.lines
       .map((line, index) => ({ index, line }))
       .filter((entry) => /\banchor(?:Text)?\b/i.test(entry.line))
-      .map((entry) => `README.md:${scope.offset + entry.index + 1}  ${entry.line.trim().slice(0, 90)}`) // prettier-ignore
+      .map((entry) => `README.md:${String(scope.offset + entry.index + 1)}  ${entry.line.trim().slice(0, 90)}`) // prettier-ignore
 
     expect(anchorInFeeds, lineMessage('feeds `docs[]` 스코프의 앵커는 P2(D10)가 제거했다 — 예시·표·산문에서 지워라(`headings[].anchor` 는 건드리지 마라)', anchorInFeeds)).toEqual([]) // prettier-ignore
 
@@ -575,6 +604,7 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     const block = extractMarkerBlock(readme(), 'wiki-payload')
 
     expect(block, 'README `### wiki 반환값` 절을 `<!-- contract:wiki-payload -->` … `<!-- /contract:wiki-payload -->` 로 감싸라(① active 문서 예시 포함).').not.toBeNull() // prettier-ignore
+    if (block === null) throw new Error('wiki 예시 구간이 없다')
     expect(block.join('\n'), 'wiki 응답 예시가 본문 원문 키(`"md"`)를 보여줘야 한다').toContain('"md"') // prettier-ignore
   })
 
@@ -597,7 +627,9 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     // ⓑ 분리 앵커 — 벌크 원소 계약은 **무손상**이고 응답과 갈라섰다.
     //   🔴 `md` 를 `body.schema.json` 의 `wikiDocBody` 에 넣지 마라 — 그것은 벌크 아티팩트
     //   원소 타입이고 _"정확히 4키"_ + `additionalProperties:false` 다.
-    const bodyKeys = sorted(readSchema('body.schema.json').definitions.wikiDocBody.required)
+    const bodyKeys = sorted(
+      readSchemaRequired(readSchemaDefinition(readSchema('body.schema.json'), 'wikiDocBody')),
+    )
     expect(bodyKeys, '벌크 원소 계약이 함께 흔들렸다(이 컷오버에서 벌크는 무수정이 정답이다)').toEqual(['headings', 'html', 'meta', 'sources']) // prettier-ignore
     expect(projection.filter((key) => bodyKeys.includes(key)), '응답 ∩ 벌크 는 `meta` 하나여야 한다').toEqual(['meta']) // prettier-ignore
 
@@ -633,17 +665,19 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
   //    **「`headings[].anchor` 는 벌크 body 계약에서 현역이고, README 가 그것을 보여준다」**.
   it('WP2′: ★ 살아 있는 앵커 — `headings[].anchor` 는 **벌크 body 계약**에서 현역이다 (🔴재설계)', () => {
     // ① 스키마 축 — 벌크 원소의 heading 정의는 무손상이다.
-    const heading = readSchema('body.schema.json').definitions.heading
+    const heading = readSchemaDefinition(readSchema('body.schema.json'), 'heading')
     expect(heading.required, '벌크 heading 계약이 흔들렸다(이 컷오버에서 벌크는 무수정이 정답이다)').toEqual(['anchor', 'level', 'text']) // prettier-ignore
 
     // ② 문서 축 — **AN1 의 짝**. 살아 있는 예시가 README 에 실재해야 한다.
     const scope = markerScope(BODY_PAYLOAD_MARKER)
     expect(scope, `README 에 벌크 body 페이로드 예시 절을 만들고 \`<!-- contract:${BODY_PAYLOAD_MARKER} -->\` … \`<!-- /contract:${BODY_PAYLOAD_MARKER} -->\` 로 감싸라. 그 안에 살아 있는 \`headings[]\` 예시(\`{ "anchor": …, "level": …, "text": … }\`)를 둔다 — wiki 응답에서 사라진 그 예시의 새 집이고, AN1(앵커 어휘 부재 단언)의 짝이다.`).not.toBeNull() // prettier-ignore
+    if (scope === null) throw new Error('본문 예시 구간이 없다')
 
     const body = exampleObject(scope, BODY_PAYLOAD_MARKER, '"headings"')
+    assertObjectArray(body.headings)
 
     expect(body.headings.length, '벌크 body 예시에 headings 항목이 없다').toBeGreaterThan(0)
-    expect(sorted(Object.keys(body.headings[0])), `벌크 body headings[] 예시(${scope.via})는 살아 있는 계약이다 — 지우지 마라`).toEqual(['anchor', 'level', 'text']) // prettier-ignore
+    expect(sorted(Object.keys(readFirst(body.headings))), `벌크 body headings[] 예시(${scope.via})는 살아 있는 계약이다 — 지우지 마라`).toEqual(['anchor', 'level', 'text']) // prettier-ignore
   })
 })
 
@@ -677,10 +711,11 @@ describe('불변식 번호 상호참조 (IV)', () => {
     const { extractMarkerBlock } = markdownHelpers()
     const table: string[] | null = extractMarkerBlock(readme(), 'invariants')
     expect(table, '`contract:invariants` 마커가 사라졌다 — 번호 집합을 유도할 곳이 없다').not.toBeNull() // prettier-ignore
+    if (table === null) throw new Error('불변식 표가 없다')
 
     const numbers = table
-      .map((line) => line.match(/^\|\s*(\d+)\s*\|/))
-      .filter(Boolean)
+      .map((line) => /^\|\s*(\d+)\s*\|/.exec(line))
+      .filter((match) => match !== null)
       .map((match) => Number(match[1]))
     // 앵커: 표가 7행이고 **6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
     expect(numbers).toEqual([1, 2, 3, 4, 5, 7, 8])
@@ -690,7 +725,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
       .flatMap((line, index) =>
         [...line.matchAll(/\[불변식\]\(#[^)]+\)\s*(\d+)/g)].map((match) => ({
           number: Number(match[1]),
-          where: `README.md:${index + 1}  …불변식 ${match[1]}`,
+          where: `README.md:${String(index + 1)}  …불변식 ${String(match[1])}`,
         })),
       )
     // 앵커: 참조가 실재한다 — 참조를 다 지워 통과하는 길을 막는다.
@@ -733,9 +768,14 @@ function feedsCliScope() {
 /** 플래그표 행 → `{ flag, cells }`. `` | `--count` | `50` | … | `` 형태만 잡는다. */
 function flagRows(scope: TextScope) {
   return scope.lines
-    .map((line) => line.match(/^\|\s*`--([a-z][a-z-]*)[^`]*`\s*\|(.*)$/))
-    .filter(Boolean)
-    .map((match) => ({ cells: match[2].split('|').map((cell) => cell.trim()), flag: match[1] }))
+    .map((line) => /^\|\s*`--([a-z][a-z-]*)[^`]*`\s*\|(.*)$/.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => {
+      const [, flag, cells] = match
+      assertString(flag)
+      assertString(cells)
+      return { cells: cells.split('|').map((cell) => cell.trim()), flag }
+    })
 }
 
 /** `feeds.ts` **소스**의 `parseArgs` 호출 인자에서 읽은 옵션 키. 상수를 import 하지 않는다(규범 A). */
@@ -769,9 +809,10 @@ describe('결속 — feeds 플래그표 ↔ CLI 옵션 (LZ8 · 🔴RED(flip) v3 
     // D15 — `--count` 는 필수다. 기본값 칸에 값이 남아 있으면 독자는 "생략 가능" 으로 읽는다.
     const count = rows.find((row) => row.flag === 'count')
     expect(count, '`--count` 행이 사라졌다 — 필수 인자는 표에 남아야 한다').toBeDefined()
+    if (count === undefined) throw new Error('count 행이 없다')
     // ★ "숫자가 없다" 만으로는 부족하다 — `많음`·`Infinity`·공백 같은 비숫자 값도 통과해 버린다.
     //   이 칸이 실제로 "필수(기본값 없음)" 를 말하는지 **직접** 문다.
-    expect(count.cells[0], `기본값 칸: ${count.cells[0]}`).toMatch(/필수/)
+    expect(count.cells[0], `기본값 칸: ${String(count.cells[0])}`).toMatch(/필수/)
 
     // D6 — 날짜 구간 소멸.
     expect(documented, '`--from` 행이 남아 있다').not.toContain('from')

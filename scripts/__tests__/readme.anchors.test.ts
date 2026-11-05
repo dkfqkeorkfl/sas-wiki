@@ -33,13 +33,13 @@ import { describe, expect, it } from 'vitest'
 import { slugifyHeading } from '../lib/parse.ts'
 
 // 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다(§7.3).
-const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
+const slugModule = await import('../test-utils/githubSlug.ts').then(
   (module) => module,
   (error: unknown) => ({ loadError: error }),
 )
 
 function anchors() {
-  if (slugModule.loadError) throw slugModule.loadError
+  if ('loadError' in slugModule) throw slugModule.loadError
   return slugModule
 }
 
@@ -102,7 +102,8 @@ describe('README 앵커 — 링크가 전부 절에 닿는다 (AC1 pin · CX-6I)
     const missing = [...new Set<string>(extractAnchorLinks(markdown))]
       .filter((slug) => !known.has(slug))
       .map((slug) => {
-        const near = slugs.filter((candidate) => candidate.includes(slug.split('-')[0]))
+        const [prefix = ''] = slug.split('-')
+        const near = slugs.filter((candidate) => candidate.includes(prefix))
         return `](#${slug}) → 없음. 근접 후보: ${near.length > 0 ? near.join(', ') : '없음'}`
       })
 

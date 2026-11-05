@@ -17,19 +17,20 @@
 //   PL17  🔴RED — `usage()` 가 `scripts/wiki/seed-example-vault.mjs` 를 안내한다(P5 이관 전 경로)
 //   PL16  pin   — 스캔 무해성. 지금도 green
 import { execFileSync, spawnSync } from 'node:child_process'
+import type { SpawnSyncReturns } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-const scanModule = await import(new URL('../test-utils/trackedScan.ts', import.meta.url).href).then(
+const scanModule = await import('../test-utils/trackedScan.ts').then(
   (module) => module,
   (error: unknown) => ({ loadError: error }),
 )
 
 function trackedScan() {
-  if (scanModule.loadError) throw scanModule.loadError
+  if ('loadError' in scanModule) throw scanModule.loadError
   return scanModule
 }
 
@@ -41,7 +42,9 @@ const read = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 function precedingCommentBlock(lines: readonly string[], markerIndex: number) {
   const comments = []
   for (let index = markerIndex - 1; index >= 0; index -= 1) {
-    const line = lines[index].trim()
+    const rawLine = lines[index]
+    if (rawLine === undefined) throw new Error('주석 줄이 없다')
+    const line = rawLine.trim()
     if (!line.startsWith('#')) break
     comments.unshift(line.slice(1).trim())
   }
@@ -81,7 +84,9 @@ describe('배관 — `.prettierignore` 의 거짓 근거 (PL14 🔴RED · CX-6P)
 
     const offenders = source
       .split('\n')
-      .map((line, index) => (line.includes(FALSE_ID_CLAIM) ? `.prettierignore:${index + 1}` : null))
+      .map((line, index) =>
+        line.includes(FALSE_ID_CLAIM) ? `.prettierignore:${String(index + 1)}` : null,
+      )
       .filter(Boolean)
     expect(offenders, `폐기된 정체성 모델("${FALSE_ID_CLAIM}")`).toEqual([])
 
@@ -135,18 +140,23 @@ describe('배관 — `usage()` 는 현재형 지시다 (PL17 🔴RED)', () => {
     // ★ 규범 I 의 안전한 축소판: 같은 파일의 `scripts/wiki/` 언급 중에도 *역사 서술*은 존치한다.
     //   결속하는 것은 **반환 문자열**(사용자가 그대로 실행하는 값)뿐이다.
     const rel = 'scripts/test-utils/seedExampleVault.ts'
-    const run = spawnSync(process.execPath, [path.join(REPO_ROOT, rel), '--help'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    })
+    const run: SpawnSyncReturns<string | null> = spawnSync(
+      process.execPath,
+      [path.join(REPO_ROOT, rel), '--help'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      },
+    )
     expect(run.error).toBeUndefined()
     expect(run.signal).toBeNull()
     expect(run.status).toBe(1)
 
-    const guided = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.match(
-      /Usage:\s*node\s+(\S+\.(?:mjs|ts))/u,
+    const guided = /Usage:\s*node\s+(\S+\.(?:mjs|ts))/u.exec(
+      `${run.stdout ?? ''}\n${run.stderr ?? ''}`,
     )
     expect(guided, 'CLI `--help` 출력에서 `node <path>` 를 못 찾았다').not.toBeNull()
+    if (guided?.[1] === undefined) throw new Error('안내 경로가 없다')
 
     expect(
       existsSync(path.join(REPO_ROOT, guided[1])),

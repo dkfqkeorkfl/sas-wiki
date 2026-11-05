@@ -18,6 +18,90 @@ import type {
   SummaryPayload,
 } from '../lib/payloads.ts'
 import type { GitBufferOptions, GitRunOptions, GitTextOptions, RunGit } from '../lib/git.ts'
+import type { JsonSchema, JsonSchemaValue } from '../lib/schemaValidator.ts'
+
+export function assertSchemaObject(
+  value: JsonSchemaValue | undefined,
+): asserts value is JsonSchema {
+  if (value === undefined || typeof value === 'boolean') throw new Error('객체 스키마가 필요하다')
+}
+
+export function readSchemaDefinition(schema: JsonSchema, key: string): JsonSchema {
+  const value = schema.definitions?.[key]
+  assertSchemaObject(value)
+  return value
+}
+
+export function readSchemaProperty(schema: JsonSchema, key: string): JsonSchema {
+  const value = schema.properties?.[key]
+  assertSchemaObject(value)
+  return value
+}
+
+export function readSchemaRequired(schema: JsonSchema): readonly string[] {
+  const { required } = schema
+  if (required === undefined) throw new Error('필수 키 목록이 없다')
+  return required
+}
+
+export function readSchemaProperties(schema: JsonSchema): Record<string, JsonSchemaValue> {
+  const { properties } = schema
+  if (properties === undefined) throw new Error('속성 목록이 없다')
+  return properties
+}
+
+export function readFirst<T>(values: readonly T[]): T {
+  const [value] = values
+  if (value === undefined) throw new Error('첫 항목이 없다')
+  return value
+}
+
+export interface DocRecordsObservation extends DocsObservation, Record<string, unknown> {
+  docs: Record<string, unknown>[]
+}
+
+export function assertDocRecordsPayload(value: unknown): asserts value is DocRecordsObservation {
+  assertObjectRecord(value)
+  assertDocsPayload(value)
+  assertObjectArray(value.docs)
+}
+
+export interface ItemRecordsObservation extends ItemsObservation, Record<string, unknown> {
+  items: Record<string, unknown>[]
+}
+
+export function assertItemRecordsPayload(value: unknown): asserts value is ItemRecordsObservation {
+  assertObjectRecord(value)
+  assertItemsPayload(value)
+  assertObjectArray(value.items)
+}
+
+export interface ErrorObservation {
+  code?: unknown
+  message?: unknown
+}
+
+export function parseDocRecordsJson(text: string): DocRecordsObservation {
+  const value: unknown = JSON.parse(text)
+  assertDocRecordsPayload(value)
+  return value
+}
+
+export function parseItemRecordsJson(text: string): ItemRecordsObservation {
+  const value: unknown = JSON.parse(text)
+  assertItemRecordsPayload(value)
+  return value
+}
+
+export function parseObjectJson(text: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(text)
+  assertObjectRecord(value)
+  return value
+}
+
+export function isErrorObject(value: unknown): value is object & ErrorObservation {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
 
 export function trackGitCalls(runGit: RunGit, calls: (readonly string[])[]): RunGit {
   function run(args: readonly string[], options?: GitTextOptions): string

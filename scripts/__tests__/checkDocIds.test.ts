@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { checkDocIds } from '../checkDocIds.ts'
+import { assertString, readFirst } from '../test-utils/payloadBuilders.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'checkDocIds.ts')
@@ -40,6 +41,16 @@ const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const X = '0192f0c0-8000-7000-8000-00000000000a'
 const Y = '0192f0c0-8000-7000-8000-00000000000b'
 const HBM = 'wiki/tech/HBM.md'
+
+function stringMatching(pattern: RegExp) {
+  const matcher: unknown = expect.stringMatching(pattern)
+  return matcher
+}
+
+function stringContaining(value: string) {
+  const matcher: unknown = expect.stringContaining(value)
+  return matcher
+}
 
 /** 인덱스 내용 원문(`git` 헬퍼는 출력을 trim 하므로 쓰지 않는다). */
 const staged = (vault: string, rel: string) =>
@@ -84,6 +95,7 @@ describe('checkDocIds — 미등록이면 채운다', () => {
 
       const id = insertedId(staged(vault, HBM))
       expect(id).toMatch(UUIDV7)
+      assertString(id)
       expect(staged(vault, HBM)).toBe(`---\nid: '${id}'\n${original.slice('---\n'.length)}`)
       expect(insertedId(worktree(vault, HBM))).toBe(id)
       expect(result).toEqual({ blocked: [], filled: [{ id, path: HBM }], skipped: [] })
@@ -107,7 +119,7 @@ describe('checkDocIds — 미등록이면 채운다', () => {
 
       expect(filled).toHaveLength(1)
       expect(staged(vault, HBM)).toBe(
-        `---\ntitle: HBM\nid: '${filled[0].id}'\ntype: concept\nstatus: active\n---\n\n본문\n`,
+        `---\ntitle: HBM\nid: '${readFirst(filled).id}'\ntype: concept\nstatus: active\n---\n\n본문\n`,
       )
     } finally {
       cleanup(vault)
@@ -125,8 +137,8 @@ describe('checkDocIds — 미등록이면 채운다', () => {
 
       const { filled } = checkDocIds({ vault })
 
-      expect(filled).toEqual([{ id: expect.stringMatching(UUIDV7), path: HBM }])
-      expect(insertedId(staged(vault, HBM))).toBe(filled[0].id)
+      expect(filled).toEqual([{ id: stringMatching(UUIDV7), path: HBM }])
+      expect(insertedId(staged(vault, HBM))).toBe(readFirst(filled).id)
     } finally {
       cleanup(vault)
     }
@@ -140,7 +152,7 @@ describe('checkDocIds — 미등록이면 채운다', () => {
       writeDoc(vault, 'tech/HBM', { body: '스테이징한 본문\n스테이징 안 한 줄\n', title: 'HBM' })
 
       const { filled } = checkDocIds({ vault })
-      const { id } = filled[0]
+      const { id } = readFirst(filled)
 
       expect(staged(vault, HBM)).toContain(`id: '${id}'`)
       expect(staged(vault, HBM)).not.toContain('스테이징 안 한 줄')
@@ -203,7 +215,7 @@ describe('checkDocIds — 미등록이면 채운다', () => {
 
       expect(filled).toHaveLength(1)
       expect(staged(vault, HBM)).toBe(before)
-      expect(insertedId(worktree(vault, HBM))).toBe(filled[0].id)
+      expect(insertedId(worktree(vault, HBM))).toBe(readFirst(filled).id)
     } finally {
       cleanup(vault)
     }
@@ -259,8 +271,8 @@ describe('checkDocIds — 미등록이면 채운다', () => {
 
       const { filled } = checkDocIds({ vault })
 
-      expect(filled).toEqual([{ id: expect.stringMatching(UUIDV7), path: HBM }])
-      expect(insertedId(staged(vault, HBM))).toBe(filled[0].id)
+      expect(filled).toEqual([{ id: stringMatching(UUIDV7), path: HBM }])
+      expect(insertedId(staged(vault, HBM))).toBe(readFirst(filled).id)
     } finally {
       cleanup(vault)
     }
@@ -279,7 +291,7 @@ describe('checkDocIds — 미등록이면 채운다', () => {
       const { filled } = checkDocIds({ vault })
 
       expect(filled).toHaveLength(1)
-      expect(insertedId(staged(vault, HBM))).toBe(filled[0].id)
+      expect(insertedId(staged(vault, HBM))).toBe(readFirst(filled).id)
       expect(lstatSync(path.join(vault, HBM)).isSymbolicLink()).toBe(true)
       expect(readFileSync(target, 'utf8')).toBe('outside\n')
     } finally {
@@ -349,8 +361,8 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
       const { blocked, filled } = checkDocIds({ vault })
 
       expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringContaining(X) }])
-      expect(blocked[0].reason).toMatch(/바꿀 수 없/u)
+      expect(blocked).toEqual([{ path: HBM, reason: stringContaining(X) }])
+      expect(readFirst(blocked).reason).toMatch(/바꿀 수 없/u)
       expect(staged(vault, HBM)).toBe(before)
     } finally {
       cleanup(vault)
@@ -373,7 +385,7 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
       const { blocked, filled } = checkDocIds({ vault })
 
       expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringContaining(X) }])
+      expect(blocked).toEqual([{ path: HBM, reason: stringContaining(X) }])
       expect(staged(vault, HBM)).toBe(before)
       expect(worktree(vault, HBM)).toBe(before)
     } finally {
@@ -396,8 +408,8 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
       const { blocked } = checkDocIds({ vault })
 
       expect(blocked.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual([
-        { path: 'wiki/tech/바뀜후.md', reason: expect.stringContaining(X) },
-        { path: 'wiki/tech/지움후.md', reason: expect.stringContaining(Y) },
+        { path: 'wiki/tech/바뀜후.md', reason: stringContaining(X) },
+        { path: 'wiki/tech/지움후.md', reason: stringContaining(Y) },
       ])
     } finally {
       cleanup(vault)
@@ -412,9 +424,7 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
       writeRaw(vault, `---\nid: '${Y}'\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n`)
       git(vault, ['add', '-A'])
 
-      expect(checkDocIds({ vault }).blocked).toEqual([
-        { path: HBM, reason: expect.stringContaining(X) },
-      ])
+      expect(checkDocIds({ vault }).blocked).toEqual([{ path: HBM, reason: stringContaining(X) }])
     } finally {
       cleanup(vault)
     }
@@ -432,9 +442,9 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
 
       const { blocked } = checkDocIds({ vault })
 
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringMatching(/이미 이력/u) }])
-      expect(blocked[0].reason).toContain(X)
-      expect(blocked[0].reason).not.toMatch(/되돌리세요/u)
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/이미 이력/u) }])
+      expect(readFirst(blocked).reason).toContain(X)
+      expect(readFirst(blocked).reason).not.toMatch(/되돌리세요/u)
     } finally {
       cleanup(vault)
     }
@@ -450,8 +460,8 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
 
       const { blocked } = checkDocIds({ vault })
 
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringMatching(/frontmatter/u) }])
-      expect(blocked[0].reason).not.toMatch(/되돌리세요/u)
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/frontmatter/u) }])
+      expect(readFirst(blocked).reason).not.toMatch(/되돌리세요/u)
     } finally {
       cleanup(vault)
     }
@@ -494,7 +504,7 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
       const { blocked, filled } = checkDocIds({ vault })
 
       expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringMatching(/frontmatter/u) }])
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/frontmatter/u) }])
       expect(staged(vault, HBM)).toBe(text)
       expect(worktree(vault, HBM)).toBe(text)
     } finally {
@@ -518,7 +528,7 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
       const { blocked, filled } = checkDocIds({ vault })
 
       expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: expect.stringMatching(/UTF-8/u) }])
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/UTF-8/u) }])
       expect(stagedBytes(vault, HBM)).toEqual(cp949)
       expect(readFileSync(path.join(vault, HBM))).toEqual(cp949)
     } finally {
@@ -549,7 +559,7 @@ describe('checkDocIds — 병합 커밋 중', () => {
       expect(checkDocIds({ vault })).toEqual({
         blocked: [],
         filled: [],
-        skipped: [{ path: HBM, reason: expect.stringMatching(/병합.*id:.*git add/su) }],
+        skipped: [{ path: HBM, reason: stringMatching(/병합.*id:.*git add/su) }],
       })
       expect(staged(vault, HBM)).toBe(before)
       expect(worktree(vault, HBM)).toBe(before)
@@ -583,7 +593,7 @@ describe('checkDocIds — 병합 커밋 중에도 판단·차단은 한다', () 
       const before = staged(vault, HBM)
 
       expect(checkDocIds({ vault })).toEqual({
-        blocked: [{ path: HBM, reason: expect.stringContaining(X) }],
+        blocked: [{ path: HBM, reason: stringContaining(X) }],
         filled: [],
         skipped: [],
       })
@@ -657,6 +667,7 @@ describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
       expect(git(vault, ['rev-parse', 'HEAD'])).toBe(head)
       const id = insertedId(worktree(vault, HBM))
       expect(id).toMatch(UUIDV7)
+      assertString(id)
 
       git(vault, ['add', HBM])
       commitWithHook(vault, hooks, ['-m', 'chore: HBM 생성', '--', HBM])
@@ -685,6 +696,7 @@ describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
 
       expect(first.status).not.toBe(0)
       expect(advice).toBeDefined()
+      assertString(advice)
       expect(spawnSync('sh', ['-c', advice], { cwd: subdir, encoding: 'utf8' }).status).toBe(0)
       expect(git(vault, ['diff', '--name-only'])).toBe('')
     } finally {

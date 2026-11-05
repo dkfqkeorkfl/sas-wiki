@@ -5,12 +5,18 @@ import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { constStringArray } from '../test-utils/sourceSyntax.ts'
-const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
+import {
+  assertSchemaObject,
+  assertString,
+  readSchemaDefinition,
+  readSchemaProperty,
+} from '../test-utils/payloadBuilders.ts'
+const slugModule = await import('../test-utils/githubSlug.ts').then(
   (module) => module,
   (error: unknown) => ({ loadError: error }),
 )
 function markdownHelpers() {
-  if (slugModule.loadError) throw slugModule.loadError
+  if ('loadError' in slugModule) throw slugModule.loadError
   return slugModule
 }
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -24,7 +30,11 @@ interface DocScope {
 const readSource = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const captures = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) => match[1])
+  [...text.matchAll(pattern)].map((match) => {
+    const [, capture] = match
+    assertString(capture)
+    return capture
+  })
 function docScope(marker: string, locators: readonly string[]) {
   const { extractMarkerBlock } = markdownHelpers()
   const block = extractMarkerBlock(README, marker)
@@ -51,9 +61,10 @@ const EXPECTED_SCHEMA_FILES = [
   'wiki-doc.schema.json',
 ]
 function expandBraces(token: string) {
-  const match = token.match(/^(.*)\{([^}]+)\}(.*)$/)
+  const match = /^(.*)\{([^}]+)\}(.*)$/.exec(token)
   if (!match) return [token]
-  return match[2].split(',').map((part) => `${match[1]}${part.trim()}${match[3]}`)
+  const [, head = '', choices = '', tail = ''] = match
+  return choices.split(',').map((part) => `${head}${part.trim()}${tail}`)
 }
 function documentedArtifactPaths(scope: DocScope) {
   return unique(
@@ -91,7 +102,11 @@ const EN_ENUM_CONTRACTS = [
     expected: ['normal', 'highlight', 'breaking', 'fix'],
     fromCode: () => {
       const schema = loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
-      const fromSchema = schema.definitions.feedItem.properties.importance.enum
+      assertSchemaObject(schema)
+      const fromSchema = readSchemaProperty(
+        readSchemaDefinition(schema, 'feedItem'),
+        'importance',
+      ).enum
       // ★ 앵커는 **선언이 아니라 거동**이다: 검증기가 `fix` 봉투를 통과시키고 `bogus` 를 거부한다.
       const envelope = (importance: string) => ({
         // v3 P2 · D22 — wire 봉투에 `env` 가 남는다(캐시 최소 검증의 유일한 판별축).
@@ -142,6 +157,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     const block = extractMarkerBlock(README, 'artifacts')
 
     expect(block, 'README 에 `<!-- contract:artifacts -->` … `<!-- /contract:artifacts -->` 를 넣어라').not.toBeNull() // prettier-ignore
+    if (block === null) throw new Error('산출물 구간이 없다')
     expect(documentedArtifactPaths({ lines: block })).toHaveLength(4)
   })
 
@@ -236,8 +252,9 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
 
     const stale: string[] = []
     README_LINES.forEach((line, index) => {
-      if (/cache\/summary\.json/.test(line)) stale.push(`README.md:${index + 1} cache/summary.json`)
-      if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line)) stale.push(`README.md:${index + 1} logs/summary.report.*`) // prettier-ignore
+      if (line.includes('cache/summary.json'))
+        stale.push(`README.md:${String(index + 1)} cache/summary.json`)
+      if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line)) stale.push(`README.md:${String(index + 1)} logs/summary.report.*`) // prettier-ignore
     })
     expect(stale, 'env 없는 옛 경로 서술 — 복붙하면 없는 파일을 가리킨다').toEqual([])
   })
@@ -252,6 +269,7 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
 
     for (const name of EN_MARKERS) {
       const block: readonly string[] | null = extractMarkerBlock(README, name)
+      if (block === null) throw new Error('열거 구간이 없다')
       expect(block.filter((line) => line.trim().length > 0).length, name).toBeGreaterThanOrEqual(1)
     }
   })
@@ -272,6 +290,7 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
     //   가 이미 문다(여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다, §7.5).
     const envRow = README_LINES.find((line) => line.includes('`--env`') && line.includes('|'))
     expect(envRow, 'README 공통 계약 표에 `--env` 행이 있다').toBeDefined()
+    assertString(envRow)
     expect(unique(captures(envRow, /`(dev|prod)`/g)).toSorted()).toEqual(['dev', 'prod'])
 
     // ★ `--env` 가 fail-closed 라는 서술은 **`### 공통 계약` 절 안**에서 찾는다 — README 전문

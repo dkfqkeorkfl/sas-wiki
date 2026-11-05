@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
-import type { SummaryDoc } from '../lib/payloads.ts'
+import { parseDocRecordsJson, parseItemRecordsJson } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
@@ -47,7 +47,9 @@ const TYPO_ENV = 'Dev'
 const EXIT_ENUM_ERROR = 2
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /**
  * 절대 스크립트 경로로 실행한다(cwd 무관 재현).
@@ -166,7 +168,7 @@ describe('정상값을 막지 않는다 (EV3 · 🟢pair)', () => {
     const result = runCli(FEEDS, ['--vault', VAULT, '--env', env, '--count=5'])
 
     expect(result.status).toBe(0)
-    expect(Array.isArray(JSON.parse(result.stdout).items)).toBe(true)
+    expect(Array.isArray(parseItemRecordsJson(result.stdout).items)).toBe(true)
   })
 
   // EV4의 wiki 정상값 arm은 `--env` 자체가 사라졌고, 새 정상 호출은 `wiki.file-arg.test.mjs` C-1이 맡는다.
@@ -204,7 +206,7 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       const prodFeeds = runCli(FEEDS, ['--vault', VAULT, '--env', 'prod', '--count=5'])
       expect(bareFeeds.status).toBe(0)
       expect(prodFeeds.status).toBe(0)
-      const idsOf = (result: SpawnSyncReturns<string>) => JSON.parse(result.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id).toSorted() // prettier-ignore
+      const idsOf = (result: SpawnSyncReturns<string>) => parseDocRecordsJson(result.stdout).docs.map((doc) => doc.id).toSorted() // prettier-ignore
 
       // 앵커: 이 vault 는 dev 와 prod 를 **실제로 구분한다**(draft 1건). 구분이 없으면 아래 단언이
       //   "무엇을 줘도 같다" 로 공허하게 통과한다.
@@ -214,9 +216,11 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       expect(idsOf(bare)).toEqual(idsOf(prod))
 
       // 앵커: feeds 도 이 vault 에서 실제로 항목을 낸다 — "둘 다 빈 배열이라 같다" 는 공허 통과를 배제.
-      const bareFeedItems: unknown = JSON.parse(bareFeeds.stdout).items
+      const bareFeedItems = parseItemRecordsJson(bareFeeds.stdout).items
       expect(bareFeedItems.length).toBeGreaterThan(0)
-      expect(JSON.stringify(bareFeedItems)).toBe(JSON.stringify(JSON.parse(prodFeeds.stdout).items))
+      expect(JSON.stringify(bareFeedItems)).toBe(
+        JSON.stringify(parseItemRecordsJson(prodFeeds.stdout).items),
+      )
     },
   )
 })

@@ -43,14 +43,14 @@ import type { TrackedHit as ScanHit } from '../test-utils/trackedScan.ts'
 // 규범 C10 — 신설 헬퍼를 named import 하면 부재 시 ESM 링크가 파일을 통째로 죽여 **collection
 //   error** 가 되고, 러너 요약이 그것을 "테스트 0건 = 실패 0건" 으로 **PASS 오보고**한다(§7.3).
 //   그래서 붙들었다가 **케이스별로 되던진다** + seam 존재를 먼저 단언한다.
-const scanModule = await import(new URL('../test-utils/trackedScan.ts', import.meta.url).href).then(
+const scanModule = await import('../test-utils/trackedScan.ts').then(
   (module) => module,
   (error: unknown) => ({ loadError: error }),
 )
 
 /** 헬퍼 seam. 부재면 **이 케이스만** 죽는다(collection error 아님). */
 function trackedScan() {
-  if (scanModule.loadError) throw scanModule.loadError
+  if ('loadError' in scanModule) throw scanModule.loadError
   return scanModule
 }
 
@@ -249,8 +249,8 @@ function realHistoryPrefixCounts() {
  */
 function formatViolations(hits: readonly ScanHit[]) {
   return [
-    `레거시 접두사 토큰 ${hits.length}건 — 등록된 예외 밖이다:`,
-    ...hits.map((hit) => `  - ${hit.path}:${hit.line}  ${hit.text}`),
+    `레거시 접두사 토큰 ${String(hits.length)}건 — 등록된 예외 밖이다:`,
+    ...hits.map((hit) => `  - ${hit.path}:${String(hit.line)}  ${hit.text}`),
     '  → 두 갈래 중 하나를 고른다:',
     '     (a) 픽스처·제목이면 접두사를 `chore:` 등 컨벤션 무관 값으로 **치환**한다.',
     '     (b) 부재 가드가 표적을 이름으로 부를 수밖에 없는 자리면 **예외 레지스트리에 등재**한다',
@@ -287,8 +287,14 @@ function applyExceptions(
       remaining.push(hit)
       continue
     }
-    if (!linesCache.has(entry.path)) linesCache.set(entry.path, readLines(entry.path))
-    if (entry.covers(hit, linesCache.get(entry.path))) removedById[entry.id] += 1
+    let lines = linesCache.get(entry.path)
+    if (lines === undefined) {
+      lines = readLines(entry.path)
+      linesCache.set(entry.path, lines)
+    }
+    const removed = removedById[entry.id]
+    if (removed === undefined) throw new Error('예외 집계 키가 없다')
+    if (entry.covers(hit, lines)) removedById[entry.id] = removed + 1
     else remaining.push(hit)
   }
   return { remaining, removedById }
@@ -300,7 +306,7 @@ function expectNoLegacyOutsideRegistry(
 ) {
   const { remaining } = applyExceptions(hits, registry)
   expect(
-    remaining.map((hit) => `${hit.path}:${hit.line}`),
+    remaining.map((hit) => `${hit.path}:${String(hit.line)}`),
     formatViolations(remaining),
   ).toEqual([])
 }
@@ -312,7 +318,7 @@ function withLegacyOffenderFixture<T>(callback: (vault: string) => T) {
     writeFileSync(path.join(vault, 'clean-b.md'), '# 정상 문서\n', 'utf8')
     writeFileSync(
       path.join(vault, 'offender.mjs'),
-      `export const seed = '${LEGACY_TOKENS[0]}: 문서 생성'\n`,
+      `export const seed = '${String(LEGACY_TOKENS[0])}: 문서 생성'\n`,
       'utf8',
     )
     commit(vault, 'chore: 감도 증명 픽스처')
@@ -382,7 +388,7 @@ describe('레거시 스윕 — Tier P: 프로덕션 소스는 주석까지 문�
     })
 
     expect(
-      hits.map((hit: ScanHit) => `${hit.path}:${hit.line}`),
+      hits.map((hit: ScanHit) => `${hit.path}:${String(hit.line)}`),
       formatViolations(hits),
     ).toEqual([])
   })
@@ -458,6 +464,7 @@ describe('예외 하드닝 — 자기면제는 구조적으로 (LS4 pair · H1)'
     //   빗나가고, 그때 가드는 **자기 자신을 offender 로 세며** 판정이 뒤집힌다(리서치 프로브 실패 사례).
     // ★ 토큰을 문자열로 쪼개 스캐너를 속이는 우회를 쓰지 않는 이유이기도 하다 — 면제는 **경로**로 푼다.
     const self = EXCEPTIONS.find((entry) => entry.id === 'E1')
+    if (self === undefined) throw new Error('자기 예외가 없다')
 
     expect(self.path).toBe(path.relative(REPO_ROOT, fileURLToPath(import.meta.url)))
     expect(self.path).toBe('scripts/__tests__/legacySweep.test.ts')
@@ -471,7 +478,9 @@ describe('예외 하드닝 — 자기면제는 구조적으로 (LS4 pair · H1)'
       stripComments: true,
     })
     expect(hits).toHaveLength(1)
-    expect(hits[0].text).toContain('LEGACY_PREFIX_FACTS')
+    const [hit] = hits
+    if (hit === undefined) throw new Error('예외 대상 줄이 없다')
+    expect(hit.text).toContain('LEGACY_PREFIX_FACTS')
   })
 })
 
@@ -487,7 +496,7 @@ describe('예외 하드닝 — 정확 경로, glob 금지 (LS5 pair · H2 · CX-
     expect(EXCEPTIONS.length).toBeGreaterThanOrEqual(4)
 
     for (const entry of EXCEPTIONS) {
-      expect(entry.path, `${entry.id}: 경로가 추적 목록에 없다`).toSatisfy((value) =>
+      expect(entry.path, `${entry.id}: 경로가 추적 목록에 없다`).toSatisfy((value: string) =>
         tracked.has(value),
       )
       expect(entry.path, `${entry.id}: glob 메타문자 금지(정확 경로만)`).not.toMatch(/[*?[\]]/)

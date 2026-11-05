@@ -14,7 +14,11 @@ import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/
 import { main as feedsMain } from '../feeds.ts'
 import { main as summaryMain } from '../summary.ts'
 import { main as wikiMain } from '../wiki.ts'
-import type { FeedItem, SummaryDoc } from '../lib/payloads.ts'
+import {
+  assertDocRecordsPayload,
+  assertItemRecordsPayload,
+  assertObjectRecord,
+} from '../test-utils/payloadBuilders.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -68,7 +72,7 @@ beforeAll(() => {
 })
 afterAll(() => {
   for (const [k, v] of Object.entries(SAVED_GIT_ENV)) {
-    if (v === undefined) delete process.env[k]
+    if (v === undefined) Reflect.deleteProperty(process.env, k)
     else process.env[k] = v
   }
 })
@@ -85,9 +89,10 @@ afterEach(() => {
 describe('summary.ts CLI smoke', () => {
   it('summary → 유효 JSON(docs 에 문서 포함)', async () => {
     const json: unknown = JSON.parse(await run(summaryMain, ['--vault', vault, '--env', 'dev']))
+    assertDocRecordsPayload(json)
 
     expect(Array.isArray(json.docs)).toBe(true)
-    expect(json.docs.some((doc: Pick<SummaryDoc, 'id'>) => doc.id === ID_A)).toBe(true)
+    expect(json.docs.some((doc) => doc.id === ID_A)).toBe(true)
   })
 
   it(
@@ -95,6 +100,7 @@ describe('summary.ts CLI smoke', () => {
     { timeout: REAL_VAULT_TIMEOUT },
     async () => {
       const json: unknown = JSON.parse(await run(summaryMain, ['--env', 'dev']))
+      assertDocRecordsPayload(json)
       expect(Array.isArray(json.docs)).toBe(true)
       expect(json.docs.length).toBeGreaterThan(0)
     },
@@ -106,9 +112,10 @@ describe('feeds.ts CLI smoke', () => {
     const json: unknown = JSON.parse(
       await run(feedsMain, ['--vault', vault, '--env', 'dev', '--count', '5']),
     )
+    assertItemRecordsPayload(json)
 
     expect(Array.isArray(json.items)).toBe(true)
-    expect(json.items.map((item: Pick<FeedItem, 'title'>) => item.title)).toContain('삼성 소식')
+    expect(json.items.map((item) => item.title)).toContain('삼성 소식')
   })
 
   it(
@@ -116,6 +123,7 @@ describe('feeds.ts CLI smoke', () => {
     { timeout: REAL_VAULT_TIMEOUT },
     async () => {
       const json: unknown = JSON.parse(await run(feedsMain, ['--env', 'dev', '--count', '5']))
+      assertItemRecordsPayload(json)
       expect(Array.isArray(json.items)).toBe(true)
     },
   )
@@ -127,6 +135,7 @@ describe('wiki.ts CLI smoke', () => {
   it('wiki --file → 정확한 3키 JSON과 문서 본문', async () => {
     const file = path.join(vault, 'wiki', 'company', '삼성.md')
     const json: unknown = JSON.parse(await run(wikiMain, ['--file', file]))
+    assertObjectRecord(json)
 
     expect(Object.keys(json).sort()).toEqual(['md', 'meta', 'status'])
     expect(json.md).toContain('갱신.')

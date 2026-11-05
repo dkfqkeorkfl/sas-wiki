@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../test-utils/tmpGitVault.ts'
+import { parseObjectJson } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WIKI = path.resolve(HERE, '..', 'wiki.ts')
@@ -121,7 +122,9 @@ beforeAll(() => {
   writeFileSync(BROKEN, BROKEN_SOURCE)
 })
 
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 오늘 unknown option)', () => {
   it('C-1: exit 0 이고 stdout 이 정확 3키 `{md, meta, status}` 다', () => {
@@ -132,7 +135,7 @@ describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 
 
     expect(res.status).toBe(0)
 
-    const payload: unknown = JSON.parse(res.stdout)
+    const payload = parseObjectJson(res.stdout)
     // 규범 N: 개수가 아니라 **정렬 배열 정확 일치**다. `toHaveProperty` 류로 내리면 옛 5키가 남아
     //   있어도 통과해 「호출자가 나머지 2키를 얹는다」는 분담이 관측되지 않는다.
     expect(Object.keys(payload).toSorted()).toEqual(CHILD_KEYS)
@@ -162,7 +165,7 @@ describe('`--file` 미지정은 인자 계약 위반이다 (C-2 · 🔴RED 오�
     //    → 「무엇을 줘도 exit 2」인 과잉 구현을 배제한다.
     const supplied = runCli(['--file', DOC])
     expect(supplied.status).toBe(0)
-    expect(JSON.parse(supplied.stdout).status).toBe(EXPECTED_STATUS)
+    expect(parseObjectJson(supplied.stdout).status).toBe(EXPECTED_STATUS)
   })
 })
 
@@ -181,7 +184,7 @@ describe('머리말이 깨진 파일은 `null` 이다 — 던지지 않는다 (C
     //    구현을 배제한다.
     const ok = runCli(['--file', DOC])
     expect(ok.status).toBe(0)
-    expect(Object.keys(JSON.parse(ok.stdout)).toSorted()).toEqual(CHILD_KEYS)
+    expect(Object.keys(parseObjectJson(ok.stdout)).toSorted()).toEqual(CHILD_KEYS)
   })
 })
 

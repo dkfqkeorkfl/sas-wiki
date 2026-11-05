@@ -21,12 +21,13 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { extractTrailers } from '../../lib/feed.ts'
 import { isVaultDoc, readVaultFacts } from '../vaultFacts.ts'
 import type { VaultCommit, VaultFacts } from '../vaultFacts.ts'
+import { readFirst } from '../payloadBuilders.ts'
 
 const SEED_SCRIPT = fileURLToPath(new URL('../seedExampleVault.ts', import.meta.url)) // GREEN 대상
 
@@ -34,7 +35,7 @@ const SEED_SCRIPT = fileURLToPath(new URL('../seedExampleVault.ts', import.meta.
 // 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신
 // 해석을 런타임으로 미룬다. 실패는 여기서 "Cannot find module …" 로 명확히 드러나고,
 // in-process 호출이므로 coverage 계측(vitest.config.ts:20)은 그대로 유지된다.
-const { seedVault } = await import(pathToFileURL(SEED_SCRIPT).href)
+const { seedVault } = await import('../seedExampleVault.ts')
 
 // 베이스 리포의 루트 커밋 — 실 sas-wiki 의 README 커밋에 대응한다(시딩은 이 위에 얹힌다).
 const BASE_SUBJECT = 'Initialize README with project title'
@@ -69,7 +70,7 @@ function execGit(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessE
 /** 테스트마다 새 클론 — 테스트 격리(공유 상태 없음). bare origin 에서 클론하므로 SHA 가 보존된다. */
 function freshClone(name: string) {
   cloneSeq += 1
-  const dst = path.join(ctx.tmpRoot, `${name}-${cloneSeq}`)
+  const dst = path.join(ctx.tmpRoot, `${name}-${String(cloneSeq)}`)
   execFileSync('git', ['clone', '--no-local', '-q', ctx.originDir, dst], { encoding: 'utf8' })
   return dst
 }
@@ -264,15 +265,21 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
 
   const seeded: SeededFixture = { examples: [], facts: null }
 
+  function facts() {
+    const { facts } = seeded
+    if (facts === null) throw new Error('시딩된 사실이 없다')
+    return facts
+  }
+
   beforeAll(() => {
     const repo = freshClone('contract')
     seedVault({ branch: 'test', repo })
     seeded.facts = readVaultFacts(repo, { rootSha: ctx.baseSha }) // 임시 리포의 루트는 sas-wiki 루트가 아니다
-    seeded.examples = seeded.facts.commits.filter((commit) => commit.sha !== ctx.baseSha)
+    seeded.examples = facts().commits.filter((commit) => commit.sha !== ctx.baseSha)
   })
 
   it('문서 5개 이상을 HEAD 에 남긴다', () => {
-    expect(seeded.facts.mdFiles.length).toBeGreaterThanOrEqual(5)
+    expect(facts().mdFiles.length).toBeGreaterThanOrEqual(5)
   })
 
   it('예제 커밋 17건이 cwiki|uwiki|feed 규약을 따른다', () => {
@@ -290,17 +297,13 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
     for (const commit of cwiki) {
       const added = commit.changes.filter((change) => change.status === 'A')
       expect(added, commit.subject).toHaveLength(1)
-      expect(isVaultDoc(added[0].path), commit.subject).toBe(true)
+      expect(isVaultDoc(readFirst(added).path), commit.subject).toBe(true)
     }
   })
 
   it('active·disable 문서를 모두 남긴다', () => {
-    expect(
-      seeded.facts.docs.filter((doc) => doc.status === 'active').length,
-    ).toBeGreaterThanOrEqual(3)
-    expect(
-      seeded.facts.docs.filter((doc) => doc.status === 'disable').length,
-    ).toBeGreaterThanOrEqual(1)
+    expect(facts().docs.filter((doc) => doc.status === 'active').length).toBeGreaterThanOrEqual(3)
+    expect(facts().docs.filter((doc) => doc.status === 'disable').length).toBeGreaterThanOrEqual(1)
   })
 
   it('rename 을 남기고 새 경로가 HEAD 에 존재한다', () => {
@@ -308,7 +311,7 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
       .flatMap((commit) => commit.changes)
       .filter((change) => change.status === 'R' && isVaultDoc(change.newPath))
     expect(renames.length).toBeGreaterThanOrEqual(1)
-    for (const rename of renames) expect(seeded.facts.mdFiles).toContain(rename.newPath)
+    for (const rename of renames) expect(facts().mdFiles).toContain(rename.newPath)
   })
 
   it('삭제된 문서와 그것을 가리키는 feed 커밋을 함께 남긴다(prune 대상 실재)', () => {
@@ -320,13 +323,13 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
 
     const feeds = seeded.examples.filter((commit) => commit.subject.startsWith('feed: '))
     for (const deletedPath of deleted) {
-      expect(seeded.facts.mdFiles).not.toContain(deletedPath)
+      expect(facts().mdFiles).not.toContain(deletedPath)
       const touching = feeds.filter((commit) =>
         commit.changes.some((change) => (change.newPath ?? change.path) === deletedPath),
       )
       expect(
         touching.length,
-        `삭제 문서(${deletedPath})를 가리키는 feed 커밋 부재`,
+        `삭제 문서(${String(deletedPath)})를 가리키는 feed 커밋 부재`,
       ).toBeGreaterThanOrEqual(1)
     }
   })
@@ -356,8 +359,9 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
     const parsed = feeds.map((commit) => extractTrailers(commit.body).trailers)
     expect(parsed.filter((trailers) => Boolean(trailers.keywords)).length).toBeGreaterThanOrEqual(1)
     expect(
-      parsed.filter((trailers) => ['breaking', 'highlight', 'normal'].includes(trailers.importance))
-        .length,
+      parsed.filter((trailers) =>
+        ['breaking', 'highlight', 'normal'].includes(String(trailers.importance)),
+      ).length,
     ).toBeGreaterThanOrEqual(1)
   })
 })

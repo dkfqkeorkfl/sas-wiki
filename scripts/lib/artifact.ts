@@ -13,8 +13,6 @@ import path from 'node:path'
 
 import { SCHEMA_VERSION } from './payloads.ts'
 
-import type { Env } from './cliEnv.ts'
-
 interface ArtifactInput {
   expect: { env: string; schemaVersion: number }
   path: string
@@ -72,7 +70,7 @@ function assertWithinBoundary(target: string, boundary: string, label: string, v
  * @param vaultDir vault 리포 루트
  * @returns 절대 경로
  */
-export function feedsArtifactPath(vaultDir: string, env: Env): string {
+export function feedsArtifactPath(vaultDir: string, env: string): string {
   const cacheDir = path.join(path.resolve(vaultDir), 'cache')
   const target = path.join(cacheDir, `feeds.${env}.json`)
   assertWithinBoundary(target, cacheDir, 'env', env)
@@ -86,7 +84,7 @@ export function feedsArtifactPath(vaultDir: string, env: Env): string {
  * @param vaultDir vault 리포 루트
  * @returns 절대 경로
  */
-export function reportPath(vaultDir: string, env: Env, ext: 'json' | 'txt'): string {
+export function reportPath(vaultDir: string, env: string, ext: 'json' | 'txt'): string {
   const logsDir = path.join(path.resolve(vaultDir), 'logs')
   const target = path.join(logsDir, `summary.report.${env}.${ext}`)
   assertWithinBoundary(target, logsDir, 'env/ext', `${env}/${ext}`)

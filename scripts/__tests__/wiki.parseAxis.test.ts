@@ -28,7 +28,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, writeDoc } from '../test-utils/tmpGitVault.ts'
 
-const { wiki } = await import(new URL('../wiki.ts', import.meta.url).href)
+const { wiki } = await import('../wiki.ts')
 
 const NORMAL_REF = 'company/삼성전자'
 const HEADERLESS_REF = 'concept/머리말없음'
@@ -39,7 +39,9 @@ const CHILD_KEYS = ['md', 'meta', 'status']
 
 const tmps: string[] = []
 
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function docFile(vault: string, ref: string) {
   return path.join(vault, WIKI_DIR, `${ref}.md`)
@@ -68,6 +70,7 @@ describe('머리말 없는 파일은 파싱 부재다 (PN-1)', () => {
     writeFileSync(headerless, '머리말이 통째로 없다. 그냥 본문이다.\n')
 
     const normal = wiki(docFile(vault, NORMAL_REF))
+    if (normal === null) throw new Error('정상 문서가 없다')
 
     expect(Object.keys(normal).toSorted()).toStrictEqual(CHILD_KEYS)
     expect(normal.md).toContain(BODY_MARKER)
@@ -88,6 +91,7 @@ describe('본문은 호출 시점 디스크다 (LIVE-1′)', () => {
 
     const file = docFile(vault, NORMAL_REF)
     const before = wiki(file)
+    if (before === null) throw new Error('정상 문서가 없다')
     expect(before.md).toContain(BODY_MARKER)
     expect(before.md).not.toContain(LIVE_MARKER)
 
@@ -96,6 +100,8 @@ describe('본문은 호출 시점 디스크다 (LIVE-1′)', () => {
       body: `## 정의\n\n${BODY_MARKER}\n\n${LIVE_MARKER}\n`,
     })
 
-    expect(wiki(file).md).toContain(LIVE_MARKER)
+    const after = wiki(file)
+    if (after === null) throw new Error('갱신된 문서가 없다')
+    expect(after.md).toContain(LIVE_MARKER)
   })
 })
