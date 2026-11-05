@@ -304,7 +304,7 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
   })
 })
 
-describe('validateItem — boolean과 참조 대상의 현재 동작을 고정한다', () => {
+describe('validateItem — boolean과 참조 대상의 스키마 계약', () => {
   interface SchemaCase {
     name: string
     schema: Parameters<typeof validateItem>[1]
@@ -317,20 +317,36 @@ describe('validateItem — boolean과 참조 대상의 현재 동작을 고정�
       schema: false,
       expected: ['$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다'],
     },
-    { name: 'false 참조는 통과한다', schema: { $ref: '#/target', target: false }, expected: [] },
-    { name: 'true 참조는 통과한다', schema: { $ref: '#/target', target: true }, expected: [] },
-    { name: '문자열 참조는 통과한다', schema: { $ref: '#/target', target: 'text' }, expected: [] },
-    { name: '숫자 참조는 통과한다', schema: { $ref: '#/target', target: 42 }, expected: [] },
-    { name: '배열 참조는 통과한다', schema: { $ref: '#/target', target: [] }, expected: [] },
     {
-      name: '문자열 인덱스 참조는 통과한다',
-      schema: { $ref: '#/target/0', target: 'text' },
-      expected: [],
+      name: 'false 참조는 직접 false와 같은 검증 오류를 낸다',
+      schema: { $ref: '#/target', target: false },
+      expected: ['$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다'],
+    },
+    { name: 'true 참조는 통과한다', schema: { $ref: '#/target', target: true }, expected: [] },
+    {
+      name: '문자열 참조는 스키마 오류를 던진다',
+      schema: { $ref: '#/target', target: 'text' },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
     },
     {
-      name: 'null 참조는 기존 TypeError를 던진다',
+      name: '숫자 참조는 스키마 오류를 던진다',
+      schema: { $ref: '#/target', target: 42 },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+    },
+    {
+      name: '배열 참조는 스키마 오류를 던진다',
+      schema: { $ref: '#/target', target: [] },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+    },
+    {
+      name: '문자열 인덱스 참조는 스키마 오류를 던진다',
+      schema: { $ref: '#/target/0', target: 'text' },
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target/0'),
+    },
+    {
+      name: 'null 참조는 스키마 오류를 던진다',
       schema: { $ref: '#/target', target: null },
-      expected: new TypeError("Cannot read properties of null (reading 'type')"),
+      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
     },
     {
       name: '없는 경로는 기존 참조 오류를 던진다',
@@ -352,11 +368,124 @@ describe('validateItem — boolean과 참조 대상의 현재 동작을 고정�
   it.each(cases)('$name', ({ schema, expected }) => {
     if (expected instanceof Error) {
       expect(() => validateItem({}, schema)).toThrow(expected)
-      expect(() => validateItem({}, schema)).toThrow(
-        expected instanceof TypeError ? TypeError : Error,
-      )
+      expect(() => validateItem({}, schema)).toThrow(Error)
     } else {
       expect(validateItem({}, schema)).toEqual(expected)
     }
+  })
+})
+
+describe('validateItem — 참조를 사용하는 분기도 대상 스키마를 검증한다', () => {
+  it('연쇄 참조의 false는 중첩 위치에서도 위반이다', () => {
+    const schema = {
+      $defs: { first: { $ref: '#/$defs/last' }, last: false },
+      properties: { value: { $ref: '#/$defs/first' } },
+    }
+    expect(validateItem({ value: 1 }, schema)).toEqual([
+      '$.value: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다',
+    ])
+  })
+
+  it('anyOf와 allOf의 false 참조는 직접 false와 같은 위반이다', () => {
+    expect(
+      validateItem({}, { $defs: { reject: false }, allOf: [{ $ref: '#/$defs/reject' }] }),
+    ).toEqual(validateItem({}, { allOf: [false] }))
+    expect(
+      validateItem({}, { $defs: { reject: false }, anyOf: [{ $ref: '#/$defs/reject' }] }),
+    ).toEqual(validateItem({}, { anyOf: [false] }))
+  })
+
+  it('조건의 false 참조는 then을 선택하지 않는다', () => {
+    expect(
+      validateItem(
+        {},
+        {
+          $defs: { reject: false },
+          allOf: [{ if: { $ref: '#/$defs/reject' }, then: { required: ['missing'] } }],
+        },
+      ),
+    ).toEqual([])
+  })
+
+  it('조건의 잘못된 참조도 스키마 오류를 던진다', () => {
+    expect(() =>
+      validateItem(
+        {},
+        {
+          target: [],
+          allOf: [{ if: { $ref: '#/target' }, then: true }],
+        },
+      ),
+    ).toThrow('$ref 를 찾을 수 없습니다: #/target')
+  })
+})
+
+describe('validateItem — boolean 조건과 분기를 생략하지 않는다', () => {
+  it.each([
+    { name: 'then false', schema: { allOf: [{ if: {}, then: false }] } },
+    { name: 'else false', schema: { allOf: [{ if: { required: ['missing'] }, else: false }] } },
+    { name: 'if false의 else', schema: { allOf: [{ if: false, else: false }] } },
+    {
+      name: 'false 참조의 else',
+      schema: {
+        $defs: { reject: false },
+        allOf: [{ if: { $ref: '#/$defs/reject' }, else: false }],
+      },
+    },
+  ])('$name는 위반이다', ({ schema }) => {
+    expect(validateItem({}, schema)).toEqual([
+      '$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다',
+    ])
+  })
+
+  it.each([{ data: null }, { data: 42 }, { data: 'text' }, { data: [] }])(
+    'boolean true 조건은 객체가 아닌 값 $data에도 적용된다',
+    ({ data }) => {
+      expect(validateItem(data, { allOf: [{ if: true, then: false }] })).toHaveLength(1)
+    },
+  )
+
+  it('false 조건의 then과 true 조건의 else는 적용하지 않는다', () => {
+    expect(validateItem({}, { allOf: [{ if: false, then: false, else: true }] })).toEqual([])
+    expect(validateItem({}, { allOf: [{ if: true, then: true, else: false }] })).toEqual([])
+    expect(validateItem({}, { allOf: [{}] })).toEqual([])
+  })
+
+  it('판별자의 false 조건도 분기 불일치로 보고한다', () => {
+    const errors = validateItem({}, { discriminator: 'kind', allOf: [{ if: false, then: true }] })
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('어느 분기에도 해당하지 않는다')
+  })
+})
+
+describe('validateItem — 저장소 스키마의 정상·비정상 입력', () => {
+  const envelope = { schemaVersion: 1, sourceCommit: 'a'.repeat(40) }
+  const page = { ...envelope, env: 'dev', generatedAt: '2026-01-01T00:00:00Z' }
+  const cases = [
+    { file: 'summary.schema.json', data: { ...page, docs: [], tree: [], tags: {} } },
+    { file: 'feeds.schema.json', data: { ...page, items: [], nextCursor: null } },
+    { file: 'body.schema.json', data: { ...envelope, docs: {} } },
+    {
+      file: 'wiki-doc.schema.json',
+      data: { id: '0192a000-0000-7000-8000-0000000000aa', status: 'active', type: 'concept' },
+    },
+    {
+      file: 'report.schema.json',
+      data: {
+        ...page,
+        summary: { total: 0, included: 0, excluded: 0 },
+        excluded: [],
+        prunedFeeds: 0,
+        unresolvedPaths: [],
+        invalidExcludedRefs: [],
+      },
+    },
+    { file: 'ignore-feeds.schema.json', data: [{ id: 'a'.repeat(12), when: page.generatedAt }] },
+  ]
+
+  it.each(cases)('$file은 정상 입력을 허용하고 null은 거절한다', ({ file, data }) => {
+    const schema = loadSchema(fileURLToPath(new URL(`../../schema/${file}`, import.meta.url)))
+    expect(validateItem(data, schema)).toEqual([])
+    expect(validateItem(null, schema).length).toBeGreaterThan(0)
   })
 })

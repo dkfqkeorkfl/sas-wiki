@@ -27,7 +27,7 @@ export interface JsonSchema {
 export type JsonSchemaValue = JsonSchema | boolean
 
 interface ConditionalSchema extends JsonSchema {
-  if: JsonSchema | true
+  if: JsonSchemaValue
 }
 
 // 저장소가 소유한 정적 스키마 파일만 받는 신뢰 경계다. 최상위 형태만 보고 키워드 값의 구조는
@@ -63,7 +63,7 @@ function isSchemaObject(value: unknown): value is JsonSchema {
   return typeof value === 'object' && value !== null
 }
 
-// 참조 대상의 기존 처리를 보존한다. 배열은 그대로, 원시값은 빈 스키마, null은 같은 예외로 읽는다.
+// 신뢰 경계에서 읽은 값의 기존 처리를 보존한다. 참조 대상의 형태는 resolveRef에서 따로 검증한다.
 function readSchema(value: unknown) {
   if (isSchemaObject(value)) return value
   if (value === null) throw new TypeError("Cannot read properties of null (reading 'type')")
@@ -84,9 +84,11 @@ function hasOwnField(data: object, key: PropertyKey) {
   return Object.hasOwn(data, key)
 }
 
-function matchesCondition(data: unknown, condition: JsonSchemaValue) {
+function matchesCondition(data: unknown, condition: JsonSchemaValue, root: JsonSchemaValue) {
+  const resolved = resolveRef(condition, root)
+  if (typeof resolved === 'boolean') return resolved
   if (!isPlainObject(data)) return false
-  const schema = readSchema(condition)
+  const schema = readSchema(resolved)
   if (schema.required) {
     for (const req of schema.required)
       if (!hasOwnField(data, req) || data[req] === undefined) return false
@@ -126,7 +128,9 @@ function resolveRef(schema: JsonSchemaValue, root: JsonSchemaValue) {
               target,
             )
     }
-    if (target === undefined) throw new Error(`$ref 를 찾을 수 없습니다: ${ref}`)
+    if (typeof target !== 'boolean' && !isPlainObject(target)) {
+      throw new Error(`$ref 를 찾을 수 없습니다: ${ref}`)
+    }
     current = target
   }
   return current
@@ -153,15 +157,16 @@ function validateAgainstSchema(
   fieldPath = '$',
   root = rawSchema,
 ): void {
+  const resolved = resolveRef(rawSchema, root)
   // JSON Schema 2020-12 §4.3.2 boolean 스키마: `true` 는 이 위치의 모든 값이 유효하다는 뜻이고(아래
   // 검사들이 boolean 값엔 없는 프로퍼티를 조회해 자연히 통과한다), `false` 는 **어떤 값도 유효하지
   // 않다**는 뜻이다. 이 검증기는 객체 형태 스키마만 순회하므로 `false` 를 여기서 막지 않으면
   // (fail-open) 그 자리는 무조건 조용히 통과한다.
-  if (rawSchema === false) {
+  if (resolved === false) {
     errors.push(`${fieldPath}: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다`)
     return
   }
-  const schema = readSchema(resolveRef(rawSchema, root))
+  const schema = readSchema(resolved)
 
   if (schema.type) checkType(data, schema.type, errors, fieldPath)
   if (schema.enum && !schema.enum.includes(data)) {
@@ -249,13 +254,14 @@ function validateAgainstSchema(
   if (schema.allOf) {
     for (const rule of schema.allOf) {
       const conditional = readSchema(rule)
-      if (!conditional.if) {
+      if (conditional.if === undefined) {
         validateAgainstSchema(data, rule, errors, fieldPath, root)
         continue
       }
-      if (matchesCondition(data, conditional.if)) {
-        if (conditional.then) validateAgainstSchema(data, conditional.then, errors, fieldPath, root)
-      } else if (conditional.else) {
+      if (matchesCondition(data, conditional.if, root)) {
+        if (conditional.then !== undefined)
+          validateAgainstSchema(data, conditional.then, errors, fieldPath, root)
+      } else if (conditional.else !== undefined) {
         validateAgainstSchema(data, conditional.else, errors, fieldPath, root)
       }
     }
@@ -268,8 +274,8 @@ function validateAgainstSchema(
   if (schema.discriminator && isPlainObject(data)) {
     const branches = (schema.allOf ?? [])
       .map((rule) => readSchema(rule))
-      .filter((rule): rule is ConditionalSchema => Boolean(rule.if))
-    if (branches.length > 0 && !branches.some((rule) => matchesCondition(data, rule.if))) {
+      .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
+    if (branches.length > 0 && !branches.some((rule) => matchesCondition(data, rule.if, root))) {
       errors.push(
         `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
       )
