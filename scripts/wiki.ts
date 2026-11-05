@@ -5,14 +5,19 @@ import { pathToFileURL } from 'node:url'
 
 import { parseMarkdownFile } from './lib/parse.ts'
 
+export interface WikiResult {
+  md: string
+  meta: unknown
+  status: unknown
+}
+
 /**
  * 마크다운 파일 1건을 파싱한다. 머리말이 없거나 파손된 파일은 문서 부재와 같은 `null` 로 접는다.
  * 파일 자체가 없을 때의 읽기 예외는 그대로 호출자에게 전파한다.
  *
- * @param {string} filePath 읽을 마크다운 파일 경로
- * @returns {{ md: string, meta: object, status: unknown } | null}
+ * @param filePath 읽을 마크다운 파일 경로
  */
-export function wiki(filePath) {
+export function wiki(filePath: string): WikiResult | null {
   const parsed = parseMarkdownFile(filePath)
   if (parsed === null) return null
 
@@ -23,7 +28,7 @@ export function wiki(filePath) {
   }
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   let values
   try {
     // `node:util` 의 `parseArgs`(strict 기본값)는 알 수 없는 인자·형식이 어긋난 인자에 대해
@@ -53,7 +58,7 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   })

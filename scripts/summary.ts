@@ -13,10 +13,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { envEnumError } from './lib/cliEnv.ts'
 import { runSummaryGenerator } from './lib/generator.ts'
 
+interface SummaryCliOptions {
+  artifactPath?: string | undefined
+  env: string
+  vault: string
+}
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..')
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   let options
   try {
     options = parseCliArgs(argv)
@@ -40,9 +46,9 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-function parseCliArgs(argv) {
-  const options = { env: 'prod', vault: REPO_ROOT }
-  let artifactPathRaw
+function parseCliArgs(argv: readonly string[]) {
+  const options: SummaryCliOptions = { env: 'prod', vault: REPO_ROOT }
+  let artifactPathRaw: string | undefined
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     // `arg.split('=', 2)` 는 `String.prototype.split` 의 `limit` 인자를 쓴다 — limit 은 "몇 조각을
@@ -85,7 +91,7 @@ function parseCliArgs(argv) {
   return options
 }
 
-function resolveFromVault(vault, value) {
+function resolveFromVault(vault: string, value: string) {
   return path.isAbsolute(value) ? value : path.join(vault, value)
 }
 

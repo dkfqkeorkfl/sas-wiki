@@ -31,6 +31,37 @@ import {
   upsertFrontmatterField,
 } from './lib/parse.ts'
 
+import type { DocIdJudgment } from './lib/docId.ts'
+import type { RunGitText } from './lib/git.ts'
+
+interface CheckDocIdsOptions {
+  updateIndex?: boolean | undefined
+  vault: string
+}
+
+interface DocIdCheckEntry {
+  path: string
+  reason: string
+}
+
+interface FilledDocId {
+  id: string
+  path: string
+}
+
+export interface DocIdCheckResult {
+  blocked: DocIdCheckEntry[]
+  filled: FilledDocId[]
+  skipped: DocIdCheckEntry[]
+}
+
+interface DocIdFillPlan extends FilledDocId {
+  absPath: string
+  mode: number | undefined
+  staged: string
+  worktree: string | null
+}
+
 // --vault 미지정 시 기본값 = 스크립트 자기 리포 루트(cwd 무관).
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -49,20 +80,18 @@ const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
  * `blocked` 가 하나라도 있으면 아무 파일도 고치지 않는다 — 커밋이 멈추는데 일부만 고쳐 두면 무엇이
  * 바뀌었는지 알기 어렵다.
  *
- * @param {{ updateIndex?: boolean, vault: string }} options `updateIndex:false` 면 작업 트리만 고친다
- * @returns {{ blocked: { path: string, reason: string }[], filled: { id: string, path: string }[],
- *   skipped: { path: string, reason: string }[] }}
+ * @param options `updateIndex:false` 면 작업 트리만 고친다
  */
-export function checkDocIds({ updateIndex = true, vault }) {
+export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): DocIdCheckResult {
   const vaultDir = path.resolve(vault)
   const runGit = makeGitRunner(vaultDir)
   checkGitAvailable(runGit)
 
   // 병합 커밋에 훅의 수정을 섞지 않는다 — 판단·차단은 하되 채우지는 않는다.
   const merging = isMergeInProgress(runGit)
-  const blocked = []
-  const skipped = []
-  const plans = []
+  const blocked: DocIdCheckEntry[] = []
+  const skipped: DocIdCheckEntry[] = []
+  const plans: DocIdFillPlan[] = []
   for (const change of listStagedDocChanges(runGit, { isDocPath: underWikiPrefix(WIKI_PREFIX) })) {
     const staged = decodeUtf8(readStagedBytes(runGit, change.path))
     if (staged === null) {
@@ -121,7 +150,13 @@ const UNREADABLE_FRONTMATTER =
  * 훼손·변경 문서를 막는 사유. 이번 커밋이 아니라 이미 커밋된 이력에서 바뀐 것이면(훅을 건너뛴 커밋)
  * 원래 id 로 되돌려도 다시 변경이 되므로, 정정 방법을 가리킨다.
  */
-function blockReason(runGit, headPath, verdict, before, after) {
+function blockReason(
+  runGit: RunGitText,
+  headPath: string,
+  verdict: Extract<DocIdJudgment, 'changed' | 'damaged'>,
+  before: unknown,
+  after: unknown,
+) {
   const head = readHeadFile(runGit, headPath)
   const atHead = head === undefined ? undefined : extractFrontmatterField(head, DOC_ID_FIELD)
   if (atHead === after) {
@@ -141,7 +176,7 @@ function blockReason(runGit, headPath, verdict, before, after) {
  * 고친 결과를 다시 읽어 넣은 id 가 그대로 읽힐 때만 쓴다 — 빈 `id:` 아래 들여쓴 블록이 있으면 그
  * 줄만 바꿔도 frontmatter 가 해석되지 않게 된다.
  */
-function planFill(vaultDir, relPath, staged) {
+function planFill(vaultDir: string, relPath: string, staged: string) {
   const absPath = path.join(vaultDir, ...relPath.split('/'))
   // 작업 트리는 일반 파일일 때만 고친다. 없거나 심볼릭 링크 등이면 인덱스만 채운다 — 링크를 따라가
   //   쓰면 링크가 일반 파일로 바뀐다.
@@ -159,7 +194,7 @@ function planFill(vaultDir, relPath, staged) {
   if (nextStaged === null) {
     return 'id 를 넣으면 frontmatter 가 깨집니다(빈 id: 줄 아래 들여쓴 블록) — id 줄을 지우고 다시 커밋하세요'
   }
-  let nextWorktree = null
+  let nextWorktree: string | null = null
   if (worktree !== null && !isDocId(worktreeId)) {
     nextWorktree = fillLine(worktree, line, id)
     if (nextWorktree === null) return `작업 트리 문서: ${UNREADABLE_FRONTMATTER}`
@@ -174,12 +209,12 @@ function planFill(vaultDir, relPath, staged) {
   }
 }
 
-function fillLine(markdown, line, id) {
+function fillLine(markdown: string, line: string, id: string) {
   const next = upsertFrontmatterField(markdown, DOC_ID_FIELD, line)
   return next !== null && extractFrontmatterField(next, DOC_ID_FIELD) === id ? next : null
 }
 
-function decodeUtf8(bytes) {
+function decodeUtf8(bytes: Uint8Array) {
   try {
     return UTF8.decode(bytes)
   } catch {
@@ -187,7 +222,7 @@ function decodeUtf8(bytes) {
   }
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   let values
   try {
     ;({ values } = parseArgs({
@@ -238,7 +273,7 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 /** 셸에 그대로 붙여 넣을 수 있게 작은따옴표로 감싼다. */
-function shellQuote(text) {
+function shellQuote(text: string) {
   return `'${text.replaceAll("'", "'\\''")}'`
 }
 
@@ -247,7 +282,7 @@ function usage() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   })

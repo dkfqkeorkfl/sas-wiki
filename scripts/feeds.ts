@@ -32,6 +32,15 @@ import { makeFeedItemResolver } from './lib/gitWalk.ts'
 import { loadIgnoreFeedsAt } from './lib/ignore.ts'
 import { buildFeeds } from './lib/payloads.ts'
 
+import type { FeedItem, FeedsPagePayload } from './lib/payloads.ts'
+
+interface FeedsWindow {
+  after?: string | undefined
+  count?: number | undefined
+  doc?: string | undefined
+  ignore?: string | undefined
+}
+
 // --vault 미지정 시 기본값 = 스크립트 자기 리포 루트(scripts/ 의 상위). cwd 무관(import.meta.url 파생).
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -65,14 +74,17 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  * 항목에 접근해 TypeError 로 죽고, 0-커밋 vault 는 아무 사유도 없이 빈 페이지를 조용히 낸다 — 어느
  * 쪽도 "count 인자가 잘못됐다"는 사유를 호출자에게 말하지 않는다.
  *
- * @param {string} vault git vault repository root
- * @param {'dev'|'prod'} env
- * @param {{ after?: string, count?: number, doc?: string, ignore?: string }} [window]
+ * @param vault git vault repository root
+ * @param [window]
  *   `after` 는 12-hex 커서(미지정 = HEAD 부터) · `count` 는 페이지 크기(**미지정 = 상한 없음**;
  *   지정 시 1 이상의 안전정수여야 한다 · CLI 층은 D15 로 필수다) · `doc` 은 문서 id 필터 ·
  *   `ignore` 는 억제 목록 파일 경로(미지정 = 억제 없음 · D20).
  */
-export async function feeds(vault, env = 'prod', window = {}) {
+export async function feeds(
+  vault: string,
+  env = 'prod',
+  window: FeedsWindow = {},
+): Promise<FeedsPagePayload> {
   const envError = envEnumError(env)
   if (envError !== null) throw new Error(envError)
   if (window.count !== undefined && !(Number.isSafeInteger(window.count) && window.count >= 1)) {
@@ -131,13 +143,13 @@ export async function feeds(vault, env = 'prod', window = {}) {
  * **관측되지 않는 오동작**이 된다(사용자가 지정한 파일이 아닌 것을 읽고도 exit 0).
  * 읽기·스키마 검증·문구는 `lib/ignore.mjs` 한 곳이 소유한다(FC10 이 fail-loud 를 문다).
  */
-function loadIgnoreEntries(vaultDir, ignoreArg) {
+function loadIgnoreEntries(vaultDir: string, ignoreArg: string | undefined) {
   if (ignoreArg === undefined) return []
   return loadIgnoreFeedsAt(resolveFromVault(vaultDir, ignoreArg))
 }
 
 /** 응답 item ts 의 max. 항목이 없으면 epoch — 벽시계를 읽지 않는다. */
-function latestItemTimestamp(items) {
+function latestItemTimestamp(items: readonly FeedItem[]) {
   const timestamps = [EPOCH]
   for (const item of items) {
     if (item.ts && !Number.isNaN(Date.parse(item.ts))) {
@@ -155,7 +167,7 @@ function latestItemTimestamp(items) {
  * 그러면 아래 `fail` 이 exit 2 로 내는 다른 인자 위반들과 **같은 종류의 위반이 서로 다른 코드**로
  * 나간다 — `main` 안의 "셋 다 2" 선언이 이 갈래에서만 깨져 있었다.
  */
-function parseCliArgs(argv) {
+function parseCliArgs(argv: readonly string[]) {
   return parseArgs({
     allowPositionals: false,
     args: argv,
@@ -171,7 +183,7 @@ function parseCliArgs(argv) {
   })
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   let values
   try {
     // ★ 이 try 는 인자 파싱 **자체**만 감싼다 — 아래 워크·쓰기의 런타임 실패는 여전히 최상위
@@ -225,7 +237,7 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 /** 인자 계약 위반 = **exit 2** · stdout 침묵. 열거 오타·count·커서가 같은 코드를 공유한다(규범 P). */
-function fail(message) {
+function fail(message: string) {
   console.error(message)
   process.exitCode = 2
 }
@@ -247,7 +259,7 @@ const MAX_COUNT = 10_000
  *   통과한다 — 오배선이 관측되지 않는 것이 정확히 D16 이 없애려는 상태다. 그래서 파싱 결과를 다시
  *   문자열로 만들어 **원문과 대조**한다(`plugin.ts` 의 `parseCountParam` 이 이미 그 형태다).
  */
-function countValueError(raw) {
+function countValueError(raw: string | undefined) {
   if (raw === undefined) {
     return '--count 는 필수 인자입니다 — 페이지 크기를 명시하세요(예: --count 40).'
   }
@@ -261,12 +273,12 @@ function countValueError(raw) {
   return null
 }
 
-function resolveFromVault(vault, value) {
+function resolveFromVault(vault: string, value: string) {
   return path.isAbsolute(value) ? value : path.join(path.resolve(vault), value)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   })
