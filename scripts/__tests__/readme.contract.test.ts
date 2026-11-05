@@ -7,7 +7,7 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { constStringArray } from '../test-utils/sourceSyntax.ts'
 const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ loadError: error }),
+  (error: unknown) => ({ loadError: error }),
 )
 function markdownHelpers() {
   if (slugModule.loadError) throw slugModule.loadError
@@ -17,10 +17,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 const README = readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8')
 const README_LINES = README.split('\n')
-const readSource = (rel) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
-const unique = (values) => [...new Set(values)]
-const captures = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1])
-function docScope(marker, locators) {
+interface DocScope {
+  lines: readonly string[]
+}
+
+const readSource = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
+const unique = <T>(values: readonly T[]) => [...new Set(values)]
+const captures = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].map((match) => match[1])
+function docScope(marker: string, locators: readonly string[]) {
   const { extractMarkerBlock } = markdownHelpers()
   const block = extractMarkerBlock(README, marker)
   if (block !== null) return { lines: block, via: 'marker' }
@@ -29,7 +34,7 @@ function docScope(marker, locators) {
     via: 'fallback',
   }
 }
-const scopeText = (scope) => scope.lines.join('\n')
+const scopeText = (scope: DocScope) => scope.lines.join('\n')
 const ENV_PLACEHOLDER = '<env>'
 const EXPECTED_ARTIFACT_PATHS = [
   'cache/feeds.<env>.json',
@@ -45,12 +50,12 @@ const EXPECTED_SCHEMA_FILES = [
   'summary.schema.json',
   'wiki-doc.schema.json',
 ]
-function expandBraces(token) {
+function expandBraces(token: string) {
   const match = token.match(/^(.*)\{([^}]+)\}(.*)$/)
   if (!match) return [token]
   return match[2].split(',').map((part) => `${match[1]}${part.trim()}${match[3]}`)
 }
-function documentedArtifactPaths(scope) {
+function documentedArtifactPaths(scope: DocScope) {
   return unique(
     captures(scopeText(scope), /((?:cache|logs)\/[A-Za-z0-9.<>{},*_-]+)/g)
       .flatMap((token) => expandBraces(token))
@@ -61,7 +66,7 @@ const EN_MARKERS = ['feed-ref-reasons', 'importance', 'exit-codes']
 
 const EN_ENUM_CONTRACTS = [
   {
-    documented: (scope) =>
+    documented: (scope: DocScope) =>
       unique(captures(scopeText(scope), /`([a-z]+(?:-[a-z]+)*)`/g)).filter(
         (token) => token.includes('-') || token === 'deleted' || token === 'unresolved',
       ),
@@ -81,13 +86,14 @@ const EN_ENUM_CONTRACTS = [
     title: 'README 피드 참조 생존 사유 == `FEED_REF_REASONS` 4종 순서 (양방향)',
   },
   {
-    documented: (scope) => unique(captures(scopeText(scope), /`(normal|highlight|breaking|fix)`/g)),
+    documented: (scope: DocScope) =>
+      unique(captures(scopeText(scope), /`(normal|highlight|breaking|fix)`/g)),
     expected: ['normal', 'highlight', 'breaking', 'fix'],
     fromCode: () => {
       const schema = loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
       const fromSchema = schema.definitions.feedItem.properties.importance.enum
       // ★ 앵커는 **선언이 아니라 거동**이다: 검증기가 `fix` 봉투를 통과시키고 `bogus` 를 거부한다.
-      const envelope = (importance) => ({
+      const envelope = (importance: string) => ({
         // v3 P2 · D22 — wire 봉투에 `env` 가 남는다(캐시 최소 검증의 유일한 판별축).
         env: 'dev',
         generatedAt: '2023-11-14T22:13:20.000Z',
@@ -107,7 +113,8 @@ const EN_ENUM_CONTRACTS = [
     title: 'README `Importance` 허용값 == `feeds.schema.json` enum 4종 순서',
   },
   {
-    documented: (scope) => unique(captures(scopeText(scope), /exit(?:\s+code)?\s+([1-9])/g)).sort(),
+    documented: (scope: DocScope) =>
+      unique(captures(scopeText(scope), /exit(?:\s+code)?\s+([1-9])/g)).sort(),
     expected: ['1', '2'],
     fromCode: () => {
       const fromSource = unique(
@@ -227,7 +234,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     const newForm = README.match(/cache\/summary\.(?:<env>|dev|prod)\.json/g) ?? []
     expect(newForm.length, 'env 분리 이후 경로가 README 에 한 번도 안 나온다').toBeGreaterThanOrEqual(1) // prettier-ignore
 
-    const stale = []
+    const stale: string[] = []
     README_LINES.forEach((line, index) => {
       if (/cache\/summary\.json/.test(line)) stale.push(`README.md:${index + 1} cache/summary.json`)
       if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line)) stale.push(`README.md:${index + 1} logs/summary.report.*`) // prettier-ignore
@@ -244,7 +251,7 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
     expect(missing, 'README 에 있어야 할 결속 마커').toEqual([])
 
     for (const name of EN_MARKERS) {
-      const block = extractMarkerBlock(README, name)
+      const block: readonly string[] | null = extractMarkerBlock(README, name)
       expect(block.filter((line) => line.trim().length > 0).length, name).toBeGreaterThanOrEqual(1)
     }
   })

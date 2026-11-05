@@ -42,14 +42,19 @@ const Y = '0192f0c0-8000-7000-8000-00000000000b'
 const HBM = 'wiki/tech/HBM.md'
 
 /** 인덱스 내용 원문(`git` 헬퍼는 출력을 trim 하므로 쓰지 않는다). */
-const staged = (vault, rel) =>
+const staged = (vault: string, rel: string) =>
   spawnSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8' }).stdout
-const stagedBytes = (vault, rel) => spawnSync('git', ['show', `:${rel}`], { cwd: vault }).stdout
-const worktree = (vault, rel) => readFileSync(path.join(vault, rel), 'utf8')
+const stagedBytes = (vault: string, rel: string) =>
+  spawnSync('git', ['show', `:${rel}`], { cwd: vault }).stdout
+const worktree = (vault: string, rel: string) => readFileSync(path.join(vault, rel), 'utf8')
 /** 훅이 넣은 id 줄(`id: '<id>'`)의 값. */
-const insertedId = (text) => /^id: '([^']*)'$/mu.exec(text)?.[1]
+const insertedId = (text: string) => /^id: '([^']*)'$/mu.exec(text)?.[1]
 
-function runCli(args, { cwd } = {}) {
+interface CliOptions {
+  cwd?: string | undefined
+}
+
+function runCli(args: readonly string[], { cwd }: CliOptions = {}) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' })
 }
 
@@ -62,7 +67,7 @@ function initWithRoot() {
 }
 
 /** frontmatter 원문을 그대로 쓴 HBM 문서(writeDoc 은 특이한 id 줄을 만들 수 없다). */
-function writeRaw(vault, text, rel = HBM) {
+function writeRaw(vault: string, text: string, rel = HBM) {
   mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true })
   writeFileSync(path.join(vault, rel), text)
 }
@@ -353,9 +358,9 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
   })
 
   it.each([
-    ['id 줄을 지움', (text) => text.replace(/^id: .*\n/mu, '')],
-    ['id 를 비움', (text) => text.replace(/^id: .*$/mu, "id: ''")],
-    ['id 형식을 깨뜨림', (text) => text.replace(/^id: .*$/mu, 'id: TBD')],
+    ['id 줄을 지움', (text: string) => text.replace(/^id: .*\n/mu, '')],
+    ['id 를 비움', (text: string) => text.replace(/^id: .*$/mu, "id: ''")],
+    ['id 형식을 깨뜨림', (text: string) => text.replace(/^id: .*$/mu, 'id: TBD')],
   ])('훼손(%s): 원래 id 를 알리고 막는다 — 새 id 로 채우지 않는다', (_label, damage) => {
     const vault = initWithRoot()
     try {
@@ -556,8 +561,8 @@ describe('checkDocIds — 병합 커밋 중', () => {
 
 describe('checkDocIds — 병합 커밋 중에도 판단·차단은 한다', () => {
   it.each([
-    ['id 를 바꾼 브랜치', (vault) => writeDoc(vault, 'tech/HBM', { id: Y, title: 'HBM' })],
-    ['id 줄을 지운 브랜치', (vault) => writeDoc(vault, 'tech/HBM', { title: 'HBM' })],
+    ['id 를 바꾼 브랜치', (vault: string) => writeDoc(vault, 'tech/HBM', { id: Y, title: 'HBM' })],
+    ['id 줄을 지운 브랜치', (vault: string) => writeDoc(vault, 'tech/HBM', { title: 'HBM' })],
   ])('%s를 병합하면 원래 id 를 알리고 막는다', (_label, damage) => {
     const vault = initVault()
     try {
@@ -599,21 +604,22 @@ describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
     return dir
   }
 
-  const commitArgs = (hooks, args) => [
+  const commitArgs = (hooks: string, args: readonly string[]) => [
     '-c',
     `core.hooksPath=${hooks}`,
     'commit',
     '--no-gpg-sign',
     ...args,
   ]
-  const commitWithHook = (vault, hooks, args) => git(vault, commitArgs(hooks, args))
-  const tryCommit = (vault, hooks, args) =>
+  const commitWithHook = (vault: string, hooks: string, args: readonly string[]) =>
+    git(vault, commitArgs(hooks, args))
+  const tryCommit = (vault: string, hooks: string, args: readonly string[]) =>
     spawnSync('git', commitArgs(hooks, args), {
       cwd: vault,
       encoding: 'utf8',
       env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }, // prettier-ignore
     })
-  const committedId = (vault) => insertedId(git(vault, ['show', `HEAD:${HBM}`]))
+  const committedId = (vault: string) => insertedId(git(vault, ['show', `HEAD:${HBM}`]))
 
   it.each([
     ['git commit', ['-m', 'chore: HBM 생성']],

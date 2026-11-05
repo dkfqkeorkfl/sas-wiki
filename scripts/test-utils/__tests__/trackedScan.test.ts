@@ -16,11 +16,11 @@ import { cleanup } from '../tmpGitVault.ts'
 
 const FORBIDDEN = /FORBIDDEN/u
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /** 파일 하나를 스캔해 금지 토큰이 걸린 줄 번호를 돌려준다. */
-function forbiddenLines(fileName, lines) {
+function forbiddenLines(fileName: string, lines: readonly string[]) {
   const repoRoot = mkdtempSync(path.join(tmpdir(), 'wiki-scan-'))
   tmps.push(repoRoot)
   writeFileSync(path.join(repoRoot, fileName), lines.join('\n'), 'utf8')

@@ -25,7 +25,7 @@ const IDENTITY = {
   GIT_COMMITTER_NAME: NAME,
 }
 
-const dirs = []
+const dirs: string[] = []
 
 /** A fresh git repo with one staged file. Every test builds its own — no shared state. */
 const makeRepo = () => {
@@ -45,7 +45,7 @@ const makeRepo = () => {
  * Returns the raw result — S4c *expects* a failure, so the exit status must be assertable
  * rather than thrown.
  */
-const git = (cwd, args, extraEnv = {}) =>
+const git = (cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}) =>
   spawnSync('git', args, {
     cwd,
     encoding: 'utf8',

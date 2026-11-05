@@ -14,6 +14,7 @@ import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/
 import { main as feedsMain } from '../feeds.ts'
 import { main as summaryMain } from '../summary.ts'
 import { main as wikiMain } from '../wiki.ts'
+import type { FeedItem, SummaryDoc } from '../lib/payloads.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -32,8 +33,11 @@ function seed() {
 }
 
 /** main 이 process.stdout.write 로 낸 JSON 문자열을 캡처한다. */
-async function run(main, argv) {
-  const chunks = []
+async function run(
+  main: (argv: readonly string[]) => void | Promise<void>,
+  argv: readonly string[],
+) {
+  const chunks: (string | Uint8Array)[] = []
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     chunks.push(chunk)
     return true
@@ -49,7 +53,7 @@ async function run(main, argv) {
 // D3: --vault 누락 시 기본값 = REPO_ROOT(실 repo). vitest 의 GIT_CONFIG_GLOBAL=/dev/null 로 전역
 //   safe.directory 예외가 사라져 9p/컨테이너에서 실 repo git 이 dubious-ownership 로 죽으므로 주입한다
 //   (build.uuidv7-e2e 관례). tmp vault 케이스엔 무해.
-const SAVED_GIT_ENV = {}
+const SAVED_GIT_ENV: Record<string, string | undefined> = {}
 // REPO_ROOT 를 기본 vault 로 쓰는 summary·feeds arm 의 git 소유권 방어만 남긴다. wiki 는 이제
 //   `--file` 로 tmp vault 문서를 직접 읽으므로 실 저장소 프리빌드 산출물을 소비하지 않는다.
 beforeAll(() => {
@@ -57,7 +61,7 @@ beforeAll(() => {
     ['GIT_CONFIG_COUNT', '1'],
     ['GIT_CONFIG_KEY_0', 'safe.directory'],
     ['GIT_CONFIG_VALUE_0', REPO_ROOT],
-  ]) {
+  ] satisfies [string, string][]) {
     SAVED_GIT_ENV[k] = process.env[k]
     process.env[k] = v
   }
@@ -69,7 +73,7 @@ afterAll(() => {
   }
 })
 
-let vault
+let vault: string
 beforeEach(async () => {
   vault = seed()
   await prebuildArtifacts(vault, 'dev')
@@ -80,17 +84,17 @@ afterEach(() => {
 
 describe('summary.ts CLI smoke', () => {
   it('summary → 유효 JSON(docs 에 문서 포함)', async () => {
-    const json = JSON.parse(await run(summaryMain, ['--vault', vault, '--env', 'dev']))
+    const json: unknown = JSON.parse(await run(summaryMain, ['--vault', vault, '--env', 'dev']))
 
     expect(Array.isArray(json.docs)).toBe(true)
-    expect(json.docs.some((doc) => doc.id === ID_A)).toBe(true)
+    expect(json.docs.some((doc: Pick<SummaryDoc, 'id'>) => doc.id === ID_A)).toBe(true)
   })
 
   it(
     '--vault 누락 → 기본값 REPO_ROOT 로 실행(throw 안 함 — D3)',
     { timeout: REAL_VAULT_TIMEOUT },
     async () => {
-      const json = JSON.parse(await run(summaryMain, ['--env', 'dev']))
+      const json: unknown = JSON.parse(await run(summaryMain, ['--env', 'dev']))
       expect(Array.isArray(json.docs)).toBe(true)
       expect(json.docs.length).toBeGreaterThan(0)
     },
@@ -99,19 +103,19 @@ describe('summary.ts CLI smoke', () => {
 
 describe('feeds.ts CLI smoke', () => {
   it('feeds → 유효 JSON(items 에 그 피드)', async () => {
-    const json = JSON.parse(
+    const json: unknown = JSON.parse(
       await run(feedsMain, ['--vault', vault, '--env', 'dev', '--count', '5']),
     )
 
     expect(Array.isArray(json.items)).toBe(true)
-    expect(json.items.map((item) => item.title)).toContain('삼성 소식')
+    expect(json.items.map((item: Pick<FeedItem, 'title'>) => item.title)).toContain('삼성 소식')
   })
 
   it(
     '--vault 누락 → 기본값 REPO_ROOT 로 실행(throw 안 함 — D3)',
     { timeout: REAL_VAULT_TIMEOUT },
     async () => {
-      const json = JSON.parse(await run(feedsMain, ['--env', 'dev', '--count', '5']))
+      const json: unknown = JSON.parse(await run(feedsMain, ['--env', 'dev', '--count', '5']))
       expect(Array.isArray(json.items)).toBe(true)
     },
   )
@@ -122,7 +126,7 @@ describe('wiki.ts CLI smoke', () => {
   // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `wiki.file-arg.test.mjs` C-2가 이어받았다.
   it('wiki --file → 정확한 3키 JSON과 문서 본문', async () => {
     const file = path.join(vault, 'wiki', 'company', '삼성.md')
-    const json = JSON.parse(await run(wikiMain, ['--file', file]))
+    const json: unknown = JSON.parse(await run(wikiMain, ['--file', file]))
 
     expect(Object.keys(json).sort()).toEqual(['md', 'meta', 'status'])
     expect(json.md).toContain('갱신.')

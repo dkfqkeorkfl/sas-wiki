@@ -37,11 +37,11 @@ const LIVE_MARKER = '두번째호출본문마커'
 const WIKI_DIR = 'wiki'
 const CHILD_KEYS = ['md', 'meta', 'status']
 
-const tmps = []
+const tmps: string[] = []
 
 afterAll(() => cleanup(...tmps))
 
-function docFile(vault, ref) {
+function docFile(vault: string, ref: string) {
   return path.join(vault, WIKI_DIR, `${ref}.md`)
 }
 

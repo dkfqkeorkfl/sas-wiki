@@ -22,12 +22,14 @@
 //   프로덕션 문자열을 테스트에 재기입하면 문구가 바뀔 때 아무도 모르고, 상수로 뽑아 import 하면
 //   자기참조로 공허해진다(§10.3-2 가 REFACTOR 때의 같은 함정을 경고한다).
 import { spawnSync } from 'node:child_process'
+import type { SpawnSyncReturns } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { SummaryDoc } from '../lib/payloads.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
@@ -44,7 +46,7 @@ const TYPO_ENV = 'Dev'
 /** 종료코드 — `argparse`/`clap` 관례(사용법 오류 = 2). 리터럴이다. */
 const EXIT_ENUM_ERROR = 2
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /**
@@ -59,7 +61,7 @@ afterAll(() => cleanup(...tmps))
  * 허용) 대신 이 인자로 좁힌다 — git 은 값을 실재 경로로 정규화하므로 존재하지 않는 경로는 신뢰하지
  * 않는다(git-config(1)).
  */
-function runCli(script, args, vault = VAULT) {
+function runCli(script: string, args: readonly string[], vault = VAULT) {
   const result = spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8',
     env: {
@@ -202,7 +204,7 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       const prodFeeds = runCli(FEEDS, ['--vault', VAULT, '--env', 'prod', '--count=5'])
       expect(bareFeeds.status).toBe(0)
       expect(prodFeeds.status).toBe(0)
-      const idsOf = (result) => JSON.parse(result.stdout).docs.map((doc) => doc.id).toSorted() // prettier-ignore
+      const idsOf = (result: SpawnSyncReturns<string>) => JSON.parse(result.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id).toSorted() // prettier-ignore
 
       // 앵커: 이 vault 는 dev 와 prod 를 **실제로 구분한다**(draft 1건). 구분이 없으면 아래 단언이
       //   "무엇을 줘도 같다" 로 공허하게 통과한다.
@@ -212,7 +214,7 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       expect(idsOf(bare)).toEqual(idsOf(prod))
 
       // 앵커: feeds 도 이 vault 에서 실제로 항목을 낸다 — "둘 다 빈 배열이라 같다" 는 공허 통과를 배제.
-      const bareFeedItems = JSON.parse(bareFeeds.stdout).items
+      const bareFeedItems: unknown = JSON.parse(bareFeeds.stdout).items
       expect(bareFeedItems.length).toBeGreaterThan(0)
       expect(JSON.stringify(bareFeedItems)).toBe(JSON.stringify(JSON.parse(prodFeeds.stdout).items))
     },

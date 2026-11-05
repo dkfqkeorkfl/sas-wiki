@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { extractTrailers } from '../../lib/feed.ts'
 import { isVaultDoc, readVaultFacts } from '../vaultFacts.ts'
+import type { VaultCommit, VaultFacts } from '../vaultFacts.ts'
 
 const SEED_SCRIPT = fileURLToPath(new URL('../seedExampleVault.ts', import.meta.url)) // GREEN 대상
 
@@ -57,7 +58,7 @@ const BASE_IDENTITY = {
 const ctx = { baseSha: '', originDir: '', tmpRoot: '' }
 let cloneSeq = 0
 
-function execGit(cwd, args, extraEnv = {}) {
+function execGit(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}) {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
@@ -66,7 +67,7 @@ function execGit(cwd, args, extraEnv = {}) {
 }
 
 /** 테스트마다 새 클론 — 테스트 격리(공유 상태 없음). bare origin 에서 클론하므로 SHA 가 보존된다. */
-function freshClone(name) {
+function freshClone(name: string) {
   cloneSeq += 1
   const dst = path.join(ctx.tmpRoot, `${name}-${cloneSeq}`)
   execFileSync('git', ['clone', '--no-local', '-q', ctx.originDir, dst], { encoding: 'utf8' })
@@ -256,7 +257,12 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
   // 실 서브모듈·원격을 더럽히기 **전에** 임시 클론에서 계약 위반을 먼저 잡는다.
   // vault.contract.test.mjs(RED-B)와 같은 계약을 묻지만 대상 리포가 다르다 —
   // 스크립트가 맞아도 시딩·push·포인터 bump 를 안 했을 수 있으므로 둘 다 필요하다.
-  const seeded = { examples: [], facts: null }
+  interface SeededFixture {
+    examples: VaultCommit[]
+    facts: VaultFacts | null
+  }
+
+  const seeded: SeededFixture = { examples: [], facts: null }
 
   beforeAll(() => {
     const repo = freshClone('contract')

@@ -17,9 +17,9 @@ import { describe, expect, it } from 'vitest'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`
+const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 
-function installFixtureHook(vault, bin) {
+function installFixtureHook(vault: string, bin: string) {
   for (const dir of ['scripts/lib', 'scripts/schema']) {
     cpSync(path.join(repo, dir), path.join(vault, dir), {
       recursive: true,
@@ -59,7 +59,7 @@ function installFixtureHook(vault, bin) {
   return hooks
 }
 
-function writeFixtureDoc(vault, name, id) {
+function writeFixtureDoc(vault: string, name: string, id: string) {
   const file = writeDoc(vault, name, { id })
   // 이 fixture는 파일명 제목을 사용하는 실제 작성 규칙도 지킨다.
   writeFileSync(file, readFileSync(file, 'utf8').replace(/^title:.*\n/m, ''))

@@ -37,6 +37,7 @@
 // 규범 B: 모든 부재 단언 앞에 **위험 실재 앵커**를 둔다.
 // 규범 C10: 신설 seam 은 `await import` 로 붙들어 **collection error 가 아니라 케이스 실패**로 만든다.
 import { execFileSync, spawnSync } from 'node:child_process'
+import type { SpawnSyncReturns } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -108,7 +109,7 @@ const CRYPTO_SPECIFIER = ['node:', 'cry', 'pto'].join('')
 const SENTINEL_TOKEN = 'schemaVersion'
 
 /** 정규식 특수문자 이스케이프(토큰에 `/`·`-` 가 있다). */
-function escape(token) {
+function escape(token: string) {
   return token.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
@@ -118,7 +119,7 @@ function deadValuePattern() {
 }
 
 /** 히트 한 줄에 어떤 토큰들이 들어 있는지 — 진단 메시지용(판정하지 않는다). */
-function tokensInLine(text) {
+function tokensInLine(text: string) {
   return DEAD_VALUE_TOKENS.filter((token) => text.includes(token))
 }
 
@@ -181,11 +182,11 @@ const WIRE_ENVELOPE = {
  * ★ **면제 목록은 비어 있다**(규범 H · DV6). 항목이 하나라도 생기면 DV6 이 red 가 되고, 그 red 는
  *   "가드를 고쳐라" 가 아니라 **메인 세션 컨펌 경로**로 가라는 신호다.
  */
-const SCAN_EXEMPTIONS = []
+const SCAN_EXEMPTIONS: string[] = []
 
 const validator = await import(new URL('../lib/schemaValidator.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
+  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
 )
 
 /** 규범 C10 — seam 부재가 collection error 로 접혀 러너 요약에 PASS 로 오보고되는 것을 막는다. */
@@ -195,13 +196,25 @@ function expectValidatorSeam() {
   expect(typeof validator.validateItem, 'validateItem export').toBe('function')
 }
 
-const readSchema = (name) => JSON.parse(readFileSync(path.join(SCHEMA_DIR, name), 'utf8'))
+const readSchema = (name: string) => JSON.parse(readFileSync(path.join(SCHEMA_DIR, name), 'utf8'))
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 // ── 겹2 준비: tmp vault 에 실제로 산출물을 쓴다(규범 F — 실 vault 는 건드리지 않는다) ────────
-const built = { artifact: '', feeds: '', feedsRun: null, run: null, vault: '' }
+interface BuiltFixture {
+  artifact: string
+  feeds: string
+  feedsRun: SpawnSyncReturns<string> | null
+  run: SpawnSyncReturns<string> | null
+  vault: string
+}
+
+interface OptionalCursorEnvelope extends Omit<typeof WIRE_ENVELOPE, 'nextCursor'> {
+  nextCursor?: null | undefined
+}
+
+const built: BuiltFixture = { artifact: '', feeds: '', feedsRun: null, run: null, vault: '' }
 
 beforeAll(() => {
   const seeded = seedCleanVault()
@@ -312,7 +325,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     //   `feeds.schema.json` 으로 단일화됐기 때문이며(SC1·PT2 가 그 부재 자체를 문다), 남은 feeds arm 의
     //   정상 페이로드는 **6키**다(D22 `env` + D48 `nextCursor` · required 6종).
     expectValidatorSeam()
-    const items = []
+    const items: unknown[] = []
     const arms = [
       { name: 'summary.schema.json', payload: { docs: [], env: 'dev', generatedAt: GENERATED_AT, schemaVersion: SCHEMA_VERSION, sourceCommit: SOURCE_COMMIT, tags: {}, tree: [] } }, // prettier-ignore
       { name: 'feeds.schema.json', payload: { env: 'dev', generatedAt: GENERATED_AT, items, nextCursor: null, schemaVersion: SCHEMA_VERSION, sourceCommit: SOURCE_COMMIT } }, // prettier-ignore
@@ -344,7 +357,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     expect(built.run?.status, built.run?.stderr).toBe(0) // 앵커 ①: 실행이 성공했다
     expect(existsSync(built.artifact)).toBe(true) // 앵커 ②: 파일이 실재한다
 
-    const parsed = JSON.parse(readFileSync(built.artifact, 'utf8'))
+    const parsed: unknown = JSON.parse(readFileSync(built.artifact, 'utf8'))
     expect(parsed.docs.length, '빈 산출물로 키 집합만 맞추는 구현 배제').toBeGreaterThan(0) // 앵커 ③
 
     expect(readArtifactKeys(built.artifact)).toEqual(SUMMARY_KEYS)
@@ -357,7 +370,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     //   성립하지 않아 QX2 가 관측할 대상이 사라진다.
     expect(built.feedsRun?.status, built.feedsRun?.stderr).toBe(0) // 앵커 ①
     expect(existsSync(built.feeds), built.feedsRun?.stderr).toBe(true) // 앵커 ②
-    const parsed = JSON.parse(readFileSync(built.feeds, 'utf8'))
+    const parsed: unknown = JSON.parse(readFileSync(built.feeds, 'utf8'))
     expect(Array.isArray(parsed.items), 'items 가 배열이다').toBe(true) // 앵커 ③
 
     expect(readArtifactKeys(built.feeds)).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
@@ -403,7 +416,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
 
     // 앵커: stdout 이 1줄 JSON 으로 파싱되고 `items` 가 배열이다.
     expect(result.status, result.stderr).toBe(0)
-    const payload = JSON.parse(result.stdout)
+    const payload: unknown = JSON.parse(result.stdout)
     expect(Array.isArray(payload.items)).toBe(true)
 
     const wireKeys = Object.keys(payload).toSorted()
@@ -435,7 +448,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
     // 거동 — 앵커: 정상 봉투(커서 null)는 오류 0건이다.
     expect(validator.validateItem(WIRE_ENVELOPE, schema, '$feeds')).toEqual([])
 
-    const missingCursor = { ...WIRE_ENVELOPE }
+    const missingCursor: OptionalCursorEnvelope = { ...WIRE_ENVELOPE }
     delete missingCursor.nextCursor
     expect(validator.validateItem(missingCursor, schema, '$feeds').length).toBeGreaterThan(0)
   })
@@ -476,7 +489,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     for (const ext of ['mjs', 'ts']) {
       const outcome = await import(new URL(`../lib/fingerprint.${ext}`, import.meta.url).href).then(
         () => ({ resolved: true }),
-        (error) => ({ code: error?.code, resolved: false }),
+        (error: unknown) => ({ code: error?.code, resolved: false }),
       )
 
       expect(outcome.resolved, `scripts/lib/fingerprint.${ext} 가 아직 살아 있다`).toBe(false)
@@ -583,7 +596,7 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
       GIT_COMMITTER_EMAIL: 'bot@sas.wiki',
       GIT_COMMITTER_NAME: 'SAS Wiki Bot',
     }
-    const run = (args) =>
+    const run = (args: readonly string[]) =>
       execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: { ...process.env, ...identity } }) // prettier-ignore
 
     run(['init', '-q', '-b', 'main'])
@@ -609,7 +622,7 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
 
 // ── 로컬 프리미티브(판정하지 않는다) ─────────────────────────────────────────────────────────
 
-function runCli(script, args) {
+function runCli(script: string, args: readonly string[]) {
   return spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8',
     env: {
@@ -630,8 +643,8 @@ function runCli(script, args) {
  * 그 키를 미선언으로 막아 *어떤* 페이로드도 통과할 수 없고, 그러면 exit≠0 이 "생산자가 발행하지
  * 않는다" 가 아니라 "스키마가 자기모순이다" 를 재는 단언이 된다.
  */
-function requireKey(schemaFile, key) {
-  const schema = JSON.parse(readFileSync(schemaFile, 'utf8'))
+function requireKey(schemaFile: string, key: string) {
+  const schema: unknown = JSON.parse(readFileSync(schemaFile, 'utf8'))
   schema.properties[key] = { type: 'string' }
   if (!schema.required.includes(key)) schema.required.push(key)
   writeFileSync(schemaFile, `${JSON.stringify(schema, null, 2)}\n`)
@@ -644,8 +657,8 @@ function requireKey(schemaFile, key) {
  * 실패하고, 그러면 exit≠0 이 "게이트가 그 키를 안 넘긴다" 가 아니라 "우리가 타입을 틀리게 좁혔다" 를
  * 재게 된다. 이미 있는 `properties` 는 **그대로 두고** `required` 에만 이름을 얹는다.
  */
-function demandKeys(schemaFile, keys) {
-  const schema = JSON.parse(readFileSync(schemaFile, 'utf8'))
+function demandKeys(schemaFile: string, keys: readonly string[]) {
+  const schema: unknown = JSON.parse(readFileSync(schemaFile, 'utf8'))
   for (const key of keys) {
     if (schema.properties[key] === undefined) schema.properties[key] = {}
     if (!schema.required.includes(key)) schema.required.push(key)

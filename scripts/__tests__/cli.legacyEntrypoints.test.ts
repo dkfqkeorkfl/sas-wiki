@@ -61,7 +61,7 @@ afterAll(() => {
   cleanup(VAULT, NOT_A_REPO)
 })
 
-function runCli(script, args) {
+function runCli(script: URL, args: readonly string[]) {
   const result = spawnSync(process.execPath, [fileURLToPath(script), ...args], {
     // 상대 경로 쓰기가 끼어들어도 저장소 `cache/` 가 아니라 임시 vault 에 떨어지게 한다.
     cwd: VAULT,

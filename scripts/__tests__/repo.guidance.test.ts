@@ -25,7 +25,7 @@ import { describe, expect, it } from 'vitest'
 
 const scanModule = await import(new URL('../test-utils/trackedScan.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ loadError: error }),
+  (error: unknown) => ({ loadError: error }),
 )
 
 function trackedScan() {
@@ -36,9 +36,9 @@ function trackedScan() {
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
-const read = (rel) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
+const read = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 
-function precedingCommentBlock(lines, markerIndex) {
+function precedingCommentBlock(lines: readonly string[], markerIndex: number) {
   const comments = []
   for (let index = markerIndex - 1; index >= 0; index -= 1) {
     const line = lines[index].trim()

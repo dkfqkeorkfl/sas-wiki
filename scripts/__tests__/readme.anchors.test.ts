@@ -35,7 +35,7 @@ import { slugifyHeading } from '../lib/parse.ts'
 // 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다(§7.3).
 const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ loadError: error }),
+  (error: unknown) => ({ loadError: error }),
 )
 
 function anchors() {
@@ -96,10 +96,10 @@ describe('README 앵커 — 링크가 전부 절에 닿는다 (AC1 pin · CX-6I)
     //   훑게 만들면 구현자는 가드를 끄는 쪽을 고른다.
     const { extractAnchorLinks, extractHeadings, githubSlug } = anchors()
     const markdown = readReadme()
-    const slugs = extractHeadings(markdown).map((heading) => githubSlug(heading))
+    const slugs: string[] = extractHeadings(markdown).map((heading: string) => githubSlug(heading))
     const known = new Set(slugs)
 
-    const missing = [...new Set(extractAnchorLinks(markdown))]
+    const missing = [...new Set<string>(extractAnchorLinks(markdown))]
       .filter((slug) => !known.has(slug))
       .map((slug) => {
         const near = slugs.filter((candidate) => candidate.includes(slug.split('-')[0]))
@@ -155,7 +155,9 @@ describe('슬러거 오용 배제 — 프로덕션 슬러거는 답이 다르다
 
     // 앵커: 그 차이가 **실제 README 에서 오판을 만든다**(이론적 차이가 아니라 관측된 결함이다).
     const markdown = readReadme()
-    const productionSlugs = new Set(extractHeadings(markdown).map((h) => slugifyHeading(h)))
+    const productionSlugs = new Set<string>(
+      extractHeadings(markdown).map((h: string) => slugifyHeading(h)),
+    )
     expect(markdown).toContain('](#dev--prod)')
     expect(productionSlugs.has('dev--prod')).toBe(false)
   })
@@ -167,7 +169,7 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     //   그 접미사를 만들지 않으므로 **중복 heading 이 생기는 순간 근사가 틀려진다**.
     //   (같은 문제를 프로덕션은 `withDedupSuffix` 로 푼다 — 여기서는 **금지**로 푼다.)
     const { extractHeadings } = anchors()
-    const headings = extractHeadings(readReadme())
+    const headings: string[] = extractHeadings(readReadme())
 
     expect(headings.length).toBeGreaterThanOrEqual(30)
     const duplicates = headings.filter((heading, index) => headings.indexOf(heading) !== index)
@@ -178,7 +180,7 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     // ★ 앵커가 실재한다: `README.md:189` 에 bash 주석 `# 1페이지 → items: …` 가 **실제로 있다**.
     //   펜스를 안 보면 heading 수가 부풀고 slug 집합이 오염되어 AC1 이 조용히 넓어진다.
     const { extractHeadings } = anchors()
-    const markdown = readReadme()
+    const markdown: string = readReadme()
 
     const fenceBlind = markdown.split('\n').filter((line) => /^#{1,6}\s+/.test(line)).length
     const parsed = extractHeadings(markdown).length
@@ -195,7 +197,7 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     // ✅ 오늘도 green(실측 정확히 5종). ★ **OQ-P6-2 = b(자작 슬러거)의 미래 방어**다 — 새 구두점이
     //   들어오면 근사가 갈릴 수 있는데, 그때 **조용히 통과하지 않고 red** 가 난다(실패 방향이 안전).
     const { extractHeadings } = anchors()
-    const used = new Set()
+    const used = new Set<string>()
     for (const heading of extractHeadings(readReadme())) {
       for (const char of heading) {
         if (!/[\p{L}\p{N}\s]/u.test(char)) used.add(char)

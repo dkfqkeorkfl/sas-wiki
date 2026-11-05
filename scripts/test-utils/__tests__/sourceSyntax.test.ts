@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 import { callableArity, constStringArray, parseArgsOptionKeys } from '../sourceSyntax.ts'
 
-const source = (...lines) => lines.join('\n')
+const source = (...lines: readonly string[]) => lines.join('\n')
 
 const RUNTIME_OPTIONS = [
   '  return parseArgs({',

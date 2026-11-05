@@ -102,12 +102,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
+import type { JsonSchema } from '../lib/schemaValidator.ts'
 
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
 //   `docs-contract.test.mjs:47` 과 같은 지연 로드 형태를 그대로 쓴다.
 const slugModule = await import(new URL('../test-utils/githubSlug.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ loadError: error }),
+  (error: unknown) => ({ loadError: error }),
 )
 
 function markdownHelpers() {
@@ -120,21 +121,36 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 const README_PATH = path.join(REPO_ROOT, 'README.md')
 
 /** README 원문 — 헬퍼 경유(규범: 중복 구현 금지)라 **지연**이다(위 C10 과 한 몸). */
-let readmeCache = null
+let readmeCache: string | null = null
 function readme() {
   if (readmeCache === null) readmeCache = markdownHelpers().readMarkdown(README_PATH)
   return readmeCache
 }
 
 /** 프로덕션 **소스 텍스트**를 읽는다 — 상수를 import 하지 않는다(규범 A). */
-const readSource = (rel) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
+const readSource = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 /** 스키마는 **JSON 으로** 읽는다 — 문서에서 유도하면 자기참조가 된다. */
-const readSchema = (name) =>
+const readSchema = (name: string) =>
   JSON.parse(readFileSync(path.join(REPO_ROOT, 'scripts/schema', name), 'utf8'))
 
-const unique = (values) => [...new Set(values)]
-const sorted = (values) => [...values].sort()
-const captures = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1])
+const unique = <T>(values: readonly T[]) => [...new Set(values)]
+const sorted = <T>(values: readonly T[]) => [...values].sort()
+const captures = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].map((match) => match[1])
+
+interface TextScope {
+  lines: readonly string[]
+}
+
+interface DocScope extends TextScope {
+  offset: number
+  via: 'marker' | 'fallback'
+}
+
+interface KeyDifference {
+  ghost: string[]
+  missing: string[]
+}
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
 // 결속면(scope) — 마커 우선, 없으면 `###` 절 경계 폴백(파일 헤더 「전이기 폴백」)
@@ -149,32 +165,29 @@ const SCOPE_BOUNDS = {
 /**
  * `offset` 은 `lines[0]` 의 **README 0-based 줄 인덱스**다 — 실패 메시지가 구간 상대 위치가 아니라
  * `README.md:<줄>` 을 찍게 하려고 함께 돌려준다(상대 위치는 다음 사람이 세어야 한다 = 행동 불가).
- *
- * @param {'summary-payload'|'feeds-payload'|'wiki-payload'} marker
- * @returns {{ lines: string[], offset: number, via: 'marker'|'fallback' }}
  */
-function docScope(marker) {
+function docScope(marker: keyof typeof SCOPE_BOUNDS) {
   const { extractMarkerBlock } = markdownHelpers()
   const lines = readme().split('\n')
-  const block = extractMarkerBlock(readme(), marker)
+  const block: string[] | null = extractMarkerBlock(readme(), marker)
   if (block !== null) {
     const open = lines.findIndex((line) => line.includes(`<!-- contract:${marker} -->`))
-    return { lines: block, offset: open + 1, via: 'marker' }
+    return { lines: block, offset: open + 1, via: 'marker' } satisfies DocScope
   }
 
   const { from, to } = SCOPE_BOUNDS[marker]
   const start = lines.findIndex((line) => line.startsWith(from))
-  if (start === -1) return { lines: [], offset: 0, via: 'fallback' }
+  if (start === -1) return { lines: [], offset: 0, via: 'fallback' } satisfies DocScope
   const rest = lines.slice(start + 1)
   const end = rest.findIndex((line) => line.startsWith(to))
   return {
     lines: end === -1 ? rest : rest.slice(0, end),
     offset: start + 1,
     via: 'fallback',
-  }
+  } satisfies DocScope
 }
 
-const scopeText = (scope) => scope.lines.join('\n')
+const scopeText = (scope: TextScope) => scope.lines.join('\n')
 
 /** WP2′ 가 요구하는 **새 결속면**의 마커 이름 — 벌크 body 페이로드 예시 절. 리터럴이다. */
 const BODY_PAYLOAD_MARKER = 'body-payload'
@@ -188,13 +201,13 @@ const BODY_PAYLOAD_MARKER = 'body-payload'
  *
  * 규범 D: `expect` 없이 값만 돌려준다(없으면 `null`).
  */
-function markerScope(marker) {
-  const block = markdownHelpers().extractMarkerBlock(readme(), marker)
+function markerScope(marker: string) {
+  const block: string[] | null = markdownHelpers().extractMarkerBlock(readme(), marker)
   if (block === null) return null
   const open = readme()
     .split('\n')
     .findIndex((line) => line.includes(`<!-- contract:${marker} -->`))
-  return { lines: block, offset: open + 1, via: 'marker' }
+  return { lines: block, offset: open + 1, via: 'marker' } satisfies DocScope
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
@@ -202,7 +215,7 @@ function markerScope(marker) {
 //   블록 경계를 모른 채 키를 섞는다(summary 절만 예시 5개다). 구조로 읽으면 그 혼선이 원천 차단된다.
 // ────────────────────────────────────────────────────────────────────────────────────────────
 /** 주석·트레일링 콤마 제거는 **문자열 인식**으로 한다 — 순진한 치환은 `"https://…"` 를 잘라먹는다. */
-function normalizeJsonc(text) {
+function normalizeJsonc(text: string) {
   let out = ''
   let inString = false
   let escaped = false
@@ -247,9 +260,9 @@ function normalizeJsonc(text) {
 }
 
 /** 구간 안의 펜스 블록 원문들. */
-function fencedBlocks(scope) {
+function fencedBlocks(scope: TextScope) {
   const blocks = []
-  let current = null
+  let current: string[] | null = null
   for (const line of scope.lines) {
     if (/^\s*(```|~~~)/.test(line)) {
       if (current === null) current = []
@@ -270,7 +283,7 @@ function fencedBlocks(scope) {
  * ★ 판정하지 않는다(규범 D — 헬퍼에 `expect` 없음). 대신 부재·중복·파싱 실패를 **행동 가능한
  *   메시지**로 던진다 — 케이스가 그 메시지째 red 가 된다(조용한 빈 집합 통과를 만들지 않는다).
  */
-function exampleObject(scope, marker, needle) {
+function exampleObject(scope: DocScope, marker: string, needle: string) {
   const matched = fencedBlocks(scope).filter((block) => block.includes(needle))
   if (matched.length !== 1) {
     throw new Error(
@@ -287,7 +300,7 @@ function exampleObject(scope, marker, needle) {
 }
 
 /** 표의 **키 행** — 첫 칸이 백틱 식별자인 행만. (헤더·구분선·산문 행은 구조적으로 제외된다.) */
-function tableKeyRows(scope) {
+function tableKeyRows(scope: TextScope) {
   return scope.lines
     .map((line) => line.match(/^\|\s*`([A-Za-z][A-Za-z0-9_]*)`\s*\|/))
     .filter(Boolean)
@@ -302,7 +315,7 @@ function tableKeyRows(scope) {
  * 위해서다. optional 키(properties ∖ required)를 문서가 적는 것은 정상이므로 유령이 아니다
  * (`feeds.nextCursor` 가 그 자리다 — 이 구분이 없으면 정당한 서술이 거짓양성이 된다).
  */
-function keyDiff(documented, schemaNode) {
+function keyDiff(documented: readonly string[], schemaNode: JsonSchema) {
   const required = schemaNode.required ?? []
   const allowed = Object.keys(schemaNode.properties ?? {})
   return {
@@ -319,15 +332,16 @@ const NO_DIFF = { ghost: [], missing: [] }
  * 비교값에만 담으면 러너가 `[ 'env', …(2) ]` 로 잘라 보여줘 다음 사람이 세 번째 키를 모른다 —
  * 이름만 red 인 단언은 수정 지시서가 아니다. 메시지 문자열은 잘리지 않으므로 여기에 싣는다.
  */
-const diffMessage = (label, diff) =>
+const diffMessage = (label: string, diff: KeyDifference) =>
   `${label} · missing(스키마 required 인데 문서에 없다 → 추가하라)=[${diff.missing.join(', ')}]` +
   ` · ghost(스키마에 없는데 문서가 적는다 → 삭제하라)=[${diff.ghost.join(', ')}]`
 
 /** 줄 목록도 같은 이유로 메시지에 편다. */
-const lineMessage = (label, hits) => `${label} — ${hits.length}건\n${hits.join('\n')}`
+const lineMessage = (label: string, hits: readonly string[]) =>
+  `${label} — ${hits.length}건\n${hits.join('\n')}`
 
 /** `<파일>:<줄>  <내용>` — 실패 메시지가 그대로 수정 지시서가 되게 한다. */
-function hitsWithLines(pattern) {
+function hitsWithLines(pattern: RegExp) {
   return readme()
     .split('\n')
     .map((line, index) => ({ line, number: index + 1 }))
@@ -535,7 +549,7 @@ describe('죽은 앵커 어휘 (AN · 짝 = WP2′)', () => {
  * 오탐**이다. spread(`...x`)는 정적으로 개별 키를 셀 수 없으므로 명시 에러로 드러낸다(조용히
  * 무시하지 않는다).
  */
-function topLevelReturnKeys(returnBlock) {
+function topLevelReturnKeys(returnBlock: string) {
   if (/^ {4}\.\.\./m.test(returnBlock)) {
     throw new Error('return 블록에 spread(`...`)가 있다 — 정적 텍스트 스캔으로는 키를 셀 수 없다. WP1 파서를 갱신하라.') // prettier-ignore
   }
@@ -661,7 +675,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
     // ★ 기대 집합은 문서의 `contract:invariants` 표에서 유도한다. 본문의 번호 참조와 표를 대조해
     //   삭제된 행으로 향하는 참조를 찾는다.
     const { extractMarkerBlock } = markdownHelpers()
-    const table = extractMarkerBlock(readme(), 'invariants')
+    const table: string[] | null = extractMarkerBlock(readme(), 'invariants')
     expect(table, '`contract:invariants` 마커가 사라졌다 — 번호 집합을 유도할 곳이 없다').not.toBeNull() // prettier-ignore
 
     const numbers = table
@@ -717,7 +731,7 @@ function feedsCliScope() {
 }
 
 /** 플래그표 행 → `{ flag, cells }`. `` | `--count` | `50` | … | `` 형태만 잡는다. */
-function flagRows(scope) {
+function flagRows(scope: TextScope) {
   return scope.lines
     .map((line) => line.match(/^\|\s*`--([a-z][a-z-]*)[^`]*`\s*\|(.*)$/))
     .filter(Boolean)

@@ -38,13 +38,14 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault } from '../test-utils/tmpGitVault.ts'
+import type { TrackedHit as ScanHit } from '../test-utils/trackedScan.ts'
 
 // 규범 C10 — 신설 헬퍼를 named import 하면 부재 시 ESM 링크가 파일을 통째로 죽여 **collection
 //   error** 가 되고, 러너 요약이 그것을 "테스트 0건 = 실패 0건" 으로 **PASS 오보고**한다(§7.3).
 //   그래서 붙들었다가 **케이스별로 되던진다** + seam 존재를 먼저 단언한다.
 const scanModule = await import(new URL('../test-utils/trackedScan.ts', import.meta.url).href).then(
   (module) => module,
-  (error) => ({ loadError: error }),
+  (error: unknown) => ({ loadError: error }),
 )
 
 /** 헬퍼 seam. 부재면 **이 케이스만** 죽는다(collection error 아님). */
@@ -74,10 +75,10 @@ const LEGACY_TOKENS = LEGACY_PREFIX_FACTS.map((fact) => fact.prefix)
 /** 스캔 패턴 — 단어 경계로 묶어 `cwikix` 같은 우연 매치를 배제한다. */
 const LEGACY_PREFIX_RE = new RegExp(String.raw`\b(${LEGACY_TOKENS.join('|')})\b`)
 /** 커밋 subject 접두사 형 — LS6 이 실 히스토리를 셀 때만 쓴다. */
-const legacySubjectRe = (prefix) => new RegExp(`^${prefix}: `)
+const legacySubjectRe = (prefix: string) => new RegExp(`^${prefix}: `)
 
 /** Tier P = 프로덕션 소스(`scripts/**\/*.mjs` − `__tests__`). **주석까지** 문다(LS1). */
-const isProductionSource = (rel) =>
+const isProductionSource = (rel: string) =>
   rel.startsWith('scripts/') &&
   /\.(?:mjs|ts)$/u.test(rel) &&
   !rel.includes('__tests__/') &&
@@ -90,7 +91,7 @@ const isProductionSource = (rel) =>
  * `commitAt(vault, '…: 삼성 생성', '2026-01-01T00:00:00Z')` 와 **바이트 동일한 줄이 5개 더** 있다
  * (실측 :101·:121·:153·:188·:213). 텍스트 술어로는 CN1 의 것만 고를 수 없고, 넓히면 H2 위반이다.
  */
-function itBlockRange(lines, marker) {
+function itBlockRange(lines: readonly string[], marker: string) {
   const start = lines.findIndex(
     (line) => line.includes(`it('${marker}`) || line.includes(`it("${marker}`),
   )
@@ -100,7 +101,7 @@ function itBlockRange(lines, marker) {
 }
 
 /** 파일 전문을 줄 배열로(레지스트리 술어 입력 — 사실만 캔다, 규범 D). */
-function readLines(rel) {
+function readLines(rel: string) {
   return readFileSync(path.join(REPO_ROOT, rel), 'utf8').split('\n')
 }
 
@@ -121,7 +122,15 @@ function readLines(rel) {
 //   (`/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/`)는 H2 위반이다 — 경로가 아니라 정규식이라 넓다.
 //   **그 형태를 복제하지 않는다**(§4.1-②).
 // ────────────────────────────────────────────────────────────────────────────────────────────
-const EXCEPTIONS = [
+interface ScanException {
+  covers: (hit: ScanHit, lines: readonly string[]) => boolean
+  id: string
+  liveness: (lines: readonly string[]) => boolean
+  path: string
+  why: string
+}
+
+const EXCEPTIONS: ScanException[] = [
   {
     covers: (hit) => hit.text.includes('LEGACY_PREFIX_FACTS'),
     id: 'E1',
@@ -224,7 +233,7 @@ function realHistoryPrefixCounts() {
     stdio: ['ignore', 'pipe', 'pipe'],
   }).split('\n')
 
-  const byPrefix = {}
+  const byPrefix: Record<string, number> = {}
   for (const { prefix } of LEGACY_PREFIX_FACTS) {
     byPrefix[prefix] = subjects.filter((subject) => legacySubjectRe(prefix).test(subject)).length
   }
@@ -238,7 +247,7 @@ function realHistoryPrefixCounts() {
  * 구현자가 가드를 의심해 무력화하는 경로를 막는 것이 목적이다(이 리포에는 그 전력이 있다). 그래서
  * ① `경로:줄` ② 위반 텍스트 ③ **두 갈래 조치**를 전부 담는다 — LS7 이 이 형식을 계약으로 문다.
  */
-function formatViolations(hits) {
+function formatViolations(hits: readonly ScanHit[]) {
   return [
     `레거시 접두사 토큰 ${hits.length}건 — 등록된 예외 밖이다:`,
     ...hits.map((hit) => `  - ${hit.path}:${hit.line}  ${hit.text}`),
@@ -253,7 +262,7 @@ function formatViolations(hits) {
 function scanTierT() {
   const { listTracked, scanTracked } = trackedScan()
   const { files, skipped } = listTracked(REPO_ROOT)
-  const tierT = files.filter((rel) => !isProductionSource(rel))
+  const tierT: string[] = files.filter((rel: string) => !isProductionSource(rel))
   const scan = scanTracked({
     files: tierT,
     pattern: LEGACY_PREFIX_RE,
@@ -264,10 +273,13 @@ function scanTierT() {
 }
 
 /** 예외를 적용해 남은 위반과, 엔트리별 제거 건수를 함께 돌려준다(양방향의 두 입력). */
-function applyExceptions(hits, registry = EXCEPTIONS) {
+function applyExceptions(
+  hits: readonly ScanHit[],
+  registry: readonly ScanException[] = EXCEPTIONS,
+) {
   const removedById = Object.fromEntries(registry.map((entry) => [entry.id, 0]))
-  const remaining = []
-  const linesCache = new Map()
+  const remaining: ScanHit[] = []
+  const linesCache = new Map<string, string[]>()
 
   for (const hit of hits) {
     const entry = registry.find((candidate) => candidate.path === hit.path)
@@ -282,7 +294,10 @@ function applyExceptions(hits, registry = EXCEPTIONS) {
   return { remaining, removedById }
 }
 
-function expectNoLegacyOutsideRegistry(hits, registry = EXCEPTIONS) {
+function expectNoLegacyOutsideRegistry(
+  hits: readonly ScanHit[],
+  registry: readonly ScanException[] = EXCEPTIONS,
+) {
   const { remaining } = applyExceptions(hits, registry)
   expect(
     remaining.map((hit) => `${hit.path}:${hit.line}`),
@@ -290,7 +305,7 @@ function expectNoLegacyOutsideRegistry(hits, registry = EXCEPTIONS) {
   ).toEqual([])
 }
 
-function withLegacyOffenderFixture(callback) {
+function withLegacyOffenderFixture<T>(callback: (vault: string) => T) {
   const vault = initVault()
   try {
     writeFileSync(path.join(vault, 'clean-a.mjs'), "export const a = 'chore: 정상'\n", 'utf8')
@@ -307,7 +322,7 @@ function withLegacyOffenderFixture(callback) {
   }
 }
 
-function withBinaryTrackedFixture(callback) {
+function withBinaryTrackedFixture<T>(callback: (vault: string) => T) {
   const vault = initVault()
   try {
     writeFileSync(path.join(vault, 'text.mjs'), 'export const a = 1\n', 'utf8')
@@ -331,7 +346,9 @@ describe('레거시 스윕 — 코퍼스 비공허 (LS0 · H3)', () => {
     const { files } = listTracked(REPO_ROOT)
 
     expect(files.length).toBeGreaterThanOrEqual(150)
-    expect(files.filter((rel) => /\.(?:mjs|ts)$/u.test(rel)).length).toBeGreaterThanOrEqual(60)
+    expect(files.filter((rel: string) => /\.(?:mjs|ts)$/u.test(rel)).length).toBeGreaterThanOrEqual(
+      60,
+    )
     expect(files).toContain('README.md')
     expect(files).toContain('scripts/lib/feed.ts')
   })
@@ -350,7 +367,7 @@ describe('레거시 스윕 — Tier P: 프로덕션 소스는 주석까지 문�
     //   문장이 뜻을 잃는다 → 그쪽은 LS2 가 **코드 줄만** 문다.
     const { listTracked, scanTracked } = trackedScan()
     const { files } = listTracked(REPO_ROOT)
-    const production = files.filter((rel) => isProductionSource(rel))
+    const production: string[] = files.filter((rel: string) => isProductionSource(rel))
 
     // 앵커 ①: 대상 파일이 실재한다. ②: 아는 파일이 **필터에서 빠지지 않았다**(0건의 정체를 가른다).
     expect(production.length).toBeGreaterThanOrEqual(20)
@@ -365,7 +382,7 @@ describe('레거시 스윕 — Tier P: 프로덕션 소스는 주석까지 문�
     })
 
     expect(
-      hits.map((hit) => `${hit.path}:${hit.line}`),
+      hits.map((hit: ScanHit) => `${hit.path}:${hit.line}`),
       formatViolations(hits),
     ).toEqual([])
   })
@@ -518,7 +535,7 @@ describe('스캐너 자기 감도 — 진단 품질과 범위 (LS7·LS8·LS9 · 
 
       // 앵커: 정상 2파일은 **잡히지 않았다**(true negative). Semgrep 이 룰마다 TP+TN 을 둘 다
       //   요구하는 이유 — 전부 잡는 스캐너도 "감도 100%" 로 보인다.
-      expect(scan.hits.map((hit) => hit.path)).toEqual(['offender.mjs'])
+      expect(scan.hits.map((hit: ScanHit) => hit.path)).toEqual(['offender.mjs'])
 
       const message = formatViolations(scan.hits)
       expect(message).toContain('offender.mjs:1')

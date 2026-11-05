@@ -92,7 +92,7 @@ const RETIRED_OPTIONS = [
   ['--ignore', 'ignore-feeds.json'],
 ]
 
-const tmps = []
+const tmps: string[] = []
 
 let DOC = ''
 let BROKEN = ''
@@ -106,7 +106,7 @@ let NO_SUCH_FILE = ''
  *
  * 규범 D: `expect` 를 두지 않는다 — spawn 결과를 그대로 돌려준다.
  */
-function runCli(args) {
+function runCli(args: readonly string[]) {
   return spawnSync(process.execPath, [WIKI, ...args], { encoding: 'utf8' })
 }
 
@@ -132,7 +132,7 @@ describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 
 
     expect(res.status).toBe(0)
 
-    const payload = JSON.parse(res.stdout)
+    const payload: unknown = JSON.parse(res.stdout)
     // 규범 N: 개수가 아니라 **정렬 배열 정확 일치**다. `toHaveProperty` 류로 내리면 옛 5키가 남아
     //   있어도 통과해 「호출자가 나머지 2키를 얹는다」는 분담이 관측되지 않는다.
     expect(Object.keys(payload).toSorted()).toEqual(CHILD_KEYS)

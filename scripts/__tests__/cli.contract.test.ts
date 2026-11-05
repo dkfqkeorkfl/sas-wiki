@@ -29,6 +29,7 @@ import { feeds } from '../feeds.ts'
 // summary 는 P4 에서 `lib/summary-endpoint.mjs` 로 옮겼다 — `summary.mjs` 는 생성기 CLI 전용이 되고
 //   판정 경로가 렌더 툴체인을 정적 import 하지 않게 하려면 이 export 가 그 파일에 있으면 안 된다(D-A).
 import { summary } from '../lib/summaryEndpoint.ts'
+import type { SummaryDoc } from '../lib/payloads.ts'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
@@ -45,7 +46,16 @@ const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb' // dev/ 폴더 = draft
 
 // validate.cli.test.mjs:74 runCli 를 mirror + cwd 옵션. 절대 스크립트 경로라 cwd 는 기본값 파생을
 //   흔들지 못해야 한다(C6 가 이를 증명). SOURCE_DATE_EPOCH 는 결정성 관례(기존 CLI 테스트 동일).
-function runCli(script, args, { cwd, timeoutOverride = REAL_REPO_SPAWN_TIMEOUT } = {}) {
+interface CliOptions {
+  cwd?: string | undefined
+  timeoutOverride?: number | undefined
+}
+
+function runCli(
+  script: string,
+  args: readonly string[],
+  { cwd, timeoutOverride = REAL_REPO_SPAWN_TIMEOUT }: CliOptions = {},
+) {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd,
     encoding: 'utf8',
@@ -111,7 +121,7 @@ const REAL_REPO_SPAWN_TIMEOUT = 120_000
 const C4A_SUMMARY_TIMEOUT = 180_000
 
 // 생성한 tmp 는 전부 등록 후 afterAll 에서 일괄 정리(누수 0).
-const tmps = []
+const tmps: string[] = []
 function makeVault() {
   const vault = initVault()
   tmps.push(vault)
@@ -129,10 +139,10 @@ afterAll(() => cleanup(...tmps))
 //    RED 단계에서는 `if(!vault) throw` 존치 → exit1 → status 단언 실패. (docs.length>0 는 REPO_ROOT
 //       오파생까지 잡는다 — 단순 exit0 이 아니다.)
 const C1_CASES = [
-  { assert: (p) => expect(p.docs.length).toBeGreaterThan(0), args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
+  { assert: (p: unknown) => expect(p.docs.length).toBeGreaterThan(0), args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
   // ★ v3 P2 · D15(§4.5-③ arm 갱신) — `--count` 는 CLI 필수다. 안 실으면 이 arm 의 red 사유가
   //   「기본 vault 파생이 틀렸다」에서 「인자가 모자라다」로 조용히 바뀐다(규범 P).
-  { assert: (p) => expect(Array.isArray(p.items)).toBe(true), args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
+  { assert: (p: unknown) => expect(Array.isArray(p.items)).toBe(true), args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
   // wiki에는 기본 vault가 없어 이 arm의 대상 자체가 사라졌다. 정상 `--file` 호출은
   // `wiki.file-arg.test.mjs` C-1이 이어받는다.
 ]
@@ -147,7 +157,7 @@ describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략 (RED 단계 회귀 �
       const result = runCli(script, args, { cwd: REPO_ROOT })
 
       expect(result.status).toBe(0) // RED 단계 신호였던 단언. 아래 JSON.parse 전에 clean 실패했다.
-      const payload = JSON.parse(result.stdout)
+      const payload: unknown = JSON.parse(result.stdout)
       assert(payload)
     },
   )
@@ -164,7 +174,9 @@ describe('C2 — --vault override 존중 (🟢 회귀)', () => {
     const result = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
 
     expect(result.status).toBe(0)
-    expect(JSON.parse(result.stdout).docs.map((doc) => doc.id)).toContain(ID_A)
+    expect(JSON.parse(result.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id)).toContain(
+      ID_A,
+    )
   })
 })
 
@@ -180,13 +192,17 @@ describe('C3 — env 기본값(prod) 무변경 · draft 필터 (🟢 회귀)', (
 
     const prod = runCli(SUMMARY, ['--vault', vault]) // --env 생략 → parseArgs default 'prod'
     expect(prod.status).toBe(0)
-    const prodIds = JSON.parse(prod.stdout).docs.map((doc) => doc.id)
+    const prodIds: unknown = JSON.parse(prod.stdout).docs.map(
+      (doc: Pick<SummaryDoc, 'id'>) => doc.id,
+    )
     expect(prodIds).toContain(ID_A) // active 는 항상 보인다(비공허)
     expect(prodIds).not.toContain(ID_DRAFT) // draft 는 prod 에서 숨는다
 
     const dev = runCli(SUMMARY, ['--vault', vault, '--env', 'dev'])
     expect(dev.status).toBe(0)
-    expect(JSON.parse(dev.stdout).docs.map((doc) => doc.id)).toContain(ID_DRAFT)
+    expect(JSON.parse(dev.stdout).docs.map((doc: Pick<SummaryDoc, 'id'>) => doc.id)).toContain(
+      ID_DRAFT,
+    )
   })
 })
 
@@ -263,12 +279,14 @@ describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격�
   })
 
   it('summary(undefined, "dev") → throw', () => {
+    // @ts-expect-error 필수 vault를 생략했을 때의 거부 계약을 확인한다
     expect(() => summary(undefined, 'dev')).toThrow()
   })
 
   // `feeds`는 async이므로 동기 `toThrow()` 대신 `rejects.toThrow()`로 vault 기본값 미흡수를 확인한다.
   it('feeds(undefined, "dev") → reject', async () => {
     expect(typeof feeds).toBe('function')
+    // @ts-expect-error 필수 vault를 생략했을 때의 거부 계약을 확인한다
     await expect(feeds(undefined, 'dev')).rejects.toThrow()
   })
 
@@ -290,7 +308,7 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
       const inTmp = runCli(SUMMARY, ['--env', 'dev'], { cwd: tmpdir() })
 
       expect(inTmp.status).toBe(0) // RED 단계 신호였던 단언. 아래 parse 전에 clean 실패했다.
-      const tmpPayload = JSON.parse(inTmp.stdout)
+      const tmpPayload: unknown = JSON.parse(inTmp.stdout)
       expect(tmpPayload.docs.length).toBeGreaterThan(0)
       // cwd 만 다르고 대상 리포는 같아야 한다 → HEAD sourceCommit 이 동일.
       expect(tmpPayload.sourceCommit).toBe(JSON.parse(inRepo.stdout).sourceCommit)
@@ -302,7 +320,7 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
 //    RED 단계에서는 scripts.summary undefined · validate 에 `--vault .` 잔존.
 describe('T3 — package.json 사람용 스크립트 (RED 단계 회귀 가드)', () => {
   it('scripts.summary/feeds/wiki 는 node 직행 · validate 에 --vault 없음', () => {
-    const pkg = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
+    const pkg: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
 
     expect(pkg.scripts.summary).toBe('node scripts/summary.ts')
     // ★ v3 P2 · D15 — `--count` 가 필수 인자가 됐다(§4.5-⑤ flip). 사람용 스크립트도 그것을 실어야
