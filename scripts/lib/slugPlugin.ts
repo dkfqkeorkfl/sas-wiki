@@ -1,6 +1,9 @@
 import { toString } from 'hast-util-to-string'
 import { visit } from 'unist-util-visit'
 
+import type { Root } from 'hast'
+import type { Transformer } from 'unified'
+
 import { slugifyHeading, withDedupSuffix } from './parse.ts'
 
 /**
@@ -10,9 +13,9 @@ import { slugifyHeading, withDedupSuffix } from './parse.ts'
  *
  * dedup 카운터(`used`)는 문서마다 새로 초기화한다 — 누수 시 문서 간 앵커가 오염된다.
  */
-export function rehypeSlugSas() {
+export function rehypeSlugSas(): Transformer<Root> {
   return (tree) => {
-    const used = new Map()
+    const used = new Map<string, number>()
     visit(tree, 'element', (node) => {
       if (/^h[1-6]$/.test(node.tagName)) {
         node.properties = node.properties || {}

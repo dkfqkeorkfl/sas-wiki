@@ -13,6 +13,13 @@ import { fileURLToPath } from 'node:url'
 
 import { loadSchema, validateItem } from './schemaValidator.ts'
 
+export interface IgnoreEntry {
+  id: string
+  when: string
+  reason?: string | undefined
+  by?: string | undefined
+}
+
 /** 생산 JSON Schema 디렉토리 — 이 모듈은 scripts/lib/ 이므로 상위 scripts/schema. */
 const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schema')
 
@@ -35,7 +42,7 @@ export const IGNORE_FEEDS_FILE = 'ignore-feeds.json'
  * 서빙 쪽만 **스키마 검증을 건너뛰었다** — 같은 파일을 한쪽은 신뢰하고 한쪽은 안 하는 상태였다. 이
  * 모듈 헤더가 금지하는 "두 번째 필터 경로" 가 바로 그것이라 로드까지 여기로 모은다.
  */
-export function loadIgnoreFeeds(vaultDir, schemaDir = SCHEMA_DIR) {
+export function loadIgnoreFeeds(vaultDir: string, schemaDir = SCHEMA_DIR): IgnoreEntry[] {
   return loadIgnoreFeedsAt(path.join(vaultDir, IGNORE_FEEDS_FILE), schemaDir)
 }
 
@@ -54,14 +61,13 @@ export function loadIgnoreFeeds(vaultDir, schemaDir = SCHEMA_DIR) {
  * **부재 = `[]`(fail-open)** — 목록 부재는 "억제 없음" 이지 "전량 억제" 가 아니다. **존재하되 스키마
  * 위반 = throw(fail-loud)** — 신뢰 못 할 억제 목록은 조용히 무시하지 않는다(malformed JSON 도 throw).
  *
- * @param {string} ignorePath 억제 목록 파일 경로(절대경로 권장 — 호출부가 해석해 넘긴다)
- * @param {string} [schemaDir]
+ * @param ignorePath 억제 목록 파일 경로(절대경로 권장 — 호출부가 해석해 넘긴다)
  */
-export function loadIgnoreFeedsAt(ignorePath, schemaDir = SCHEMA_DIR) {
-  let entries
+export function loadIgnoreFeedsAt(ignorePath: string, schemaDir = SCHEMA_DIR): IgnoreEntry[] {
+  let entries: unknown
   try {
     entries = JSON.parse(fs.readFileSync(ignorePath, 'utf8'))
-  } catch (error) {
+  } catch (error: unknown) {
     if (error.code === 'ENOENT') return []
     throw new Error(`${ignorePath}: ${error.message}`, { cause: error })
   }
@@ -87,12 +93,14 @@ export function loadIgnoreFeedsAt(ignorePath, schemaDir = SCHEMA_DIR) {
  * (입력의 subsequence)하므로 페이지네이션과 직교한다: `ignore 후 slice` == `slice-after-ignore`.
  * 억제 목록은 id 만 읽는다(`when`·`reason` 은 감사 메타). 존재하지 않는 id 는 무해한 no-op 이다.
  *
- * @template {{ id: string }} T
- * @param {T[]} items FeedItem[] (id = feed 커밋해시 12hex)
- * @param {{ id: string }[]} entries tombstone 엔트리
- * @returns {T[]} 억제 id 를 제외한 신규 배열
+ * @param items FeedItem[] (id = feed 커밋해시 12hex)
+ * @param entries tombstone 엔트리
+ * @returns 억제 id 를 제외한 신규 배열
  */
-export function applyIgnoreFeeds(items, entries) {
+export function applyIgnoreFeeds<T extends Pick<IgnoreEntry, 'id'>>(
+  items: readonly T[],
+  entries: readonly Pick<IgnoreEntry, 'id'>[],
+): T[] {
   const ignore = new Set(entries.map((entry) => entry.id))
   return items.filter((item) => !ignore.has(item.id))
 }
@@ -104,10 +112,13 @@ export function applyIgnoreFeeds(items, entries) {
  * 영구성을 위배해 억제를 몰래 해제할 수 있어 금지한다(관행). 존재하지 않는 id 억제는 무해(no-op)
  * 하되 오타·drift 신호이므로 경고로 노출한다(RFC 6721 security: 미출현 id 억제 무시 권고와 정합).
  *
- * @param {{ id: string }[]} entries 억제 목록
- * @param {Set<string>} allFeedIds 억제 전 전체 feed id 집합(pruned feed 포함 — 오판 방지)
- * @returns {{ id: string }[]} stale 엔트리(원본의 부분집합 — 별도 배열, 제자리 변형 아님)
+ * @param entries 억제 목록
+ * @param allFeedIds 억제 전 전체 feed id 집합(pruned feed 포함 — 오판 방지)
+ * @returns stale 엔트리(원본의 부분집합 — 별도 배열, 제자리 변형 아님)
  */
-export function reportIgnoreHygiene(entries, allFeedIds) {
+export function reportIgnoreHygiene<T extends Pick<IgnoreEntry, 'id'>>(
+  entries: readonly T[],
+  allFeedIds: ReadonlySet<string>,
+): T[] {
   return entries.filter((entry) => !allFeedIds.has(entry.id))
 }

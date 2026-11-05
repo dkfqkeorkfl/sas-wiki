@@ -1,5 +1,16 @@
 import { findAndReplace } from 'mdast-util-find-and-replace'
 
+import type { Properties } from 'hast'
+import type { Root as MdastRoot } from 'mdast'
+import type { Transformer } from 'unified'
+
+export interface WikiLinkTarget {
+  path: string
+  exists: boolean
+}
+
+export type ResolveWikiLink = (target: string, anchor: string | undefined) => WikiLinkTarget
+
 /**
  * `[[target#anchor|display]]` 위키링크 문법(모든 절 선택적)을 mdast link 노드로 치환하는
  * 자체 remark 플러그인. 코드스팬의 내용은 텍스트 노드가 아니라 inlineCode 노드이므로 `[[..]]` 가
@@ -14,17 +25,22 @@ import { findAndReplace } from 'mdast-util-find-and-replace'
  */
 const WIKILINK_RE = /\[\[([^\]#|]{1,300})?(?:#([^\]|]{1,300}))?(?:\|([^\]]{1,300}))?\]\]/g
 
-function hrefOf(path, anchor) {
+function hrefOf(path: string, anchor: string | undefined) {
   const base = `#/wiki/${encodeURIComponent(path)}`
   return anchor ? `${base}@${encodeURIComponent(anchor)}` : base
 }
 
-export function remarkWikiLink(resolve) {
+export function remarkWikiLink(resolve: ResolveWikiLink): Transformer<MdastRoot> {
   return (tree) => {
     findAndReplace(tree, [
       [
         WIKILINK_RE,
-        (_full, targetRaw, anchorRaw, displayRaw) => {
+        (
+          _full: string,
+          targetRaw: string | undefined,
+          anchorRaw: string | undefined,
+          displayRaw: string | undefined,
+        ) => {
           const target = (targetRaw || '').trim()
           const anchor = (anchorRaw || '').trim() || undefined
           const display = (displayRaw || '').trim() || undefined
@@ -34,7 +50,7 @@ export function remarkWikiLink(resolve) {
           const label =
             display ?? (target || undefined) ?? (anchor ? `#${anchor}` : undefined) ?? path
 
-          const hProperties = {
+          const hProperties: Properties = {
             className: exists ? ['wiki-link'] : ['wiki-link', 'wiki-link-dead'],
             dataPath: path,
           }

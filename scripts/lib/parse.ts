@@ -1,9 +1,53 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function parseFrontmatterYaml(yamlText, filePath = '') {
+export interface Frontmatter {
+  [field: string]: unknown
+  draft?: unknown
+  id?: unknown
+}
+
+export interface ParsedMarkdown {
+  body: string
+  bodyLineOffset: number
+  filePath: string
+  frontmatter: Frontmatter
+  raw: string
+}
+
+export interface DocumentPath {
+  breadcrumb: string[]
+  path: string
+}
+
+export interface Heading {
+  anchor: string
+  level: number
+  text: string
+}
+
+export interface HeadingWithLine extends Heading {
+  line: number
+}
+
+export interface Wikilink {
+  anchorRaw: string | undefined
+  display: string | undefined
+  raw: string
+  targetRaw: string
+}
+
+interface FrontmatterFieldLine {
+  blockStart: number
+  end: number
+  eol: string
+  match: RegExpExecArray | null
+  start: number
+}
+
+export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatter {
   const lines = yamlText.split(/\r?\n/)
-  const result = {}
+  const result: Frontmatter = {}
   let i = 0
 
   while (i < lines.length) {
@@ -30,7 +74,7 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
       continue
     }
 
-    const blockLines = []
+    const blockLines: string[] = []
     while (i < lines.length) {
       const next = lines[i]
       if (next.trim() === '') {
@@ -56,7 +100,7 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
       continue
     }
 
-    const nested = {}
+    const nested: Frontmatter = {}
     for (const nestedLine of blockLines) {
       const idx = nestedLine.indexOf(':')
       if (idx === -1) continue
@@ -82,11 +126,11 @@ export function parseFrontmatterYaml(yamlText, filePath = '') {
  * 호출부가 깨진 한 시점 때문에 멈추지 않게 하기 위해서다.
  * 한 줄짜리 스칼라 필드 전용이다 — 들여쓴 하위 블록은 보지 않는다.
  *
- * @param {string} markdown frontmatter 를 포함한 문서 전체 텍스트
- * @param {RegExp} pattern 필드 줄 하나에 맞고 캡처 그룹 1 이 콜론 뒤 원시 값인 비전역 정규식
- * @returns {unknown} 해석된 값. frontmatter 가 없거나 해석되지 않거나 필드 줄이 없으면 `undefined`
+ * @param markdown frontmatter 를 포함한 문서 전체 텍스트
+ * @param pattern 필드 줄 하나에 맞고 캡처 그룹 1 이 콜론 뒤 원시 값인 비전역 정규식
+ * @returns 해석된 값. frontmatter 가 없거나 해석되지 않거나 필드 줄이 없으면 `undefined`
  */
-export function extractFrontmatterField(markdown, pattern) {
+export function extractFrontmatterField(markdown: string, pattern: RegExp): unknown {
   const target = findFieldLine(markdown, pattern)
   return target?.match ? parseScalar(target.match[1]) : undefined
 }
@@ -94,18 +138,17 @@ export function extractFrontmatterField(markdown, pattern) {
 /**
  * frontmatter 블록이 있고 `parseFrontmatterYaml` 로 해석되는가 — 검증기가 문서로 인정하는 frontmatter 인가.
  */
-export function hasReadableFrontmatter(markdown) {
+export function hasReadableFrontmatter(markdown: string): boolean {
   return findFieldLine(markdown, /(?!)/u) !== null
 }
 
 /**
  * `extractFrontmatterField` 가 읽는 필드 줄의 번호(1 부터). git 처럼 `\n` 만 줄 끝으로 센다.
  *
- * @param {string} markdown
- * @param {RegExp} pattern `extractFrontmatterField` 와 같은 규약의 필드 줄 정규식
- * @returns {number | undefined} 필드 줄이 없거나 frontmatter 가 없거나 해석되지 않으면 `undefined`
+ * @param pattern `extractFrontmatterField` 와 같은 규약의 필드 줄 정규식
+ * @returns 필드 줄이 없거나 frontmatter 가 없거나 해석되지 않으면 `undefined`
  */
-export function findFrontmatterFieldLine(markdown, pattern) {
+export function findFrontmatterFieldLine(markdown: string, pattern: RegExp): number | undefined {
   const target = findFieldLine(markdown, pattern)
   if (!target?.match) return undefined
   return markdown.slice(0, target.start).split('\n').length
@@ -117,12 +160,15 @@ export function findFrontmatterFieldLine(markdown, pattern) {
  *
  * 필드가 반복되면 `extractFrontmatterField` 가 읽는 마지막 줄을 바꾼다 — 쓴 값이 곧 읽히는 값이다.
  *
- * @param {string} markdown
- * @param {RegExp} pattern `extractFrontmatterField` 와 같은 규약의 필드 줄 정규식
- * @param {string} line 넣을 줄(줄끝 제외)
- * @returns {string | null} 바뀐 문서. frontmatter 가 없거나 해석되지 않으면 `null`
+ * @param pattern `extractFrontmatterField` 와 같은 규약의 필드 줄 정규식
+ * @param line 넣을 줄(줄끝 제외)
+ * @returns 바뀐 문서. frontmatter 가 없거나 해석되지 않으면 `null`
  */
-export function upsertFrontmatterField(markdown, pattern, line) {
+export function upsertFrontmatterField(
+  markdown: string,
+  pattern: RegExp,
+  line: string,
+): string | null {
   const target = findFieldLine(markdown, pattern)
   if (target === null) return null
   if (target.match) {
@@ -133,7 +179,7 @@ export function upsertFrontmatterField(markdown, pattern, line) {
   )
 }
 
-export function slugifyHeading(text) {
+export function slugifyHeading(text: unknown): string {
   return String(text)
     .trim()
     .toLowerCase()
@@ -143,7 +189,7 @@ export function slugifyHeading(text) {
     .replaceAll(/^-|-$/g, '')
 }
 
-export function withDedupSuffix(baseSlug, usedCount) {
+export function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
   const n = usedCount.get(baseSlug) || 0
   usedCount.set(baseSlug, n + 1)
   return n === 0 ? baseSlug : `${baseSlug}-${n + 1}`
@@ -151,10 +197,10 @@ export function withDedupSuffix(baseSlug, usedCount) {
 
 const WIKILINK_RE = /\[\[([^\]|#]+)?(#([^\]|]+))?(\|([^\]]+))?\]\]/g
 
-export function collectMarkdownFilesRecursive(dir) {
+export function collectMarkdownFilesRecursive(dir: string): string[] {
   if (!fs.existsSync(dir)) return []
-  const out = []
-  function walk(currentDir) {
+  const out: string[] = []
+  function walk(currentDir: string): void {
     for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
       const full = path.join(currentDir, entry.name)
       if (entry.isDirectory()) walk(full)
@@ -172,14 +218,14 @@ export function collectMarkdownFilesRecursive(dir) {
  * 계약에 문자열 `path` 필드는 없다 — 경로가 필요하면 이 유도식을 쓴다.
  * 폴더 크럼(표시용)은 `breadcrumb.slice(0, -1)` 이다.
  */
-export function derivePathAndBreadcrumb(filePath, wikiDir) {
+export function derivePathAndBreadcrumb(filePath: string, wikiDir: string): DocumentPath {
   const relWithExt = path.relative(wikiDir, filePath).split(path.sep).join('/')
   const rel = relWithExt.replace(/\.md$/, '')
   return { breadcrumb: rel.split('/'), path: rel }
 }
 
-export function extractBlockIds(body, filePath = '') {
-  const ids = new Set()
+export function extractBlockIds(body: string, filePath = ''): Set<string> {
+  const ids = new Set<string>()
   const re = /\^([a-zA-Z0-9-]+)\s*$/gm
   let match
   while ((match = re.exec(body)) !== null) {
@@ -189,8 +235,8 @@ export function extractBlockIds(body, filePath = '') {
   return ids
 }
 
-export function extractFootnoteDefs(body) {
-  const defs = {}
+export function extractFootnoteDefs(body: string): Record<string, string> {
+  const defs: Record<string, string> = {}
   const re = /^\[\^([^\]]+)\]:\s*(.+)$/gm
   let match
   while ((match = re.exec(body)) !== null) {
@@ -199,13 +245,13 @@ export function extractFootnoteDefs(body) {
   return defs
 }
 
-export function extractHeadings(body) {
+export function extractHeadings(body: string): Heading[] {
   return extractHeadingsWithLines(body).map(({ anchor, level, text }) => ({ anchor, level, text }))
 }
 
-export function extractHeadingsWithLines(body) {
-  const headings = []
-  const usedSlugCounts = new Map()
+export function extractHeadingsWithLines(body: string): HeadingWithLine[] {
+  const headings: HeadingWithLine[] = []
+  const usedSlugCounts = new Map<string, number>()
   for (const [idx, line] of body.split(/\r?\n/).entries()) {
     const match = line.match(/^(#{1,6})\s+(.+)$/)
     if (!match) continue
@@ -217,8 +263,8 @@ export function extractHeadingsWithLines(body) {
   return headings
 }
 
-export function extractWikilinks(body) {
-  const links = []
+export function extractWikilinks(body: string): Wikilink[] {
+  const links: Wikilink[] = []
   let match
   WIKILINK_RE.lastIndex = 0
   while ((match = WIKILINK_RE.exec(body)) !== null) {
@@ -232,7 +278,7 @@ export function extractWikilinks(body) {
   return links
 }
 
-export function parseMarkdownFile(filePath) {
+export function parseMarkdownFile(filePath: string): ParsedMarkdown | null {
   const raw = fs.readFileSync(filePath, 'utf8')
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
   if (!match) return null
@@ -261,11 +307,10 @@ const FRONTMATTER_BLOCK_RE = /^---(\r?\n)([\s\S]*?)\r?\n---/u
 /**
  * frontmatter 블록 안에서 `pattern` 에 맞는 마지막 줄의 위치.
  *
- * @returns {null | { blockStart: number, eol: string, match: RegExpExecArray | null,
- *   start: number, end: number }} 블록이 없거나 해석되지 않으면 null. 맞는 줄이 없으면 `match` 가
+ * @returns 블록이 없거나 해석되지 않으면 null. 맞는 줄이 없으면 `match` 가
  *   null 이다.
  */
-function findFieldLine(markdown, pattern) {
+function findFieldLine(markdown: string, pattern: RegExp) {
   const block = FRONTMATTER_BLOCK_RE.exec(markdown)
   if (!block) return null
   const [, eol, yamlText] = block
@@ -275,7 +320,13 @@ function findFieldLine(markdown, pattern) {
     return null
   }
   const blockStart = '---'.length + eol.length
-  let found = { blockStart, end: blockStart, eol, match: null, start: blockStart }
+  let found: FrontmatterFieldLine = {
+    blockStart,
+    end: blockStart,
+    eol,
+    match: null,
+    start: blockStart,
+  }
   let offset = blockStart
   for (const rawLine of yamlText.split('\n')) {
     const text = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
@@ -288,7 +339,7 @@ function findFieldLine(markdown, pattern) {
 
 // 일반 대입(`obj[key] = value`)은 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다.
 // 정의 연산으로 자기 데이터 프로퍼티를 만들고, 같은 키가 다시 오면 뒤의 값으로 덮어쓴다.
-function setOwnField(target, key, value) {
+function setOwnField(target: Frontmatter, key: string, value: unknown) {
   Object.defineProperty(target, key, {
     configurable: true,
     enumerable: true,
@@ -297,12 +348,12 @@ function setOwnField(target, key, value) {
   })
 }
 
-function indentOf(line) {
+function indentOf(line: string) {
   const match = line.match(/^(\s*)/)
   return match ? match[1].length : 0
 }
 
-function parseScalar(raw) {
+function parseScalar(raw: string): unknown {
   const v = raw.trim()
   if (v === '') return null
   if (v === 'null' || v === '~') return null

@@ -8,6 +8,8 @@ import { sanitizeSchema } from './sanitizeSchema.ts'
 import { rehypeSlugSas } from './slugPlugin.ts'
 import { remarkWikiLink } from './wikilinkPlugin.ts'
 
+import type { ResolveWikiLink } from './wikilinkPlugin.ts'
+
 /**
  * 본문 마크다운 → 위생 처리된 HTML 문자열. 표준 unified(remark/rehype) 파이프라인이다:
  *
@@ -18,7 +20,7 @@ import { remarkWikiLink } from './wikilinkPlugin.ts'
  * footnote-ref(`[^x]`)·block-id(`^id`) 는 렌더하지 않는다(commonmark 리터럴로 남김) — 추출
  * 경로(extractFootnoteDefs·extractBlockIds)는 별도로 존치한다(tdd §2 확정).
  */
-export function renderMarkdownToHtml(body, resolve) {
+export function renderMarkdownToHtml(body: string, resolve: ResolveWikiLink): string {
   const file = unified()
     .use(remarkParse)
     .use(remarkWikiLink, resolve)
