@@ -121,7 +121,7 @@ export interface GitBlameRecord {
   sha: string
 }
 
-function isGitFailure(error: unknown): error is Error & Partial<GitFailure> {
+function isGitFailure(error: unknown): error is GitFailure {
   return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
@@ -236,11 +236,7 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
   const promisor = promisors.split(/\r?\n/).find((line) => line.endsWith(' true'))
   const partialFilter =
     primaryFilter === ''
-      ? filter === undefined || filter === ''
-        ? promisor
-          ? `${promisor.slice(0, -5)}=true`
-          : ''
-        : filter
+      ? (filter ?? (promisor ? `${promisor.slice(0, -5)}=true` : ''))
       : primaryFilter
   return { partialFilter, shallow }
 }
@@ -913,7 +909,9 @@ function isBenignConfigMiss(args: readonly string[], error: unknown) {
  */
 function isEmptyHistory(error: unknown) {
   const failure = isGitFailure(error) ? error : undefined
-  const text = `${failure?.message ?? ''}\n${typeof failure?.stderr === 'string' ? failure.stderr : ''}`
+  const message = typeof failure?.message === 'string' ? failure.message : ''
+  const stderr = typeof failure?.stderr === 'string' ? failure.stderr : ''
+  const text = `${message}\n${stderr}`
   return /does not have any commits yet|unknown revision|bad revision/iu.test(text)
 }
 
