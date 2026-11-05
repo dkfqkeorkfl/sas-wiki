@@ -18,14 +18,19 @@
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
+import { isPlainObject } from '../schemaValidator.ts'
 
 import type { RunGitText } from '../git.ts'
-import type { SummaryDoc } from '../payloads.ts'
+import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
 
 interface GitLogOptions {
   created?: string | undefined
   file: string
   updated?: string | undefined
+}
+
+function assertActiveDoc(doc: SummaryDoc | undefined): asserts doc is ActiveDoc {
+  if (doc === undefined || !('excerpt' in doc)) throw new Error('활성 문서를 찾지 못했습니다')
 }
 
 const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
@@ -129,7 +134,9 @@ const WORLD_RUNNER = makeRunner({
 })
 
 function docOf(docs: readonly SummaryDoc[], relPath: string) {
-  return docs.find((doc) => doc.breadcrumb.join('/') === relPath)
+  const doc = docs.find((doc) => doc.breadcrumb.join('/') === relPath)
+  if (doc === undefined) throw new Error(`문서를 찾지 못했습니다: ${relPath}`)
+  return doc
 }
 
 /** 본문 하나짜리 문서를 파생해 excerpt 만 뽑는다. */
@@ -138,7 +145,9 @@ function excerptOf(body: string) {
     [aParsedDoc({ body, relPath: 'tech/HBM' })],
     makeRunner({ 'tech/HBM': aLog(HBM_SHA, { file: 'wiki/tech/HBM.md' }) }),
   )
-  return docs[0].excerpt
+  const [doc] = docs
+  assertActiveDoc(doc)
+  return doc.excerpt
 }
 
 describe('derive — summary docs 필드 집합', () => {
@@ -173,6 +182,7 @@ describe('derive — summary docs 필드 집합', () => {
   it('id 는 frontmatter UUIDv7 이고 created/updated 는 git 에서 파생된다', () => {
     const { docs } = deriveForTest(WORLD, WORLD_RUNNER)
     const samsung = docOf(docs, 'company/삼성전자')
+    assertActiveDoc(samsung)
 
     expect(samsung.id).toBe(SAMSUNG_ID)
     expect(samsung.created).toBe('2026-01-01T00:00:00Z')
@@ -182,6 +192,7 @@ describe('derive — summary docs 필드 집합', () => {
   it('bodies 는 active 문서의 본문 레코드다(buildBody 입력 · disable 부재)', () => {
     const { bodies } = deriveForTest(WORLD, WORLD_RUNNER)
     const samsung = bodies.find((body) => body.breadcrumb.join('/') === 'company/삼성전자')
+    if (samsung === undefined) throw new Error('본문을 찾지 못했습니다: company/삼성전자')
 
     expect(Object.keys(samsung).toSorted()).toEqual([
       'breadcrumb',
@@ -201,11 +212,14 @@ describe('derive — tree (루트 래퍼 없음 · path 누적 경로 · 문서�
   it('최상위가 배열이고 노드는 { path, docs: id[], children } 이다', () => {
     const { tree } = deriveForTest(WORLD, WORLD_RUNNER)
     const company = tree.find((node) => node.path === 'company')
+    if (company === undefined) throw new Error('폴더를 찾지 못했습니다: company')
 
     expect(Object.keys(company).toSorted()).toEqual(['children', 'docs', 'path'])
     expect(company.docs).toEqual([SAMSUNG_ID]) // 문자열 id 배열
-    expect(company.children[0].path).toBe('company/자회사') // 누적 경로
-    expect(company.children[0].docs).toEqual([SUB_ID])
+    const [subsidiary] = company.children
+    if (subsidiary === undefined) throw new Error('자회사 폴더가 없습니다')
+    expect(subsidiary.path).toBe('company/자회사') // 누적 경로
+    expect(subsidiary.docs).toEqual([SUB_ID])
   })
 
   it('disable 만 있는 폴더는 노드 자체가 생기지 않는다', () => {
@@ -251,11 +265,9 @@ describe('derive — tree (루트 래퍼 없음 · path 누적 경로 · 문서�
       }),
     )
 
-    expect(tree.find((node) => node.path === 'company').docs).toEqual([
-      SK_HYNIX_ID,
-      TSMC_ID,
-      SAMSUNG_ID,
-    ])
+    const company = tree.find((node) => node.path === 'company')
+    if (company === undefined) throw new Error('폴더를 찾지 못했습니다: company')
+    expect(company.docs).toEqual([SK_HYNIX_ID, TSMC_ID, SAMSUNG_ID])
   })
 
   it('최상위와 재귀 폴더는 자기 세그먼트 기준으로 영문 시작 폴더를 먼저 정렬한다', () => {
@@ -312,10 +324,9 @@ describe('derive — tree (루트 래퍼 없음 · path 누적 경로 · 문서�
     )
 
     expect(tree.map((node) => node.path)).toEqual(['AI', '가나다', '분야'])
-    expect(tree.find((node) => node.path === '분야').children.map((node) => node.path)).toEqual([
-      '분야/AI',
-      '분야/반도체',
-    ])
+    const field = tree.find((node) => node.path === '분야')
+    if (field === undefined) throw new Error('폴더를 찾지 못했습니다: 분야')
+    expect(field.children.map((node) => node.path)).toEqual(['분야/AI', '분야/반도체'])
   })
 })
 
@@ -323,7 +334,9 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
   it('active 문서만 역색인하고 feed 배열은 없다', () => {
     const { tags } = deriveForTest(WORLD, WORLD_RUNNER)
 
-    expect(tags['반도체'].toSorted()).toEqual([SAMSUNG_ID, SUB_ID].toSorted())
+    const semiconductorDocs = tags['반도체']
+    if (semiconductorDocs === undefined) throw new Error('태그를 찾지 못했습니다: 반도체')
+    expect(semiconductorDocs.toSorted()).toEqual([SAMSUNG_ID, SUB_ID].toSorted())
     expect(tags['메모리']).toEqual([HBM_ID])
     expect('임시' in tags).toBe(false) // disable 문서의 태그는 키가 생기지 않는다
   })
@@ -348,6 +361,7 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
 
     // eslint-disable-next-line unicorn/prefer-structured-clone -- JSON 직렬화 경계에서 배송되는 키를 검증한다.
     const payloadTags: unknown = JSON.parse(JSON.stringify(tags))
+    if (!isPlainObject(payloadTags)) throw new Error('직렬화한 태그가 객체가 아닙니다')
 
     expect(payloadTags.__proto__).toEqual([HBM_ID])
     expect(payloadTags.constructor).toEqual([HBM_ID])
@@ -419,8 +433,11 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
     // 하한(MIN_BUDGET_MS)은 12K 측정치가 너무 작을 때 잡음이 비율을 흔드는 것을 막는다.
     const MIN_BUDGET_MS = 100
     const LINEAR_RATIO_LIMIT = 6
-    const median = (values: readonly number[]) =>
-      values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+    const median = (values: readonly number[]) => {
+      const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+      if (value === undefined) throw new Error('중앙값을 구할 값이 없습니다')
+      return value
+    }
     const measure = (input: string) => {
       const samples = Array.from({ length: 3 }, () => {
         const start = performance.now()

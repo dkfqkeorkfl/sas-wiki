@@ -18,7 +18,8 @@ function document(relPath: string, extra: Frontmatter = {}) {
 function generate(docs: Parameters<typeof derive>[0]) {
   return derive(
     docs,
-    (args) => [`${'a'.repeat(40)}\t2026-08-28T00:00:00Z`, '', `A\t${args.at(-1)}`].join('\n'),
+    (args) =>
+      [`${'a'.repeat(40)}\t2026-08-28T00:00:00Z`, '', `A\t${String(args.at(-1))}`].join('\n'),
     { wikiPrefix: 'wiki/' },
   )
 }
@@ -48,13 +49,17 @@ describe('파일명이 표시 제목의 유일한 출처다', () => {
         title: '옛 제목',
       }),
     ])
-    expect(docs[0].title).toBe('28. 원화 강세')
+    const [doc] = docs
+    if (doc === undefined) throw new Error('파생 문서가 없습니다')
+    expect(doc.title).toBe('28. 원화 강세')
   })
 
   it.each(['삼성전자', 'AI사업과-우주개발', 'v2.0 분석'])(
     '파일명 %s의 공백·하이픈·마침표를 보존한다',
     (name) => {
-      expect(generate([document(`concept/${name}`)]).docs[0].title).toBe(name)
+      const [doc] = generate([document(`concept/${name}`)]).docs
+      if (doc === undefined) throw new Error('파생 문서가 없습니다')
+      expect(doc.title).toBe(name)
     },
   )
 
@@ -64,6 +69,10 @@ describe('파일명이 표시 제목의 유일한 출처다', () => {
       id: '0192a000-0000-7000-8000-0000000000bb',
     })
     const { tree } = generate([later, earlier])
-    expect(tree[0].children[0].docs).toEqual([earlier.frontmatter.id, later.frontmatter.id])
+    const [report] = tree
+    if (report === undefined) throw new Error('최상위 폴더가 없습니다')
+    const [month] = report.children
+    if (month === undefined) throw new Error('월별 폴더가 없습니다')
+    expect(month.docs).toEqual([earlier.frontmatter.id, later.frontmatter.id])
   })
 })

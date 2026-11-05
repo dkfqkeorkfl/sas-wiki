@@ -8,18 +8,15 @@
 //   같은 계약(shape·draft 필터·build.mjs 산출 회귀 0)을 `parseVault(...).wire` 좌표로 옮긴 것이다 —
 //   단언 **내용은 무변경**이다.
 import { describe, expect, it } from 'vitest'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 
 import type { Env } from '../cliEnv.ts'
 import type { SummaryDoc } from '../payloads.ts'
 
-const { parseVault } = await import(new URL('../parseVault.ts', import.meta.url).href)
+const { parseVault } = await import('../parseVault.ts')
 const { runSummaryGenerator } = await import('../generator.ts')
 
-const SCHEMA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'schema')
 const wireOf = (vault: string, env: Env) => parseVault(vault, env).wire
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -94,8 +91,10 @@ describe('parseVault(...).wire — build.mjs 산출 회귀 0 (WP3 🟡CARRIED ·
       //   비교한다. `wire.docs` 는 derive.mjs 가 이미 summary 계약 키(ACTIVE_DOC_KEYS)와 동일한
       //   10키로 낸다(disable 스텁은 4키로 동일) — 두 경로가 같은 파싱 엔진을 공유하면 완전히
       //   같아야 한다.
-      const byId = (a: Pick<Partial<SummaryDoc>, 'id'>, b: Pick<Partial<SummaryDoc>, 'id'>) =>
-        a.id.localeCompare(b.id)
+      const byId = (a: Pick<Partial<SummaryDoc>, 'id'>, b: Pick<Partial<SummaryDoc>, 'id'>) => {
+        if (a.id === undefined || b.id === undefined) throw new Error('비교할 문서 id가 없습니다')
+        return a.id.localeCompare(b.id)
+      }
       const wireDocs = wireOf(vault, 'dev').docs.toSorted(byId)
       // `out` 은 buildContent() 가 받지 않는 옵션이다(죽은 픽스처였다 — makeOut() 을 걷어냈다).
       const built = await runSummaryGenerator({ env: 'dev', vault })

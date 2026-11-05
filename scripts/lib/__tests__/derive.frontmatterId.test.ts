@@ -15,6 +15,11 @@ import { derive } from '../derive.ts'
 
 import type { RunGitText } from '../git.ts'
 import type { Frontmatter } from '../parse.ts'
+import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
+
+function assertActiveDoc(doc: SummaryDoc | undefined): asserts doc is ActiveDoc {
+  if (doc === undefined || !('excerpt' in doc)) throw new Error('활성 문서를 찾지 못했습니다')
+}
 
 const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
   derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
@@ -64,7 +69,9 @@ describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파�
 
     const { docs } = deriveForTest([aParsedDoc('tech/HBM', { id: UUIDV7_A })], runner)
 
-    expect(docs[0].id).toBe(UUIDV7_A)
+    const [doc] = docs
+    if (doc === undefined) throw new Error('파생 문서가 없습니다')
+    expect(doc.id).toBe(UUIDV7_A)
   })
 
   it('created·updated 는 여전히 fakeGit dates 에서 온다(이력 메타는 파생 유지)', () => {
@@ -72,8 +79,10 @@ describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파�
 
     const { docs } = deriveForTest([aParsedDoc('tech/HBM', { id: UUIDV7_A })], runner)
 
-    expect(docs[0].created).toBe(CREATED)
-    expect(docs[0].updated).toBe(UPDATED)
+    const [doc] = docs
+    assertActiveDoc(doc)
+    expect(doc.created).toBe(CREATED)
+    expect(doc.updated).toBe(UPDATED)
   })
 
   it('disable 스텁도 frontmatter UUIDv7 id 를 그대로 싣는다', () => {
@@ -84,6 +93,8 @@ describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파�
       runner,
     )
 
-    expect(docs[0].id).toBe(UUIDV7_A)
+    const [doc] = docs
+    if (doc === undefined) throw new Error('파생 문서가 없습니다')
+    expect(doc.id).toBe(UUIDV7_A)
   })
 })

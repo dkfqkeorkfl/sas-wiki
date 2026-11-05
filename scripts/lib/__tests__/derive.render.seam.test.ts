@@ -16,10 +16,15 @@ import { describe, expect, it } from 'vitest'
 import { derive } from '../derive.ts'
 
 import type { RunGitText } from '../git.ts'
+import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
 
 interface ParsedDocPatch extends Partial<Parameters<typeof derive>[0][number]> {
   id: string
   relPath: string
+}
+
+function assertActiveDoc(doc: SummaryDoc | undefined): asserts doc is ActiveDoc {
+  if (doc === undefined || !('excerpt' in doc)) throw new Error('활성 문서를 찾지 못했습니다')
 }
 
 const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
@@ -60,7 +65,6 @@ function aParsedDoc(patch: ParsedDocPatch) {
     breadcrumb: relPath.split('/'),
     filePath: `/tmp/wiki/${relPath}.md`,
     frontmatter: { id: patch.id, status: 'active', tags: [], title: relPath, type: 'concept' },
-    relPath,
     ...patch,
   }
 }
@@ -82,7 +86,9 @@ const RUNNER = makeRunner({
 
 function bodyOf(rel: string) {
   const { bodies } = deriveForTest(WORLD, RUNNER)
-  return bodies.find((body) => body.breadcrumb.join('/') === rel)
+  const body = bodies.find((body) => body.breadcrumb.join('/') === rel)
+  if (body === undefined) throw new Error(`본문을 찾지 못했습니다: ${rel}`)
+  return body
 }
 
 describe('derive render seam — bodies[].html 계약 보존 (회귀 앵커)', () => {
@@ -105,6 +111,8 @@ describe('derive render seam — bodies[].html 계약 보존 (회귀 앵커)', (
     const { bodies, docs } = deriveForTest(WORLD, RUNNER)
     const body = bodies.find((b) => b.breadcrumb.join('/') === 'note')
     const doc = docs.find((d) => d.breadcrumb.join('/') === 'note')
+    if (body === undefined) throw new Error('본문을 찾지 못했습니다: note')
+    assertActiveDoc(doc)
 
     expect(body.headings.map((heading) => heading.anchor)).toEqual(['개요'])
     expect(doc.excerpt).toContain('HBM 참고')

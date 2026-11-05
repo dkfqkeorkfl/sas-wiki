@@ -40,9 +40,14 @@ import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
 import { callableArity } from '../../test-utils/sourceSyntax.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 
+import type { ActiveDoc, SummaryDoc } from '../payloads.ts'
+
+function assertActiveDoc(doc: SummaryDoc): asserts doc is ActiveDoc {
+  if (!('excerpt' in doc)) throw new Error('활성 문서가 아닙니다')
+}
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..', '..')
-const SCHEMA_DIR = path.join(SCRIPTS_DIR, 'schema')
 const PARSE_VAULT_SOURCE = path.join(SCRIPTS_DIR, 'lib', 'parseVault.ts')
 
 /** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다(규범 A). */
@@ -59,7 +64,9 @@ const FEED_TITLE = '감마 소식'
 const EPOCH_ZERO = '1970-01-01T00:00:00.000Z'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 /**
  * `max(item.ts) > max(doc.updated)` 가 **실재하는** vault.
@@ -85,7 +92,11 @@ function seedAsymmetricVault() {
 
 // P5 D-I: deepDocGate 는 근절됐다(무시되는 인자였다).
 const parseDeep = (vault: string) => parseVault(vault, 'dev').wire
-const maxOf = (values: readonly string[]) => values.toSorted().at(-1)
+const maxOf = (values: readonly string[]) => {
+  const value = values.toSorted().at(-1)
+  if (value === undefined) throw new Error('최댓값을 구할 값이 없습니다')
+  return value
+}
 
 describe('deriveGeneratedAt 시그니처 — items 는 인자에서 사라진다 (GA1 · 🔴RED 오늘 2인자)', () => {
   it('GA1: arity 1 · `parseVault.ts` 안의 선언과 모든 호출이 인자 1개다', () => {
@@ -105,7 +116,13 @@ describe('generatedAt 원천 — 문서 updated 만 (GA2 · 🔴RED flip: 오늘
     const { vault } = seedAsymmetricVault()
 
     const wire = parseDeep(vault)
-    const maxDocUpdated = maxOf(wire.docs.map((doc) => new Date(doc.updated).toISOString()))
+    const maxDocUpdated = maxOf(
+      wire.docs.map((doc) => {
+        assertActiveDoc(doc)
+        if (doc.updated === null) return new Date(0).toISOString()
+        return new Date(doc.updated).toISOString()
+      }),
+    )
     const maxItemTs = maxOf(wire.items.map((item) => new Date(item.ts).toISOString()))
 
     // 앵커 ①: 비대칭이 **실재한다** — items 가 비어 있지 않고 그 최대 ts 가 문서 updated 보다 크다.
@@ -148,8 +165,8 @@ describe('SOURCE_DATE_EPOCH 과도값 — 불투명 RangeError 대신 값·허�
       //   `RangeError: Invalid time value` 를 던진다(불투명).
       process.env.SOURCE_DATE_EPOCH = '99999999999999999'
 
-      expect(() => deriveGeneratedAt([])).toThrowError(/99999999999999999/u)
-      expect(() => deriveGeneratedAt([])).toThrowError(/허용/u)
+      expect(() => deriveGeneratedAt([])).toThrow(/99999999999999999/u)
+      expect(() => deriveGeneratedAt([])).toThrow(/허용/u)
     } finally {
       if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
       else process.env.SOURCE_DATE_EPOCH = before
@@ -161,7 +178,7 @@ describe('SOURCE_DATE_EPOCH 과도값 — 불투명 RangeError 대신 값·허�
     try {
       process.env.SOURCE_DATE_EPOCH = '1e30'
 
-      expect(() => deriveGeneratedAt([])).toThrowError(/1e30/u)
+      expect(() => deriveGeneratedAt([])).toThrow(/1e30/u)
     } finally {
       if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
       else process.env.SOURCE_DATE_EPOCH = before
