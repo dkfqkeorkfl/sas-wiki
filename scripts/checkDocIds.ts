@@ -161,13 +161,17 @@ function blockReason(
   const atHead = head === undefined ? undefined : extractFrontmatterField(head, DOC_ID_FIELD)
   if (atHead === after) {
     return (
-      `id 변경이 이미 이력에 있습니다(${before} → ${after ?? '없음'}) — 이 커밋에서 바꾼 것이 아닙니다. ` +
+      `id 변경이 이미 이력에 있습니다(${formatFieldValue(before)} → ${formatFieldValue(after ?? '없음')}) — 이 커밋에서 바꾼 것이 아닙니다. ` +
       'README 의 "id 를 고쳐야 할 때" 에서 이미 push 한 id 의 정정 방법을 따르세요'
     )
   }
   return verdict === 'changed'
-    ? `id 는 바꿀 수 없습니다(${before} → ${after}) — 원래 id ${before} 로 되돌리세요`
-    : `id 가 지워졌거나 형식이 틀렸습니다 — 원래 id ${before} 로 되돌리세요`
+    ? `id 는 바꿀 수 없습니다(${formatFieldValue(before)} → ${formatFieldValue(after)}) — 원래 id ${formatFieldValue(before)} 로 되돌리세요`
+    : `id 가 지워졌거나 형식이 틀렸습니다 — 원래 id ${formatFieldValue(before)} 로 되돌리세요`
+}
+
+function formatFieldValue(value: unknown) {
+  return String(value)
 }
 
 /**
@@ -202,7 +206,7 @@ function planFill(vaultDir: string, relPath: string, staged: string) {
   return {
     absPath,
     id,
-    mode: worktree === null ? undefined : entry.mode & 0o7777,
+    mode: worktree === null || entry === undefined ? undefined : entry.mode & 0o7777,
     path: relPath,
     staged: nextStaged,
     worktree: nextWorktree,
@@ -222,7 +226,14 @@ function decodeUtf8(bytes: Uint8Array) {
   }
 }
 
-export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
+export function main(argv?: readonly string[]): Promise<void> {
+  return new Promise((resolve) => {
+    runCli(argv)
+    resolve()
+  })
+}
+
+function runCli(argv: readonly string[] = process.argv.slice(2)) {
   let values
   try {
     ;({ values } = parseArgs({

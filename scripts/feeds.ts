@@ -80,13 +80,19 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  *   지정 시 1 이상의 안전정수여야 한다 · CLI 층은 D15 로 필수다) · `doc` 은 문서 id 필터 ·
  *   `ignore` 는 억제 목록 파일 경로(미지정 = 억제 없음 · D20).
  */
-export async function feeds(
+export function feeds(
   vault: string,
   env = 'prod',
   window: FeedsWindow = {},
 ): Promise<FeedsPagePayload> {
+  return new Promise((resolve) => {
+    resolve(computeFeeds(vault, env, window))
+  })
+}
+
+function computeFeeds(vault: string, env: string, window: FeedsWindow) {
   const envError = envEnumError(env)
-  if (envError !== null) throw new Error(envError)
+  if (env !== 'dev' && env !== 'prod') throw new Error(String(envError))
   if (window.count !== undefined && !(Number.isSafeInteger(window.count) && window.count >= 1)) {
     throw new Error(
       `feeds() 의 count 는 1 이상의 안전정수여야 합니다: ${JSON.stringify(window.count)}`,
@@ -157,7 +163,7 @@ function latestItemTimestamp(items: readonly FeedItem[]) {
     }
   }
   timestamps.sort()
-  return timestamps.at(-1)
+  return timestamps.at(-1) ?? EPOCH
 }
 
 /**
@@ -190,24 +196,32 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     //   `main().catch` 의 exit 1 을 그대로 탄다.
     ;({ values } = parseCliArgs(argv))
   } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error))
+    fail(error instanceof Error ? error.message : String(error))
+    return
   }
   // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2 · 규범 P). 사유는 stderr
   //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
   //   문구 소유자만 다르다: env 는 `lib/cli-env.mjs`, 나머지는 여기다. **종료는 전부 여기서** 한다
   //   (아래 `.catch` 는 exit 1 이라 던져서는 안 된다).
   const envError = envEnumError(values.env)
-  if (envError !== null) return fail(envError)
+  if (values.env !== 'dev' && values.env !== 'prod') {
+    fail(String(envError))
+    return
+  }
 
   const countError = countValueError(values.count)
-  if (countError !== null) return fail(countError)
+  if (countError !== null || values.count === undefined) {
+    fail(String(countError))
+    return
+  }
 
   // D10 ① — 형식 검사는 **git 을 부르기 전에** 한다. `--after=--all`·`--after=--output=<path>` 가
   //   하위 프로세스의 옵션으로 재해석되는 것을 막는 주력 층이다(②③ 은 워크가 진다 · D11).
   if (values.after !== undefined && !isCursorFormat(values.after)) {
-    return fail(
+    fail(
       `--after 커서 형식이 아닙니다: ${JSON.stringify(values.after)} — 12자리 소문자 16진수(예: 65fc53636938)여야 합니다.`,
     )
+    return
   }
 
   const vault = values.vault ?? REPO_ROOT
@@ -268,7 +282,7 @@ function countValueError(raw: string | undefined) {
     return `--count 값이 1 이상의 정수가 아닙니다: ${JSON.stringify(raw)}`
   }
   if (parsed > MAX_COUNT) {
-    return `--count 값이 상한(${MAX_COUNT})을 초과했습니다: ${JSON.stringify(raw)}`
+    return `--count 값이 상한(${String(MAX_COUNT)})을 초과했습니다: ${JSON.stringify(raw)}`
   }
   return null
 }

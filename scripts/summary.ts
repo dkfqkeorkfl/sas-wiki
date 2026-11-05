@@ -13,9 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { envEnumError } from './lib/cliEnv.ts'
 import { runSummaryGenerator } from './lib/generator.ts'
 
+import type { Env } from './lib/cliEnv.ts'
+
 interface SummaryCliOptions {
   artifactPath?: string | undefined
-  env: string
+  env: Env
   vault: string
 }
 
@@ -35,7 +37,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   try {
     const result = await runSummaryGenerator(options)
     if (options.artifactPath) {
-      console.error(`[wiki] summary generated artifact=${result.artifactPath}`)
+      console.error(`[wiki] summary generated artifact=${String(result.artifactPath)}`)
     } else {
       process.stdout.write(`${JSON.stringify(result.payload)}\n`)
       console.error('[wiki] summary computed')
@@ -51,6 +53,9 @@ function parseCliArgs(argv: readonly string[]) {
   let artifactPathRaw: string | undefined
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
+    if (arg === undefined) {
+      throw new TypeError("Cannot read properties of undefined (reading 'indexOf')")
+    }
     // `arg.split('=', 2)` 는 `String.prototype.split` 의 `limit` 인자를 쓴다 — limit 은 "몇 조각을
     //   낼지"가 아니라 "결과 배열에서 몇 개를 **잘라 버릴지**"다(잘린 나머지는 유실, 재합류가 아니다).
     //   그래서 `--out=a=b` 는 `['--out', 'a', 'b']` 중 앞 2개만 남아 `inlineValue` 가 `'a'` 가 되고
@@ -75,7 +80,7 @@ function parseCliArgs(argv: readonly string[]) {
       // 문구는 `lib/cli-env.mjs` 가 소유하고, **종료는 여기서** 한다 — 던지면 `main()` 이 받아
       //   exitCode 2 를 세운다(다른 인자 오류와 같은 경로).
       const envError = envEnumError(value)
-      if (envError !== null) throw new Error(envError)
+      if (value !== 'dev' && value !== 'prod') throw new Error(String(envError))
       options.env = value
       continue
     }
@@ -96,5 +101,5 @@ function resolveFromVault(vault: string, value: string) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main()
+  await main()
 }

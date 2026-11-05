@@ -20,15 +20,23 @@ export interface WikiResult {
 export function wiki(filePath: string): WikiResult | null {
   const parsed = parseMarkdownFile(filePath)
   if (parsed === null) return null
+  const meta = parsed.frontmatter.meta
 
   return {
     md: parsed.body,
-    meta: parsed.frontmatter.meta || {},
+    meta: Boolean(meta) ? meta : {},
     status: parsed.frontmatter.status,
   }
 }
 
-export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
+export function main(argv?: readonly string[]): Promise<void> {
+  return new Promise((resolve) => {
+    runCli(argv)
+    resolve()
+  })
+}
+
+function runCli(argv: readonly string[] = process.argv.slice(2)) {
   let values
   try {
     // `node:util` 의 `parseArgs`(strict 기본값)는 알 수 없는 인자·형식이 어긋난 인자에 대해
