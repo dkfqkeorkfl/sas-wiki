@@ -12,6 +12,8 @@ import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 import { ID_A, T1, T2, seedSurvivalVault } from '../test-utils/survivalVault.ts'
 
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { FeedItem } from '../lib/payloads.ts'
+import type * as WalkFeedsModule from '../test-utils/walkFeeds.ts'
 
 const ID_D = '0192d000-0000-7000-8000-0000000000dd'
 // fix 피드가 가리키는 문서(삭제됨)
@@ -25,29 +27,32 @@ const ID_E = '0192e000-0000-7000-8000-0000000000ee'
  */
 const NBSP = '\u00A0'
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-const docIdsOf = (items, title) =>
+const docIdsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs.map((doc) => doc.id)
 
 /** 두 빌더 비교용 정규형 — `(feedId, title, docs[].id 정렬)` 튜플. 같은 vault 라 feedId 가 동일하다. */
-const tuplesOf = (items) =>
+const tuplesOf = (items: readonly FeedItem[]) =>
   items
-    .map((item) => [
-      item.id,
-      item.title,
-      item.docs
-        .map((doc) => doc.id)
-        .toSorted()
-        .join(','),
-    ])
+    .map(
+      (item) =>
+        [
+          item.id,
+          item.title,
+          item.docs
+            .map((doc) => doc.id)
+            .toSorted()
+            .join(','),
+        ] satisfies [string, string, string],
+    )
     .toSorted((a, b) => a[0].localeCompare(b[0]))
 
 /**
  * `-m` 이 아니라 **`-F <파일>`** 로 커밋한다 — NBSP(0xC2 0xA0) 같은 바이트가 셸 인용을 거치며
  * 보존되는지에 의존하지 않기 위해서다(tdd §3.6 PS 픽스처 실측 규약).
  */
-function commitWithMessageFile(vault, message, date) {
+function commitWithMessageFile(vault: string, message: string, date: string) {
   const messagePath = path.join(tmpdir(), `wiki-red-msg-${process.pid}-${Date.now()}.txt`)
   writeFileSync(messagePath, message, 'utf8')
   try {
@@ -80,7 +85,9 @@ describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2 🔴RED(
   })
 
   it('BE2: prod 2건이고 **서빙 빌더(walkFeeds)와 튜플 동치**다 · prunedFeeds 1(실험 소식만)', async () => {
-    const { walkFeeds } = await import(new URL('../test-utils/walkFeeds.ts', import.meta.url).href)
+    const { walkFeeds }: typeof WalkFeedsModule = await import(
+      new URL('../test-utils/walkFeeds.ts', import.meta.url).href
+    )
     const vault = seedSurvivalVault()
     try {
       const { feeds, stats } = parsePayloads({ env: 'prod', vault })

@@ -6,16 +6,17 @@ import { walkFeeds } from '../test-utils/walkFeeds.ts'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { FeedItem } from '../lib/payloads.ts'
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성. 이관해도 바뀌지 않는다.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** feedId(=커밋 해시)를 **제외**한 비교 키 — 두 vault 는 해시가 반드시 다르다(tdd §6.4). */
-const tuplesOf = (items) =>
+const tuplesOf = (items: readonly FeedItem[]) =>
   items.map((item) => ({
     docIds: item.docs.map((doc) => doc.id).toSorted(),
     title: item.title,
@@ -23,7 +24,7 @@ const tuplesOf = (items) =>
   }))
 
 /** author-date 를 명시 주입하는 일반 커밋(헬퍼 `commit` 은 자동 tick 이라 날짜를 통제할 수 없다). */
-function commitAt(vault, message, date) {
+function commitAt(vault: string, message: string, date: string) {
   git(vault, ['add', '-A'])
   git(vault, ['commit', '--no-gpg-sign', '-m', message], {
     GIT_AUTHOR_DATE: date,
@@ -33,7 +34,7 @@ function commitAt(vault, message, date) {
 }
 
 /** 문서 2건 + `feed:` 3건(소식1=삼성 · 소식2=HBM · 소식3=둘 다). `wikiRoot` 는 호출부가 **명시**한다. */
-function seedFeedHistory(vault, wikiRoot) {
+function seedFeedHistory(vault: string, wikiRoot: string) {
   writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot })
   writeDoc(vault, 'tech/HBM', { id: ID_B, wikiRoot })
   commitAt(vault, 'chore: 초기 문서 2건', '2026-01-01T00:00:00Z')

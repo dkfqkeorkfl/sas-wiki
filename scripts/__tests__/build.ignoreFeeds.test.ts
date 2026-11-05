@@ -10,6 +10,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { generatePayloads } from '../test-utils/generatedPayloads.ts'
 import { cleanup, commit, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
 
+interface WikiDocOptions {
+  title?: string | undefined
+}
+
+interface BuildContext {
+  rawIds: string[] | null
+  suppressId: string | null
+  vault: string | null
+}
+
 const WHEN = '2026-07-23T00:00:00Z'
 const MISSING_ID = '000000000000'
 
@@ -19,14 +29,14 @@ function nextValidId() {
   return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
 }
 
-function writeWikiDoc(root, rel, { title } = {}) {
+function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const fm = ['---', `id: "${nextValidId()}"`, `title: ${title ?? rel.split('/').at(-1)}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
   writeFileSync(full, fm.join('\n'))
 }
 
-function appendDoc(root, rel, paragraph) {
+function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   writeFileSync(full, `${readFileSync(full, 'utf8')}\n${paragraph}\n`)
 }
@@ -45,15 +55,15 @@ function seedFeedVault() {
   return vault
 }
 
-function ignorePath(vault) {
+function ignorePath(vault: string) {
   return path.join(vault, 'ignore-feeds.json')
 }
 
-const ctx = { rawIds: null, suppressId: null, vault: null }
-const outs = []
+const ctx: BuildContext = { rawIds: null, suppressId: null, vault: null }
+const outs: string[] = []
 
 /** entries=null → ignore-feeds.json 제거(fail-open), 아니면 기록. 매 호출 새 out 으로 격리 빌드. */
-async function build(entries) {
+async function build(entries: unknown) {
   if (entries === null) rmSync(ignorePath(ctx.vault), { force: true })
   else writeFileSync(ignorePath(ctx.vault), JSON.stringify(entries), 'utf8')
   const out = makeOut()

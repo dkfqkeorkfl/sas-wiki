@@ -20,8 +20,27 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { generatePayloads } from '../test-utils/generatedPayloads.ts'
 import { cleanup, commit, initVault } from '../test-utils/tmpGitVault.ts'
+import type { IgnoreEntry } from '../lib/ignore.ts'
+import type * as IgnoreModule from '../lib/ignore.ts'
+import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
-const { applyIgnoreFeeds } = await import(new URL('../lib/ignore.ts', import.meta.url).href)
+interface WikiDocOptions {
+  title?: string | undefined
+}
+
+interface BuildContext {
+  docId: string | null
+  docPath: string | null
+  entries: IgnoreEntry[] | null
+  filtered: VaultPayloads | null
+  raw: VaultPayloads | null
+  suppressId: string | null
+  vault: string | null
+}
+
+const { applyIgnoreFeeds }: typeof IgnoreModule = await import(
+  new URL('../lib/ignore.ts', import.meta.url).href
+)
 
 const WHEN = '2026-07-23T00:00:00Z'
 
@@ -31,14 +50,14 @@ function nextValidId() {
   return `0192f0e0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
 }
 
-function writeWikiDoc(root, rel, { title } = {}) {
+function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const fm = ['---', `id: "${nextValidId()}"`, `title: ${title ?? rel.split('/').at(-1)}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
   writeFileSync(full, fm.join('\n'))
 }
 
-function appendDoc(root, rel, paragraph) {
+function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   writeFileSync(full, `${readFileSync(full, 'utf8')}\n${paragraph}\n`)
 }
@@ -56,8 +75,8 @@ function seedFeedVault() {
   return vault
 }
 
-const ctx = { docId: null, docPath: null, entries: null, filtered: null, raw: null, suppressId: null, vault: null } // prettier-ignore
-const ids = (items) => items.map((item) => item.id)
+const ctx: BuildContext = { docId: null, docPath: null, entries: null, filtered: null, raw: null, suppressId: null, vault: null } // prettier-ignore
+const ids = (items: readonly { id?: string | undefined }[]) => items.map((item) => item.id)
 
 beforeAll(async () => {
   ctx.vault = seedFeedVault()

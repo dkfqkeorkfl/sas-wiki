@@ -14,6 +14,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
+
+interface BuildContext {
+  ids: Record<string, string | undefined>
+  prevEpoch: string | undefined
+  result: VaultPayloads | null
+  result2: VaultPayloads | null
+  vault: string
+}
 
 // RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
 // 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신 해석을
@@ -34,14 +43,14 @@ const EMAIL = 'bot@sas.wiki'
 
 let tick = 1_136_239_445
 
-const ctx = { ids: {}, prevEpoch: undefined, result: null, result2: null, vault: '' }
+const ctx: BuildContext = { ids: {}, prevEpoch: undefined, result: null, result2: null, vault: '' }
 
-function appendDoc(root, rel, paragraph) {
+function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   writeFileSync(full, `${readFileSync(full, 'utf8')}\n${paragraph}\n`)
 }
 
-function commit(cwd, message) {
+function commit(cwd: string, message: string) {
   const date = nextDate()
   git(cwd, ['add', '-A'])
   git(cwd, ['commit', '--no-gpg-sign', '-m', message], {
@@ -51,7 +60,7 @@ function commit(cwd, message) {
   return git(cwd, ['rev-parse', 'HEAD'])
 }
 
-function git(cwd, args, extraEnv = {}) {
+function git(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}) {
   return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     encoding: 'utf8',
@@ -79,7 +88,7 @@ function nextDocId() {
   return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
 }
 
-function writeDoc(root, rel, title) {
+function writeDoc(root: string, rel: string, title: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const id = nextDocId()
@@ -272,7 +281,7 @@ describe('build.smoke — 삭제·prune·재생성', () => {
 
 describe('build.smoke — 결정성', () => {
   it('같은 입력·같은 SOURCE_DATE_EPOCH 로 재조립하면 payload 가 byte-identical 이다', () => {
-    for (const key of ['summary', 'feeds', 'body']) {
+    for (const key of ['summary', 'feeds', 'body'] as const) {
       const first = JSON.stringify(ctx.result[key])
       const second = JSON.stringify(ctx.result2[key])
 

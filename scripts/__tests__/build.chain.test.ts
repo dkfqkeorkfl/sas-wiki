@@ -21,6 +21,14 @@ import { readPackageScripts, runPackageScript } from '../test-utils/artifactKeys
 import { cleanup, git } from '../test-utils/tmpGitVault.ts'
 import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
 import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
+import type { Env } from '../lib/cliEnv.ts'
+import type * as PayloadsModule from '../lib/payloads.ts'
+import type * as SchemaValidatorModule from '../lib/schemaValidator.ts'
+
+interface ImportOutcome {
+  code?: unknown
+  resolved: boolean
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
@@ -40,19 +48,20 @@ const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
  */
 const OLD_MODULE = ['valid', 'ate'].join('')
 
-const summaryArtifact = (vault, env) => path.join(vault, 'cache', `summary.${env}.json`)
-const feedsArtifact = (vault, env) => path.join(vault, 'cache', `feeds.${env}.json`)
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const summaryArtifact = (vault: string, env: Env) =>
+  path.join(vault, 'cache', `summary.${env}.json`)
+const feedsArtifact = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 /** 9p 공유 마운트 소유자 불일치 방어 — 이 스펙이 겨냥한 실패가 아니다(tdd §7.1). */
-const gitSafeEnv = (root) => ({
+const gitSafeEnv = (root: string) => ({
   ...process.env,
   GIT_CONFIG_COUNT: '1',
   GIT_CONFIG_KEY_0: 'safe.directory',
   GIT_CONFIG_VALUE_0: root,
 })
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -62,10 +71,14 @@ afterAll(() => cleanup(...tmps))
 describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN1: 새 이름이 resolve 하고 두 export 가 함수다', async () => {
     // 앵커: 같은 방식으로 `payloads.mjs` 도 resolve 한다 — 동적 import 자체가 죽은 상태를 배제한다.
-    const anchor = await import(new URL('../lib/payloads.ts', import.meta.url).href)
+    const anchor: typeof PayloadsModule = await import(
+      new URL('../lib/payloads.ts', import.meta.url).href
+    )
     expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
-    const loaded = await import(new URL('../lib/schemaValidator.ts', import.meta.url).href)
+    const loaded: typeof SchemaValidatorModule = await import(
+      new URL('../lib/schemaValidator.ts', import.meta.url).href
+    )
 
     expect(typeof loaded.loadSchema).toBe('function')
     expect(typeof loaded.validateItem).toBe('function')
@@ -74,11 +87,11 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN2: 옛 이름은 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // RN1 이 짝이다 — 둘 중 하나만 두면 "경로 오타로 통과" 를 배제하지 못한다.
     for (const ext of ['mjs', 'ts']) {
-      const outcome = await import(
+      const outcome: ImportOutcome = await import(
         new URL(`../lib/${OLD_MODULE}.${ext}`, import.meta.url).href
       ).then(
         () => ({ resolved: true }),
-        (error) => ({ code: error?.code, resolved: false }),
+        (error: unknown) => ({ code: error?.code, resolved: false }),
       )
 
       expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${ext} 가 아직 살아 있다`).toBe(false)

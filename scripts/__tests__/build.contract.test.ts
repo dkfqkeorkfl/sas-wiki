@@ -14,10 +14,11 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type * as FeedModule from '../lib/feed.ts'
 
 // `IMPORTANCE` 는 정적 export 다. namespace import 로 모듈 표면을 받아 IM3 에서 export 존재와
 //   리터럴 4값을 함께 검증하고, 나머지 계약 케이스도 동일 모듈 인스턴스를 사용한다.
-const feedModule = await import(new URL('../lib/feed.ts', import.meta.url).href)
+const feedModule: typeof FeedModule = await import(new URL('../lib/feed.ts', import.meta.url).href)
 
 const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schema')
 
@@ -42,7 +43,8 @@ function seedTwoDocFeedVault() {
 }
 
 /** 산출 feeds payload 를 실물 스키마로 검증한다(에러 문자열 배열 — 공유 스키마 검증 경로). */
-const errorsFor = (feeds) => validateItem(feeds, loadSchema(FEEDS_SCHEMA_PATH), 'wiki_feeds.json')
+const errorsFor = (feeds: unknown) =>
+  validateItem(feeds, loadSchema(FEEDS_SCHEMA_PATH), 'wiki_feeds.json')
 
 /**
  * AN2·AN3 이 **공유하는 한 payload** — 앵커 2필드를 단 docRef.
@@ -128,7 +130,7 @@ describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
     // 계약 enum 이 두 곳(`feed.mjs` · `feeds.schema.json`)에 있다. 한쪽만 넓히면 산출은 통과하는데
     //   스키마가 죽거나(또는 그 반대) — 조용히 갈린다. 기대값을 **리터럴**로 둬 제3의 기준점을 만든다.
     const expected = ['breaking', 'fix', 'highlight', 'normal']
-    const schemaJson = JSON.parse(readFileSync(FEEDS_SCHEMA_PATH, 'utf8'))
+    const schemaJson: unknown = JSON.parse(readFileSync(FEEDS_SCHEMA_PATH, 'utf8'))
     const schemaEnum = schemaJson.definitions.feedItem.properties.importance.enum
 
     expect(feedModule.IMPORTANCE, 'feed.ts 가 IMPORTANCE 를 export 해야 한다(IM3 seam)').toBeDefined() // prettier-ignore

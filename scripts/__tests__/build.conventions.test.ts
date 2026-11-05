@@ -17,14 +17,14 @@ const EMAIL = 'bot@sas.wiki'
 
 let tick = 1_500_000_000
 
-const dirs = []
+const dirs: string[] = []
 
-function appendDoc(root, rel, paragraph) {
+function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   writeFileSync(full, `${readFileSync(full, 'utf8')}\n${paragraph}\n`)
 }
 
-function commit(cwd, message) {
+function commit(cwd: string, message: string) {
   const date = nextDate()
   git(cwd, ['add', '-A'])
   git(cwd, ['commit', '--no-gpg-sign', '-m', message], {
@@ -34,7 +34,7 @@ function commit(cwd, message) {
   return git(cwd, ['rev-parse', 'HEAD'])
 }
 
-function git(cwd, args, extraEnv = {}) {
+function git(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}) {
   const result = spawnSync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     encoding: 'utf8',
@@ -71,7 +71,12 @@ function nextDocId() {
   return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
 }
 
-function writeDoc(root, rel, title, body = `${title} 문서의 정의 문단이다.`) {
+function writeDoc(
+  root: string,
+  rel: string,
+  title: string,
+  body = `${title} 문서의 정의 문단이다.`,
+) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const id = nextDocId()

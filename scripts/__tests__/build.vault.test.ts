@@ -18,6 +18,14 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { seedVault } from '../test-utils/seedExampleVault.ts'
 
 import { git } from '../test-utils/vaultFacts.ts'
+import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
+
+interface BuildContext {
+  first: string | null | undefined
+  result: VaultPayloads | null
+  result2: VaultPayloads | null
+  vault: string
+}
 
 // RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
 // 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신 해석을
@@ -58,10 +66,10 @@ const BASE_IDENTITY = {
   GIT_COMMITTER_NAME: 'SAS Wiki Bot',
 }
 
-const ctx = { first: null, result: null, result2: null, vault: '' }
+const ctx: BuildContext = { first: null, result: null, result2: null, vault: '' }
 
 /** 문서의 생성(A) 커밋 sha — created 날짜 파생 검증에 쓴다(id 출처는 더 이상 아니다). */
-function creationSha(relDoc) {
+function creationSha(relDoc: string) {
   const out = git(ctx.vault, [
     'log',
     '--follow',
@@ -74,12 +82,12 @@ function creationSha(relDoc) {
 }
 
 /** vault 문서의 리포 상대 md 경로. */
-function docFile(relDoc) {
+function docFile(relDoc: string) {
   return `wiki/${relDoc}.md`
 }
 
 /** 문서 id = frontmatter 에 저작된 불변 UUIDv7 (D1). 이동해도 파일과 함께 옮겨간다 → working tree 에서 읽는다. */
-function docId(relDoc) {
+function docId(relDoc: string) {
   const file = docFile(relDoc)
   const raw = readFileSync(path.join(ctx.vault, file), 'utf8')
   const match = raw.match(/^id:\s*"([^"]+)"/mu)
@@ -90,12 +98,12 @@ function docId(relDoc) {
 }
 
 /** summary 에서 breadcrumb 로 문서를 찾는다(계약에 문자열 path 필드는 없다 — join 으로 유도). */
-function docOf(relDoc) {
+function docOf(relDoc: string) {
   return ctx.result.summary.docs.find((doc) => doc.breadcrumb.join('/') === relDoc)
 }
 
 /** 헤드라인으로 피드 아이템을 찾는다(sha 하드코딩 회피 — 제목은 시딩 스크립트의 안정 좌표). */
-function feedOf(title) {
+function feedOf(title: string) {
   return ctx.result.feeds.items.find((item) => item.title === title)
 }
 
@@ -399,7 +407,7 @@ describe('실 vault ⑦ 전역 계약', () => {
   })
 
   it('같은 SOURCE_DATE_EPOCH 로 재조립하면 payload 가 byte-identical 이다', () => {
-    for (const key of ['summary', 'feeds', 'body']) {
+    for (const key of ['summary', 'feeds', 'body'] as const) {
       expect(JSON.stringify(ctx.result2[key]), key).toBe(JSON.stringify(ctx.result[key]))
     }
   })

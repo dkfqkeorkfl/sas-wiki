@@ -4,15 +4,16 @@ import { describe, expect, it } from 'vitest'
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
 import { cleanup, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import type { FeedItem } from '../lib/payloads.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 // 공개 문서
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 // draft 문서(`dev/` 폴더 백스톱)
 
-const titlesOf = (items) => items.map((item) => item.title)
+const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-function commitAt(vault, message, date) {
+function commitAt(vault: string, message: string, date: string) {
   git(vault, ['add', '-A'])
   git(vault, ['commit', '--no-gpg-sign', '-m', message], {
     GIT_AUTHOR_DATE: date,
@@ -22,7 +23,7 @@ function commitAt(vault, message, date) {
 }
 
 /** EP-BASE — 공개 문서 1 · draft 문서 1 · 각각을 가리키는 `feed:` 1건씩. */
-function seedEnvVault(wikiRoot) {
+function seedEnvVault(wikiRoot: string) {
   const vault = initVault()
   writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot })
   commitAt(vault, 'chore: 삼성 생성', '2026-01-01T00:00:00Z')

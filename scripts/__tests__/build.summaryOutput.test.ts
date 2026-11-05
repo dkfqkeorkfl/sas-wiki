@@ -33,10 +33,10 @@ const REASON_CODES_LITERAL = [
   'DELETED_ID_REUSE',
 ]
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 describe('배관 — .gitignore (PL1 · 🔴RED)', () => {
   it('PL1: `cache` 가 추가되고 `node_modules`·`logs` 는 **여전히** 있다', () => {
@@ -98,7 +98,7 @@ describe('배관 — 산출물 경로 소유권 (PL5 · `--out` 계약)', () => 
     const reportDir = mkdtempSync(path.join(tmpdir(), 'p3-report-'))
     tmps.push(vault, spawnCwd, outDir, reportDir)
 
-    const run = (script, extraArgs) =>
+    const run = (script: string, extraArgs: readonly string[]) =>
       spawnSync(process.execPath, [script, '--vault', vault, '--env', 'dev', ...extraArgs], {
         cwd: spawnCwd,
         encoding: 'utf8',

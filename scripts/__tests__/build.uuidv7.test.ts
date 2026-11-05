@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
+import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
+
+interface BuildContext {
+  prevGitConfig: NodeJS.ProcessEnv
+  result: VaultPayloads | null
+}
 
 const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 
@@ -24,7 +30,7 @@ const VAULT = path.resolve(HERE, '..', '..')
 // **이 vault 경로에 한해** GIT_CONFIG 로 주입해 실행 가능하게 만든다 — 단언은 그대로다(약화 아님).
 const GIT_CONFIG_KEYS = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']
 
-const ctx = { prevGitConfig: {}, result: null }
+const ctx: BuildContext = { prevGitConfig: {}, result: null }
 
 beforeAll(() => {
   for (const key of GIT_CONFIG_KEYS) ctx.prevGitConfig[key] = process.env[key]

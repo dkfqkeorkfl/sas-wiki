@@ -29,8 +29,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
 import { runGeneratorOnce } from '../test-utils/generatorRace.ts'
+import type * as ArtifactModule from '../lib/artifact.ts'
 
-const artifactModule = await import(new URL('../lib/artifact.ts', import.meta.url).href)
+const artifactModule: typeof ArtifactModule = await import(
+  new URL('../lib/artifact.ts', import.meta.url).href
+)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
@@ -56,7 +59,7 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
 const STRAY_PATH = 'wiki/concept/메모장.md'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 describe('경로 정확 형태 고정 (PL9)', () => {
@@ -120,7 +123,7 @@ describe('3 산출물이 워킹트리를 더럽히지 않는다 (PL10 · 실측 
 describe('소비자 spawn 경로 결속 (PL12 · 🟢pin)', () => {
   it('PL12: `package.json` scripts 의 3개 엔트리가 그대로다', () => {
     // `plugin.ts` 가 `<wikiRoot>/scripts/<name>.mjs` 를 spawn 한다 — 파일명이 바뀌면 소비자가 죽는다.
-    const scripts = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')).scripts
+    const scripts: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')).scripts
 
     expect(scripts.summary).toBe('node scripts/summary.ts')
     // ★ v3 P2 · D15(§4.5-⑤ flip) — `--count` 필수화의 귀결. 결속의 주제(파일명·경로)는 그대로다.
