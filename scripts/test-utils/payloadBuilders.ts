@@ -17,13 +17,58 @@ import type {
   SummaryPayload,
 } from '../lib/payloads.ts'
 
-interface BuilderMethods<T extends object, Extras> {
-  build: () => T
-  with: <Patch extends object>(patch: Patch) => Builder<Omit<T, keyof Patch> & Patch, Extras>
+type KnownPatch<Patch> = {
+  [
+    Key in keyof Patch as string extends Key
+      ? never
+      : number extends Key
+        ? never
+        : symbol extends Key
+          ? never
+          : Key
+  ]: Patch[Key]
 }
 
-interface BuilderAssembly<T extends object, Extras>
-  extends BuilderMethods<T, Extras>, Record<string, unknown> {}
+type DefinitePatch<Patch> = {
+  [
+    Key in keyof KnownPatch<Patch> as object extends Pick<KnownPatch<Patch>, Key> ? never : Key
+  ]: KnownPatch<Patch>[Key]
+}
+
+type DynamicPatch<Patch> = {
+  [
+    Key in keyof Patch as string extends Key
+      ? Key
+      : number extends Key
+        ? Key
+        : symbol extends Key
+          ? Key
+          : never
+  ]: unknown
+}
+
+type PatchValue<Patch, Key extends PropertyKey> = Patch extends object
+  ? Key extends keyof Patch
+    ? Patch[Key]
+    : never
+  : never
+
+type Patched<T, Patch> = {
+  [Key in keyof T as Key extends keyof DefinitePatch<Patch> ? never : Key]:
+    T[Key] | PatchValue<Patch, Key>
+} & DefinitePatch<Patch> &
+  Omit<KnownPatch<Patch>, keyof T> &
+  DynamicPatch<Patch>
+
+interface BuilderMethods<T extends object, Extras> {
+  build: () => T
+  with: <Patch extends object>(patch: Patch) => Builder<Patched<T, Patch>, Extras>
+}
+
+interface BuilderAssembly<T extends object> extends Record<string, unknown> {
+  build: () => T
+  with: (patch: object) => BuildableFixture
+}
 
 export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras> &
   ([Extras] extends [never]
@@ -34,7 +79,7 @@ export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras
           ...args: infer Args
         ) => infer Result
           ? Result extends object
-            ? (...args: Args) => Builder<Result, Extras>
+            ? (...args: Args) => Builder<Patched<T, Result>, Extras>
             : never
           : never
       })
@@ -60,21 +105,21 @@ export interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
 }
 
 export interface BodyBuilderExtras {
-  withDoc: (value: BodyFixture, docPath: string, bodyDoc: object) => BodyFixture
+  withDoc: (value: BodyFixture, docPath: string, bodyDoc: object) => Pick<BodyFixture, 'docs'>
 }
 
 export interface FeedItemBuilderExtras {
-  refs: (value: FeedItemFixture, docs: unknown) => FeedItemFixture
+  refs: (value: FeedItemFixture, docs: unknown) => Pick<FeedItemFixture, 'docs'>
 }
 
 export interface FeedsBuilderExtras {
-  withItem: (value: FeedsPagePayload | FeedsFixture, item: object) => FeedsFixture
+  withItem: (value: FeedsPagePayload | FeedsFixture, item: object) => Pick<FeedsFixture, 'items'>
 }
 
 export interface SummaryBuilderExtras {
-  withDoc: (value: SummaryFixture, doc: object) => SummaryFixture
-  withTags: (value: SummaryFixture, tags: unknown) => SummaryFixture
-  withTree: (value: SummaryFixture, tree: unknown) => SummaryFixture
+  withDoc: (value: SummaryFixture, doc: object) => Pick<SummaryFixture, 'docs'>
+  withTags: (value: SummaryFixture, tags: unknown) => Pick<SummaryFixture, 'tags'>
+  withTree: (value: SummaryFixture, tree: unknown) => Pick<SummaryFixture, 'tree'>
 }
 
 export interface WorldFixture {
@@ -270,8 +315,8 @@ function builder<T extends object, Extras extends { [Key in keyof Extras]: Build
 function builder<T extends object>(
   value: T,
   extras: Record<string, BuilderExtra<T>> = {},
-): BuilderMethods<T, never> {
-  const api: BuilderAssembly<T, never> = {
+): BuildableFixture {
+  const api: BuilderAssembly<T> = {
     build: () => structuredClone(value),
     with: <Patch extends object>(patch: Patch) => builder({ ...value, ...patch }, extras),
   }

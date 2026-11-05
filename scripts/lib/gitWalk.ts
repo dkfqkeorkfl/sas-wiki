@@ -13,14 +13,13 @@ import { judgeFeedSurvival } from './feedSurvival.ts'
 import { loadHeadDocState } from './headState.ts'
 import { extractFrontmatterField } from './parse.ts'
 
-import type { Env } from './cliEnv.ts'
 import type { FeedParseStats, ParsedFeedCommit } from './feed.ts'
 import type { FeedSurvivalRef } from './feedSurvival.ts'
 import type { GitCommitRecord, GitDocStatus, GitFailure, RunGitText } from './git.ts'
 import type { HeadDocState } from './headState.ts'
 
 export interface FeedWalkOptions {
-  env?: Env | undefined
+  env?: string | undefined
   headState?:
     Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined
   runGit?: RunGitText | undefined
@@ -132,7 +131,7 @@ export function makeFeedItemResolver(
 function buildResolveContext(
   vaultDir: string,
   resolvedRunGit: RunGitText,
-  env: Env | undefined,
+  env: string | undefined,
   injectedHeadState:
     Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined,
 ) {

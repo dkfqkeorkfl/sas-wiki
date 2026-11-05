@@ -7,7 +7,6 @@ import {
   parseMarkdownFile,
 } from './parse.ts'
 
-import type { Env } from './cliEnv.ts'
 import type { ParsedMarkdown } from './parse.ts'
 
 export interface HeadDocument extends ParsedMarkdown {
@@ -87,7 +86,7 @@ export function docPath(doc: Pick<HeadDocument, 'relPath'>, wikiPrefix = WIKI_PR
 /** 이미 계산한 제외 데이터를 투영한다. 검사 정책은 호출하지 않는다. */
 export function createHeadDocState(
   { parsedDocs, strayDocPaths }: HeadDocumentSnapshot,
-  env: Env,
+  env: string,
   excluded: readonly HeadDocExclusion[] = [],
 ): HeadDocState {
   const excludedPaths = new Set(excluded.map((entry) => entry.path))
@@ -117,6 +116,6 @@ export function createHeadDocState(
   }
 }
 
-export function loadHeadDocState(vaultDir: string, env: Env): HeadDocState {
+export function loadHeadDocState(vaultDir: string, env: string): HeadDocState {
   return createHeadDocState(collectHeadDocuments(vaultDir), env)
 }

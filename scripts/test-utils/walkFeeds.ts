@@ -28,8 +28,10 @@ export interface FeedPageOptions {
   to?: unknown
 }
 
-export interface WalkFeedsOptions extends FeedWalkOptions, Omit<FeedPageOptions, 'limit'> {
+export interface WalkFeedsOptions
+  extends Omit<FeedWalkOptions, 'env'>, Omit<FeedPageOptions, 'limit'> {
   count?: number | null | undefined
+  env?: string | undefined
 }
 
 export interface FeedPage<T> {
@@ -38,8 +40,8 @@ export interface FeedPage<T> {
 }
 
 interface FeedMetadata {
-  nextCursor: FeedPageCursor | null
-  stats: FeedWalkStats
+  readonly nextCursor: FeedPageCursor | null
+  readonly stats: FeedWalkStats
 }
 
 export interface WalkFeedItems extends Array<FeedItem>, FeedMetadata {}
