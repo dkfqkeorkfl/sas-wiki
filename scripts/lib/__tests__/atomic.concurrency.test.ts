@@ -23,6 +23,18 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { isPlainObject } from '../schemaValidator.ts'
+
+interface DriverReport {
+  producer: Record<string, unknown>
+  consumer: Record<string, unknown>
+}
+
+function assertDriverReport(value: unknown): asserts value is DriverReport {
+  if (!isPlainObject(value) || !isPlainObject(value.producer) || !isPlainObject(value.consumer)) {
+    throw new Error('생산자와 소비자 보고가 없다')
+  }
+}
 
 const DRIVER = fileURLToPath(new URL('../../test-utils/atomicStress.ts', import.meta.url))
 
@@ -44,7 +56,9 @@ const driverEnv = (cacheDir: string) => ({
 })
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 describe('원자 발행 동시성 — 컨테이너 로컬 fs 하드 게이트 (AT6 · 🔴RED 미구현)', () => {
   // ★ 타임아웃을 **명시**한다. 아래 `spawnSync` 는 이벤트 루프를 동기 블록하므로 vitest 의
@@ -75,13 +89,11 @@ describe('원자 발행 동시성 — 컨테이너 로컬 fs 하드 게이트 (A
       expect(child.stdout.trim(), `드라이버 보고가 비었다: ${child.stderr}`).not.toBe('')
 
       const report: unknown = JSON.parse(child.stdout)
+      assertDriverReport(report)
 
       // ① 미구현 신호를 **먼저** 명시한다 — 이게 없으면 "생산자가 아무것도 안 써서 소비자가 아무 실패도
       //    못 봤다" 가 0건으로 통과한다(전형적 공허).
-      expect(
-        report.producer?.loadError,
-        '생산자가 lib/atomic.ts 를 로드하지 못했다',
-      ).toBeUndefined()
+      expect(report.producer.loadError, '생산자가 lib/atomic.ts 를 로드하지 못했다').toBeUndefined()
 
       // ② 위험 실재 앵커(규범 B): 생산자가 실제로 N회 갈아끼웠고, 소비자가 실제로 읽었으며,
       //    **여러 세대를 목격**했다 = 두 프로세스의 구간이 실제로 겹쳤다.

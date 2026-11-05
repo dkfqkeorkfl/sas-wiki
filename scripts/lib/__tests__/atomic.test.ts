@@ -24,32 +24,37 @@ import type { classifyFsError, writeFileAtomic } from '../atomic.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
-const loaded = await import(new URL('../atomic.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
-    //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
-    //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
-    //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
-    __loadError: error instanceof Error ? error.message : String(error),
-    __notImplemented: error instanceof Error && error.code === 'ERR_MODULE_NOT_FOUND',
-  }),
-)
+function isErrnoError(error: unknown): error is Error & { code?: unknown } {
+  return error instanceof Error
+}
 
-function moduleOr(name: 'writeFileAtomic' | 'classifyFsError') {
-  if (loaded.__loadError !== undefined) {
+const loaded = await import('../atomic.ts').catch((error: unknown) => ({
+  // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
+  //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
+  //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
+  //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
+  __loadError: error instanceof Error ? error.message : String(error),
+  __notImplemented: isErrnoError(error) && error.code === 'ERR_MODULE_NOT_FOUND',
+}))
+
+function moduleOr<K extends 'writeFileAtomic' | 'classifyFsError'>(name: K) {
+  if ('__loadError' in loaded) {
     const label = loaded.__notImplemented
       ? '아직 없다'
       : '로드 중 다른 오류가 났다(미구현이 아닐 수 있다)'
     throw new Error(`[RED] scripts/lib/atomic.ts 가 ${label} (P3 Task 6): ${loaded.__loadError}`)
   }
-  if (typeof loaded[name] !== 'function') {
+  const module: Partial<typeof loaded> = loaded
+  const member = module[name]
+  if (typeof member !== 'function') {
     throw new Error(`[RED] atomic.ts 에 ${name} export 가 아직 없다 (P3 Task 6 미구현)`)
   }
-  return loaded[name]
+  return member
 }
 
-const writeAtomic = (...args: Parameters<typeof writeFileAtomic>) =>
+const writeAtomic = (...args: Parameters<typeof writeFileAtomic>) => {
   moduleOr('writeFileAtomic')(...args)
+}
 const classify = (...args: Parameters<typeof classifyFsError>) =>
   moduleOr('classifyFsError')(...args)
 
@@ -59,12 +64,20 @@ const classify = (...args: Parameters<typeof classifyFsError>) =>
  * (실측으로 잡았다). 그래서 그런 케이스는 seam 존재를 **먼저** 단언한다.
  */
 function expectSeamPresent() {
-  expect(loaded.__loadError, 'scripts/lib/atomic.ts 로드').toBeUndefined()
-  expect(typeof loaded.writeFileAtomic, 'writeFileAtomic export').toBe('function')
+  expect(
+    '__loadError' in loaded ? loaded.__loadError : undefined,
+    'scripts/lib/atomic.ts 로드',
+  ).toBeUndefined()
+  expect(
+    'writeFileAtomic' in loaded ? typeof loaded.writeFileAtomic : 'undefined',
+    'writeFileAtomic export',
+  ).toBe('function')
 }
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 
 function makeDir() {
   // **컨테이너 로컬 fs** 에서만 하드 게이트를 건다(9p 는 tdd §8.2 측정). `os.tmpdir()` 는 로컬이다.
@@ -161,7 +174,9 @@ describe('writeFileAtomic — 실패 경로의 정리 (AT5 · 🔴RED 미구현)
     const blocker = path.join(dir, 'blocker')
     writeFileSync(blocker, 'not a directory')
 
-    expect(() => writeAtomic(path.join(blocker, 'a.json'), '{"x":4}')).toThrow()
+    expect(() => {
+      writeAtomic(path.join(blocker, 'a.json'), '{"x":4}')
+    }).toThrow()
 
     // 실패해도 찌꺼기를 남기지 않는다 — 다음 실행이 남의 tmp 를 보고 헷갈리면 안 된다.
     expect(tmpLeftovers(dir)).toEqual([])
@@ -178,7 +193,9 @@ describe('writeFileAtomic — 실패 경로의 정리 (AT5 · 🔴RED 미구현)
     const finalPath = path.join(dir, 'a.json')
     mkdirSync(finalPath) // 목적지 자체가 디렉토리 — rename 이 EISDIR 로 fatal 실패한다
 
-    expect(() => writeAtomic(finalPath, '{"x":5}')).toThrow()
+    expect(() => {
+      writeAtomic(finalPath, '{"x":5}')
+    }).toThrow()
 
     // 앵커: 이번엔 tmp 가 실제로 만들어졌었다는 것을 먼저 확인한다(전제가 성립하지 않으면 아래
     //   "잔존 0건" 은 다시 AT5a 처럼 공허해진다) — writeAtomic 이 스스로 지웠으므로 사후에는 남지

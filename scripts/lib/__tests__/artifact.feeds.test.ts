@@ -32,10 +32,11 @@
 import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import type { Env } from '../cliEnv.ts'
 
-const artifactModule = await import(new URL('../artifact.ts', import.meta.url).href)
+const artifactModule = await import('../artifact.ts')
 
-function feedsArtifactPath(vaultDir: string, env: string) {
+function feedsArtifactPath(vaultDir: string, env: Env) {
   if (typeof artifactModule.feedsArtifactPath !== 'function') {
     throw new Error('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
   }
@@ -71,6 +72,7 @@ describe('feeds 아티팩트 경로 — summary 와 다른 슬롯 (FA1 · 🔴RE
     //   "현재 호출자는 안전/없음" 을 명시해 이 함수 자체는 G 지만, 이 테스트는 호출자를 우회해
     //   함수를 직접 겨냥하므로 방어가 없으면 조용히 통과한다 — 그래서 방어(artifact.mjs:33)가 이
     //   테스트보다 **먼저** 같은 커밋에 있어야 한다(페어4).
+    // @ts-expect-error 열거값 밖의 경로 입력으로 탈출 방어를 확인한다
     expect(() => feedsArtifactPath('/v', '../../../../../../etc/passwd')).toThrow()
   })
 

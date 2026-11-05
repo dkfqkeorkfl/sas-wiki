@@ -12,14 +12,14 @@
 //   when(RFC3339, required), reason?(string), by?(string), additionalProperties:false }.
 //   validateItem(entries, schema) 가 유효 tombstone 은 [](무오류), 위반은 length>0 을 낸다.
 //   (id 폭 12hex = 피드 정체성 = 커밋해시 slice(0,12) · feed.mjs:123 정합.)
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { validateItem } from '../schemaValidator.ts'
+import { loadSchema, validateItem } from '../schemaValidator.ts'
 
 // 스키마 파일을 그대로 싣는다(형식 계약 고립). RED 시점엔 파일이 없어 여기서 ENOENT 로 죽는다.
-const schema: unknown = JSON.parse(
-  readFileSync(new URL('../../schema/ignore-feeds.schema.json', import.meta.url), 'utf8'),
+const schema = loadSchema(
+  fileURLToPath(new URL('../../schema/ignore-feeds.schema.json', import.meta.url)),
 )
 
 const WHEN = '2026-07-23T00:00:00Z'

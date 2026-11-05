@@ -20,6 +20,7 @@ import {
   slugifyHeading,
   upsertFrontmatterField,
 } from '../parse.ts'
+import { isPlainObject } from '../schemaValidator.ts'
 
 const WIKI_DIR = path.join('/repo', 'wiki')
 
@@ -56,7 +57,10 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   // `object[key] = value` 는 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다. 값이 객체나
   //   배열이나 null 이면 프로토타입이 교체되고, 문자열이면 키가 조용히 사라진다. 대입 자리마다 값의
   //   모양이 달라서 입력을 자리별로 나눈다. 한 자리만 고쳐서는 이 묶음이 초록이 되지 않는다.
-  const ownProto = (object: object) => Object.getOwnPropertyDescriptor(object, '__proto__')?.value
+  const ownProto = (object: object) => {
+    const value: unknown = Object.getOwnPropertyDescriptor(object, '__proto__')?.value
+    return value
+  }
 
   function expectDataKey(object: object, value: unknown) {
     expect(Object.getPrototypeOf(object)).toBe(Object.prototype)
@@ -105,6 +109,7 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   it('중첩 매핑 안의 키: `meta` 의 프로토타입을 바꾸지 않는다', () => {
     const { meta } = parseFrontmatterYaml('meta:\n  __proto__: [a]\n  asOf: 2026-01-01')
 
+    if (!isPlainObject(meta)) throw new Error('meta가 객체가 아니다')
     expectDataKey(meta, ['a'])
     expect(meta.length).toBeUndefined()
     expect(meta.asOf).toBe('2026-01-01')
@@ -113,6 +118,7 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   it('flow 매핑 안의 키: 값 객체의 프로토타입을 바꾸지 않는다', () => {
     const { meta } = parseFrontmatterYaml('meta: {__proto__: [a], asOf: 2026-01-01}')
 
+    if (!isPlainObject(meta)) throw new Error('meta가 객체가 아니다')
     expectDataKey(meta, ['a'])
     expect(meta.length).toBeUndefined()
     expect(meta.asOf).toBe('2026-01-01')
@@ -164,7 +170,11 @@ describe('slugifyHeading', () => {
 describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 들여쓰기는 보존한다', () => {
   const tmpDirs: string[] = []
   afterEach(() => {
-    while (tmpDirs.length > 0) rmSync(tmpDirs.pop(), { force: true, recursive: true })
+    while (tmpDirs.length > 0) {
+      const dir = tmpDirs.pop()
+      if (dir === undefined) throw new Error('정리할 임시 경로가 없다')
+      rmSync(dir, { force: true, recursive: true })
+    }
   })
 
   function writeTempDoc(raw: string) {
@@ -180,6 +190,7 @@ describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 �
       '---\ntitle: 테스트\ntype: concept\nstatus: active\n---\n\n    const x = 1;\n다음 줄이다.\n'
     const parsed = parseMarkdownFile(writeTempDoc(raw))
 
+    if (parsed === null) throw new Error('문서를 파싱하지 못했다')
     expect(parsed.body.startsWith('    const x = 1;')).toBe(true)
     // bodyLineOffset 은 raw 안에서 body 의 첫 줄이 실제로 몇 번째 줄인지를 가리켜야 한다 — 리터럴
     //   줄번호를 박는 대신 offset 자신으로 raw 를 인덱싱해 자기검증한다(개수 리터럴 금지).
@@ -191,6 +202,7 @@ describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 �
       '---\ntitle: 테스트\ntype: concept\nstatus: active\n---\n    const y = 2;\n다음 줄이다.\n'
     const parsed = parseMarkdownFile(writeTempDoc(raw))
 
+    if (parsed === null) throw new Error('문서를 파싱하지 못했다')
     expect(parsed.body.startsWith('    const y = 2;')).toBe(true)
     expect(raw.split('\n')[parsed.bodyLineOffset]).toBe('    const y = 2;')
   })
@@ -200,6 +212,7 @@ describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 �
     const raw = '---\ntitle: 테스트\ntype: concept\nstatus: active\n---\n   \n## 개요\n\n본문.\n'
     const parsed = parseMarkdownFile(writeTempDoc(raw))
 
+    if (parsed === null) throw new Error('문서를 파싱하지 못했다')
     expect(parsed.body.startsWith('## 개요')).toBe(true)
     expect(raw.split('\n')[parsed.bodyLineOffset]).toBe('## 개요')
   })
@@ -209,6 +222,7 @@ describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 �
       '---\ntitle: 테스트\ntype: concept\nstatus: active\n---\n\n  \n\n    들여쓰기 본문.\n'
     const parsed = parseMarkdownFile(writeTempDoc(raw))
 
+    if (parsed === null) throw new Error('문서를 파싱하지 못했다')
     expect(parsed.body.startsWith('    들여쓰기 본문.')).toBe(true)
     expect(raw.split('\n')[parsed.bodyLineOffset]).toBe('    들여쓰기 본문.')
   })
@@ -336,6 +350,7 @@ describe('upsertFrontmatterField — frontmatter 필드 한 줄을 바꾸거나 
     const next = upsertFrontmatterField(md, ID_LINE, `id: '${ID}'`)
 
     expect(next).toBe(`---\nid: a\nid: '${ID}'\n---\n`)
+    if (next === null) throw new Error('수정된 문서가 없다')
     expect(extractFrontmatterField(next, ID_LINE)).toBe(ID)
   })
 

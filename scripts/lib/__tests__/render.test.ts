@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 
 import { renderMarkdownToHtml } from '../render.ts'
 
-const noWikilink = () => ''
+const noWikilink = () => ({ exists: false, path: '' })
 
 describe('renderMarkdownToHtml', () => {
   it('heading 은 slug anchor id 로, 문단은 <p> 로 렌더한다', () => {

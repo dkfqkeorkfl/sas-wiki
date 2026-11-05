@@ -24,14 +24,12 @@ import { describe, expect, it } from 'vitest'
 import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않게 지연 import 로 붙든다(tdd §7.3).
-const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }),
-)
+const loaded = await import('../artifact.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
 
 function artifact() {
-  if (loaded.__loadError !== undefined) {
+  if ('__loadError' in loaded) {
     throw new Error(
       `[RED] scripts/lib/artifact.ts 가 아직 없다 (P4 Task 3 미구현): ${loaded.__loadError}`,
     )
@@ -105,6 +103,7 @@ describe('SCHEMA_VERSION — 3 페이로드 공용 (AR7 · 🟢pair)', () => {
       tree: [],
     })
     const feeds = buildFeeds({
+      env: 'dev',
       generatedAt: '2026-07-27T00:00:00.000Z',
       items: [],
       sourceCommit: '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567',

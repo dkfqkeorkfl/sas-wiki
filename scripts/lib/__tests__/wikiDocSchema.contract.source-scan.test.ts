@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { validateItem } from '../schemaValidator.ts'
+import { loadSchema, validateItem } from '../schemaValidator.ts'
 
-const schema: unknown = JSON.parse(
-  readFileSync(new URL('../../schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
+const schema = loadSchema(
+  fileURLToPath(new URL('../../schema/wiki-doc.schema.json', import.meta.url)),
 )
 
 describe('파일명 제목을 사용하는 문서 스키마', () => {

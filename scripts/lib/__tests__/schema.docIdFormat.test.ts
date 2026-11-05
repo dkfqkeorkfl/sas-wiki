@@ -14,12 +14,12 @@
 // 폭 3종 동시 단언(오전환 방지): doc-id(→UUIDv7) · feed-id(12-hex KEEP) · sourceCommit(40-hex 불가침).
 //   feed-id·sourceCommit 케이스는 **green-stay** 다 — 지금도 통과하고 GREEN 후에도 통과해야 한다.
 //   그것이 "doc-id 만 전환하고 feed-id/sourceCommit 은 건드리지 않았다"를 못박는다.
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { DOC_ID_PATTERN } from '../docId.ts'
-import { validateItem } from '../schemaValidator.ts'
-import type { JsonSchema } from '../schemaValidator.ts'
+import { loadSchema, validateItem } from '../schemaValidator.ts'
+import type { JsonSchema, JsonSchemaValue } from '../schemaValidator.ts'
 
 const UUIDV7_A = '0192f0c0-8000-7000-8000-0123456789ab'
 const DOC_12HEX = '062530b95593'
@@ -35,7 +35,24 @@ const feedsSchema = load('feeds.schema.json')
 const bodySchema = load('body.schema.json')
 
 function load(name: string) {
-  return JSON.parse(readFileSync(new URL(`../../schema/${name}`, import.meta.url), 'utf8'))
+  return readSchemaObject(
+    loadSchema(fileURLToPath(new URL(`../../schema/${name}`, import.meta.url))),
+  )
+}
+
+function readSchemaObject(schema: JsonSchemaValue | undefined) {
+  if (schema === undefined || typeof schema === 'boolean') throw new Error('객체 스키마가 없다')
+  return schema
+}
+
+function readDefinition(schema: JsonSchema, name: string) {
+  if (schema.definitions === undefined) throw new Error('스키마 정의가 없다')
+  return readSchemaObject(schema.definitions[name])
+}
+
+function readProperty(schema: JsonSchema, name: string) {
+  if (schema.properties === undefined) throw new Error('스키마 프로퍼티가 없다')
+  return readSchemaObject(schema.properties[name])
 }
 
 /** 스키마 파일의 pattern 을 그대로 실어 문자열 하나만 검증한다(형식 계약 고립). */
@@ -48,10 +65,10 @@ function accepts(owner: Pick<JsonSchema, 'pattern'>, value: string) {
 }
 
 const docIdOwners = {
-  'feeds.docRef.id': feedsSchema.definitions.docRef.properties.id,
-  'summary.activeDoc.id': summarySchema.definitions.activeDoc.properties.id,
-  'summary.disableStub.id': summarySchema.definitions.disableStub.properties.id,
-  'wiki-doc.id': wikiDocSchema.properties.id,
+  'feeds.docRef.id': readProperty(readDefinition(feedsSchema, 'docRef'), 'id'),
+  'summary.activeDoc.id': readProperty(readDefinition(summarySchema, 'activeDoc'), 'id'),
+  'summary.disableStub.id': readProperty(readDefinition(summarySchema, 'disableStub'), 'id'),
+  'wiki-doc.id': readProperty(wikiDocSchema, 'id'),
 }
 
 describe('doc-id pattern 단일 출처 — 스키마 JSON 은 docId.ts 의 DOC_ID_PATTERN 과 같은 문자열이다', () => {
@@ -89,7 +106,7 @@ describe('R1 doc-id 형식 — UUIDv7 수락 / 12-hex 거부 (4 pattern)', () =>
 })
 
 describe('R1 음성 대조(green-stay) — feed-id 12-hex KEEP (D6)', () => {
-  const feedIdOwner = feedsSchema.definitions.feedItem.properties.id
+  const feedIdOwner = readProperty(readDefinition(feedsSchema, 'feedItem'), 'id')
 
   it('feeds.feedItem.id 는 12-hex 를 수락한다(피드 정체성=커밋해시)', () => {
     expect(accepts(feedIdOwner, FEED_12HEX)).toBe(true)
@@ -102,9 +119,9 @@ describe('R1 음성 대조(green-stay) — feed-id 12-hex KEEP (D6)', () => {
 
 describe('R1 음성 대조(green-stay) — sourceCommit 40-hex 불가침', () => {
   const owners = {
-    'body.sourceCommit': bodySchema.properties.sourceCommit,
-    'feeds.sourceCommit': feedsSchema.properties.sourceCommit,
-    'summary.sourceCommit': summarySchema.properties.sourceCommit,
+    'body.sourceCommit': readProperty(bodySchema, 'sourceCommit'),
+    'feeds.sourceCommit': readProperty(feedsSchema, 'sourceCommit'),
+    'summary.sourceCommit': readProperty(summarySchema, 'sourceCommit'),
   }
 
   for (const [label, owner] of Object.entries(owners)) {

@@ -23,7 +23,7 @@ import type { ResolveWikiLink } from '../wikilinkPlugin.ts'
 // 실 derive resolver 의 축약 더블 — {path, exists} 만 돌려준다(class/href/label 조립은 렌더 몫).
 // KNOWN 에 있으면 존재(exists=true), 없으면 데드. path 는 계약 단언을 읽기 쉽게 target 과 동일하게 둔다.
 const KNOWN = new Set(['HBM', '삼성전자'])
-const resolve: ResolveWikiLink = (target, _anchor) => {
+const resolve: ResolveWikiLink = (target) => {
   if (target === '') return { exists: true, path: 'self' } // 대상 생략([[#anchor]])
   return { exists: KNOWN.has(target), path: target }
 }
@@ -103,8 +103,11 @@ describe('renderMarkdownToHtml — 위키링크 <a> 계약 (급소①)', () => {
     const LINEAR_RATIO_LIMIT = 6
     const unit = '[[word '
     const unclosed = (chars: number) => unit.repeat(Math.ceil(chars / unit.length))
-    const median = (values: readonly number[]) =>
-      values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+    const median = (values: readonly number[]) => {
+      const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+      if (value === undefined) throw new Error('측정 표본이 없다')
+      return value
+    }
     const measure = (markdown: string) => {
       const samples = Array.from({ length: 3 }, () => {
         const start = performance.now()

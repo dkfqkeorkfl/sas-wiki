@@ -16,7 +16,7 @@ import { renderMarkdownToHtml } from '../render.ts'
 import type { ResolveWikiLink } from '../wikilinkPlugin.ts'
 
 const KNOWN = new Set(['HBM'])
-const resolve: ResolveWikiLink = (target, _anchor) => ({ exists: KNOWN.has(target), path: target })
+const resolve: ResolveWikiLink = (target) => ({ exists: KNOWN.has(target), path: target })
 
 describe('sanitize — 위험 제거 (급소③)', () => {
   it('표준 링크의 javascript: href 를 제거한다', () => {

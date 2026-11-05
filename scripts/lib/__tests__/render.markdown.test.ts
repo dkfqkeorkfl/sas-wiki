@@ -21,7 +21,7 @@ describe('renderMarkdownToHtml — 표준 마크다운 (unified 네이티브)', 
     const html = renderMarkdownToHtml('- a\n  - b', noWikilink)
 
     // 중첩이면 <ul> 이 2개 이상(바깥 + <li> 안쪽). 현 손수 렌더러는 평면 1개.
-    expect((html.match(/<ul>/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect((html.match(/<ul>/g) ?? []).length).toBeGreaterThanOrEqual(2)
   })
 
   it('표준 링크 [텍스트](https://ex.com) 를 <a href> 로 렌더한다 (현 렌더러 미지원 → RED)', () => {

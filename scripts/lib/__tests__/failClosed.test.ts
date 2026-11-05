@@ -7,12 +7,7 @@ import path from 'node:path'
 
 import { isDraft } from '../draft.ts'
 
-import {
-  anyMarkdown,
-  collectDeletedDocEvents,
-  makeGitRunner,
-  readFrontmatterFieldChange,
-} from '../git.ts'
+import { makeGitRunner, readFrontmatterFieldChange } from '../git.ts'
 
 import { parseVault } from '../parseVault.ts'
 import type { RunGitText } from '../git.ts'
@@ -208,7 +203,9 @@ describe('원문 파싱의 가용성', () => {
       commit(vault, 'chore: 문서와 메모 생성')
       const { context, wire } = parseVault(vault, 'prod')
       expect(wire.docs.map((doc) => doc.id)).toEqual([UUIDV7_PUBLIC])
-      expect(wire.docs[0].updated).toBeTruthy()
+      const [doc] = wire.docs
+      if (doc === undefined || !('updated' in doc)) throw new Error('날짜가 있는 문서가 없다')
+      expect(doc.updated).toBeTruthy()
       expect(context.headState.strayDocPaths).toEqual(new Set(['wiki/tech/맨몸.md']))
     } finally {
       cleanup(vault)

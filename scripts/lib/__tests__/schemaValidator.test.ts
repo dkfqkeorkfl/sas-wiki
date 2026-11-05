@@ -12,14 +12,14 @@
 //
 // 회귀 위험: `wiki-doc.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
 //   허용한다. Task 1 이 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { validateItem } from '../schemaValidator.ts'
+import { loadSchema, validateItem } from '../schemaValidator.ts'
 import type { JsonSchemaValue } from '../schemaValidator.ts'
 
-const wikiDocSchema: unknown = JSON.parse(
-  readFileSync(new URL('../../schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
+const wikiDocSchema = loadSchema(
+  fileURLToPath(new URL('../../schema/wiki-doc.schema.json', import.meta.url)),
 )
 
 const STRICT = {
@@ -198,7 +198,10 @@ describe('validateItem — `if` 조건도 own-property 만 인정한다', () => 
   const REJECT_OBJECT = { type: 'null' }
   const conditionMatches = (condition: JsonSchemaValue, data: unknown) =>
     validateItem(data, { allOf: [{ if: condition, then: REJECT_OBJECT }] }).length > 0
-  const inheritedKind = () => Object.create({ kind: 'x' })
+  const inheritedKind = () => {
+    const value: unknown = Object.create({ kind: 'x' })
+    return value
+  }
 
   const REQUIRED_ONLY = { required: ['kind'] }
   const CONST_ONLY = { properties: { kind: { const: 'x' } } }
@@ -264,16 +267,17 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
   // 회귀: if/then 만 있고 else 가 없으면, 어느 조건에도 안 걸리는 값은 strict 하위 스키마(10키/4키)가
   // **하나도 적용되지 않아** 임의의 잉여 필드까지 조용히 통과했다 — "제거된 필드가 있으면 fail 한다"는
   // 이 검증기의 존재 이유가 바로 그 경우에만 무력화된다.
-  const summarySchema = JSON.parse(
-    readFileSync(new URL('../../schema/summary.schema.json', import.meta.url), 'utf8'),
+  const summarySchema = loadSchema(
+    fileURLToPath(new URL('../../schema/summary.schema.json', import.meta.url)),
   )
+  if (typeof summarySchema === 'boolean') throw new Error('summary 스키마가 객체가 아니다')
+  const definitions = summarySchema.definitions
+  if (definitions === undefined) throw new Error('summary 스키마 정의가 없다')
+  const summaryDoc = definitions.summaryDoc
+  if (summaryDoc === undefined || typeof summaryDoc === 'boolean')
+    throw new Error('문서 스키마가 없다')
   // $ref 해석의 root 가 필요하므로 definitions 를 동봉해 넘긴다(validateItem 은 schema 를 root 로 쓴다).
-  const withRoot = (data: unknown) =>
-    validateItem(
-      data,
-      { ...summarySchema.definitions.summaryDoc, definitions: summarySchema.definitions },
-      'doc',
-    )
+  const withRoot = (data: unknown) => validateItem(data, { ...summaryDoc, definitions }, 'doc')
 
   it('알 수 없는 status 는 통과하지 않는다', () => {
     const errors = withRoot({
@@ -347,8 +351,8 @@ describe('validateItem — boolean과 참조 대상의 현재 동작을 고정�
 
   it.each(cases)('$name', ({ schema, expected }) => {
     if (expected instanceof Error) {
-      expect(() => validateItem({}, schema)).toThrowError(expected)
-      expect(() => validateItem({}, schema)).toThrowError(
+      expect(() => validateItem({}, schema)).toThrow(expected)
+      expect(() => validateItem({}, schema)).toThrow(
         expected instanceof TypeError ? TypeError : Error,
       )
     } else {

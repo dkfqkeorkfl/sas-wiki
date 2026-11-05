@@ -40,7 +40,9 @@ const REL_DROP = 'company/삭제문서'
 const DROP_PATH = 'wiki/company/삭제문서.md'
 
 const tmps: string[] = []
-afterAll(() => cleanup(...tmps))
+afterAll(() => {
+  cleanup(...tmps)
+})
 afterEach(() => vi.restoreAllMocks())
 
 /** git 이 "값이 없다" 로 끝내는 실패(`config --get`) — exit 1 · stderr 없음. 리터럴 shape 다. */
@@ -81,9 +83,12 @@ describe('busy-wait 근치 — 소스 트립와이어 (AG1 · 🟢GREEN 회귀 �
     //   (`package.json` 전체를 리터럴로 박으면 무관한 의존성 변경에 브리틀해진다.)
     const specifiers = [...source.matchAll(/^import\s+(?:[^'"()]*?\s+from\s+)?['"]([^'"]+)['"]/gmu)]
     expect(specifiers.length).toBeGreaterThan(0)
-    expect(specifiers.map((match) => match[1].startsWith('node:'))).toEqual(
-      specifiers.map(() => true),
-    )
+    expect(
+      specifiers.map((match) => {
+        const [, specifier = ''] = match
+        return specifier.startsWith('node:')
+      }),
+    ).toEqual(specifiers.map(() => true))
   })
 })
 
@@ -97,7 +102,7 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
       calls += 1
       if (calls <= 2) throw fsError('EPERM')
-      return real(from, to)
+      real(from, to)
     })
 
     writeFileAtomic(target, '{"ok":true}\n')
@@ -112,7 +117,9 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
       throw fsError('ENOSPC')
     })
 
-    expect(() => writeFileAtomic(fatalTarget, 'x')).toThrow()
+    expect(() => {
+      writeFileAtomic(fatalTarget, 'x')
+    }).toThrow()
     expect(fatalCalls).toBe(1) // 치명 오류는 재시도하지 않는다
     expect(existsSync(fatalTarget)).toBe(false)
   })
@@ -123,10 +130,10 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     const target = tmpTarget('waited.json')
     const real = fs.renameSync.bind(fs)
     let calls = 0
-    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    const renameSpy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
       calls += 1
       if (calls <= 1) throw fsError('EBUSY')
-      return real(from, to)
+      real(from, to)
     })
     const waitSpy = vi.spyOn(Atomics, 'wait')
 
@@ -138,13 +145,17 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
 
     // ★ 호출 여부만으로는 "항상 0ms 로 부른다"(사실상 즉시 재시도 스핀) 도 통과한다 — 값을 문다.
     //   `Atomics.wait(view, index, value, ms)` 의 4번째 인자가 실제 대기 시간(ms)이다.
-    const waitedMs = waitSpy.mock.calls[0][3]
+    const [firstWait] = waitSpy.mock.calls
+    if (firstWait === undefined) throw new Error('대기 호출이 없다')
+    const waitedMs = firstWait[3]
     expect(waitedMs, `대기 ms 가 0 이하다: ${JSON.stringify(waitSpy.mock.calls[0])}`).toBeGreaterThan(0) // prettier-ignore
 
     // ★ 순서도 문다 — 대기가 실패한 rename 과 성공한 rename **사이**에서 일어나야 한다("재시도 사이"
     //   라는 이름의 뜻 그대로). 대기가 맨 처음이나 맨 끝에 와도(순서 무관 스텁) 위 두 단언은
     //   동일하게 통과하므로 `invocationCallOrder` 로 상대 순서를 직접 비교한다.
-    const [firstRename, secondRename] = fs.renameSync.mock.invocationCallOrder
+    const [firstRename, secondRename] = renameSpy.mock.invocationCallOrder
+    if (firstRename === undefined || secondRename === undefined)
+      throw new Error('rename 호출이 부족하다')
     const waitOrder = waitSpy.mock.invocationCallOrder[0]
     expect(waitOrder, 'wait 가 1차 rename 전에 불렸다').toBeGreaterThan(firstRename)
     expect(waitOrder, 'wait 가 2차 rename 후에 불렸다').toBeLessThan(secondRename)

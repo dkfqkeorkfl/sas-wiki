@@ -18,9 +18,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FeedItem } from '../payloads.ts'
 
-const { applyIgnoreFeeds, loadIgnoreFeedsAt, reportIgnoreHygiene } = await import(
-  new URL('../ignore.ts', import.meta.url).href
-)
+const { applyIgnoreFeeds, loadIgnoreFeedsAt, reportIgnoreHygiene } = await import('../ignore.ts')
 
 const WHEN = '2026-07-23T00:00:00Z'
 const AAA = 'aaaaaaaaaaaa'

@@ -103,8 +103,10 @@ describe('buildSummary', () => {
       path: 'company/삼성전자',
     })
     const summary = summaryOf([contaminated.build()])
+    const [doc] = summary.docs
+    if (doc === undefined) throw new Error('summary 문서가 없다')
 
-    expect(Object.keys(summary.docs[0]).toSorted()).toEqual([
+    expect(Object.keys(doc).toSorted()).toEqual([
       'aliases',
       'breadcrumb',
       'created',
@@ -120,8 +122,10 @@ describe('buildSummary', () => {
 
   it('disable 은 4키 스텁이다(path 문자열 필드 없음)', () => {
     const summary = summaryOf([aDisableStub().with({ excerpt: '새면 안 된다' }).build()])
+    const [doc] = summary.docs
+    if (doc === undefined) throw new Error('summary 문서가 없다')
 
-    expect(Object.keys(summary.docs[0]).toSorted()).toEqual(['breadcrumb', 'id', 'status', 'title'])
+    expect(Object.keys(doc).toSorted()).toEqual(['breadcrumb', 'id', 'status', 'title'])
   })
 
   it('generatedAt 은 주입값을 그대로 싣는다(시계를 직접 읽지 않는다)', () => {
@@ -192,12 +196,9 @@ describe('buildBody', () => {
       sourceCommit: SOURCE_COMMIT,
     })
 
-    expect(Object.keys(body.docs[DOC_A.path]).toSorted()).toEqual([
-      'headings',
-      'html',
-      'meta',
-      'sources',
-    ])
+    const doc = body.docs[DOC_A.path]
+    if (doc === undefined) throw new Error('본문 문서가 없다')
+    expect(Object.keys(doc).toSorted()).toEqual(['headings', 'html', 'meta', 'sources'])
   })
 })
 
@@ -206,6 +207,7 @@ describe('payloads — sourceCommit 은 3 페이로드 공통(불변식 7 의 �
     const summary = summaryOf([aDoc().build()])
     const feeds = buildFeeds({
       generatedAt: GENERATED_AT,
+      env: 'dev',
       items: [],
       sourceCommit: SOURCE_COMMIT,
     })

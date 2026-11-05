@@ -27,7 +27,8 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { buildSummary } from '../payloads.ts'
-import type { readArtifact } from '../artifact.ts'
+import type { ArtifactReadResult, readArtifact } from '../artifact.ts'
+import { isPlainObject } from '../schemaValidator.ts'
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -97,11 +98,9 @@ function copyArtifactFixture(name: string, destDir: string) {
   return dest
 }
 
-const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch(
-  (error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }),
-)
+const loaded = await import('../artifact.ts').catch((error: unknown) => ({
+  __loadError: error instanceof Error ? error.message : String(error),
+}))
 
 /**
  * **`throw 하지 않는다` 계열 전용 seam 가드**(규범 C10).
@@ -111,12 +110,18 @@ const loaded = await import(new URL('../artifact.ts', import.meta.url).href).cat
  * 실제로 그렇게 통과했다).
  */
 function expectSeamPresent() {
-  expect(loaded.__loadError, 'scripts/lib/artifact.ts 로드').toBeUndefined()
-  expect(typeof loaded.readArtifact, 'readArtifact export').toBe('function')
+  expect(
+    '__loadError' in loaded ? loaded.__loadError : undefined,
+    'scripts/lib/artifact.ts 로드',
+  ).toBeUndefined()
+  expect(
+    'readArtifact' in loaded ? typeof loaded.readArtifact : 'undefined',
+    'readArtifact export',
+  ).toBe('function')
 }
 
 function read(input: Parameters<typeof readArtifact>[0]) {
-  if (loaded.__loadError !== undefined) {
+  if ('__loadError' in loaded) {
     throw new Error(
       `[RED] scripts/lib/artifact.ts 가 아직 없다 (P4 Task 4 미구현): ${loaded.__loadError}`,
     )
@@ -125,6 +130,29 @@ function read(input: Parameters<typeof readArtifact>[0]) {
     throw new Error('[RED] artifact.ts 에 readArtifact export 가 아직 없다')
   }
   return loaded.readArtifact(input)
+}
+
+function assertFresh(
+  result: ArtifactReadResult,
+): asserts result is Extract<ArtifactReadResult, { fresh: true }> {
+  if (!result.fresh) throw new Error('정상 아티팩트가 아니다')
+}
+
+function assertStale(
+  result: ArtifactReadResult | undefined,
+): asserts result is Extract<ArtifactReadResult, { fresh: false }> {
+  if (result === undefined || result.fresh) throw new Error('stale 아티팩트 결과가 없다')
+}
+
+interface DocPayload {
+  docs: Record<string, unknown>[]
+  env?: unknown
+}
+
+function assertDocPayload(value: unknown): asserts value is DocPayload {
+  if (!isPlainObject(value) || !Array.isArray(value.docs) || !value.docs.every(isPlainObject)) {
+    throw new Error('문서 배열이 있는 payload가 아니다')
+  }
 }
 
 /**
@@ -198,6 +226,8 @@ describe('readArtifact — 대조군 (RD0 · 🔴RED 미구현)', () => {
     const result = readFixture('valid.json')
 
     expect(result.fresh).toBe(true)
+    assertFresh(result)
+    assertDocPayload(result.payload)
     expect(result.payload.docs.map((doc) => doc.id)).toEqual([DOC_ID])
     // 봉투는 **검증자이지 필터가 아니다** — 읽은 것을 깎지 않는다.
     expect(result.payload.env).toBe(ENV)
@@ -209,14 +239,15 @@ describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미�
     expectSeamPresent() // 규범 C10 — 미구현 throw 가 "실패 경로 throw" 로 위장하는 것을 막는다
     const absent = path.join(makeTmp(), 'no-such-artifact.json')
 
-    let result
+    let result: ArtifactReadResult | undefined
     expect(() => {
       result = read({ expect: EXPECT_DEV, path: absent })
     }, 'readArtifact 는 모든 실패를 stale 로 접는다 — throw 하지 않는다').not.toThrow()
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(MISSING)
-    expect(result.payload).toBeUndefined() // stale 은 본문을 흘리지 않는다
+    expect('payload' in result ? result.payload : undefined).toBeUndefined() // stale 은 본문을 흘리지 않는다
   })
 
   it('RD8b: 경로가 **디렉토리**다(EISDIR) → stale(`unreadable`) · **throw 없음**', () => {
@@ -230,11 +261,12 @@ describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미�
     expectSeamPresent()
     const asDirectory = makeTmp() // 파일이 아니라 디렉토리 자체를 준다
 
-    let result
+    let result: ArtifactReadResult | undefined
     expect(() => {
       result = read({ expect: EXPECT_DEV, path: asDirectory })
     }, 'readArtifact 는 모든 읽기 실패를 stale 로 접는다 — throw 하지 않는다').not.toThrow()
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(UNREADABLE)
   })
@@ -254,11 +286,12 @@ describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미�
     const copied = copyArtifactFixture('valid.json', dir)
     chmodSync(copied, 0o000)
 
-    let result
+    let result: ArtifactReadResult | undefined
     expect(() => {
       result = read({ expect: EXPECT_DEV, path: copied })
     }).not.toThrow()
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(UNREADABLE)
   })
@@ -270,10 +303,13 @@ describe('readArtifact — 쓰레기·절단 (RD2 · 🔴RED 미구현)', () => 
     //   이 케이스는 장식이다(plan Task 4 GOTCHA). rename 원자성이 문서 보장되지 않는 환경(R4)에서
     //   반쪽 파일은 **가정이 아니라 실제 조건**이다.
     expectSeamPresent()
-    expect(() => JSON.parse(readArtifactFixtureText('truncated.json'))).toThrow()
+    expect(() => {
+      JSON.parse(readArtifactFixtureText('truncated.json'))
+    }).toThrow()
 
     const result = readFixture('truncated.json')
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(MALFORMED)
   })
@@ -286,11 +322,12 @@ describe('readArtifact — 버전·env (RD5·RD7)', () => {
     //   throw 하면 미지 버전 파일 하나가 dev 를 통째로 죽인다.
     expectSeamPresent()
 
-    let result
+    let result: ArtifactReadResult | undefined
     expect(() => {
       result = readFixture('schema-version-next.json')
     }, '미지 버전은 hard-fail 이 아니라 stale 이다').not.toThrow()
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(SCHEMA_VERSION_MISMATCH)
   })
@@ -301,6 +338,7 @@ describe('readArtifact — 버전·env (RD5·RD7)', () => {
 
     const result = readFixture('env-mismatch.json')
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(ENV_MISMATCH)
   })
@@ -319,13 +357,17 @@ describe('readArtifact — 진단 채널 (RD9 · 🔴RED(flip) 7 → 5)', () => 
     expectSeamPresent()
     const dir = makeTmp()
 
-    const reasons = [
-      read({ expect: EXPECT_DEV, path: path.join(dir, 'no-such.json') }).reason,
-      read({ expect: EXPECT_DEV, path: dir }).reason,
-      readFixture('truncated.json').reason,
-      readFixture('schema-version-next.json').reason,
-      readFixture('env-mismatch.json').reason,
+    const results = [
+      read({ expect: EXPECT_DEV, path: path.join(dir, 'no-such.json') }),
+      read({ expect: EXPECT_DEV, path: dir }),
+      readFixture('truncated.json'),
+      readFixture('schema-version-next.json'),
+      readFixture('env-mismatch.json'),
     ]
+    const reasons = results.map((result) => {
+      assertStale(result)
+      return result.reason
+    })
 
     expect(reasons).not.toContain(undefined)
     expect(reasons).toHaveLength(5) // 실패 모드 5종이 환경과 무관하게 항상 관측된다
@@ -363,11 +405,12 @@ describe('readArtifact — 비객체 JSON (NB1~NB4 · 🔴RED 픽스처·승계 
     // 앵커: 그 픽스처가 **실제로 그 리터럴**이다(엉뚱한 파일을 읽고 통과하는 것을 배제).
     expect(readArtifactFixtureText(fixture).trim()).toBe(literal)
 
-    let result
+    let result: ArtifactReadResult | undefined
     expect(() => {
       result = readFixture(fixture)
     }, 'readArtifact 는 모든 실패를 stale 로 접는다 — throw 하지 않는다').not.toThrow()
 
+    assertStale(result)
     expect(result.fresh).toBe(false)
     expect(result.reason).toBe(SCHEMA_VERSION_MISMATCH)
   })
@@ -382,6 +425,8 @@ describe('readArtifact — 비객체 JSON (NB1~NB4 · 🔴RED 픽스처·승계 
     const result = readFixture('valid.json')
 
     expect(result.fresh).toBe(true)
+    assertFresh(result)
+    assertDocPayload(result.payload)
     expect(result.payload.docs.map((doc) => doc.id)).toEqual([DOC_ID])
   })
 })
@@ -395,12 +440,14 @@ describe('픽스처 ↔ 코드 상수 대조 (RD10 · 🔴RED 미구현)', () =>
 
     const published = buildSummary({
       docs: [],
+      env: 'dev',
       generatedAt: '2026-07-27T00:00:00.000Z',
       sourceCommit: '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567',
       tags: {},
       tree: [],
     })
     const fixture: unknown = JSON.parse(readArtifactFixtureText('valid.json'))
+    if (!isPlainObject(fixture)) throw new Error('픽스처가 객체가 아니다')
 
     expect(fixture.schemaVersion).toBe(published.schemaVersion)
     // 앵커: 대조가 **리터럴 기대치와도** 맞는다(양쪽이 함께 드리프트해 서로만 맞는 것을 배제).
