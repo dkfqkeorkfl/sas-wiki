@@ -66,7 +66,8 @@ export function extractTrailers(body: string): ExtractedTrailers {
   let trailerStart = lines.length
   let lastBlankIdx = -1
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (lines[i].trim() === '') {
+    const line = lines[i] ?? ''
+    if (line.trim() === '') {
       lastBlankIdx = i
       break
     }
@@ -104,16 +105,17 @@ export function parseCommitForFeed(
   stats?: FeedParseStats | null,
 ): ParsedFeedCommit | null {
   const sink = stats ?? { unpublishedFeedCommits: [], warnings: [] }
-  const subject = commit.subject || ''
-  const match = subject.match(FEED_SUBJECT_RE)
+  const subject = commit.subject ?? ''
+  const match = FEED_SUBJECT_RE.exec(subject)
   if (!match && subject.startsWith('feed:')) {
     sink.unpublishedFeedCommits?.push({ sha: commit.hash, subject })
   }
   if (!match) return null
-  const headline = match[1].trim()
+  const [, capturedHeadline = ''] = match
+  const headline = capturedHeadline.trim()
   if (!headline) return null
 
-  const { articleBody, trailers } = extractTrailers(commit.body || '')
+  const { articleBody, trailers } = extractTrailers(commit.body ?? '')
   const keywords = trailers.keywords
     ? trailers.keywords
         .split(',')

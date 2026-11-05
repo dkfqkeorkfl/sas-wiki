@@ -49,7 +49,7 @@
 import { makeGitRunner } from './git.ts'
 import { applyIgnoreFeeds } from './ignore.ts'
 
-import type { RunGitText } from './git.ts'
+import type { GitFailure, RunGitText } from './git.ts'
 import type { FeedItemResolver } from './gitWalk.ts'
 import type { IgnoreEntry } from './ignore.ts'
 
@@ -77,7 +77,7 @@ interface CursorProgress {
   count: number | undefined
   historyEnded: boolean
   items: readonly ReturnType<FeedItemResolver>[number][]
-  lastWalked: string | null | undefined
+  lastWalked: string | null
 }
 
 interface CursorBatchOptions {
@@ -194,11 +194,7 @@ export function isCursorFormat(value: unknown): boolean {
  */
 export function resolveCursorCommit(
   cursor: string | undefined,
-  deps: ResolveCursorCommitDependencies,
-): string | null
-export function resolveCursorCommit(
-  cursor: string | undefined,
-  { runGit }: ResolveCursorCommitDependencies = {},
+  { runGit }: ResolveCursorCommitDependencies,
 ): string | null {
   if (cursor === undefined) return revParseCommit(runGit, 'HEAD', { narrowCatch: true })
   if (!isCursorFormat(cursor)) return null
@@ -238,10 +234,9 @@ export function resolveCursorCommit(
  * @returns
  *   `nextCursor` 는 **12-hex 문자열**이고 히스토리 끝에서만 `null` 이다(D45 · C12).
  */
-export function walkCursorPage(vaultDir: string, options: CursorOptions): CursorPage
 export function walkCursorPage(
   vaultDir: string,
-  { after, count, doc, ignoreEntries = [], resolveItems, runGit, timeoutMs }: CursorOptions = {},
+  { after, count, doc, ignoreEntries = [], resolveItems, runGit, timeoutMs }: CursorOptions,
 ): CursorPage {
   if (count !== undefined && !(Number.isSafeInteger(count) && count >= 1)) {
     throw new Error(
@@ -266,7 +261,7 @@ export function walkCursorPage(
   let walkFrom = start
   // ① 의 귀결 — 시작점은 포함하고, 이어받은 커서는 건너뛴다.
   let skipStart = after !== undefined
-  let lastWalked: string | null | undefined = null
+  let lastWalked: string | null = null
   let historyEnded = false
   // 상한 없는 호출(모듈 층)은 배치 개념이 성립하지 않는다 — 한 번에 끝까지 훑는다.
   const bounded = count !== undefined
@@ -280,9 +275,10 @@ export function walkCursorPage(
     // D13 — 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
     if (maxCount === null || shas.length < maxCount) historyEnded = true
     // 0줄이면 이어갈 시작점이 없다 — 같은 질의를 한 번 더 내는 것일 뿐이다.
-    if (shas.length === 0) break
+    const lastSha = shas.at(-1)
+    if (lastSha === undefined) break
 
-    lastWalked = shas.at(-1)
+    lastWalked = lastSha
     for (const item of applyIgnoreFeeds(resolveItems(shas), ignoreEntries)) {
       if (seen.has(item.id)) continue
       seen.add(item.id)
@@ -318,9 +314,10 @@ function batchMaxCount(count: number, factor: number) {
  */
 function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: CursorProgress) {
   // 아직 남은 것이 손에 있다 — 다음 페이지는 이 페이지 **마지막 항목**부터 이어받는다.
-  if (count !== undefined && collected.length > count) return items.at(-1).id
-  if (historyEnded) return null
-  if (items.length > 0) return items.at(-1).id
+  const hasMoreItems = count !== undefined && collected.length > count
+  if (historyEnded && !hasMoreItems) return null
+  const lastItem = items.at(-1)
+  if (lastItem !== undefined) return lastItem.id
   // 0건인데 끝은 아니다 → 실을 「항목」이 없으므로 **마지막으로 워크한 커밋**을 싣는다.
   return lastWalked === null ? null : lastWalked.slice(0, CURSOR_LENGTH)
 }
@@ -333,7 +330,7 @@ function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: Cu
 function revListBatch(runGit: RunGitText, { maxCount, skipStart, start }: CursorBatchOptions) {
   // `maxCount === null` = 상한 없는 1회 워크. `--max-count=0` 은 exit 0 + 0줄이라 「끝」과 구분
   //   불가이므로(M8) **0 을 붙이는 경로는 없다** — 붙이거나 아예 안 붙이거나 둘 뿐이다.
-  const args = ['rev-list', ...(maxCount === null ? [] : [`--max-count=${maxCount}`])]
+  const args = ['rev-list', ...(maxCount === null ? [] : [`--max-count=${String(maxCount)}`])]
   if (skipStart) args.push('--skip=1')
   args.push('--end-of-options', start)
 
@@ -374,13 +371,19 @@ function revParseCommit(
     if (narrowCatch && !isEmptyHistory(error) && !isSilentNameMiss(error)) throw error
     return null
   }
-  const objectName = String(raw).trim()
+  const objectName = raw.trim()
   return objectName === '' ? null : objectName
 }
 
+function isGitFailure(error: unknown): error is GitFailure {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
 function isEmptyHistory(error: unknown) {
-  const stderr = typeof error?.stderr === 'string' ? error.stderr : ''
-  return EMPTY_HISTORY_RE.test(`${error?.message ?? ''}\n${stderr}`)
+  const failure = isGitFailure(error) ? error : undefined
+  const stderr = typeof failure?.stderr === 'string' ? failure.stderr : ''
+  const message = typeof failure?.message === 'string' ? failure.message : ''
+  return EMPTY_HISTORY_RE.test(`${message}\n${stderr}`)
 }
 
 /**
@@ -403,5 +406,7 @@ function isEmptyHistory(error: unknown) {
  * git repository…"` · git 미설치 `status:null stderr:undefined`.
  */
 function isSilentNameMiss(error: unknown) {
-  return typeof error?.status === 'number' && error.status !== 0 && !error.stderr
+  return (
+    isGitFailure(error) && typeof error.status === 'number' && error.status !== 0 && !error.stderr
+  )
 }

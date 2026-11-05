@@ -16,7 +16,7 @@ import { extractFrontmatterField } from './parse.ts'
 import type { Env } from './cliEnv.ts'
 import type { FeedParseStats, ParsedFeedCommit } from './feed.ts'
 import type { FeedSurvivalRef } from './feedSurvival.ts'
-import type { GitCommitRecord, GitDocStatus, RunGitText } from './git.ts'
+import type { GitCommitRecord, GitDocStatus, GitFailure, RunGitText } from './git.ts'
 import type { HeadDocState } from './headState.ts'
 
 export interface FeedWalkOptions {
@@ -137,7 +137,7 @@ function buildResolveContext(
   // 판정은 **`dev` 만 전량, 그 외는 전부 prod**(fail-closed) — parse-vault.mjs 의 visibleDocs 와
   // 같은 극성이어야 한다. `pathIndex` 는 draft 포함 전 문서로 만들어야 삭제와 draft 배제 사유를 가른다.
   const excludeDrafts = env !== 'dev'
-  const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env)
+  const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env ?? 'prod')
   const headDocs = headState.headDocs
   const visibleHeadDocs = excludeDrafts ? headDocs.filter((doc) => !doc.draft) : headDocs
   const headIds = new Set(visibleHeadDocs.map((doc) => doc.id))
@@ -340,6 +340,10 @@ function resolveDocRef(
   return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
 }
 
+function isGitFailure(error: unknown): error is GitFailure {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
 /**
  * `git show <ref>` 이 없다고 답하는 것과 **읽을 수 없어서 죽는 것**은 다른 사건이다 — 전자는 이
  * status(추가·삭제·rename)에서 정말로 존재하지 않는 참조를 시도했을 뿐인 정상 흐름이고
@@ -351,7 +355,7 @@ function resolveDocRef(
  */
 function isMissingBlobRef(error: unknown) {
   // execFileSync 의 message 에는 경로를 포함한 명령 인자도 들어간다. git 의 stderr 만 판정한다.
-  const text = typeof error?.stderr === 'string' ? error.stderr : ''
+  const text = isGitFailure(error) && typeof error.stderr === 'string' ? error.stderr : ''
   return /does not exist in|exists on disk, but not in|invalid object name/iu.test(text)
 }
 
@@ -364,7 +368,10 @@ function readBlobId(runGit: RunGitText, ref: string) {
     // 정상 부재가 아닌 실패(권한·I/O·타임아웃 등)를 "id 없음"으로 삼키면 그 status 가 조용히
     //   `unresolved`/`deleted` 로 접혀 피드가 이유 없이 사라진다 — 멈춘다(git.mjs `tryGit` 과 같은 규칙).
     const message = error instanceof Error ? error.message : String(error)
-    const stderr = typeof error?.stderr === 'string' && error.stderr ? `\n${error.stderr}` : ''
+    const stderr =
+      isGitFailure(error) && typeof error.stderr === 'string' && error.stderr
+        ? `\n${error.stderr}`
+        : ''
     throw new Error(`feed 문서 blob 을 읽지 못했습니다(${ref}): ${message}${stderr}`, {
       cause: error,
     })
