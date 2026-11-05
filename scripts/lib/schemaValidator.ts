@@ -30,6 +30,8 @@ interface ConditionalSchema extends JsonSchema {
   if: JsonSchema | true
 }
 
+// 저장소가 소유한 정적 스키마 파일만 받는 신뢰 경계다. 최상위 형태만 보고 키워드 값의 구조는
+// 검증하지 않으므로, 외부 입력을 스키마로 쓰려면 이 함수로 읽기 전에 구조를 따로 확인해야 한다.
 export function loadSchema(schemaPath: string): JsonSchemaValue {
   const schema: unknown = JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
   return typeof schema === 'boolean' ? schema : readSchema(schema)
