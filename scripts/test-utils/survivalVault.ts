@@ -70,7 +70,7 @@ function writeDraftDoc(
   mkdirSync(path.dirname(full), { recursive: true })
   const front = [
     '---',
-    `title: ${rel.split('/').at(-1)}`,
+    `title: ${String(rel.split('/').at(-1))}`,
     'type: concept',
     'status: active',
     'draft: true',

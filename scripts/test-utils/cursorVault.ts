@@ -21,6 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { RunGit } from '../lib/git.ts'
+import type { FeedDocRef, FeedItem, FeedsPagePayload } from '../lib/payloads.ts'
 
 import { commit, feedCommit, initVault, writeDoc } from './tmpGitVault.ts'
 
@@ -49,13 +50,16 @@ export interface FeedsCliOptions {
 
 export interface FeedPageItem {
   id: string
-  [key: string]: unknown
 }
 
 export interface FeedPage {
   items?: readonly FeedPageItem[] | null | undefined
   nextCursor?: string | null | undefined
-  [key: string]: unknown
+}
+
+export interface FeedsCliResult extends Omit<SpawnSyncReturns<string>, 'stdout' | 'stderr'> {
+  stdout: string | null
+  stderr: string | null
 }
 
 export type PageRunner = (after: string | undefined) => FeedPage
@@ -128,8 +132,8 @@ export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec):
 
   const oldestFirst = []
   for (let index = 0; index < feedCount; index += 1) {
-    writeDoc(vault, DOC_REL, { body: `## 정의\n\n갱신 ${index}.\n`, id: DOC_ID, title: '삼성전자', type: 'company' }) // prettier-ignore
-    const sha = feedCommit(vault, { subject: `소식 ${index}` })
+    writeDoc(vault, DOC_REL, { body: `## 정의\n\n갱신 ${String(index)}.\n`, id: DOC_ID, title: '삼성전자', type: 'company' }) // prettier-ignore
+    const sha = feedCommit(vault, { subject: `소식 ${String(index)}` })
     oldestFirst.push(sha.slice(0, 12))
   }
   const feedIds = [...oldestFirst].reverse()
@@ -160,13 +164,10 @@ const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
  * (tdd §2.5-③ 실측). 층을 일부러 가르는 케이스는 `extraArgs` 로 직접 형태를 준다.
  *
  */
-export function runFeedsCli(
-  vault: string,
-  options: FeedsCliOptions = {},
-): SpawnSyncReturns<string> {
+export function runFeedsCli(vault: string, options: FeedsCliOptions = {}): FeedsCliResult {
   const { after, count, env = 'dev', extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
   const args = ['--vault', vault, '--env', env]
-  if (count !== undefined) args.push(`--count=${count}`)
+  if (count !== undefined) args.push(`--count=${String(count)}`)
   if (after !== undefined) args.push(`--after=${after}`)
   if (ignore !== undefined) args.push('--ignore', ignore)
   if (out !== undefined) args.push('--out', out)
@@ -196,20 +197,78 @@ function redactForDiagnostics(options: FeedsCliOptions) {
  *
  * @returns 그 밖의 봉투 키도 그대로 들어 있다
  */
-export function readFeedPage(vault: string, options: FeedsCliOptions = {}): FeedPage {
+export function readFeedPage(vault: string, options: FeedsCliOptions = {}): FeedsPagePayload {
   const result = runFeedsCli(vault, options)
   if (result.status !== 0) {
     throw new Error(
-      `[RED] feeds CLI exit=${result.status} args=${JSON.stringify(redactForDiagnostics(options))}\n${(result.stderr ?? '').trim()}`,
+      `[RED] feeds CLI exit=${String(result.status)} args=${JSON.stringify(redactForDiagnostics(options))}\n${(result.stderr ?? '').trim()}`,
     )
   }
+  const stdout = result.stdout
+  if (stdout === null) throw new Error('[RED] feeds stdout 이 문자열이 아니다: null')
+  let page: unknown
   try {
-    return JSON.parse(result.stdout)
+    page = JSON.parse(stdout)
   } catch (error) {
     throw new Error(
-      `[RED] feeds stdout 이 JSON 이 아니다 (${error instanceof Error ? error.message : String(error)}): ${String(result.stdout).slice(0, 200)}`,
+      `[RED] feeds stdout 이 JSON 이 아니다 (${error instanceof Error ? error.message : String(error)}): ${stdout.slice(0, 200)}`,
     )
   }
+  if (!isFeedsPagePayload(page)) {
+    throw new Error(`[RED] feeds stdout 이 페이지 형식이 아니다: ${stdout}`)
+  }
+  return page
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function isFeedDocRef(value: unknown): value is FeedDocRef {
+  return typeof value === 'object' && value !== null && 'id' in value && isString(value.id)
+}
+
+function isFeedItem(value: unknown): value is FeedItem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    isString(value.id) &&
+    'body' in value &&
+    isString(value.body) &&
+    'title' in value &&
+    isString(value.title) &&
+    'ts' in value &&
+    isString(value.ts) &&
+    'importance' in value &&
+    isString(value.importance) &&
+    'keywords' in value &&
+    Array.isArray(value.keywords) &&
+    value.keywords.every(isString) &&
+    'docs' in value &&
+    Array.isArray(value.docs) &&
+    value.docs.every(isFeedDocRef)
+  )
+}
+
+function isFeedsPagePayload(value: unknown): value is FeedsPagePayload {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'env' in value &&
+    (value.env === 'dev' || value.env === 'prod') &&
+    'schemaVersion' in value &&
+    typeof value.schemaVersion === 'number' &&
+    'generatedAt' in value &&
+    isString(value.generatedAt) &&
+    'sourceCommit' in value &&
+    (value.sourceCommit === null || isString(value.sourceCommit)) &&
+    'nextCursor' in value &&
+    (value.nextCursor === null || isString(value.nextCursor)) &&
+    'items' in value &&
+    Array.isArray(value.items) &&
+    value.items.every(isFeedItem)
+  )
 }
 
 /**
@@ -266,7 +325,7 @@ export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
     `SHIM=${JSON.stringify(binDir)}`,
     'CLEAN_PATH=$(printf %s "$PATH" | tr ":" "\\n" | grep -v -x -F "$SHIM" | paste -sd: -)',
     'REAL=$(PATH="$CLEAN_PATH" command -v git)',
-    `sleep ${Number(delaySeconds)}`,
+    `sleep ${String(delaySeconds)}`,
     'exec "$REAL" "$@"',
     '',
   ].join('\n')
@@ -277,7 +336,10 @@ export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
 
   return {
     binDir,
-    env: (base = childEnv()) => ({ ...base, PATH: `${binDir}${path.delimiter}${base.PATH}` }),
+    env: (base = childEnv()) => ({
+      ...base,
+      PATH: `${binDir}${path.delimiter}${String(base.PATH)}`,
+    }),
     root,
   }
 }

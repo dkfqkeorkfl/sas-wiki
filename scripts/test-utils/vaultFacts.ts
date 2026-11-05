@@ -5,6 +5,8 @@
 // (vitest include 패턴 `scripts/**/*.test.mjs` 에 안 걸리므로 스위트로 수집되지 않는다 — 의도.)
 import { execFileSync } from 'node:child_process'
 
+import type { GitFailure } from '../lib/git.ts'
+
 export interface VaultFactsOptions {
   rootSha?: string | undefined
 }
@@ -121,8 +123,11 @@ function parseFrontmatter(content: string) {
   const out: Record<string, string> = {}
   for (const line of lines.slice(1)) {
     if (line.trim() === '---') break
-    const matched = line.match(/^([A-Za-z][\w-]*):\s*(.*)$/)
-    if (matched) out[matched[1]] = matched[2].trim()
+    const matched = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
+    if (matched) {
+      const [, key = '', value = ''] = matched
+      out[key] = value.trim()
+    }
   }
   return out
 }
@@ -147,7 +152,7 @@ function parseFrontmatter(content: string) {
  * 안 푸는 것)을 정확히 닫으면서 변경을 이 함수 안에 가둔다.
  */
 function unquoteGitPath(field: string | undefined) {
-  if (field === undefined || field.length < 2 || field[0] !== '"' || field.at(-1) !== '"')
+  if (field === undefined || field.length < 2 || !field.startsWith('"') || !field.endsWith('"'))
     return field
   const inner = field.slice(1, -1)
   // git quote.c 의 named escape 집합 — 전부 단일 바이트다.
@@ -164,14 +169,15 @@ function unquoteGitPath(field: string | undefined) {
   }
   const bytes: number[] = []
   for (let index = 0; index < inner.length; index += 1) {
-    const char = inner[index]
+    const char = inner.charAt(index)
     if (char !== '\\') {
       bytes.push(...Buffer.from(char, 'utf8'))
       continue
     }
     const next = inner[index + 1]
     if (next !== undefined && next in NAMED_ESCAPES) {
-      bytes.push(NAMED_ESCAPES[next])
+      const { [next]: byte = 0 } = NAMED_ESCAPES
+      bytes.push(byte)
       index += 1
       continue
     }
@@ -195,7 +201,7 @@ function parseNameStatus(tail: string) {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const [status, first, second] = line.split('\t')
+      const [status = '', first, second] = line.split('\t')
       const code = status.charAt(0) // R100 · C075 → R · C
       if (code === 'R' || code === 'C') {
         return { newPath: unquoteGitPath(second), path: unquoteGitPath(first), status: code }
@@ -250,7 +256,11 @@ function tryGit(repoDir: string, args: readonly string[]) {
   try {
     return git(repoDir, args)
   } catch (error) {
-    if (error?.status === 1) return ''
+    if (isGitFailure(error) && error.status === 1) return ''
     throw error
   }
+}
+
+function isGitFailure(error: unknown): error is GitFailure {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }

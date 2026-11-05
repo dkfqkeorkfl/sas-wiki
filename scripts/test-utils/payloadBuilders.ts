@@ -60,7 +60,7 @@ export interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
 }
 
 export interface BodyBuilderExtras {
-  withDoc: (value: BodyFixture, docPath: string, bodyDoc: unknown) => BodyFixture
+  withDoc: (value: BodyFixture, docPath: string, bodyDoc: object) => BodyFixture
 }
 
 export interface FeedItemBuilderExtras {
@@ -68,11 +68,11 @@ export interface FeedItemBuilderExtras {
 }
 
 export interface FeedsBuilderExtras {
-  withItem: (value: FeedsPagePayload | FeedsFixture, item: unknown) => FeedsFixture
+  withItem: (value: FeedsPagePayload | FeedsFixture, item: object) => FeedsFixture
 }
 
 export interface SummaryBuilderExtras {
-  withDoc: (value: SummaryFixture, doc: unknown) => SummaryFixture
+  withDoc: (value: SummaryFixture, doc: object) => SummaryFixture
   withTags: (value: SummaryFixture, tags: unknown) => SummaryFixture
   withTree: (value: SummaryFixture, tree: unknown) => SummaryFixture
 }
@@ -281,6 +281,14 @@ function builder<T extends object>(
   return api
 }
 
-function unwrap(candidate: unknown) {
-  return typeof candidate?.build === 'function' ? candidate.build() : structuredClone(candidate)
+interface BuildableFixture {
+  build: () => unknown
+}
+
+function isBuildableFixture(candidate: object): candidate is BuildableFixture {
+  return 'build' in candidate && typeof candidate.build === 'function'
+}
+
+function unwrap(candidate: object) {
+  return isBuildableFixture(candidate) ? candidate.build() : structuredClone(candidate)
 }

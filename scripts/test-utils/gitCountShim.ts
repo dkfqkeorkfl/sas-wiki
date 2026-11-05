@@ -58,7 +58,10 @@ export function makeGitCountShim(): GitCountShim {
 
   return {
     binDir,
-    env: (base = process.env) => ({ ...base, PATH: `${binDir}${path.delimiter}${base.PATH}` }),
+    env: (base = process.env) => ({
+      ...base,
+      PATH: `${binDir}${path.delimiter}${String(base.PATH)}`,
+    }),
     logPath,
     read: () =>
       readFileSync(logPath, 'utf8')

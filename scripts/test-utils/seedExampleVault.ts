@@ -14,6 +14,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import type { GitFailure } from '../lib/git.ts'
+
 export interface SeedVaultOptions {
   branch?: string | undefined
   repo: string
@@ -22,7 +24,7 @@ export interface SeedVaultOptions {
 export interface SeededVault {
   branch: string
   commits: string[]
-  head: string | undefined
+  head: string
 }
 
 interface SeedStep {
@@ -242,17 +244,54 @@ TSMC 는 세계 최대 파운드리 기업이다.
 // GOTCHA(git mv·git rm): 내용 수정과 섞지 않는다 — rename 유사도 판정이 흔들린다.
 const STEPS: readonly SeedStep[] = [
   // 1-7 · cwiki — 문서 생성(각 문서는 frontmatter 에 저작된 UUIDv7 id 를 갖는다)
-  { apply: (repo) => createDoc(repo, DOC_SAMSUNG), message: 'cwiki: 삼성전자 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_HYNIX), message: 'cwiki: SK하이닉스 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_TSMC), message: 'cwiki: TSMC 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_HBM), message: 'cwiki: HBM 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_ONDEVICE), message: 'cwiki: 온디바이스 AI 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_SCRAP), message: 'cwiki: 폐기예정 메모 문서 생성' },
-  { apply: (repo) => createDoc(repo, DOC_MOC), message: 'cwiki: 반도체 MOC 문서 생성' },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_SAMSUNG)
+    },
+    message: 'cwiki: 삼성전자 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_HYNIX)
+    },
+    message: 'cwiki: SK하이닉스 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_TSMC)
+    },
+    message: 'cwiki: TSMC 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_HBM)
+    },
+    message: 'cwiki: HBM 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_ONDEVICE)
+    },
+    message: 'cwiki: 온디바이스 AI 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_SCRAP)
+    },
+    message: 'cwiki: 폐기예정 메모 문서 생성',
+  },
+  {
+    apply: (repo) => {
+      createDoc(repo, DOC_MOC)
+    },
+    message: 'cwiki: 반도체 MOC 문서 생성',
+  },
 
   // 8 · feed — 단일 문서 피드 + anchor(바뀐 섹션의 heading)
   {
-    apply: (repo) => appendDoc(repo, DOC_SAMSUNG, '12단 HBM3E 양산 승인을 획득했다.'),
+    apply: (repo) => {
+      appendDoc(repo, DOC_SAMSUNG, '12단 HBM3E 양산 승인을 획득했다.')
+    },
     message: [
       'feed: 삼성전자, HBM3E 12단 양산 승인',
       '',
@@ -281,13 +320,17 @@ const STEPS: readonly SeedStep[] = [
 
   // 10 · uwiki — 뉴스 미발행 커밋(피드에 뜨지 않는다)
   {
-    apply: (repo) => editDoc(repo, DOC_HBM, '대역폭을 끌어올린', '대역폭을 크게 끌어올린'),
+    apply: (repo) => {
+      editDoc(repo, DOC_HBM, '대역폭을 끌어올린', '대역폭을 크게 끌어올린')
+    },
     message: 'uwiki: HBM 문서 오탈자 수정',
   },
 
   // 11 · feed — 곧 이동할 문서를 가리키는 피드(#12 의 rename 추적 대상)
   {
-    apply: (repo) => appendDoc(repo, DOC_HBM, 'HBM4 는 2048비트 인터페이스를 채택한다.'),
+    apply: (repo) => {
+      appendDoc(repo, DOC_HBM, 'HBM4 는 2048비트 인터페이스를 채택한다.')
+    },
     message: [
       'feed: HBM4 로드맵 갱신',
       '',
@@ -301,13 +344,17 @@ const STEPS: readonly SeedStep[] = [
   // 12 · uwiki — **rename**(git mv 단독 커밋). #11 의 diff 경로를 현재 문서 id 로 매핑해야 한다.
   //   실패하면 앵커가 조용히 사라진다(`feed.mjs:108-109` 가 매칭 실패를 조용히 버린다).
   {
-    apply: (repo) => moveDoc(repo, DOC_HBM, DOC_HBM_MOVED),
+    apply: (repo) => {
+      moveDoc(repo, DOC_HBM, DOC_HBM_MOVED)
+    },
     message: 'uwiki: HBM 문서를 tech/ 로 이동',
   },
 
   // 13 · feed — 곧 비활성화될 문서를 가리키는 피드(#14 이후에도 **살아남아야** 한다)
   {
-    apply: (repo) => appendDoc(repo, DOC_ONDEVICE, '주요 제조사가 NPU 탑재를 확대한다.'),
+    apply: (repo) => {
+      appendDoc(repo, DOC_ONDEVICE, '주요 제조사가 NPU 탑재를 확대한다.')
+    },
     message: [
       'feed: 온디바이스 AI, 스마트폰 탑재 확대',
       '',
@@ -320,13 +367,17 @@ const STEPS: readonly SeedStep[] = [
 
   // 14 · uwiki — disable 전환. 과거 피드는 살아남고 점프 시 안내 화면으로 간다(스텁 4키)
   {
-    apply: (repo) => editDoc(repo, DOC_ONDEVICE, 'status: active', 'status: disable'),
+    apply: (repo) => {
+      editDoc(repo, DOC_ONDEVICE, 'status: active', 'status: disable')
+    },
     message: 'uwiki: 온디바이스 AI 문서 비활성화',
   },
 
   // 15 · feed — 곧 삭제될 문서를 가리키는 피드(#16 의 prune 대상 — 이게 있어야 prune 이 검증된다)
   {
-    apply: (repo) => appendDoc(repo, DOC_SCRAP, '정리 대상으로 분류됐다.'),
+    apply: (repo) => {
+      appendDoc(repo, DOC_SCRAP, '정리 대상으로 분류됐다.')
+    },
     message: [
       'feed: 폐기예정 메모 관련 소식',
       '',
@@ -338,11 +389,18 @@ const STEPS: readonly SeedStep[] = [
   },
 
   // 16 · uwiki — **삭제**(git rm 단독 커밋) → #15 피드는 docs[] 가 비어 prune 된다
-  { apply: (repo) => removeDoc(repo, DOC_SCRAP), message: 'uwiki: 폐기예정 메모 삭제' },
+  {
+    apply: (repo) => {
+      removeDoc(repo, DOC_SCRAP)
+    },
+    message: 'uwiki: 폐기예정 메모 삭제',
+  },
 
   // 17 · feed — **frontmatter 만 수정** → 본문 hunk 가 없어 anchor 가 null 이 된다(nullable 커버)
   {
-    apply: (repo) => editDoc(repo, DOC_SAMSUNG, 'exchange: "KRX"', 'exchange: "KOSPI"'),
+    apply: (repo) => {
+      editDoc(repo, DOC_SAMSUNG, 'exchange: "KRX"', 'exchange: "KOSPI"')
+    },
     message: [
       'feed: 삼성전자 거래소 정보 정정',
       '',
@@ -379,7 +437,9 @@ export function seedVault({ branch = 'test', repo }: SeedVaultOptions): SeededVa
     return commit(repoDir, step.message)
   })
 
-  return { branch, commits, head: commits.at(-1) }
+  const head = commits.at(-1)
+  if (head === undefined) throw new Error('시딩한 커밋이 없다.')
+  return { branch, commits, head }
 }
 
 /** 파일 끝에 문단을 덧붙인다(마지막 `##` 섹션에 속하므로 anchor 가 산출된다). */
@@ -458,6 +518,7 @@ function assertBranchRootedAt(repoDir: string, branch: string, baseRef: string) 
   try {
     git(repoDir, ['merge-base', '--is-ancestor', baseRef, ref])
   } catch (error) {
+    if (!isGitFailure(error)) throw error
     if (error.status !== 1) throw error
     throw new Error(
       `'${branch}' 가 이미 있지만 베이스(${baseRef})에서 갈라진 tip 이 아니다 — 임의의 다른 ` +
@@ -508,14 +569,14 @@ function assertCommitMatchesIntent(
 
   if (parent !== beforeHead) {
     throw new Error(
-      `커밋(${head}) 후 부모가 예상과 다르다(hook 이 커밋을 더 쌓았을 수 있다): ` +
-        `예상=${beforeHead} 실제=${parent}`,
+      `커밋(${String(head)}) 후 부모가 예상과 다르다(hook 이 커밋을 더 쌓았을 수 있다): ` +
+        `예상=${beforeHead} 실제=${String(parent)}`,
     )
   }
   if (tree !== stagedTree) {
     throw new Error(
-      `커밋(${head}) 후 트리가 'add -A' 로 스테이징한 것과 다르다(hook 이 내용을 바꿨을 수 있다): ` +
-        `예상=${stagedTree} 실제=${tree}`,
+      `커밋(${String(head)}) 후 트리가 'add -A' 로 스테이징한 것과 다르다(hook 이 내용을 바꿨을 수 있다): ` +
+        `예상=${stagedTree} 실제=${String(tree)}`,
     )
   }
   if (
@@ -524,7 +585,7 @@ function assertCommitMatchesIntent(
     authorDate !== identity.GIT_AUTHOR_DATE
   ) {
     throw new Error(
-      `커밋(${head}) 저자 메타가 지정한 값과 다르다(hook 개입 의심): ${authorName} <${authorEmail}> ${authorDate}`,
+      `커밋(${String(head)}) 저자 메타가 지정한 값과 다르다(hook 개입 의심): ${String(authorName)} <${String(authorEmail)}> ${String(authorDate)}`,
     )
   }
   if (
@@ -533,7 +594,7 @@ function assertCommitMatchesIntent(
     committerDate !== identity.GIT_COMMITTER_DATE
   ) {
     throw new Error(
-      `커밋(${head}) 커미터 메타가 지정한 값과 다르다(hook 개입 의심): ${committerName} <${committerEmail}> ${committerDate}`,
+      `커밋(${String(head)}) 커미터 메타가 지정한 값과 다르다(hook 개입 의심): ${String(committerName)} <${String(committerEmail)}> ${String(committerDate)}`,
     )
   }
 }
@@ -541,7 +602,7 @@ function assertCommitMatchesIntent(
 /** 결정성 6필드 + `--no-gpg-sign` 으로 커밋한다. 하나라도 빠지면 SHA 가 환경마다 달라진다. */
 function commit(repoDir: string, message: string) {
   tick += TICK_STEP
-  const date = `${tick} +0000`
+  const date = `${String(tick)} +0000`
   const identity = {
     GIT_AUTHOR_DATE: date,
     GIT_AUTHOR_EMAIL: BOT_EMAIL,
@@ -582,7 +643,7 @@ function editDoc(repoDir: string, relDoc: string, from: string, to: string) {
   const occurrences = before.split(from).length - 1
   if (occurrences !== 1) {
     throw new Error(
-      `치환 대상이 정확히 1회 등장해야 한다: ${relDoc} <- "${from}" 이(가) ${occurrences}회 등장했다.`,
+      `치환 대상이 정확히 1회 등장해야 한다: ${relDoc} <- "${from}" 이(가) ${String(occurrences)}회 등장했다.`,
     )
   }
   fs.writeFileSync(full, before.replace(from, to), 'utf8')
@@ -610,7 +671,7 @@ function main(argv: readonly string[]) {
   const result = seedVault(options)
   console.log(git(path.resolve(options.repo), ['log', '--oneline', '-n', '20', result.branch]))
   console.log(
-    `\n${result.commits.length}커밋을 '${result.branch}' 에 시딩했다(HEAD=${result.head.slice(0, 12)}).`,
+    `\n${String(result.commits.length)}커밋을 '${result.branch}' 에 시딩했다(HEAD=${result.head.slice(0, 12)}).`,
   )
   console.log('push 는 사람이 한다: git -C <repo> push -u origin <branch> (--force·squash 금지)')
 }
@@ -632,7 +693,7 @@ function parseArgs(argv: readonly string[]) {
       i += 1
       continue
     }
-    throw new Error(`Unknown argument: ${arg}\nUsage: ${usage()}`)
+    throw new Error(`Unknown argument: ${String(arg)}\nUsage: ${usage()}`)
   }
   return options
 }
@@ -664,6 +725,10 @@ function tryGit(repoDir: string, args: readonly string[]) {
   } catch {
     return ''
   }
+}
+
+function isGitFailure(error: unknown): error is GitFailure {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
 function usage() {
