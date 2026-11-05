@@ -15,6 +15,7 @@ import {
 } from '../git.ts'
 
 import { parseVault } from '../parseVault.ts'
+import type { RunGitText } from '../git.ts'
 
 import { walkFeeds } from '../../test-utils/walkFeeds.ts'
 
@@ -32,14 +33,20 @@ const UUIDV7_PUBLIC = '0192f0c0-8000-7000-8000-0123456789ab'
 const UUIDV7_DRAFT = '0192f0c0-8000-7000-9abc-0123456789ab'
 
 /** frontmatter 에 임의 스칼라(`draft: yes` 등)를 넣은 문서 — writeDoc 은 draft 를 지원하지 않는다. */
-function writeRawDoc(root, rel, contents) {
+function writeRawDoc(root: string, rel: string, contents: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, contents)
   return full
 }
 
-function draftDoc({ draftValue, id, title }) {
+interface DraftDocInput {
+  draftValue: string
+  id: string
+  title: string
+}
+
+function draftDoc({ draftValue, id, title }: DraftDocInput) {
   return [
     '---',
     `title: ${title}`,
@@ -159,7 +166,7 @@ describe('H6 readFrontmatterFieldChange — git 실패를 삼키지 않는다', 
       commit(vault, 'chore: HBM id 변경')
 
       const real = makeGitRunner(vault)
-      const blobFails = (args, options) => {
+      const blobFails: RunGitText = (args, options) => {
         if (args.includes('cat-file')) throw new Error('fatal: bad object (모의 blob 조회 실패)')
         return real(args, options)
       }

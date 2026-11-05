@@ -35,14 +35,14 @@ import { describe, expect, it } from 'vitest'
 
 const artifactModule = await import(new URL('../artifact.ts', import.meta.url).href)
 
-function feedsArtifactPath(vaultDir, env) {
+function feedsArtifactPath(vaultDir: string, env: string) {
   if (typeof artifactModule.feedsArtifactPath !== 'function') {
     throw new Error('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
   }
   return artifactModule.feedsArtifactPath(vaultDir, env)
 }
 
-const posix = (value) => value.split(path.sep).join('/')
+const posix = (value: string) => value.split(path.sep).join('/')
 
 describe('feeds 아티팩트 경로 — summary 와 다른 슬롯 (FA1 · 🔴RED 함수 부재)', () => {
   it('FA1: env 별로 갈리고 `cache/` 하위이며 **summary 아티팩트와 다른 파일**이다', () => {

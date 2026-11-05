@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { validateItem } from '../schemaValidator.ts'
 
-const schema = JSON.parse(
+const schema: unknown = JSON.parse(
   readFileSync(new URL('../../schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
 )
 

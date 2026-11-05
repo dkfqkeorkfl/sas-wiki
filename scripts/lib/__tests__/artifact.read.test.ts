@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { buildSummary } from '../payloads.ts'
+import type { readArtifact } from '../artifact.ts'
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -47,7 +48,7 @@ const ARTIFACT_FIXTURE_DIR = path.join(HERE, '..', '__fixtures__', 'artifact')
  * 문자열 `startsWith` 만 쓰면 `<base>-evil` 같은 형제 디렉토리가 접두어로 통과한다 — 그래서 경계 뒤에
  * 구분자를 강제한다.
  */
-function assertContained(base, target, label) {
+function assertContained(base: string, target: string, label: string) {
   const resolvedBase = path.resolve(base)
   const resolvedTarget = path.resolve(target)
   const contained =
@@ -62,7 +63,7 @@ function assertContained(base, target, label) {
 
 /** 픽스처 절대 경로. 존재 여부는 확인하지 않는다(부재도 스펙이 관측할 사실이다). `name` 에 `..` 가
  *  섞여 `ARTIFACT_FIXTURE_DIR` 밖을 가리키면 throw(containment). */
-function artifactFixturePath(name) {
+function artifactFixturePath(name: string) {
   return assertContained(
     ARTIFACT_FIXTURE_DIR,
     path.join(ARTIFACT_FIXTURE_DIR, name),
@@ -71,7 +72,7 @@ function artifactFixturePath(name) {
 }
 
 /** 픽스처 **바이트**(utf8 텍스트). 파싱하지 않는다 — `truncated.json` 은 파싱되지 않는 것이 계약이다. */
-function readArtifactFixtureText(name) {
+function readArtifactFixtureText(name: string) {
   return readFileSync(artifactFixturePath(name), 'utf8')
 }
 
@@ -84,7 +85,7 @@ function readArtifactFixtureText(name) {
  * 복사본은 `destDir` 아래 같은 `name` 으로 둔다. 원본과 목적지 경계를 따로 본다 — `../artifact/x.json`
  * 같은 이름은 원본 경계 안이어도 목적지 경계 밖으로 나간다. 어느 쪽이든 벗어나면 쓰기 전에 throw 한다.
  */
-function copyArtifactFixture(name, destDir) {
+function copyArtifactFixture(name: string, destDir: string) {
   const source = artifactFixturePath(name)
   const dest = assertContained(
     destDir,
@@ -96,9 +97,11 @@ function copyArtifactFixture(name, destDir) {
   return dest
 }
 
-const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch((error) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }),
+)
 
 /**
  * **`throw 하지 않는다` 계열 전용 seam 가드**(규범 C10).
@@ -112,7 +115,7 @@ function expectSeamPresent() {
   expect(typeof loaded.readArtifact, 'readArtifact export').toBe('function')
 }
 
-function read(input) {
+function read(input: Parameters<typeof readArtifact>[0]) {
   if (loaded.__loadError !== undefined) {
     throw new Error(
       `[RED] scripts/lib/artifact.ts 가 아직 없다 (P4 Task 4 미구현): ${loaded.__loadError}`,
@@ -161,7 +164,7 @@ const MALFORMED = 'malformed'
 const SCHEMA_VERSION_MISMATCH = 'schema-version-mismatch'
 const ENV_MISMATCH = 'env-mismatch'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => {
   for (const dir of tmps) {
     try {
@@ -180,7 +183,7 @@ function makeTmp() {
 }
 
 /** 픽스처를 읽어 stale 사유를 캔다(케이스 본문이 짧아지도록 — 단언은 각 케이스가 한다). */
-function readFixture(name, expectation = EXPECT_DEV) {
+function readFixture(name: string, expectation = EXPECT_DEV) {
   return read({ expect: expectation, path: artifactFixturePath(name) })
 }
 
@@ -397,7 +400,7 @@ describe('픽스처 ↔ 코드 상수 대조 (RD10 · 🔴RED 미구현)', () =>
       tags: {},
       tree: [],
     })
-    const fixture = JSON.parse(readArtifactFixtureText('valid.json'))
+    const fixture: unknown = JSON.parse(readArtifactFixtureText('valid.json'))
 
     expect(fixture.schemaVersion).toBe(published.schemaVersion)
     // 앵커: 대조가 **리터럴 기대치와도** 맞는다(양쪽이 함께 드리프트해 서로만 맞는 것을 배제).

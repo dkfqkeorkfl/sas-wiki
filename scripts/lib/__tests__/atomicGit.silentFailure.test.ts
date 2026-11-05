@@ -39,7 +39,7 @@ const REL_KEEP = 'company/유지문서'
 const REL_DROP = 'company/삭제문서'
 const DROP_PATH = 'wiki/company/삭제문서.md'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 afterEach(() => vi.restoreAllMocks())
 
@@ -60,11 +60,11 @@ function fatalGitError() {
 }
 
 /** 재시도 가능 fs 오류(EPERM/EACCES/EBUSY) — `classifyFsError` 가 'retry' 로 분류하는 그 코드들이다. */
-function fsError(code) {
+function fsError(code: string) {
   return Object.assign(new Error(`${code}: operation not permitted, rename`), { code })
 }
 
-function tmpTarget(name) {
+function tmpTarget(name: string) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ag-'))
   tmps.push(dir)
   return path.join(dir, name)
@@ -155,13 +155,13 @@ describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3 · 🔴RED 오
   it('AG3: `config --get` 값 없음은 `""` · 임의 실패는 **rethrow**', () => {
     // MIRROR: `revListFeedCandidates` 가 이미 쓰는 "특정 메시지만 흡수" 패턴이다.
     // 앵커: 흡수 arm 이 **실제로 `''` 를 낸다**(전부 던지는 구현 배제).
-    const benign = (args) => {
+    const benign = (args: readonly string[]) => {
       if (args[0] === 'config') throw noValueError()
       return 'false\n'
     }
     expect(checkHistoryIntegrity(benign)).toEqual({ partialFilter: '', shallow: false })
 
-    const broken = (args) => {
+    const broken = (args: readonly string[]) => {
       if (args[0] === 'config') throw fatalGitError()
       return 'false\n'
     }

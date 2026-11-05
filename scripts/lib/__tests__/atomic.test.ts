@@ -20,19 +20,22 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
+import type { classifyFsError, writeFileAtomic } from '../atomic.ts'
 
 import { cleanup } from '../../test-utils/tmpGitVault.ts'
 
-const loaded = await import(new URL('../atomic.ts', import.meta.url).href).catch((error) => ({
-  // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
-  //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
-  //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
-  //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
-  __loadError: error instanceof Error ? error.message : String(error),
-  __notImplemented: error instanceof Error && error.code === 'ERR_MODULE_NOT_FOUND',
-}))
+const loaded = await import(new URL('../atomic.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
+    //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
+    //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
+    //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
+    __loadError: error instanceof Error ? error.message : String(error),
+    __notImplemented: error instanceof Error && error.code === 'ERR_MODULE_NOT_FOUND',
+  }),
+)
 
-function moduleOr(name) {
+function moduleOr(name: 'writeFileAtomic' | 'classifyFsError') {
   if (loaded.__loadError !== undefined) {
     const label = loaded.__notImplemented
       ? '아직 없다'
@@ -45,8 +48,10 @@ function moduleOr(name) {
   return loaded[name]
 }
 
-const writeAtomic = (...args) => moduleOr('writeFileAtomic')(...args)
-const classify = (...args) => moduleOr('classifyFsError')(...args)
+const writeAtomic = (...args: Parameters<typeof writeFileAtomic>) =>
+  moduleOr('writeFileAtomic')(...args)
+const classify = (...args: Parameters<typeof classifyFsError>) =>
+  moduleOr('classifyFsError')(...args)
 
 /**
  * **`toThrow` 케이스 전용 seam 가드.** `writeAtomic` 자신이 미구현 시 throw 하므로, `toThrow()` 만
@@ -58,7 +63,7 @@ function expectSeamPresent() {
   expect(typeof loaded.writeFileAtomic, 'writeFileAtomic export').toBe('function')
 }
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 function makeDir() {
@@ -69,7 +74,7 @@ function makeDir() {
 }
 
 /** 그 디렉토리에 남은 `.tmp-` 접두 항목들 — 원자 발행의 찌꺼기. */
-const tmpLeftovers = (dir) => readdirSync(dir).filter((name) => name.startsWith('.tmp-'))
+const tmpLeftovers = (dir: string) => readdirSync(dir).filter((name) => name.startsWith('.tmp-'))
 
 describe('writeFileAtomic — 정상 경로 (AT1~AT3 · 🔴RED 미구현)', () => {
   it('AT1: 파일이 내용대로 만들어지고 `.tmp-` 잔존이 0건이다', () => {

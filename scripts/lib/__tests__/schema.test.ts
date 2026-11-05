@@ -33,7 +33,7 @@ const feedsSchema = loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
 const bodySchema = loadSchema(path.join(SCHEMA_DIR, 'body.schema.json'))
 
 /** doc 한 건만 담은 summary(위반 주입용). */
-function summaryWithDoc(doc) {
+function summaryWithDoc(doc: Parameters<ReturnType<typeof aSummary>['withDoc']>[0]) {
   return aSummary().withDoc(doc).build()
 }
 

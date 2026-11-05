@@ -56,9 +56,9 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   // `object[key] = value` 는 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다. 값이 객체나
   //   배열이나 null 이면 프로토타입이 교체되고, 문자열이면 키가 조용히 사라진다. 대입 자리마다 값의
   //   모양이 달라서 입력을 자리별로 나눈다. 한 자리만 고쳐서는 이 묶음이 초록이 되지 않는다.
-  const ownProto = (object) => Object.getOwnPropertyDescriptor(object, '__proto__')?.value
+  const ownProto = (object: object) => Object.getOwnPropertyDescriptor(object, '__proto__')?.value
 
-  function expectDataKey(object, value) {
+  function expectDataKey(object: object, value: unknown) {
     expect(Object.getPrototypeOf(object)).toBe(Object.prototype)
     expect(Object.hasOwn(object, '__proto__')).toBe(true)
     expect(ownProto(object)).toEqual(value)
@@ -162,12 +162,12 @@ describe('slugifyHeading', () => {
 //   손상은 렌더 결과를 바꾼다. 고친 정규식은 "공백/탭만 있다가 개행으로 끝나는 줄"(빈 줄)만 반복
 //   제거하고, 그 뒤 처음 나오는 비-빈 줄의 선행 공백(들여쓰기)은 절대 건드리지 않는다.
 describe('parseMarkdownFile — body 선행 공백은 빈 줄만 제거하고 들여쓰기는 보존한다', () => {
-  const tmpDirs = []
+  const tmpDirs: string[] = []
   afterEach(() => {
     while (tmpDirs.length > 0) rmSync(tmpDirs.pop(), { force: true, recursive: true })
   })
 
-  function writeTempDoc(raw) {
+  function writeTempDoc(raw: string) {
     const dir = mkdtempSync(path.join(tmpdir(), 'parse-body-'))
     tmpDirs.push(dir)
     const filePath = path.join(dir, 'doc.md')

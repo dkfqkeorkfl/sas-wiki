@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { FeedItem } from '../payloads.ts'
 
 const { applyIgnoreFeeds, loadIgnoreFeedsAt, reportIgnoreHygiene } = await import(
   new URL('../ignore.ts', import.meta.url).href
@@ -30,7 +31,7 @@ const EEE = 'eeeeeeeeeeee'
 const MISSING = '000000000000'
 
 /** 소형 FeedItem 빌더 — id 외 필드는 "억제=제거만, 내용 무변형" 을 드러내기 위한 페이로드다(DAMP). */
-function aFeed(id, patch = {}) {
+function aFeed(id: string, patch: Partial<FeedItem> = {}) {
   return {
     body: `본문 ${id.slice(0, 3)}`,
     docs: [],
@@ -44,11 +45,11 @@ function aFeed(id, patch = {}) {
 }
 
 /** tombstone 엔트리 리터럴. 필터는 id 만 읽는다(when 은 감사 메타). */
-function aTombstone(id) {
+function aTombstone(id: string) {
   return { id, when: WHEN }
 }
 
-const ids = (items) => items.map((item) => item.id)
+const ids = (items: readonly Pick<FeedItem, 'id'>[]) => items.map((item) => item.id)
 
 describe('loadIgnoreFeedsAt — 부재와 읽기 실패를 가른다', () => {
   it('없는 경로(ENOENT)는 억제 없음이다', () => {

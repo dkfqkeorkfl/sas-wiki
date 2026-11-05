@@ -22,7 +22,7 @@ const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..',
 const wikiDocSchema = loadSchema(path.join(SCHEMA_DIR, 'wiki-doc.schema.json'))
 
 /** 최소 유효 frontmatter — id(UUIDv7 pattern)·title·type·status(모두 required)만 채운다. */
-function validFrontmatter(overrides = {}) {
+function validFrontmatter(overrides: Record<string, unknown> = {}) {
   return {
     id: '0192f0d0-0000-7000-8000-000000000001',
     status: 'active',

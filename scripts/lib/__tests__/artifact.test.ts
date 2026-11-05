@@ -24,9 +24,11 @@ import { describe, expect, it } from 'vitest'
 import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않게 지연 import 로 붙든다(tdd §7.3).
-const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch((error) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+const loaded = await import(new URL('../artifact.ts', import.meta.url).href).catch(
+  (error: unknown) => ({
+    __loadError: error instanceof Error ? error.message : String(error),
+  }),
+)
 
 function artifact() {
   if (loaded.__loadError !== undefined) {
@@ -121,7 +123,7 @@ describe('SCHEMA_VERSION — 3 페이로드 공용 (AR7 · 🟢pair)', () => {
 })
 
 /** 소스 텍스트의 **문자열 리터럴** 등장 횟수(작은따옴표·큰따옴표). 산문 주석은 세지 않는다. */
-function countLiteral(source, value) {
+function countLiteral(source: string, value: string) {
   let count = 0
   for (const quote of ["'", '"']) {
     const needle = `${quote}${value}${quote}`

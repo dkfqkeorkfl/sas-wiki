@@ -16,8 +16,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { validateItem } from '../schemaValidator.ts'
+import type { JsonSchemaValue } from '../schemaValidator.ts'
 
-const wikiDocSchema = JSON.parse(
+const wikiDocSchema: unknown = JSON.parse(
   readFileSync(new URL('../../schema/wiki-doc.schema.json', import.meta.url), 'utf8'),
 )
 
@@ -164,7 +165,7 @@ describe('validateItem — required·properties 는 own-property 만 인정한�
     // `Object.create({a:1})` 는 `'a' in data` 가 true 지만 own-enumerable 프로퍼티가 없어
     // `JSON.stringify(data)` 는 `{}` 다 — 검증은 통과했는데 실제 직렬화 산출물엔 필드가 없는
     // 불일치가 생긴다.
-    const data = Object.create({ a: 1 })
+    const data: unknown = Object.create({ a: 1 })
 
     const errors = validateItem(data, REQUIRE_A)
 
@@ -179,7 +180,7 @@ describe('validateItem — required·properties 는 own-property 만 인정한�
   it('properties — 상속된 값은 재귀 검증 대상이 아니다(own 아닌 값은 만지지 않는다, 재현)', () => {
     const optionalA = { properties: { a: { type: 'string' } }, type: 'object' }
     // 상속된 a 는 타입도 위반(number, string 아님)이지만 own 이 아니므로 애초에 대상이 아니다.
-    const data = Object.create({ a: 12345 })
+    const data: unknown = Object.create({ a: 12345 })
 
     expect(validateItem(data, optionalA)).toEqual([])
   })
@@ -195,7 +196,7 @@ describe('validateItem — `if` 조건도 own-property 만 인정한다', () => 
   // 객체는 `null` 타입을 만족하지 못한다. `if` 가 참일 때만 이 `then` 이 위반을 내므로 위반 유무가 곧
   //   조건 판정이다.
   const REJECT_OBJECT = { type: 'null' }
-  const conditionMatches = (condition, data) =>
+  const conditionMatches = (condition: JsonSchemaValue, data: unknown) =>
     validateItem(data, { allOf: [{ if: condition, then: REJECT_OBJECT }] }).length > 0
   const inheritedKind = () => Object.create({ kind: 'x' })
 
@@ -267,7 +268,7 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
     readFileSync(new URL('../../schema/summary.schema.json', import.meta.url), 'utf8'),
   )
   // $ref 해석의 root 가 필요하므로 definitions 를 동봉해 넘긴다(validateItem 은 schema 를 root 로 쓴다).
-  const withRoot = (data) =>
+  const withRoot = (data: unknown) =>
     validateItem(
       data,
       { ...summarySchema.definitions.summaryDoc, definitions: summarySchema.definitions },

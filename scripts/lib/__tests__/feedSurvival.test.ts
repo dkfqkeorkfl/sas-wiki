@@ -31,8 +31,22 @@
 import { describe, expect, it } from 'vitest'
 
 import { judgeFeedSurvival } from '../feedSurvival.ts'
+import type { FeedSurvivalRef, FeedSurvivalResult } from '../feedSurvival.ts'
 
-function judge(input) {
+interface SurvivalInput {
+  importance: string
+  refs: readonly FeedSurvivalRef[]
+  env?: string | undefined
+}
+
+interface SurvivalCase {
+  expected: FeedSurvivalResult
+  id: string
+  input: SurvivalInput
+  why: string
+}
+
+function judge(input: SurvivalInput) {
   return judgeFeedSurvival(input)
 }
 
@@ -44,7 +58,7 @@ const zero = { deleted: 0, draftExcluded: 0, invalidExcluded: 0, unresolved: 0 }
 
 // 각 행 = 개별 케이스(it.each). 반환 **객체 전체**를 toEqual 로 못박는다 — 부분 단언이면
 //   "docs 는 맞는데 counters 를 조용히 삼키는" 절반 구현이 통과한다(P1 CF5 형).
-const CASES = [
+const CASES: readonly SurvivalCase[] = [
   {
     expected: { counters: { ...zero }, docs: [{ id: ID_A }], feedSurvives: true },
     id: 'SV1',
@@ -152,7 +166,7 @@ describe('judgeFeedSurvival — env 이중 인코딩 부재 (SV12 · pair)', () 
     // 같은 refs·importance 에 env 를 얹어도 판정이 흔들리면 진실원이 둘이 된다(P1 이 `env === 'prod'`
     //   vs `env !== 'dev'` 로 겪은 극성 발산의 축소판). draft-excluded 는 **prod 에서만 발생 가능한
     //   사유**이므로, 그것을 'dev' 와 함께 넘겨도 판정이 사유를 따라야 한다.
-    const refs = [{ id: null, reason: 'draft-excluded' }]
+    const refs: readonly FeedSurvivalRef[] = [{ id: null, reason: 'draft-excluded' }]
     const base = judge({ importance: 'normal', refs })
 
     expect(base.feedSurvives).toBe(false) // 앵커: 사유 판정이 실제로 작동한다(공허 대조 방지)

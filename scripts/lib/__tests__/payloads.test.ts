@@ -17,6 +17,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
+import type { BodyRecord, SummaryDoc } from '../payloads.ts'
 import {
   aDisableStub,
   aDoc,
@@ -28,11 +29,13 @@ import {
   SOURCE_COMMIT,
 } from '../../test-utils/payloadBuilders.ts'
 
+type RawFixture = Record<string, unknown>
+
 const TREE = [{ children: [], docs: [DOC_A.id], path: 'company' }]
 const TAGS = { 반도체: [DOC_A.id] }
 
 /** buildBody 가 받는 본문 레코드(breadcrumb·status 를 들고 있다). */
-function aBodyRecord(patch = {}) {
+function aBodyRecord(patch: Partial<BodyRecord> & RawFixture = {}) {
   return {
     breadcrumb: ['company', '삼성전자'],
     headings: [{ anchor: 'hbm-사업', level: 2, text: 'HBM 사업' }],
@@ -47,7 +50,7 @@ function aBodyRecord(patch = {}) {
 /** 아티팩트 env 리터럴 — 프로덕션 상수를 import 하지 않는다(규범 A). 드리프트 감지는 RD10 이 한다. */
 const ENV = 'dev'
 
-function summaryOf(docs) {
+function summaryOf(docs: readonly SummaryDoc[]) {
   return buildSummary({
     docs,
     env: ENV,

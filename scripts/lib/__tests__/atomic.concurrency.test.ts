@@ -35,7 +35,7 @@ const GENERATIONS = 40
 //   "커널이 1회 write 로 내보내지 못할 만큼 크게" 라는 이 스펙의 전제가 조용히 깨진다.
 //   네 값을 **전부 명시**해 주변 환경이 결과를 바꾸지 못하게 한다.
 const PAYLOAD_KB = 256
-const driverEnv = (cacheDir) => ({
+const driverEnv = (cacheDir: string) => ({
   ...process.env,
   CACHE_DIR: cacheDir,
   GENERATIONS: String(GENERATIONS),
@@ -43,7 +43,7 @@ const driverEnv = (cacheDir) => ({
   ROLE: 'driver',
 })
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 describe('원자 발행 동시성 — 컨테이너 로컬 fs 하드 게이트 (AT6 · 🔴RED 미구현)', () => {
@@ -74,7 +74,7 @@ describe('원자 발행 동시성 — 컨테이너 로컬 fs 하드 게이트 (A
       expect(child.status, `드라이버 비정상 종료: ${child.stderr}`).toBe(0)
       expect(child.stdout.trim(), `드라이버 보고가 비었다: ${child.stderr}`).not.toBe('')
 
-      const report = JSON.parse(child.stdout)
+      const report: unknown = JSON.parse(child.stdout)
 
       // ① 미구현 신호를 **먼저** 명시한다 — 이게 없으면 "생산자가 아무것도 안 써서 소비자가 아무 실패도
       //    못 봤다" 가 0건으로 통과한다(전형적 공허).

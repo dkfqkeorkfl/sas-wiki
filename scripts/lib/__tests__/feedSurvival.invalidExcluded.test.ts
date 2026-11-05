@@ -29,6 +29,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { judgeFeedSurvival } from '../feedSurvival.ts'
+import type { FeedSurvivalResult } from '../feedSurvival.ts'
+
+interface SurvivalCase {
+  expected: FeedSurvivalResult
+  id: string
+  input: Parameters<typeof judgeFeedSurvival>[0]
+  why: string
+}
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
@@ -37,7 +45,7 @@ const zero = { deleted: 0, draftExcluded: 0, invalidExcluded: 0, unresolved: 0 }
 
 // 반환 **객체 전체**를 toEqual 로 못박는다 — 부분 단언이면 "docs 는 맞는데 counters 를 조용히
 //   삼키는" 절반 구현이 통과한다(P1 CF5 형).
-const CASES = [
+const CASES: readonly SurvivalCase[] = [
   {
     expected: { counters: { ...zero, invalidExcluded: 1 }, docs: [], feedSurvives: true },
     id: 'SVX1',

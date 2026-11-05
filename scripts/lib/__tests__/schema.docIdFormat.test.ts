@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest'
 
 import { DOC_ID_PATTERN } from '../docId.ts'
 import { validateItem } from '../schemaValidator.ts'
+import type { JsonSchema } from '../schemaValidator.ts'
 
 const UUIDV7_A = '0192f0c0-8000-7000-8000-0123456789ab'
 const DOC_12HEX = '062530b95593'
@@ -33,16 +34,16 @@ const summarySchema = load('summary.schema.json')
 const feedsSchema = load('feeds.schema.json')
 const bodySchema = load('body.schema.json')
 
-function load(name) {
+function load(name: string) {
   return JSON.parse(readFileSync(new URL(`../../schema/${name}`, import.meta.url), 'utf8'))
 }
 
 /** 스키마 파일의 pattern 을 그대로 실어 문자열 하나만 검증한다(형식 계약 고립). */
-function patternOf(owner) {
+function patternOf(owner: Pick<JsonSchema, 'pattern'>) {
   return { pattern: owner.pattern, type: 'string' }
 }
 
-function accepts(owner, value) {
+function accepts(owner: Pick<JsonSchema, 'pattern'>, value: string) {
   return validateItem(value, patternOf(owner)).length === 0
 }
 

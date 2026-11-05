@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest'
 import { validateItem } from '../schemaValidator.ts'
 
 // 스키마 파일을 그대로 싣는다(형식 계약 고립). RED 시점엔 파일이 없어 여기서 ENOENT 로 죽는다.
-const schema = JSON.parse(
+const schema: unknown = JSON.parse(
   readFileSync(new URL('../../schema/ignore-feeds.schema.json', import.meta.url), 'utf8'),
 )
 
@@ -26,7 +26,7 @@ const WHEN = '2026-07-23T00:00:00Z'
 const ID_12HEX = 'abc123def456'
 
 /** entries 배열을 스키마로 검증한 오류 목록(무오류 = 수락). */
-function errorsFor(entries) {
+function errorsFor(entries: unknown) {
   return validateItem(entries, schema)
 }
 
