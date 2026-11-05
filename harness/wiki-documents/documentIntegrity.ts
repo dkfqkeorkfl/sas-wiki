@@ -24,6 +24,68 @@ import {
 } from './documentInvariants.ts'
 import { buildReport, writeReport } from './documentReport.ts'
 
+import type { Env } from '../../scripts/lib/cliEnv.ts'
+import type { DerivedVault } from '../../scripts/lib/derive.ts'
+import type { RunGit } from '../../scripts/lib/git.ts'
+import type { FeedWalkStats } from '../../scripts/lib/gitWalk.ts'
+import type {
+  HeadDocExclusion,
+  HeadDocument,
+  HeadDocumentSnapshot,
+} from '../../scripts/lib/headState.ts'
+import type { ParsedVault } from '../../scripts/lib/parseVault.ts'
+import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '../../scripts/lib/payloads.ts'
+import type { DocumentReport } from './documentReport.ts'
+
+export type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
+
+export interface Deadlink {
+  anchor: string | undefined
+  from: string
+  reason: string
+  target: string
+}
+
+interface CollectedDeadlinks {
+  ambiguous: Deadlink[]
+  deadlinks: Deadlink[]
+}
+
+interface InspectionProgressStats extends FeedWalkStats {
+  deadlinks?: Deadlink[] | undefined
+  excluded?: readonly HeadDocExclusion[] | undefined
+}
+
+export interface InspectionStats extends InspectionProgressStats {
+  deadlinks: Deadlink[]
+  excluded: readonly HeadDocExclusion[]
+}
+
+export interface InspectionReportResult {
+  error: string | null
+  jsonPath: string | null
+  txtPath: string | null
+}
+
+export interface InspectVaultOptions {
+  vault: string
+  env?: Env | undefined
+  schema?: string | undefined
+  deadlinks?: DeadlinkSeverity | undefined
+  reportDir?: string | undefined
+  onReport?: ((report: DocumentReport, result: InspectionReportResult) => void) | undefined
+  snapshot?: HeadDocumentSnapshot | undefined
+  runGit?: RunGit | undefined
+}
+
+export interface InspectedVault {
+  body: BodyPayload
+  feeds: FeedsPagePayload
+  report: InspectionReportResult
+  stats: InspectionStats
+  summary: SummaryPayload
+}
+
 const SCHEMA_DIR = fileURLToPath(new URL('../../scripts/schema/', import.meta.url))
 const PAYLOAD_FILES = {
   body: 'wiki_body.json',
@@ -41,7 +103,7 @@ export function inspectVault({
   onReport = () => {},
   snapshot: injectedSnapshot,
   runGit: injectedRunGit,
-}) {
+}: InspectVaultOptions): InspectedVault {
   const vaultDir = path.resolve(vault)
   const schemaDir = schema ? path.resolve(schema) : SCHEMA_DIR
   const runGit = memoizeGitRunner(
@@ -55,7 +117,8 @@ export function inspectVault({
   assertHistoryIntegrity(runGit, vaultDir)
   const snapshot = injectedSnapshot ?? collectHeadDocuments(vaultDir)
   const headState = auditHeadDocState(snapshot, env, { runGit, schemaDir })
-  const { context, stats, wire } = parseVault(vaultDir, env, { runGit, headState })
+  const { context, stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
+    parseVault(vaultDir, env, { runGit, headState })
   const commits = collectGitLog(runGit)
   const reportPayload = buildReport({
     env,
@@ -122,10 +185,10 @@ export function inspectVault({
   }
 }
 
-function collectDeadlinks(parsedDocs, derived) {
+function collectDeadlinks(parsedDocs: readonly HeadDocument[], derived: DerivedVault) {
   const { pathToDoc, resolveTargetPath } = derived
-  const deadlinks = []
-  const ambiguous = []
+  const deadlinks: Deadlink[] = []
+  const ambiguous: Deadlink[] = []
   for (const doc of parsedDocs) {
     for (const link of extractWikilinks(doc.body)) {
       if (!link.targetRaw) {
@@ -171,7 +234,11 @@ function collectDeadlinks(parsedDocs, derived) {
   return { ambiguous, deadlinks }
 }
 
-function gateDeadlinks({ ambiguous, deadlinks }, severity, vaultDir) {
+function gateDeadlinks(
+  { ambiguous, deadlinks }: CollectedDeadlinks,
+  severity: DeadlinkSeverity,
+  vaultDir: string,
+) {
   if (ambiguous.length > 0) throw new Error(formatDeadlinks(ambiguous, vaultDir, '동명 문서 충돌'))
   if (severity === 'ignore') return []
   if (deadlinks.length === 0 || severity === 'warn') return deadlinks
@@ -180,7 +247,7 @@ function gateDeadlinks({ ambiguous, deadlinks }, severity, vaultDir) {
   )
 }
 
-function formatDeadlinks(deadlinks, vaultDir, header) {
+function formatDeadlinks(deadlinks: readonly Deadlink[], vaultDir: string, header: string) {
   const detail = deadlinks
     .map(
       (dead) =>
@@ -190,7 +257,10 @@ function formatDeadlinks(deadlinks, vaultDir, header) {
   return `${header}:\n${detail}`
 }
 
-function gateExcluded(excluded, invalidRefs) {
+function gateExcluded(
+  excluded: readonly HeadDocExclusion[],
+  invalidRefs: Readonly<FeedWalkStats['invalidExcludedRefs']>,
+) {
   if (excluded.length === 0) return
   const detail = excluded
     .map((entry) => `  - ${entry.path}: ${entry.reasonCode} ${entry.message}`)
@@ -204,7 +274,7 @@ function gateExcluded(excluded, invalidRefs) {
   )
 }
 
-function validatePayloads(payloads, schemaDir) {
+function validatePayloads(payloads: Record<string, unknown>, schemaDir: string) {
   const violations = []
   for (const [key, file] of Object.entries(PAYLOAD_FILES)) {
     const errors = validateItem(

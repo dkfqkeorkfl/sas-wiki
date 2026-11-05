@@ -1,8 +1,23 @@
+import type { Frontmatter } from '../../scripts/lib/parse.ts'
+
+export interface DocumentRuleInput {
+  body?: string | null | undefined
+  frontmatter?: Frontmatter | null | undefined
+}
+
+export interface DocumentRuleIssue {
+  code: string
+  message: string
+}
+
 const DATED_ROOT = /^(?:TREND|REPORT)\//
 const DATED_PATH = /^(?:TREND|REPORT)\/(\d{4})-(\d{2})\/(\d{2})\. ([^/\r\n]+)\.md$/u
 
 /** relativeFile은 wiki/ 기준 POSIX 경로다. 검사 실패는 파일을 고치지 않고 사유로 반환한다. */
-export function inspectDocument(relativeFile, parsed) {
+export function inspectDocument(
+  relativeFile: string,
+  parsed: DocumentRuleInput | null | undefined,
+): DocumentRuleIssue[] {
   if (!parsed?.frontmatter) {
     return [
       {
@@ -11,8 +26,8 @@ export function inspectDocument(relativeFile, parsed) {
       },
     ]
   }
-  const issues = []
-  const add = (code, message) => issues.push({ code, message })
+  const issues: DocumentRuleIssue[] = []
+  const add = (code: string, message: string) => issues.push({ code, message })
   if (Object.hasOwn(parsed.frontmatter, 'title')) {
     add('AUTHORED_TITLE', 'title을 적지 마세요. 표시 제목은 확장자를 뺀 파일명 전체입니다.')
   }

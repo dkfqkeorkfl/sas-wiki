@@ -9,14 +9,41 @@
 
 import { getCommitDocStatuses, underWikiPrefix } from '../../scripts/lib/git.ts'
 
+import type { GitCommitRecord, GitDocStatus, RunGitText } from '../../scripts/lib/git.ts'
+import type { FeedWalkStats } from '../../scripts/lib/gitWalk.ts'
+import type {
+  BodyPayload,
+  FeedsPayload,
+  SummaryDoc,
+  SummaryPayload,
+  SummaryTreeNode,
+} from '../../scripts/lib/payloads.ts'
+
+type InvariantDocument = Partial<SummaryDoc>
+type InvariantId = InvariantDocument['id']
+
+interface ConventionViolation {
+  added: GitDocStatus[]
+  commit: Pick<GitCommitRecord, 'hash' | 'subject'>
+  deleted: GitDocStatus[]
+}
+
+interface FeedResolutionStats {
+  unresolvedPaths?: Readonly<FeedWalkStats['unresolvedPaths']> | null | undefined
+}
+
 /**
  * A+D 동시 발생(문서 id 소실 시그니처)을 접두사 무관하게 잡는다.
  *
  * 이관 이전 커밋은 statuses 가 비어 있다(그때 경로가 지금 계약 밖). 빈 statuses 는 added/deleted 가
  * 모두 비어 자연히 심사 대상이 아니다. 이 grandfathering 근거는 CN1·FO7 이 지킨다.
  */
-export function checkCommitConventions(commits, runGit, wikiPrefix) {
-  const violations = []
+export function checkCommitConventions(
+  commits: readonly Pick<GitCommitRecord, 'hash' | 'subject'>[],
+  runGit: RunGitText,
+  wikiPrefix: string,
+): void {
+  const violations: ConventionViolation[] = []
   for (const commit of commits) {
     // D26: 접두어 없는 커밋도 A+D(문서 id 소실 시그니처)를 검사해야 하므로 statuses 를 모든
     // 커밋에 대해 구한다(이전엔 접두어 커밋만). 마진 비용은 non-vault(툴링) 커밋 수에 한정된다 —
@@ -31,7 +58,7 @@ export function checkCommitConventions(commits, runGit, wikiPrefix) {
 }
 
 /** 역인덱스도 삭제 이력도 설명 못 한 feed 경로는 데이터 결함이다. */
-export function checkFeedResolution(stats) {
+export function checkFeedResolution(stats: FeedResolutionStats): void {
   if (!stats.unresolvedPaths || stats.unresolvedPaths.length === 0) return
   const detail = stats.unresolvedPaths
     .map((entry) => `  - ${String(entry.sha).slice(0, 12)} ${entry.path}`)
@@ -44,7 +71,11 @@ export function checkFeedResolution(stats) {
 }
 
 /** 정상이면 void, 위반이면 구체 메시지와 함께 throw. */
-export function checkInvariants(summary, feeds, body) {
+export function checkInvariants(
+  summary: SummaryPayload,
+  feeds: FeedsPayload,
+  body: BodyPayload,
+): void {
   const activeDocs = summary.docs.filter((doc) => doc.status !== 'disable')
   const activeIds = new Set(activeDocs.map((doc) => doc.id))
   const docById = new Map(summary.docs.map((doc) => [doc.id, doc]))
@@ -60,7 +91,12 @@ export function checkInvariants(summary, feeds, body) {
 }
 
 /** 2. `keys(body.docs)` == active 문서의 `breadcrumb.join('/')` — **양방향**. */
-function checkBodyKeys(body, activePaths, activeIds, summary) {
+function checkBodyKeys(
+  body: BodyPayload,
+  activePaths: ReadonlySet<string>,
+  activeIds: ReadonlySet<InvariantId>,
+  summary: SummaryPayload,
+) {
   const bodyKeys = new Set(Object.keys(body.docs))
   for (const activePath of activePaths) {
     if (!bodyKeys.has(activePath)) {
@@ -82,7 +118,10 @@ function checkBodyKeys(body, activePaths, activeIds, summary) {
 }
 
 /** 1. `feeds[].docs[].id` ⊆ `summary.docs[].id` — **disable 포함**(정상적인 disable 운영을 죽이지 않는다). */
-function checkFeedDocRefs(feeds, docById) {
+function checkFeedDocRefs(
+  feeds: FeedsPayload,
+  docById: ReadonlyMap<InvariantId, InvariantDocument>,
+) {
   for (const item of feeds.items) {
     for (const ref of item.docs) {
       if (!docById.has(ref.id)) {
@@ -93,7 +132,7 @@ function checkFeedDocRefs(feeds, docById) {
 }
 
 /** 7. 3 페이로드의 `sourceCommit` 이 동일. 다르면 배포 중 세대 혼합이다. */
-function checkSourceCommit(summary, feeds, body) {
+function checkSourceCommit(summary: SummaryPayload, feeds: FeedsPayload, body: BodyPayload) {
   const values = new Set([body.sourceCommit, feeds.sourceCommit, summary.sourceCommit])
   if (values.size > 1) {
     fail(
@@ -103,7 +142,7 @@ function checkSourceCommit(summary, feeds, body) {
 }
 
 /** 4. `tags[*]` ⊆ active ids. disable·삭제 문서가 섞이면 태그 페이지에 빈 행이 뜬다. */
-function checkTagIndex(summary, activeIds) {
+function checkTagIndex(summary: SummaryPayload, activeIds: ReadonlySet<InvariantId>) {
   for (const [tag, ids] of Object.entries(summary.tags)) {
     for (const id of ids) {
       if (!activeIds.has(id)) {
@@ -114,8 +153,8 @@ function checkTagIndex(summary, activeIds) {
 }
 
 /** 3. `tree` 문서 ⊆ active, 그리고 **모든 active 문서가 정확히 한 노드**에 속한다. */
-function checkTreeMembership(summary, activeIds) {
-  const seen = new Map()
+function checkTreeMembership(summary: SummaryPayload, activeIds: ReadonlySet<InvariantId>) {
+  const seen = new Map<InvariantId, string>()
   for (const node of flattenTree(summary.tree)) {
     for (const id of node.docs) {
       if (!activeIds.has(id)) {
@@ -133,7 +172,10 @@ function checkTreeMembership(summary, activeIds) {
 }
 
 /** 5. `tree[].path` == 그 노드 문서들의 `breadcrumb.slice(0,-1).join('/')`. */
-function checkTreePaths(summary, docById) {
+function checkTreePaths(
+  summary: SummaryPayload,
+  docById: ReadonlyMap<InvariantId, InvariantDocument>,
+) {
   for (const node of flattenTree(summary.tree)) {
     for (const id of node.docs) {
       const doc = docById.get(id)
@@ -149,8 +191,8 @@ function checkTreePaths(summary, docById) {
 }
 
 /** 8. `summary.docs[].id` 유일 — 중복이면 참조가 **틀린 문서**를 가리킨다. */
-function checkUniqueIds(summary) {
-  const seen = new Map()
+function checkUniqueIds(summary: SummaryPayload) {
+  const seen = new Map<InvariantId, InvariantDocument>()
   for (const doc of summary.docs) {
     const twin = seen.get(doc.id)
     if (twin) {
@@ -162,13 +204,13 @@ function checkUniqueIds(summary) {
   }
 }
 
-function fail(message) {
+function fail(message: string) {
   throw new Error(message)
 }
 
-function flattenTree(nodes) {
-  const out = []
-  const walk = (list) => {
+function flattenTree(nodes: readonly SummaryTreeNode[]) {
+  const out: SummaryTreeNode[] = []
+  const walk = (list: readonly SummaryTreeNode[]): void => {
     for (const node of list) {
       out.push(node)
       walk(node.children)
@@ -178,7 +220,7 @@ function flattenTree(nodes) {
   return out
 }
 
-function formatConventionViolation({ added, commit, deleted }) {
+function formatConventionViolation({ added, commit, deleted }: ConventionViolation) {
   const lines = [`  - ${commit.hash.slice(0, 12)} ${commit.subject}`]
   lines.push(
     `      vault 문서 추가와 삭제를 같은 커밋에 담을 수 없다(현재 신규 ${added.length}개, 삭제 ${deleted.length}개).`,
@@ -193,7 +235,7 @@ function formatConventionViolation({ added, commit, deleted }) {
   return lines.join('\n')
 }
 
-function formatConventionViolations(violations) {
+function formatConventionViolations(violations: readonly ConventionViolation[]) {
   const header = `컨벤션 위반 ${violations.length}건 — 빌드를 중단한다:`
   const body = violations.map(formatConventionViolation).join('\n')
   return `${header}\n${body}`

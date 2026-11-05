@@ -5,12 +5,25 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { SpawnSyncReturns } from 'node:child_process'
+
+export interface VitestResult extends Omit<SpawnSyncReturns<string>, 'output'> {
+  output: string
+}
+
+export interface ProbeContext {
+  root: string
+  write: (file: string, source: string) => void
+  copy: (file: string, target?: string) => void
+  run: (args?: readonly string[]) => VitestResult
+}
+
 export const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const require = createRequire(import.meta.url)
 const vitest = path.join(path.dirname(require.resolve('vitest/package.json')), 'vitest.mjs')
 
 /** 테스트 위반과 실행 오류·시간 초과를 구분한다. 모든 자식 실행은 유한하다. */
-export function runVitest(args, cwd = repoRoot) {
+export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult {
   const result = spawnSync(process.execPath, [vitest, ...args], {
     cwd,
     encoding: 'utf8',
@@ -25,9 +38,9 @@ export function runVitest(args, cwd = repoRoot) {
 }
 
 /** package에 실제 연결한 Vitest 명령을 shell 없이 재현한다. */
-export function commandArgs(name) {
-  const pkg = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const [binary, action, ...args] = pkg.scripts[name].split(/\s+/u)
+export function commandArgs(name: string): string[] {
+  const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  const [binary, action, ...args]: string[] = pkg.scripts[name].split(/\s+/u)
   if (binary !== 'vitest' || action !== 'run' || args.some((arg) => /[;&|$`]/u.test(arg))) {
     throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
   }
@@ -37,9 +50,9 @@ export function commandArgs(name) {
 }
 
 /** 두 회귀 모듈이 공유하는 임시 프로젝트 수명·설치된 러너 연결. */
-export function withProbe(callback) {
+export function withProbe<T>(callback: (context: ProbeContext) => T): T {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-harness-'))
-  const write = (file, source) => {
+  const write = (file: string, source: string) => {
     const target = path.join(root, file)
     mkdirSync(path.dirname(target), { recursive: true })
     writeFileSync(target, source)
@@ -57,7 +70,7 @@ export function withProbe(callback) {
     return callback({
       root,
       write,
-      copy(file, target = file) {
+      copy(file: string, target = file) {
         write(target, readFileSync(path.join(repoRoot, file), 'utf8'))
       },
       run(args = ['run']) {

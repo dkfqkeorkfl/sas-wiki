@@ -30,6 +30,27 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+export interface WriteDocOptions {
+  body?: string | undefined
+  id?: string | undefined
+  meta?: Record<string, unknown> | null | undefined
+  status?: string | undefined
+  title?: string | null | undefined
+  type?: string | undefined
+  wikiRoot?: string | undefined
+}
+
+export interface FeedCommitSpec {
+  date?: string | undefined
+  importance?: string | undefined
+  keywords?: readonly string[] | undefined
+  subject?: string | undefined
+}
+
+export interface ReadDocOptions {
+  wikiRoot?: string | undefined
+}
+
 const NAME = 'SAS Wiki Bot'
 const EMAIL = 'bot@sas.wiki'
 
@@ -43,7 +64,11 @@ const DEFAULT_COMPANY_META = { exchange: 'KRX', sector: '테스트', ticker: '00
 //   그래서 동작은 바꾸지 않고 이 주석으로 범위만 정확히 못박는다.
 let tick = 1_136_239_445
 
-export function git(cwd, args, extraEnv = {}) {
+export function git(
+  cwd: string,
+  args: readonly string[],
+  extraEnv: NodeJS.ProcessEnv = {},
+): string {
   return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     encoding: 'utf8',
@@ -64,7 +89,7 @@ function nextDate() {
 }
 
 /** 스테이징 전량 + 결정적 날짜 커밋. HEAD 해시를 돌려준다. */
-export function commit(cwd, message) {
+export function commit(cwd: string, message: string): string {
   const date = nextDate()
   git(cwd, ['add', '-A'])
   git(cwd, ['commit', '--no-gpg-sign', '-m', message], {
@@ -89,10 +114,12 @@ export function commit(cwd, message) {
  * 두면 그 문서를 가리키는 피드가 된다(feed.mjs 의 diff→docs 해석 계약). HEAD 해시를 돌려준다
  * (feedId = `hash.slice(0, 12)`).
  *
- * @param {string} cwd vault 루트
- * @param {{ date?: string, importance?: 'breaking'|'highlight'|'normal', keywords?: string[], subject: string }} spec
+ * @param cwd vault 루트
  */
-export function feedCommit(cwd, { date, importance = 'normal', keywords = [], subject } = {}) {
+export function feedCommit(
+  cwd: string,
+  { date, importance = 'normal', keywords = [], subject }: FeedCommitSpec = {},
+): string {
   const when = date ?? nextDate()
   const trailers = []
   if (keywords.length > 0) trailers.push(`Keywords: ${keywords.join(', ')}`)
@@ -106,13 +133,13 @@ export function feedCommit(cwd, { date, importance = 'normal', keywords = [], su
   return git(cwd, ['rev-parse', 'HEAD'])
 }
 
-export function initVault() {
+export function initVault(): string {
   const vault = mkdtempSync(path.join(tmpdir(), 'wiki-red-'))
   git(vault, ['init', '-q'])
   return vault
 }
 
-export function makeOut() {
+export function makeOut(): string {
   return mkdtempSync(path.join(tmpdir(), 'wiki-red-out-'))
 }
 
@@ -130,7 +157,7 @@ export function makeOut() {
  *   `<tmp>-evil` 같은 형제 디렉토리가 접두어 일치로 통과한다). `os.tmpdir()` 자기 자신(=하위가 아닌
  *   경계값)도 통과시키지 않는다 — 이 모듈은 항상 그 아래 한 단계를 만든다.
  */
-function assertWithinTmpRoot(dir) {
+function assertWithinTmpRoot(dir: string) {
   const resolved = path.resolve(dir)
   const parent = path.dirname(resolved)
   const base = realpathSync(tmpdir())
@@ -143,7 +170,7 @@ function assertWithinTmpRoot(dir) {
   }
 }
 
-export function cleanup(...dirs) {
+export function cleanup(...dirs: readonly (string | null | undefined | false)[]): void {
   for (const dir of dirs) {
     if (!dir) continue
     assertWithinTmpRoot(dir)
@@ -165,8 +192,8 @@ export function cleanup(...dirs) {
  * 루트 이관을 다루는 신규 스펙은 새 루트든 옛 루트든 `wikiRoot` 를 항상 명시한다.
  */
 export function writeDoc(
-  root,
-  rel,
+  root: string,
+  rel: string,
   {
     body = '## 정의\n\n본문 문단이다.\n',
     id,
@@ -175,8 +202,8 @@ export function writeDoc(
     title,
     type = 'concept',
     wikiRoot = 'wiki',
-  } = {},
-) {
+  }: WriteDocOptions = {},
+): string {
   const full = path.join(root, ...wikiRoot.split('/'), `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const fm = [
@@ -198,6 +225,10 @@ export function writeDoc(
 }
 
 /** `<wikiRoot>/<rel>.md` 를 읽는다. `wikiRoot` 계약은 `writeDoc` 과 동일(리터럴 기본값). */
-export function readDoc(root, rel, { wikiRoot = 'wiki' } = {}) {
+export function readDoc(
+  root: string,
+  rel: string,
+  { wikiRoot = 'wiki' }: ReadDocOptions = {},
+): string {
   return readFileSync(path.join(root, ...wikiRoot.split('/'), `${rel}.md`), 'utf8')
 }

@@ -7,6 +7,127 @@
 // 세계관(aWorld): active 2 · disable 1 · 피드 2(하나는 disable 문서를 가리킨다).
 //   이 조합은 **불변식 8종을 전부 통과**한다 — 정상적인 disable 운영이 빌드를 죽이면 계약이 틀린 것이다.
 
+import type {
+  ActiveDoc,
+  BodyDoc,
+  BodyPayload,
+  DisableStub,
+  FeedItem,
+  FeedsPagePayload,
+  SummaryPayload,
+} from '../../scripts/lib/payloads.ts'
+
+type KnownPatch<Patch> = {
+  [
+    Key in keyof Patch as string extends Key
+      ? never
+      : number extends Key
+        ? never
+        : symbol extends Key
+          ? never
+          : Key
+  ]: Patch[Key]
+}
+
+type DefinitePatch<Patch> = {
+  [
+    Key in keyof KnownPatch<Patch> as object extends Pick<KnownPatch<Patch>, Key> ? never : Key
+  ]: KnownPatch<Patch>[Key]
+}
+
+type DynamicPatch<Patch> = {
+  [
+    Key in keyof Patch as string extends Key
+      ? Key
+      : number extends Key
+        ? Key
+        : symbol extends Key
+          ? Key
+          : never
+  ]: unknown
+}
+
+type PatchValue<Patch, Key extends PropertyKey> = Patch extends object
+  ? Key extends keyof Patch
+    ? Patch[Key]
+    : never
+  : never
+
+type Patched<T, Patch> = {
+  [Key in keyof T as Key extends keyof DefinitePatch<Patch> ? never : Key]:
+    T[Key] | PatchValue<Patch, Key>
+} & DefinitePatch<Patch> &
+  Omit<KnownPatch<Patch>, keyof T> &
+  DynamicPatch<Patch>
+
+interface BuilderMethods<T extends object, Extras> {
+  build: () => T
+  with: <Patch extends object>(patch: Patch) => Builder<Patched<T, Patch>, Extras>
+}
+
+interface BuilderAssembly<T extends object> extends Record<string, unknown> {
+  build: () => T
+  with: (patch: object) => BuildableFixture
+}
+
+export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras> &
+  ([Extras] extends [never]
+    ? unknown
+    : {
+        [Key in keyof Extras]: Extras[Key] extends (
+          value: never,
+          ...args: infer Args
+        ) => infer Result
+          ? Result extends object
+            ? (...args: Args) => Builder<Patched<T, Result>, Extras>
+            : never
+          : never
+      })
+
+type BuilderExtra<T extends object> = (value: T, ...args: never[]) => object
+
+export interface BodyFixture extends Omit<BodyPayload, 'docs'> {
+  docs: Record<string, unknown>
+}
+
+export interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
+  items: unknown[]
+}
+
+export interface SummaryFixture extends Omit<SummaryPayload, 'docs' | 'tags' | 'tree'> {
+  docs: unknown[]
+  tags: unknown
+  tree: unknown
+}
+
+export interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
+  docs: unknown
+}
+
+export interface BodyBuilderExtras {
+  withDoc: (value: BodyFixture, docPath: string, bodyDoc: object) => Pick<BodyFixture, 'docs'>
+}
+
+export interface FeedItemBuilderExtras {
+  refs: (value: FeedItemFixture, docs: unknown) => Pick<FeedItemFixture, 'docs'>
+}
+
+export interface FeedsBuilderExtras {
+  withItem: (value: FeedsPagePayload | FeedsFixture, item: object) => Pick<FeedsFixture, 'items'>
+}
+
+export interface SummaryBuilderExtras {
+  withDoc: (value: SummaryFixture, doc: object) => Pick<SummaryFixture, 'docs'>
+  withTags: (value: SummaryFixture, tags: unknown) => Pick<SummaryFixture, 'tags'>
+  withTree: (value: SummaryFixture, tree: unknown) => Pick<SummaryFixture, 'tree'>
+}
+
+export interface WorldFixture {
+  body: BodyFixture
+  feeds: FeedsFixture
+  summary: SummaryFixture
+}
+
 /** disable 문서 D — concept/온디바이스-AI (4키 스텁). id = frontmatter 저작 UUIDv7. */
 export const DOC_D = { id: '0192d000-0000-7000-8000-0000000000dd', path: 'concept/온디바이스-AI' }
 
@@ -24,14 +145,14 @@ export const GHOST_ID = '0192f000-0000-7000-8000-0000000000ff'
 /** 3 페이로드 공통 sourceCommit(40 hex) — 불변식 7 의 기준값. */
 export const SOURCE_COMMIT = '9e0a3a0c8072f436503c5065ca4b4b863cd434fb'
 
-const DEFAULT_BODY_DOC = {
+const DEFAULT_BODY_DOC: BodyDoc = {
   headings: [{ anchor: 'hbm-사업', level: 2, text: 'HBM 사업' }],
   html: '<h2 id="hbm-사업">HBM 사업</h2>',
   meta: {},
   sources: [],
 }
 
-const DEFAULT_DOC = {
+const DEFAULT_DOC: ActiveDoc = {
   aliases: [],
   breadcrumb: ['company', '삼성전자'],
   created: '2026-01-03T00:00:00Z',
@@ -44,7 +165,7 @@ const DEFAULT_DOC = {
   updated: '2026-01-06T00:00:00Z',
 }
 
-const DEFAULT_FEED_ITEM = {
+const DEFAULT_FEED_ITEM: FeedItem = {
   body: '2026년 하반기 양산 목표를 제시했다.',
   docs: [{ id: DOC_A.id }],
   id: 'f1f1f1f1f1f1',
@@ -54,7 +175,7 @@ const DEFAULT_FEED_ITEM = {
   ts: '2026-01-06T00:00:00Z',
 }
 
-const DEFAULT_STUB = {
+const DEFAULT_STUB: DisableStub = {
   breadcrumb: ['concept', '온디바이스-AI'],
   id: DOC_D.id,
   status: 'disable',
@@ -62,8 +183,8 @@ const DEFAULT_STUB = {
 }
 
 /** wiki_body.json 봉투 — generatedAt 이 **없다**(§5.3). */
-export function aBody() {
-  return builder(
+export function aBody(): Builder<BodyPayload, BodyBuilderExtras> {
+  return builder<BodyPayload, BodyBuilderExtras>(
     { docs: {}, schemaVersion: 1, sourceCommit: SOURCE_COMMIT },
     {
       withDoc: (value, docPath, bodyDoc) => ({
@@ -75,28 +196,30 @@ export function aBody() {
 }
 
 /** body.docs[path] 값 — { html, headings, meta, sources } 4키. */
-export function aBodyDoc() {
+export function aBodyDoc(): Builder<BodyDoc> {
   return builder(DEFAULT_BODY_DOC)
 }
 
 /** disable 스텁 — 4키(id·breadcrumb·title·status). */
-export function aDisableStub() {
+export function aDisableStub(): Builder<DisableStub> {
   return builder(DEFAULT_STUB)
 }
 
 /** active summary doc — 10키. */
-export function aDoc() {
+export function aDoc(): Builder<ActiveDoc> {
   return builder(DEFAULT_DOC)
 }
 
 /** FeedItem — 정확히 7키. `.refs([{id}])` 로 문서 참조를 갈아끼운다. */
-export function aFeedItem() {
-  return builder(DEFAULT_FEED_ITEM, { refs: (value, docs) => ({ ...value, docs }) })
+export function aFeedItem(): Builder<FeedItem, FeedItemBuilderExtras> {
+  return builder<FeedItem, FeedItemBuilderExtras>(DEFAULT_FEED_ITEM, {
+    refs: (value, docs) => ({ ...value, docs }),
+  })
 }
 
 /** feeds 페이지 봉투 — v3 P2 부터 **6키**다(`env` · `nextCursor` 가산 · D22·D48). */
-export function aFeeds() {
-  return builder(
+export function aFeeds(): Builder<FeedsPagePayload, FeedsBuilderExtras> {
+  return builder<FeedsPagePayload, FeedsBuilderExtras>(
     {
       // v3 P2 · D22 — wire 응답과 아티팩트가 같은 형태이고, `env` 가 캐시 최소 검증의 유일한 판별축이다.
       env: 'dev',
@@ -113,8 +236,8 @@ export function aFeeds() {
 }
 
 /** wiki_summary.json 봉투 — env 를 포함한 7키다. */
-export function aSummary() {
-  return builder(
+export function aSummary(): Builder<SummaryPayload, SummaryBuilderExtras> {
+  return builder<SummaryPayload, SummaryBuilderExtras>(
     {
       docs: [],
       env: 'dev',
@@ -137,7 +260,7 @@ export function aSummary() {
  *
  * 위반 픽스처는 이 결과를 받아 **한 곳만** 망가뜨린다(매 호출 새 객체 — 구조적 공유 없음).
  */
-export function aWorld() {
+export function aWorld(): WorldFixture {
   const summary = aSummary()
     .withDoc(aDoc())
     .withDoc(
@@ -184,17 +307,29 @@ export function aWorld() {
   return { body, feeds, summary }
 }
 
-function builder(value, extras = {}) {
-  const api = {
+function builder<T extends object>(value: T): Builder<T>
+function builder<T extends object, Extras extends { [Key in keyof Extras]: BuilderExtra<never> }>(
+  value: T,
+  extras: Extras,
+): Builder<T, Extras>
+function builder<T extends object>(
+  value: T,
+  extras: Record<string, BuilderExtra<T>> = {},
+): BuildableFixture {
+  const api: BuilderAssembly<T> = {
     build: () => structuredClone(value),
-    with: (patch) => builder({ ...value, ...patch }, extras),
+    with: <Patch extends object>(patch: Patch) => builder({ ...value, ...patch }, extras),
   }
-  for (const [name, fn] of Object.entries(extras)) {
-    api[name] = (...args) => builder(fn(value, ...args), extras)
+  for (const [name, fn] of Object.entries<BuilderExtra<T>>(extras)) {
+    api[name] = (...args: never[]) => builder(fn(value, ...args), extras)
   }
   return api
 }
 
-function unwrap(candidate) {
+interface BuildableFixture {
+  build: () => unknown
+}
+
+function unwrap(candidate: object) {
   return typeof candidate?.build === 'function' ? candidate.build() : structuredClone(candidate)
 }

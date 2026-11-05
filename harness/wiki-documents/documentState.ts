@@ -11,6 +11,17 @@ import {
 } from '../../scripts/lib/git.ts'
 import { loadSchema, validateItem } from '../../scripts/lib/schemaValidator.ts'
 
+import type { Env } from '../../scripts/lib/cliEnv.ts'
+import type { RunGitText } from '../../scripts/lib/git.ts'
+import type {
+  HeadDocExclusion,
+  HeadDocState,
+  HeadDocument,
+  HeadDocumentSnapshot,
+} from '../../scripts/lib/headState.ts'
+import type { Frontmatter } from '../../scripts/lib/parse.ts'
+import type { JsonSchemaValue } from '../../scripts/lib/schemaValidator.ts'
+
 export const REASON_CODES = [
   'NO_FRONTMATTER',
   'MISSING_TYPE',
@@ -19,12 +30,47 @@ export const REASON_CODES = [
   'DUPLICATE_ID',
   'ID_TAMPERED',
   'DELETED_ID_REUSE',
-]
+] as const
 
-export function judgeDocs(parsedDocs, ctx) {
+export type ReasonCode = (typeof REASON_CODES)[number]
+
+export interface JudgeDocument extends Pick<HeadDocument, 'relPath' | 'raw'> {
+  frontmatter?: Frontmatter | null | undefined
+}
+
+export interface JudgeContext {
+  runGit?: RunGitText | undefined
+  strayPaths?: Iterable<string> | null | undefined
+  wikiPrefix: string
+  wikiSchema: JsonSchemaValue
+}
+
+export interface DocumentIssue {
+  message: string
+  reasonCode: ReasonCode
+}
+
+export interface DocumentExclusion extends HeadDocExclusion {
+  reasonCode: ReasonCode
+}
+
+export interface JudgedDocuments<Doc> {
+  excluded: DocumentExclusion[]
+  visible: Doc[]
+}
+
+export interface AuditOptions {
+  runGit: RunGitText
+  schemaDir: string
+}
+
+export function judgeDocs<Doc extends JudgeDocument>(
+  parsedDocs: readonly Doc[] | null | undefined,
+  ctx: JudgeContext,
+): JudgedDocuments<Doc> {
   const wikiPrefix = ctx.wikiPrefix
   const wikiSchema = ctx.wikiSchema
-  const issues = new Map()
+  const issues = new Map<Doc, DocumentIssue>()
 
   const docs = parsedDocs ?? []
   for (const doc of docs) {
@@ -104,7 +150,7 @@ export function judgeDocs(parsedDocs, ctx) {
     }
   }
 
-  const excluded = []
+  const excluded: DocumentExclusion[] = []
   for (const strayPath of ctx.strayPaths ?? []) {
     excluded.push({
       id: null,
@@ -130,13 +176,19 @@ export function judgeDocs(parsedDocs, ctx) {
   }
 }
 
-function setIssue(issues, doc, reasonCode, message, { force = false } = {}) {
+function setIssue<Doc>(
+  issues: Map<Doc, DocumentIssue>,
+  doc: Doc,
+  reasonCode: ReasonCode,
+  message: string,
+  { force = false } = {},
+) {
   if (!force && issues.has(doc)) return
   issues.set(doc, { message, reasonCode })
 }
 
-function groupsBy(values, getKey) {
-  const out = new Map()
+function groupsBy<Value, Key>(values: readonly Value[], getKey: (value: Value) => Key) {
+  const out = new Map<Key, Value[]>()
   for (const value of values) {
     const key = getKey(value)
     if (!out.has(key)) out.set(key, [])
@@ -146,7 +198,11 @@ function groupsBy(values, getKey) {
 }
 
 /** 감사 결과를 공용 상태 투영에 전달한다. 파싱·가시성·피드 해석을 복제하지 않는다. */
-export function auditHeadDocState(snapshot, env, { runGit, schemaDir }) {
+export function auditHeadDocState(
+  snapshot: HeadDocumentSnapshot,
+  env: Env,
+  { runGit, schemaDir }: AuditOptions,
+): HeadDocState {
   const { parsedDocs, strayDocPaths } = snapshot
   const candidates = createHeadDocState(snapshot, env).visibleDocs
   const judged = judgeDocs(candidates, {
@@ -155,10 +211,11 @@ export function auditHeadDocState(snapshot, env, { runGit, schemaDir }) {
     wikiPrefix: WIKI_PREFIX,
     wikiSchema: loadSchema(path.join(schemaDir, 'wiki-doc.schema.json')),
   })
-  const collisions = env === 'dev' ? new Map() : findDraftPublicIdCollisions(parsedDocs)
+  const collisions =
+    env === 'dev' ? new Map<string, HeadDocument[]>() : findDraftPublicIdCollisions(parsedDocs)
   const collisionPaths = new Set([...collisions.values()].flat().map((doc) => docPath(doc)))
   const collisionExcluded = [...collisions].flatMap(([id, docs]) =>
-    docs.map((doc) => ({
+    docs.map<DocumentExclusion>((doc) => ({
       id,
       message: `중복 id 발견: ${id}`,
       path: docPath(doc),
@@ -173,7 +230,7 @@ export function auditHeadDocState(snapshot, env, { runGit, schemaDir }) {
 }
 
 /** prod에서만 숨겨지는 draft가 공개 문서의 ID를 재사용하는 그룹. */
-function findDraftPublicIdCollisions(parsedDocs) {
+function findDraftPublicIdCollisions(parsedDocs: readonly HeadDocument[]) {
   return new Map(
     [...findDuplicateIds(parsedDocs, (doc) => doc.frontmatter?.id)].filter(([, docs]) => {
       const flags = docs.map((doc) => isDraft(doc))

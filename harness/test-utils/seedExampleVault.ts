@@ -15,6 +15,37 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+export interface SeedVaultOptions {
+  branch?: string | undefined
+  repo: string
+}
+
+export interface SeededVault {
+  branch: string
+  commits: string[]
+  head: string | undefined
+}
+
+interface SeedStep {
+  apply: (repo: string) => void
+  message: string
+}
+
+interface CommitIdentity {
+  GIT_AUTHOR_DATE: string
+  GIT_AUTHOR_EMAIL: string
+  GIT_AUTHOR_NAME: string
+  GIT_COMMITTER_DATE: string
+  GIT_COMMITTER_EMAIL: string
+  GIT_COMMITTER_NAME: string
+}
+
+interface CommitIntent {
+  beforeHead: string
+  identity: CommitIdentity
+  stagedTree: string
+}
+
 /** 예제 브랜치의 분기점. */
 const BASE_BRANCH = 'main'
 
@@ -210,7 +241,7 @@ TSMC 는 세계 최대 파운드리 기업이다.
 // GOTCHA(cwiki): 신규 파일이 **정확히 1개**여야 한다 — 빌드의 커밋 컨벤션 가드가 강제한다(생성 원자성·
 //   감사추적). 문서 id 는 frontmatter 저작 UUIDv7 이라 커밋 해시 충돌 문제는 없지만 규칙은 유지된다.
 // GOTCHA(git mv·git rm): 내용 수정과 섞지 않는다 — rename 유사도 판정이 흔들린다.
-const STEPS = [
+const STEPS: readonly SeedStep[] = [
   // 1-7 · cwiki — 문서 생성(각 문서는 frontmatter 에 저작된 UUIDv7 id 를 갖는다)
   { apply: (repo) => createDoc(repo, DOC_SAMSUNG), message: 'cwiki: 삼성전자 문서 생성' },
   { apply: (repo) => createDoc(repo, DOC_HYNIX), message: 'cwiki: SK하이닉스 문서 생성' },
@@ -327,7 +358,7 @@ const STEPS = [
 let tick = FIRST_TICK
 
 /** 두 문서 검사 회귀가 공유하는, 초기 커밋부터 격리된 예제 저장소. */
-export function createExampleVault() {
+export function createExampleVault(): string {
   const repo = fs.mkdtempSync(path.join(tmpdir(), 'wiki-example-vault-'))
   try {
     git(repo, ['init', '-q', '-b', 'main'])
@@ -353,10 +384,8 @@ export function createExampleVault() {
 /**
  * 예제 vault 를 `branch` 에 결정적으로 시딩한다. **push 하지 않는다.**
  *
- * @param {{ repo: string, branch?: string }} options
- * @returns {{ branch: string, commits: string[], head: string }}
  */
-export function seedVault({ branch = 'test', repo }) {
+export function seedVault({ branch = 'test', repo }: SeedVaultOptions): SeededVault {
   const repoDir = path.resolve(repo)
 
   // ── 안전 가드 — ref·워킹트리를 건드리기 **전에** 전부 통과해야 한다.
@@ -379,13 +408,13 @@ export function seedVault({ branch = 'test', repo }) {
 }
 
 /** 파일 끝에 문단을 덧붙인다(마지막 `##` 섹션에 속하므로 anchor 가 산출된다). */
-function appendDoc(repoDir, relDoc, paragraph) {
+function appendDoc(repoDir: string, relDoc: string, paragraph: string) {
   const full = docPath(repoDir, relDoc)
   fs.writeFileSync(full, `${fs.readFileSync(full, 'utf8')}\n${paragraph}\n`, 'utf8')
 }
 
 /** 워킹트리가 클린해야 한다 — 무관한 변경이 예제 커밋에 섞이면 SHA 가 흔들리고(결정성 붕괴) 원격에 실려 나간다. */
-function assertClean(repoDir) {
+function assertClean(repoDir: string) {
   const status = git(repoDir, ['status', '--porcelain'])
   if (status !== '') {
     throw new Error(`워킹트리가 dirty 하다 — 시딩을 거부한다:\n${status}`)
@@ -393,7 +422,7 @@ function assertClean(repoDir) {
 }
 
 /** `--repo` 오타·경로 착오를 즉시 잡는다(상위 리포로 새어 올라가는 것도 차단). */
-function assertGitWorktree(repoDir) {
+function assertGitWorktree(repoDir: string) {
   if (!fs.existsSync(path.join(repoDir, '.git'))) {
     throw new Error(`git 워크트리가 아니다: ${repoDir}`)
   }
@@ -416,7 +445,7 @@ function assertGitWorktree(repoDir) {
  * push 를 시도하는 순간에야 non-fast-forward 로 알게 된다.
  * → 로컬 ref · 원격 추적 ref · 현재 HEAD 를 **전부** 본다.
  */
-function assertNotSeeded(repoDir, branch) {
+function assertNotSeeded(repoDir: string, branch: string) {
   const candidates = [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`, 'HEAD']
   for (const ref of candidates) {
     if (!refExists(repoDir, ref)) continue
@@ -431,7 +460,7 @@ function assertNotSeeded(repoDir, branch) {
 }
 
 /** 허용 목록 밖의 브랜치는 전부 거부한다 — 사유는 `SEED_BRANCH_RE` 참조. */
-function assertSeedBranchAllowed(branch) {
+function assertSeedBranchAllowed(branch: string) {
   if (!SEED_BRANCH_RE.test(branch)) {
     throw new Error(
       `'${branch}' 에는 예제 vault 를 시딩할 수 없다 — 허용 브랜치는 'test' 또는 'test-*' 뿐이다.\n` +
@@ -449,7 +478,7 @@ function assertSeedBranchAllowed(branch) {
  * 데이터 손실이다. 되살리려면 사람이 명시적으로 브랜치를 지워야 한다 — `assertNotSeeded` 와
  * 같은 어휘).
  */
-function assertBranchRootedAt(repoDir, branch, baseRef) {
+function assertBranchRootedAt(repoDir: string, branch: string, baseRef: string) {
   const ref = `refs/heads/${branch}`
   try {
     git(repoDir, ['merge-base', '--is-ancestor', baseRef, ref])
@@ -463,7 +492,7 @@ function assertBranchRootedAt(repoDir, branch, baseRef) {
   }
 }
 
-function checkoutSeedBranch(repoDir, branch, baseRef) {
+function checkoutSeedBranch(repoDir: string, branch: string, baseRef: string) {
   if (refExists(repoDir, `refs/heads/${branch}`)) {
     assertBranchRootedAt(repoDir, branch, baseRef)
     git(repoDir, ['checkout', '-q', branch])
@@ -481,7 +510,10 @@ function checkoutSeedBranch(repoDir, branch, baseRef) {
  * 그래서 **막지 못해도 관측되게** 한다 — 이 확인이 없으면 훅이 조용히 다른 트리를 실어도
  * `seedVault` 는 성공한 것처럼 반환한다. 그것이 "부분 시딩이 조용히 남는다"는 원래 결함이다.
  */
-function assertCommitMatchesIntent(repoDir, { beforeHead, identity, stagedTree }) {
+function assertCommitMatchesIntent(
+  repoDir: string,
+  { beforeHead, identity, stagedTree }: CommitIntent,
+) {
   const [
     head,
     parent,
@@ -532,7 +564,7 @@ function assertCommitMatchesIntent(repoDir, { beforeHead, identity, stagedTree }
 }
 
 /** 결정성 6필드 + `--no-gpg-sign` 으로 커밋한다. 하나라도 빠지면 SHA 가 환경마다 달라진다. */
-function commit(repoDir, message) {
+function commit(repoDir: string, message: string) {
   tick += TICK_STEP
   const date = `${tick} +0000`
   const identity = {
@@ -551,14 +583,14 @@ function commit(repoDir, message) {
   return git(repoDir, ['rev-parse', 'HEAD'])
 }
 
-function createDoc(repoDir, relDoc) {
+function createDoc(repoDir: string, relDoc: keyof typeof DOCUMENTS) {
   const full = docPath(repoDir, relDoc)
   fs.mkdirSync(path.dirname(full), { recursive: true })
   // LF 고정 — `os.EOL` 을 쓰면 플랫폼별로 blob 이 달라져 SHA 가 갈린다(결정성 붕괴).
   fs.writeFileSync(full, DOCUMENTS[relDoc], 'utf8')
 }
 
-function docPath(repoDir, relDoc) {
+function docPath(repoDir: string, relDoc: string) {
   return path.join(repoDir, WIKI_DIR, `${relDoc}.md`)
 }
 
@@ -569,7 +601,7 @@ function docPath(repoDir, relDoc) {
  * 2회 이상 등장하면 첫 건만 조용히 바뀌고 나머지는 그대로 남는다(부분 치환이 시딩 성공처럼 보인다).
  * 그래서 등장 횟수를 직접 세어 1이 아니면 던진다.
  */
-function editDoc(repoDir, relDoc, from, to) {
+function editDoc(repoDir: string, relDoc: string, from: string, to: string) {
   const full = docPath(repoDir, relDoc)
   const before = fs.readFileSync(full, 'utf8')
   const occurrences = before.split(from).length - 1
@@ -590,7 +622,7 @@ function editDoc(repoDir, relDoc, from, to) {
  * `true`든 `false`든 blob 은 LF 로 동일하다 = SHA 결정성 유지. 반대로 여기서 `false` 를 강제하면
  * autocrlf=true 로 이미 체크아웃된 워킹트리(CRLF)가 dirty 로 보여 가드가 오탐한다.
  */
-function git(repoDir, args, extraEnv = {}) {
+function git(repoDir: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}) {
   return execFileSync('git', ['-C', repoDir, '-c', 'core.quotepath=false', ...args], {
     encoding: 'utf8',
     env: { ...process.env, ...extraEnv },
@@ -599,7 +631,7 @@ function git(repoDir, args, extraEnv = {}) {
   }).trim()
 }
 
-function main(argv) {
+function main(argv: readonly string[]) {
   const options = parseArgs(argv)
   const result = seedVault(options)
   console.log(git(path.resolve(options.repo), ['log', '--oneline', '-n', '20', result.branch]))
@@ -610,12 +642,12 @@ function main(argv) {
 }
 
 /** `git mv` 단독 커밋 — 내용 수정과 섞으면 rename 유사도 판정이 흔들린다. */
-function moveDoc(repoDir, fromDoc, toDoc) {
+function moveDoc(repoDir: string, fromDoc: string, toDoc: string) {
   fs.mkdirSync(path.dirname(docPath(repoDir, toDoc)), { recursive: true })
   git(repoDir, ['mv', posixDocPath(fromDoc), posixDocPath(toDoc)])
 }
 
-function parseArgs(argv) {
+function parseArgs(argv: readonly string[]) {
   const options = { branch: 'test', repo: 'sas-wiki' }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -631,28 +663,28 @@ function parseArgs(argv) {
   return options
 }
 
-function posixDocPath(relDoc) {
+function posixDocPath(relDoc: string) {
   return `${WIKI_DIR}/${relDoc}.md`
 }
 
-function refExists(repoDir, ref) {
+function refExists(repoDir: string, ref: string) {
   return tryGit(repoDir, ['rev-parse', '--verify', '--quiet', ref]) !== ''
 }
 
 /** `git rm` 단독 커밋 — 삭제된 문서를 가리키던 피드는 P2 가 prune 한다. */
-function removeDoc(repoDir, relDoc) {
+function removeDoc(repoDir: string, relDoc: string) {
   git(repoDir, ['rm', '-q', posixDocPath(relDoc)])
 }
 
 /** 서브모듈은 detached HEAD 로 체크아웃되는 경우가 많아 로컬 `main` 이 없을 수 있다 → 원격 추적 ref 로 폴백. */
-function resolveBaseRef(repoDir) {
+function resolveBaseRef(repoDir: string) {
   for (const ref of [`refs/heads/${BASE_BRANCH}`, `refs/remotes/origin/${BASE_BRANCH}`]) {
     if (refExists(repoDir, ref)) return ref
   }
   throw new Error(`베이스 브랜치(${BASE_BRANCH})를 찾지 못했다 — 시딩할 분기점이 없다.`)
 }
 
-function tryGit(repoDir, args) {
+function tryGit(repoDir: string, args: readonly string[]) {
   try {
     return git(repoDir, args)
   } catch {

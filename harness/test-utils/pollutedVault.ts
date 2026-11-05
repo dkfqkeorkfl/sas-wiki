@@ -16,6 +16,32 @@ import path from 'node:path'
 
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
+export interface TaggedDocOptions {
+  body?: string | undefined
+  id: string
+  tag: string
+}
+
+export interface CleanVault {
+  controlFeedSha: string
+  vault: string
+}
+
+export interface PollutedVault extends CleanVault {
+  twinFeedSha: string
+}
+
+export interface StrayVault {
+  strayFeedSha: string
+  vault: string
+}
+
+export interface ConventionViolationVault {
+  brokenPath: string
+  removedPath: string
+  vault: string
+}
+
 // ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
 export const ID_A = '0192a000-0000-7000-8000-0000000000aa' // 대조군(반드시 살아남는다)
 export const ID_B = '0192b000-0000-7000-8000-0000000000bb'
@@ -55,7 +81,12 @@ export const STRAY_FEED_TITLE = '메모장 소식'
  * `writeDoc`(tmp-git-vault)은 정상 문서만 만든다 — 오염은 "키를 빼거나 잘못된 값을 넣는" 것이므로
  * frontmatter 를 직접 조립할 수 있어야 한다. `survival-vault.mjs` 의 `writeDraftDoc` 과 같은 관례다.
  */
-export function writeRawDoc(root, rel, frontmatterLines, body = '## 정의\n\n본문 문단이다.\n') {
+export function writeRawDoc(
+  root: string,
+  rel: string,
+  frontmatterLines: readonly string[],
+  body = '## 정의\n\n본문 문단이다.\n',
+): string {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, ['---', ...frontmatterLines, '---', '', body].join('\n'))
@@ -63,7 +94,11 @@ export function writeRawDoc(root, rel, frontmatterLines, body = '## 정의\n\n�
 }
 
 /** 정상 문서 + 태그 — 대조군이 `tags` 역색인에도 등장해야 PG2 의 4곳 대칭 단언이 성립한다. */
-export function writeTaggedDoc(root, rel, { body, id, tag }) {
+export function writeTaggedDoc(
+  root: string,
+  rel: string,
+  { body, id, tag }: TaggedDocOptions,
+): string {
   return writeRawDoc(
     root,
     rel,
@@ -79,7 +114,7 @@ export function writeTaggedDoc(root, rel, { body, id, tag }) {
 }
 
 /** 오염 ①: `type` 키가 아예 없다(현행 `parse-vault.mjs:70` 이 throw 하는 그 상태). */
-export function writeMissingTypeDoc(root, rel, id) {
+export function writeMissingTypeDoc(root: string, rel: string, id: string): string {
   return writeRawDoc(root, rel, [
     `title: ${rel.split('/').at(-1)}`,
     'status: active',
@@ -88,7 +123,7 @@ export function writeMissingTypeDoc(root, rel, id) {
 }
 
 /** 오염 ②: id 가 UUIDv7 pattern 을 어긴다(스키마 위반). */
-export function writeInvalidIdDoc(root, rel, id = BAD_ID) {
+export function writeInvalidIdDoc(root: string, rel: string, id = BAD_ID): string {
   return writeRawDoc(root, rel, [
     `title: ${rel.split('/').at(-1)}`,
     'type: concept',
@@ -98,7 +133,7 @@ export function writeInvalidIdDoc(root, rel, id = BAD_ID) {
 }
 
 /** 오염 ③: 제거된 `created` 가 frontmatter 에 남아 있다(git 히스토리 유도 계약 위반). */
-export function writeCreatedResidueDoc(root, rel, id) {
+export function writeCreatedResidueDoc(root: string, rel: string, id: string): string {
   return writeRawDoc(root, rel, [
     `title: ${rel.split('/').at(-1)}`,
     'type: concept',
@@ -109,7 +144,11 @@ export function writeCreatedResidueDoc(root, rel, id) {
 }
 
 /** 오염 ④: frontmatter 가 아예 없는 `.md`(문서 후보이되 문서가 아니다 — stray). */
-export function writeStrayFile(root, rel, text = '그냥 메모다. frontmatter 가 없다.') {
+export function writeStrayFile(
+  root: string,
+  rel: string,
+  text = '그냥 메모다. frontmatter 가 없다.',
+): string {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, `${text}\n`)
@@ -121,7 +160,7 @@ export function writeStrayFile(root, rel, text = '그냥 메모다. frontmatter 
  *
  * 제외 모델이 정상 문서를 갉아먹지 않는지(PG8·SR5·VD1)와 생성기 클린 경로(GN1~GN3)의 입력이다.
  */
-export function seedCleanVault() {
+export function seedCleanVault(): CleanVault {
   const vault = initVault()
   writeTaggedDoc(vault, CONTROL_REL, { id: ID_A, tag: CONTROL_TAG })
   writeDoc(vault, 'concept/메모리', { id: ID_B, wikiRoot: 'wiki' })
@@ -151,7 +190,7 @@ export function seedCleanVault() {
  * 세 문서 모두 **draft 가 아니다**(`dev/` 밖 · `draft` 플래그 없음) → dev·prod 양쪽에서 가시 후보다.
  * 그래야 PG5(env 무관 생존)가 draft 필터와 뒤섞이지 않는다.
  */
-export function seedPollutedVault() {
+export function seedPollutedVault(): PollutedVault {
   const vault = initVault()
   writeTaggedDoc(vault, CONTROL_REL, { id: ID_A, tag: CONTROL_TAG })
   writeTaggedDoc(vault, TWIN_A_REL, { id: ID_DUP, tag: TWIN_TAG })
@@ -181,7 +220,7 @@ export function seedPollutedVault() {
  * "어느 커밋이 깨진 문서를 참조하는가" 의 진단 좌표(`{ path, sha }`)가 제외 모델로 옮겨가면서도
  * 살아남는지(PG7 · F5)를 보는 입력이다.
  */
-export function seedStrayVault() {
+export function seedStrayVault(): StrayVault {
   const vault = initVault()
   writeTaggedDoc(vault, CONTROL_REL, { id: ID_A, tag: CONTROL_TAG })
   writeStrayFile(vault, STRAY_REL)
@@ -198,7 +237,7 @@ export function seedStrayVault() {
  * 게이트 순서(컨벤션 → 문서)가 보존되는지(VD6)만을 위한 입력이다. 제외 사유는 **스키마 위반**을
  * 쓴다 — 중복 id 는 현행에서 파싱 단계(`derive`)가 먼저 죽여 "순서" 자체를 관측할 수 없다.
  */
-export function seedConventionViolationVault() {
+export function seedConventionViolationVault(): ConventionViolationVault {
   const vault = initVault()
   writeTaggedDoc(vault, CONTROL_REL, { id: ID_A, tag: CONTROL_TAG })
   writeRawDoc(
