@@ -164,7 +164,7 @@ function callWithBad(input: unknown) {
 
 ### 단언 금지의 테스트 대응
 
-`no-unsafe-type-assertion`을 테스트까지 켜므로 아래 관용구를 쓰지 않는다. 대체 표기는 T1 표본에서 확정하고 이 표를 고친다.
+`no-unsafe-type-assertion`을 테스트까지 켜므로 아래 관용구를 쓰지 않는다. 아래 표는 T1 표본에서 확정한 표기다. 필드를 읽는 가드는 제네릭이 아닌 `assertX`로 쓰고 `scripts/test-utils/payloadBuilders.ts`에 모았다. harness 쪽은 같은 가드를 복사했다.
 
 | 금지                                        | 대체                                                                                                                                                                                        |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -185,11 +185,19 @@ function callWithBad(input: unknown) {
 
 ### 격리 표
 
-구현 중 찾은 동작 변경 후보는 이 표에 쌓고 phase 끝에 사용자에게 올린다.
+구현 중 찾은 동작 변경 후보를 이 표에 쌓아 phase 끝에 사용자에게 올렸다. 사용자가 결함 7건을 모두 이번 phase에서 고치기로 했다(2026-11-06).
 
-| 위치                                                      | 재현                  | 현재 동작 | 제안          | 영향 테스트 |
-| --------------------------------------------------------- | --------------------- | --------- | ------------- | ----------- |
-| `scripts/lib/git.ts:720`, `scripts/lib/feedCursor.ts:339` | `isEmptyHistory` 중복 | 두 벌     | 통일(범위 밖) | 미정        |
+| 위치                                | 입력                                       | 이전 동작                          | 처리                                       |
+| ----------------------------------- | ------------------------------------------ | ---------------------------------- | ------------------------------------------ |
+| `schemaValidator.ts` `resolveRef`   | `$ref`가 `false`나 스키마 아닌 값을 가리킴 | 통과, `null`은 TypeError           | `4bcb10c`. `false`는 위반, 그 외 오류      |
+| `schemaValidator.ts` 조건           | `then: false`, `else: false`               | 통과                               | `4bcb10c`, `92f626a`, `8633032`, `9cf3393` |
+| `git.ts` 스테이징 목록              | 상태 칸이 없거나 빔                        | TypeError, `undefined` 상태가 흐름 | `21e0380`. 이유를 밝혀 멈춤                |
+| `git.ts` 인덱스 수정                | 태그 조회 결과가 빔                        | 인덱스를 고친 뒤 멈춤              | `21e0380`. 고치기 전에 멈춤                |
+| `git.ts` blame                      | `filename` 줄 없음                         | 경로 `null`로 조회                 | `21e0380`. 이유를 밝혀 멈춤                |
+| `git.ts` 인용 경로                  | 모르는 이스케이프, 잘린 표기               | 0바이트로 변환                     | `21e0380`. 거절                            |
+| `git.ts` history                    | 시각 없는 헤더                             | TypeError                          | `21e0380`. 이유를 밝혀 멈춤                |
+| `git.ts`, `feedCursor.ts`           | `isEmptyHistory` 중복                      | 두 벌                              | `2874263`. 같은 판정이라 합침              |
+| `documentState.ts` `'created' in …` | 상속 속성                                  | 없음                               | 결함 아님. 고정 이름이라 오판 없음         |
 
 ---
 
@@ -402,11 +410,11 @@ function callWithBad(input: unknown) {
 
 ### Edge Cases Checklist
 
-- [ ] 빈 입력, 빈 history
-- [ ] `''`·`0`·`false`에서 `||`와 `??`의 차이
-- [ ] 의존성 미주입 관측값 유지(`resolveCursorCommit` 표)
-- [ ] 비정상 머리말 값
-- [ ] `node`로 직접 뜨는 파일(`atomicStress`, `generatorRace`)의 타입 제거 실행
+- [x] 빈 입력, 빈 history
+- [x] `''`·`0`·`false`에서 `||`와 `??`의 차이
+- [x] 의존성 미주입 관측값 유지(`resolveCursorCommit` 표)
+- [x] 비정상 머리말 값
+- [x] `node`로 직접 뜨는 파일(`atomicStress`, `generatorRace`)의 타입 제거 실행
 
 ---
 
@@ -456,31 +464,31 @@ N/A
 
 ### Manual Validation
 
-- [ ] `node scripts/summary.ts --env dev`, `node scripts/feeds.ts --count 5`, `node scripts/wiki.ts --file <문서>`가 타입 표기 뒤에도 뜬다
-- [ ] 격리 표 보고
+- [x] `node scripts/summary.ts --env dev`, `node scripts/feeds.ts --count 5`, `node scripts/wiki.ts --file <문서>`가 타입 표기 뒤에도 뜬다
+- [x] 격리 표 보고
 
 ---
 
 ## Acceptance Criteria
 
-- [ ] `tsc --noEmit` 0
-- [ ] `strictTypeChecked`·`stylisticTypeChecked`·`no-unsafe-type-assertion` 위반 0(`.mjs` 껍데기 3개 제외)
-- [ ] 테스트 규칙 완화 없음, 또는 사용자가 승인한 범위만
-- [ ] 런타임 로드 검사가 정적 그래프의 계약을 잇고 변이 4건에서 실패함
-- [ ] 결함 2건 수정, 그 밖의 동작 변경 없음
-- [ ] 기존 테스트 전량 통과(삭제·교체분 제외), coverage 하한 유지
-- [ ] `cache/*.json` 4종 동일
-- [ ] `import type` 준수, enum·namespace·매개변수 프로퍼티 없음, 진입 가드 유지
-- [ ] 제품·test-utils 억제 0건
+- [x] `tsc --noEmit` 0
+- [x] `strictTypeChecked`·`stylisticTypeChecked`·`no-unsafe-type-assertion` 위반 0(`.mjs` 껍데기 3개 제외)
+- [x] 테스트 규칙 완화 없음, 또는 사용자가 승인한 범위만
+- [x] 런타임 로드 검사가 정적 그래프의 계약을 잇고 변이 4건에서 실패함
+- [x] 결함 2건과 사용자가 추가 승인한 격리 결함 7건 수정, 그 밖의 동작 변경 없음
+- [x] 기존 테스트 전량 통과(삭제·교체분 제외), coverage 하한 유지
+- [x] `cache/*.json` 4종 동일
+- [x] `import type` 준수, enum·namespace·매개변수 프로퍼티 없음, 진입 가드 유지
+- [x] 제품·test-utils 억제 0건
 
 ## Completion Checklist
 
-- [ ] 모든 T 커밋 판정기 동일
-- [ ] JSDoc 타입 표기 제거, 설명 유지
-- [ ] 묶음별 억제·단언 건수 기록
-- [ ] 새 주석에 작업 참조 없음
-- [ ] `exception-ledger.md` 표 16번 정정
-- [ ] 격리 표 사용자 보고
+- [x] 모든 T 커밋 판정기 동일
+- [x] JSDoc 타입 표기 제거, 설명 유지
+- [x] 묶음별 억제·단언 건수 기록
+- [x] 새 주석에 작업 참조 없음
+- [x] `exception-ledger.md` 표 16번 정정
+- [x] 격리 표 사용자 보고
 
 ## Risks
 
@@ -548,3 +556,37 @@ N/A
 - 묶음의 T 커밋은 합격 기준 통과 뒤 바로 남기고, mini 감사는 묶음당 한 번 T·R을 합쳐 본다. `sas-prp-task`의 "감사 뒤 커밋"과 순서가 다르다. T와 R을 별도 커밋으로 남기려면 T 상태를 먼저 고정해야 해서다. 결함은 `fix(audit)`로 고친다.
 - 단일 묶음의 RED는 대부분 없다. 동작을 보존하는 일이어서 기존 테스트와 합격 기준이 판정한다. RED가 있는 곳은 Task 1~4다.
 - `harness` 보호는 이 PRD 동안 풀려 있다. `harness/common-hooks/config/protectedPaths.json`의 미커밋 변경은 커밋하지 않는다. 커밋은 경로를 명시해 stage한다.
+
+### 구현 결과
+
+| 항목       | 결과                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 커밋       | `1382ea4` 뒤 55개. 묶음마다 T·R, 결함은 `fix(P3)`, 감사 수정은 `fix(audit)`, REFACTOR `2874263`                           |
+| 타입       | `tsc --noEmit` 0건(시작 3,289건)                                                                                          |
+| 린트       | `@typescript-eslint/*` 0건(시작 7,711건), strict 전용 대조 0건. 테스트 규칙 완화 없음                                     |
+| 억제       | 제품·`test-utils` 0건. `@ts-expect-error`는 거부 시험 4건, `eslint-disable`은 기존 `derive.test.ts` 1건                   |
+| 테스트     | scripts 1,329건(106파일), harness 280건(35파일)                                                                           |
+| coverage   | 90.39 / 84.03 / 94.23 / 91.46, 하한 86 / 76 / 92 / 89 통과. 기준선은 89.67 / 83.85 / 94.39 / 90.77                        |
+| 산출물     | `cache/*.json` 4종이 `logs/baseline/p2/`와 가변 필드 제외 동일                                                            |
+| CLI        | `summary --env dev`, `feeds --count 5`, `wiki --file` 정상 종료                                                           |
+| 린트 시간  | `.ts` 201파일 타입 인식 전체 30~34초. `import-x/namespace`가 약 41%, `no-floating-promises`가 약 6%                       |
+| 타입 측정  | `explicit-module-boundary-types` 0건, `no-import-type-side-effects` 0건, harness→scripts `../../` 타입 import 29건        |
+| 남은 린트  | unicorn 3,114건, vitest 126건, 코어 12건(`preserve-caught-error` 6건 등). Phase 4 몫                                      |
+| phase 감사 | full 9차원과 추가 3항목. Critical·High 0건, Medium 1건과 Low 1건 해소, 재감사의 Medium 1건 해소, Low 2건은 Phase 4로 넘김 |
+
+계획과 달라진 점:
+
+- 사용자 결정으로 격리 결함 7건을 이 phase에서 고쳤다. 위 격리 표에 커밋을 적었다.
+- 그 수정 범위에서 감사가 결함을 세 번 잡았다. `if: false`가 형제 키워드를 건너뛴 것(`92f626a`), 공통 검증기의 `const` 누락(`8633032`), `const`·`enum`의 참조 비교(`9cf3393`)다. 저장소 스키마는 해당 형태를 쓰지 않아 산출물은 달라지지 않았다.
+- mini 감사는 시간을 줄이려고 뒤쪽 묶음을 둘씩 묶어 돌렸다(T2+T3, T4+T5, T6+T7, U1+U2, H1+H2+R).
+- 측정은 코드가 확정된 REFACTOR 뒤로 옮겼다. 측정 값이 한 번으로 끝나서다.
+- `Git 메모이저` 결함(`91d41cc`)은 REFACTOR 중 찾은 가벼운 수정이라 별도 커밋으로 처리했다.
+- 파일별 coverage는 24항목이 0.5포인트 넘게 내려갔다. 표본 5파일에서 원인은 이번에 더한 방어 분기였다(`isErrnoError`가 아니면 다시 던지기, `isIgnoreEntries` 검증 등). 전체 값과 하한은 지켰다.
+- 뮤테이션은 사용자 지시로 PR 직전까지 돌리지 않는다.
+
+### 다음 phase로 넘기는 것
+
+- Phase 4: 감사 Low 2건. `documentInvariants.grandfathering`의 전환 검증(GF0·GF1)과 전용 변종 로더 정리, `parseVault.generatedAt`의 인자 개수 검사를 `no-restricted-syntax`로 이관.
+- Phase 4: 타입 경계로 더한 방어 분기 중 실제로 닿는 자리의 테스트 보강(`ignore.ts`의 `isIgnoreEntries` 등).
+- Phase 4: 나머지 오류 가드 통합 여부. 판정 기준이 달라 이번에는 Git 계열만 합쳤다.
+- 공용 하네스의 제약은 sas-devc 이슈 #13~#16으로 등록했다.
