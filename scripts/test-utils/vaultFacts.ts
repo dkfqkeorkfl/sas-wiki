@@ -5,6 +5,39 @@
 // (vitest include 패턴 `scripts/**/*.test.mjs` 에 안 걸리므로 스위트로 수집되지 않는다 — 의도.)
 import { execFileSync } from 'node:child_process'
 
+export interface VaultFactsOptions {
+  rootSha?: string | undefined
+}
+
+export interface VaultPathChange {
+  newPath?: string | undefined
+  path: string | undefined
+  status: string
+}
+
+export interface VaultCommit {
+  body: string
+  changes: VaultPathChange[]
+  sha: string
+  subject: string
+}
+
+export interface VaultDoc {
+  path: string
+  status: string | null
+  title: string | null
+  type: string | null
+}
+
+export interface VaultFacts {
+  commits: VaultCommit[]
+  docs: VaultDoc[]
+  hasRootCommit: boolean
+  isShallow: string
+  mdFiles: string[]
+  partialFilter: string
+}
+
 /** vault 문서의 리포 상대 경로 접두사. 이 모듈 안에서만 쓴다(`isVaultDoc` 이 유일한 소비자). */
 const VAULT_PREFIX = 'wiki/'
 
@@ -20,23 +53,22 @@ const RECORD = String.fromCodePoint(30) // record separator — 커밋 구분
  * `core.quotepath=false` 는 한글 경로(`wiki/company/삼성전자.md`)를 octal escape 없이 그대로 낸다
  * (`lib/git.mjs:45` 선례). 빠뜨리면 경로 비교가 전부 빗나가고 단언이 조용히 거짓이 된다.
  */
-export function git(repoDir, args) {
+export function git(repoDir: string, args: readonly string[]): string {
   return gitRaw(repoDir, args).trim()
 }
 
 /** vault 문서 경로인가(HEAD 트리·diff 경로 공용 술어). */
-export function isVaultDoc(relPath) {
+export function isVaultDoc(relPath: unknown): boolean {
   return typeof relPath === 'string' && relPath.startsWith(VAULT_PREFIX) && relPath.endsWith('.md')
 }
 
 /**
  * 리포의 히스토리·HEAD 사실을 한 번에 수집한다.
  *
- * @param {string} repoDir  대상 리포(서브모듈 워크트리 또는 임시 클론)
- * @param {{ rootSha: string }} options
+ * @param repoDir 대상 리포(서브모듈 워크트리 또는 임시 클론)
  *   rootSha — 완전성 앵커로 존재를 확인할 커밋. 호출자가 대상 리포의 루트 SHA 를 주입한다.
  */
-export function readVaultFacts(repoDir, { rootSha } = {}) {
+export function readVaultFacts(repoDir: string, { rootSha }: VaultFactsOptions = {}): VaultFacts {
   if (!rootSha) throw new Error('readVaultFacts requires rootSha')
   const mdFiles = readHeadVaultFiles(repoDir)
   return {
@@ -55,7 +87,7 @@ export function readVaultFacts(repoDir, { rootSha } = {}) {
   }
 }
 
-function gitOk(repoDir, args) {
+function gitOk(repoDir: string, args: readonly string[]) {
   try {
     gitRaw(repoDir, args)
     return true
@@ -64,7 +96,7 @@ function gitOk(repoDir, args) {
   }
 }
 
-function gitRaw(repoDir, args) {
+function gitRaw(repoDir: string, args: readonly string[]) {
   return execFileSync('git', ['-C', repoDir, '-c', 'core.quotepath=false', ...args], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -72,7 +104,7 @@ function gitRaw(repoDir, args) {
   })
 }
 
-function parseCommitRecord(record) {
+function parseCommitRecord(record: string) {
   const [sha = '', subject = '', body = '', tail = ''] = record.split(FIELD)
   return {
     body: body.trim(),
@@ -83,10 +115,10 @@ function parseCommitRecord(record) {
 }
 
 /** frontmatter 최소 파싱 — 최상위(들여쓰기 0) 키만. `meta:` 하위 2칸 들여쓰기는 의도적으로 무시. */
-function parseFrontmatter(content) {
+function parseFrontmatter(content: string) {
   const lines = content.split(/\r?\n/)
   if (lines[0]?.trim() !== '---') return {}
-  const out = {}
+  const out: Record<string, string> = {}
   for (const line of lines.slice(1)) {
     if (line.trim() === '---') break
     const matched = line.match(/^([A-Za-z][\w-]*):\s*(.*)$/)
@@ -114,12 +146,12 @@ function parseFrontmatter(content) {
  * 그래서 와이어 프레이밍은 그대로 두고 **quote 를 여기서 직접 해제**한다 — 결함의 원인(quote 를
  * 안 푸는 것)을 정확히 닫으면서 변경을 이 함수 안에 가둔다.
  */
-function unquoteGitPath(field) {
+function unquoteGitPath(field: string | undefined) {
   if (field === undefined || field.length < 2 || field[0] !== '"' || field.at(-1) !== '"')
     return field
   const inner = field.slice(1, -1)
   // git quote.c 의 named escape 집합 — 전부 단일 바이트다.
-  const NAMED_ESCAPES = {
+  const NAMED_ESCAPES: Readonly<Record<string, number>> = {
     '"': 0x22,
     '\\': 0x5c,
     a: 0x07,
@@ -130,7 +162,7 @@ function unquoteGitPath(field) {
     t: 0x09,
     v: 0x0b,
   }
-  const bytes = []
+  const bytes: number[] = []
   for (let index = 0; index < inner.length; index += 1) {
     const char = inner[index]
     if (char !== '\\') {
@@ -157,7 +189,7 @@ function unquoteGitPath(field) {
 }
 
 /** `--name-status -M` 라인 파싱. `-M` 은 rename 검출을 명시한다(diff.renames 설정 의존 = 비결정 방지). */
-function parseNameStatus(tail) {
+function parseNameStatus(tail: string) {
   return tail
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -172,7 +204,7 @@ function parseNameStatus(tail) {
     })
 }
 
-function readCommits(repoDir) {
+function readCommits(repoDir: string) {
   const format = `${RECORD}%H${FIELD}%s${FIELD}%b${FIELD}`
   const raw = tryGit(repoDir, ['log', '-M', '--name-status', `--format=${format}`, 'HEAD'])
   return raw
@@ -181,7 +213,7 @@ function readCommits(repoDir) {
     .map(parseCommitRecord)
 }
 
-function readDoc(repoDir, relPath) {
+function readDoc(repoDir: string, relPath: string) {
   const front = parseFrontmatter(gitRaw(repoDir, ['show', `HEAD:${relPath}`]))
   return {
     path: relPath,
@@ -191,7 +223,7 @@ function readDoc(repoDir, relPath) {
   }
 }
 
-function readHeadVaultFiles(repoDir) {
+function readHeadVaultFiles(repoDir: string) {
   return tryGit(repoDir, ['ls-tree', '-r', '--name-only', 'HEAD'])
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -214,7 +246,7 @@ function readHeadVaultFiles(repoDir) {
  * 요구하는 것 자체가 "호출자는 이미 커밋이 있는 히스토리를 안다"는 전제이므로, 그 전제가 깨진
  * 상태(히스토리가 아예 없거나 예상과 다르게 손상됨)를 `[]`(정상적인 "커밋 0건")로 위장하면 안 된다.
  */
-function tryGit(repoDir, args) {
+function tryGit(repoDir: string, args: readonly string[]) {
   try {
     return git(repoDir, args)
   } catch (error) {

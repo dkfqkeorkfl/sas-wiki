@@ -15,14 +15,20 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+export interface GitCountShim {
+  binDir: string
+  env: (base?: NodeJS.ProcessEnv) => NodeJS.ProcessEnv
+  logPath: string
+  read: () => string[][]
+  root: string
+}
+
 /**
  * PATH 앞에 끼울 `git` 래퍼 디렉토리를 만든다.
  *
- * @returns {{ binDir: string, env: (base?: object) => object, logPath: string,
- *             read: () => string[][], root: string }}
- *   `env(base)` 는 `PATH` 가 앞에 붙은 자식 env 를 만든다. `read()` 는 기록된 argv 배열들을 돌려준다.
+ * @returns `env(base)` 는 `PATH` 가 앞에 붙은 자식 env 를 만든다. `read()` 는 기록된 argv 배열들을 돌려준다.
  */
-export function makeGitCountShim() {
+export function makeGitCountShim(): GitCountShim {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-gitshim-'))
   const binDir = path.join(root, 'bin')
   const logPath = path.join(root, 'git.log')

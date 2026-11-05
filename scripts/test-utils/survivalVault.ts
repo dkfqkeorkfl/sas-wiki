@@ -3,6 +3,10 @@ import path from 'node:path'
 
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
+export interface SurvivalVaultOptions {
+  draftBy?: string | undefined
+}
+
 export const ID_A = '0192a000-0000-7000-8000-0000000000aa' // 공개
 export const ID_B = '0192b000-0000-7000-8000-0000000000bb' // 실험 draft
 export const ID_C = '0192c000-0000-7000-8000-0000000000cc' // 폐기
@@ -24,7 +28,7 @@ const DRAFT_BY_VALUES = ['folder', 'frontmatter']
  * 조용히 `'frontmatter'` 분기로 갔었다. 호출부는 "폴더 기반 draft 를 시딩했다"고 믿는데 실제로는
  * 다른 픽스처를 받는 사고가 관측 없이 일어난다. 그래서 허용 목록 밖은 여기서 즉시 거부한다.
  */
-export function seedSurvivalVault({ draftBy = 'folder' } = {}) {
+export function seedSurvivalVault({ draftBy = 'folder' }: SurvivalVaultOptions = {}): string {
   if (!DRAFT_BY_VALUES.includes(draftBy)) {
     throw new Error(
       `seedSurvivalVault: draftBy 가 '${draftBy}' 다 — 허용값은 ${DRAFT_BY_VALUES.map((v) => `'${v}'`).join(' 또는 ')} 뿐이다.`,
@@ -56,7 +60,12 @@ export function seedSurvivalVault({ draftBy = 'folder' } = {}) {
   return vault
 }
 
-function writeDraftDoc(root, rel, id, body = '## 정의\n\n본문 문단이다.\n') {
+function writeDraftDoc(
+  root: string,
+  rel: string,
+  id: string,
+  body = '## 정의\n\n본문 문단이다.\n',
+) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const front = [

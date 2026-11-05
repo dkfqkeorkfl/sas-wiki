@@ -22,6 +22,32 @@
 //   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(P1 FP4 사고 · polluted-vault.mjs:208).
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
+export interface TamperedVault {
+  feedId: string
+  feedSha: string
+  tamperedPath: string
+  tamperedRel: string
+  vault: string
+}
+
+export interface IdReuseVault {
+  deletedPath: string
+  feedId: string
+  feedSha: string
+  reusedId: string
+  reusedPath: string
+  reusedRel: string
+  vault: string
+}
+
+export interface DraftRefVault {
+  draftPath: string
+  draftRel: string
+  feedId: string
+  feedSha: string
+  vault: string
+}
+
 // ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
 /** 대조군 문서 — 어느 vault 에서도 **반드시 살아남는다**(드리프트가 전면 확산되지 않았다는 앵커). */
 export const ID_HEALTHY = '0192e000-0000-7000-8000-0000000000e1'
@@ -83,7 +109,7 @@ const DRAFT_BODY_V2 = `## 정의\n\n${DRAFT_MARKER} — 초안을 갱신했다. 
  * 얕은 티어: 알파는 정상 문서로 보이고 피드는 그것을 가리킨다(**오늘의 서빙** · B7).
  * 깊은 티어: 알파가 `ID_TAMPERED` 로 제외되고, 피드는 **생존하되 `docs: []`**(fail-open) 이 된다.
  */
-export function seedTamperedVault() {
+export function seedTamperedVault(): TamperedVault {
   const vault = initVault()
   writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
   writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V1, id: ID_ORIGINAL, title: '알파' })
@@ -111,7 +137,7 @@ export function seedTamperedVault() {
  * 세 번째 커밋도 그대로 낸다(커밋 수·경로·피드가 같아야 "차이의 원인이 변조뿐" 이라고 말할 수 있다).
  * 다른 것은 **id 를 갈아끼우지 않는다**는 것 하나뿐이다.
  */
-export function seedControlVault() {
+export function seedControlVault(): TamperedVault {
   const vault = initVault()
   writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
   writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V1, id: ID_ORIGINAL, title: '알파' })
@@ -148,7 +174,7 @@ export function seedControlVault() {
  * ②③ 을 **다른 커밋**으로 나눈 이유: 한 커밋에 넣으면 `--find-renames` 가 A+D 를 R 로 접어
  * 삭제 이벤트 자체가 사라진다(위 헤더 ★). 본문도 서로 겹치지 않게 썼다.
  */
-export function seedIdReuseVault() {
+export function seedIdReuseVault(): IdReuseVault {
   const vault = initVault()
   writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
   writeDoc(vault, DELETED_REL, { body: DELETED_BODY, id: ID_REUSED, title: '베타' })
@@ -181,7 +207,7 @@ export function seedIdReuseVault() {
  * 드리프트 문서를 가리키는 피드(`invalid-excluded` → fail-open **생존**)와 극성이 반대라서,
  * "사유가 뒤바뀌면 서빙이 뒤집힌다"(R2 D3)를 관측 가능한 짝으로 만든다.
  */
-export function seedDraftRefVault() {
+export function seedDraftRefVault(): DraftRefVault {
   const vault = initVault()
   writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
   writeDoc(vault, DRAFT_REL, { body: DRAFT_BODY_V1, id: ID_DRAFT, title: '실험문서' })

@@ -14,12 +14,76 @@
 // ★ `runFeedsCli` 는 판정하지 않는다(raw spawn 결과). `readFeedPage` 만 **throw** 로 진단을 남긴다 —
 //   exit≠0/파싱 불가를 조용한 `null` 로 접으면 "0건 = 끝" 과 구분되지 않는다(D13·D45 가 막는 형태).
 import { execFileSync, spawnSync } from 'node:child_process'
+import type { SpawnSyncReturns } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { RunGit } from '../lib/git.ts'
+
 import { commit, feedCommit, initVault, writeDoc } from './tmpGitVault.ts'
+
+export interface FeedVaultSpec {
+  feedCount: number
+  suppressLatest?: number | undefined
+}
+
+export interface FeedVault {
+  feedIds: string[]
+  ignorePath: string
+  suppressed: string[]
+  vault: string
+}
+
+export interface FeedsCliOptions {
+  after?: string | undefined
+  count?: number | string | undefined
+  env?: string | undefined
+  extraArgs?: readonly string[] | undefined
+  ignore?: string | undefined
+  out?: string | undefined
+  spawnEnv?: NodeJS.ProcessEnv | undefined
+  timeoutMs?: number | undefined
+}
+
+export interface FeedPageItem {
+  id: string
+  [key: string]: unknown
+}
+
+export interface FeedPage {
+  items?: readonly FeedPageItem[] | null | undefined
+  nextCursor?: string | null | undefined
+  [key: string]: unknown
+}
+
+export type PageRunner = (after: string | undefined) => FeedPage
+
+export interface CollectPagesOptions {
+  maxPages?: number | undefined
+}
+
+export interface CollectedPages {
+  cursors: (string | null)[]
+  exhausted: boolean
+  pages: string[][]
+}
+
+export interface SlowGitShim {
+  binDir: string
+  env: (base?: NodeJS.ProcessEnv) => NodeJS.ProcessEnv
+  root: string
+}
+
+export type RealGitRunner = (args: Parameters<RunGit>[0]) => string
+
+export interface TinyRepo {
+  first: string
+  git: RealGitRunner
+  repo: string
+  second: string
+}
 
 const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
@@ -36,7 +100,7 @@ const DOC_REL = 'company/삼성전자'
  * 9p 소유자 불일치 방어 + 결정적 빌드 — 자식 env 로만 건다(프로세스 전역 변이 금지).
  * `tracked-scan.mjs` 의 `gitEnv` 와 같은 조치다.
  */
-function childEnv(extra = {}) {
+function childEnv(extra: NodeJS.ProcessEnv = {}) {
   return {
     ...process.env,
     GIT_CONFIG_COUNT: '1',
@@ -54,12 +118,10 @@ function childEnv(extra = {}) {
  * (`judgeFeedSurvival` 이 생존 판정 — N2). 문서는 처음부터 frontmatter `id` 를 갖는다(post-D1
  * 고속경로) — pre-D1 폴백 경로를 타면 시딩 비용이 커지고 이 파일의 주제가 흐려진다.
  *
- * @param {{ feedCount: number, suppressLatest?: number }} spec
- * @returns {{ feedIds: string[], ignorePath: string, suppressed: string[], vault: string }}
- *   `feedIds` 는 **최신순**(0 번이 가장 최근 커밋)이며 **테스트가 시딩으로 얻은 축**이다 —
+ * @returns `feedIds` 는 **최신순**(0 번이 가장 최근 커밋)이며 **테스트가 시딩으로 얻은 축**이다 —
  *   구현이 계산한 `nextCursor`·`items[].id` 와 **독립**이라 대조축으로 쓸 수 있다(규범 A).
  */
-export function seedFeedVault({ feedCount, suppressLatest = 0 }) {
+export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec): FeedVault {
   const vault = initVault()
   writeDoc(vault, DOC_REL, { body: '## 정의\n\n초판.\n', id: DOC_ID, title: '삼성전자', type: 'company' }) // prettier-ignore
   commit(vault, 'chore: 문서 1건 생성')
@@ -97,11 +159,11 @@ const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
  * 순간 `ERR_PARSE_ARGS_INVALID_OPTION_VALUE` 로 **먼저 throw** 해 우리 검증층에 도달하지 않는다
  * (tdd §2.5-③ 실측). 층을 일부러 가르는 케이스는 `extraArgs` 로 직접 형태를 준다.
  *
- * @param {string} vault
- * @param {{ after?: string, count?: number|string, env?: string, extraArgs?: string[],
- *           ignore?: string, out?: string, spawnEnv?: object, timeoutMs?: number }} [options]
  */
-export function runFeedsCli(vault, options = {}) {
+export function runFeedsCli(
+  vault: string,
+  options: FeedsCliOptions = {},
+): SpawnSyncReturns<string> {
   const { after, count, env = 'dev', extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
   const args = ['--vault', vault, '--env', env]
   if (count !== undefined) args.push(`--count=${count}`)
@@ -123,7 +185,7 @@ export function runFeedsCli(vault, options = {}) {
  * 진단에 필요하지만(어떤 env 변수 이름을 넘겼는가), 값 자체는 호출부가 `process.env` 파생을 통째로
  * 넘기는 관례라 CI 로그에 자격증명이 그대로 찍힐 수 있다(자격증명 서브타입).
  */
-function redactForDiagnostics(options) {
+function redactForDiagnostics(options: FeedsCliOptions) {
   if (options.spawnEnv === undefined) return options
   const maskedEnv = Object.fromEntries(Object.keys(options.spawnEnv).map((key) => [key, '***']))
   return { ...options, spawnEnv: maskedEnv }
@@ -132,9 +194,9 @@ function redactForDiagnostics(options) {
 /**
  * `runFeedsCli` 를 돌려 stdout 을 페이지 객체로 판다. **실패는 throw** 다(사실 보고 · 규범 D).
  *
- * @returns {{ items: object[], nextCursor: unknown }} 그 밖의 봉투 키도 그대로 들어 있다
+ * @returns 그 밖의 봉투 키도 그대로 들어 있다
  */
-export function readFeedPage(vault, options = {}) {
+export function readFeedPage(vault: string, options: FeedsCliOptions = {}): FeedPage {
   const result = runFeedsCli(vault, options)
   if (result.status !== 0) {
     throw new Error(
@@ -156,14 +218,15 @@ export function readFeedPage(vault, options = {}) {
  * `maxPages` 를 넘기면 그 **사실만** `exhausted: false` 로 돌려준다(throw·expect 금지). 무한 루프
  * 방지는 호출부가 `exhausted` 를 단언해서 한다.
  *
- * @param {(after: string|undefined) => { items: object[], nextCursor: unknown }} runPage
- * @param {{ maxPages?: number }} [options]
- * @returns {{ cursors: unknown[], exhausted: boolean, pages: string[][] }} `pages[i]` = 그 페이지 id 배열
+ * @returns `pages[i]` = 그 페이지 id 배열
  */
-export function collectPages(runPage, { maxPages = 20 } = {}) {
+export function collectPages(
+  runPage: PageRunner,
+  { maxPages = 20 }: CollectPagesOptions = {},
+): CollectedPages {
   const cursors = []
   const pages = []
-  let after
+  let after: string | undefined
   let exhausted = false
 
   for (let index = 0; index < maxPages; index += 1) {
@@ -192,10 +255,8 @@ export function collectPages(runPage, { maxPages = 20 } = {}) {
  * **벽시계를 게이트로 걸지 않는다**(규범 E) — 지연은 "느리다" 를 재려는 것이 아니라 타임아웃 동작을
  *   **결정적으로 발동**시키는 장치다. 판정은 호출부가 「자식이 스스로 끝났는가」로 한다.
  *
- * @param {number} delaySeconds
- * @returns {{ binDir: string, env: (base?: object) => object, root: string }}
  */
-export function makeSlowGitShim(delaySeconds) {
+export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-slowgit-'))
   const binDir = path.join(root, 'bin')
   mkdirSync(binDir, { recursive: true })
@@ -227,15 +288,15 @@ export function makeSlowGitShim(delaySeconds) {
  * 프로덕션 `makeGitRunner` 를 import 하지 않는다: 주입 seam 의 계약(“무엇을 넘기면 무엇이 오는가”)을
  * 프로덕션에서 유도하면 구현이 어떤 형태를 쓰든 통과한다(규범 A).
  */
-export function makeRealGitRunner(cwd) {
+export function makeRealGitRunner(cwd: string): RealGitRunner {
   return (args) =>
     execFileSync('git', args, { cwd, encoding: 'utf8', env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] }) // prettier-ignore
 }
 
 /** 커밋 2건짜리 최소 tmp 리포(vault 아님). CR9 의 refname 그림자 실험대다. */
-export function initTinyRepo() {
+export function initTinyRepo(): TinyRepo {
   const repo = mkdtempSync(path.join(tmpdir(), 'wiki-cursor-repo-'))
-  const run = (args) =>
+  const run: RealGitRunner = (args) =>
     execFileSync('git', args, {
       cwd: repo,
       encoding: 'utf8',
