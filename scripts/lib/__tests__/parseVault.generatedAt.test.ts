@@ -58,7 +58,7 @@ const FEED_TITLE = '감마 소식'
 /** 빈 집합 경계값 — 리터럴(프로덕션에서 유도하지 않는다). */
 const EPOCH_ZERO = '1970-01-01T00:00:00.000Z'
 
-const tmps = []
+const tmps: string[] = []
 afterAll(() => cleanup(...tmps))
 
 /**
@@ -84,8 +84,8 @@ function seedAsymmetricVault() {
 }
 
 // P5 D-I: deepDocGate 는 근절됐다(무시되는 인자였다).
-const parseDeep = (vault) => parseVault(vault, 'dev').wire
-const maxOf = (values) => values.toSorted().at(-1)
+const parseDeep = (vault: string) => parseVault(vault, 'dev').wire
+const maxOf = (values: readonly string[]) => values.toSorted().at(-1)
 
 describe('deriveGeneratedAt 시그니처 — items 는 인자에서 사라진다 (GA1 · 🔴RED 오늘 2인자)', () => {
   it('GA1: arity 1 · `parseVault.ts` 안의 선언과 모든 호출이 인자 1개다', () => {

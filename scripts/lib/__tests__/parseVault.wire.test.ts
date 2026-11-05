@@ -13,11 +13,14 @@ import { fileURLToPath } from 'node:url'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 
+import type { Env } from '../cliEnv.ts'
+import type { SummaryDoc } from '../payloads.ts'
+
 const { parseVault } = await import(new URL('../parseVault.ts', import.meta.url).href)
 const { runSummaryGenerator } = await import('../generator.ts')
 
 const SCHEMA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'schema')
-const wireOf = (vault, env) => parseVault(vault, env).wire
+const wireOf = (vault: string, env: Env) => parseVault(vault, env).wire
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb'
@@ -25,7 +28,7 @@ const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb'
 const SHAPE_KEYS = ['bodies', 'docs', 'generatedAt', 'items', 'sourceCommit', 'tags', 'tree'] // prettier-ignore
 
 /** active 1(prod 가시) + draft 1(dev/ 폴더) + feed 1(active 문서 대상). */
-function seedVault(vault) {
+function seedVault(vault: string) {
   // 두 문서를 **각각** chore 커밋으로 시드한다.
   // WP3 은 buildContent(전량 검증)를 직접 호출해 parseVault(...).wire 와 대조하므로, 시드가 컨벤션을
   // 지켜야 한다(그러지 않으면 buildContent 의 게이트가 던진다) — WP1·WP2·WP4 는 parseVault(...).wire
@@ -91,7 +94,8 @@ describe('parseVault(...).wire — build.mjs 산출 회귀 0 (WP3 🟡CARRIED ·
       //   비교한다. `wire.docs` 는 derive.mjs 가 이미 summary 계약 키(ACTIVE_DOC_KEYS)와 동일한
       //   10키로 낸다(disable 스텁은 4키로 동일) — 두 경로가 같은 파싱 엔진을 공유하면 완전히
       //   같아야 한다.
-      const byId = (a, b) => a.id.localeCompare(b.id)
+      const byId = (a: Pick<Partial<SummaryDoc>, 'id'>, b: Pick<Partial<SummaryDoc>, 'id'>) =>
+        a.id.localeCompare(b.id)
       const wireDocs = wireOf(vault, 'dev').docs.toSorted(byId)
       // `out` 은 buildContent() 가 받지 않는 옵션이다(죽은 픽스처였다 — makeOut() 을 걷어냈다).
       const built = await runSummaryGenerator({ env: 'dev', vault })

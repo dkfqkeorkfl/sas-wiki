@@ -19,7 +19,17 @@ import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
 
-const deriveForTest = (parsedDocs, runGit) => derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
+import type { RunGitText } from '../git.ts'
+import type { SummaryDoc } from '../payloads.ts'
+
+interface GitLogOptions {
+  created?: string | undefined
+  file: string
+  updated?: string | undefined
+}
+
+const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
+  derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
 
 // git 생성 해시 — created/updated 파생용(이제 id 출처가 아니다).
 const SAMSUNG_SHA = 'aaaaaaaaaaaa000000000000000000000000aaaa'
@@ -43,11 +53,14 @@ const AI_TAG_ID = '01930000-0000-7000-8000-000000000006'
 const KOREAN_TAG_ID = '01930000-0000-7000-8000-000000000007'
 
 /** `git log --follow --name-status --format=%H%x09%aI` 의 실제 출력(최신순). */
-function aLog(sha, { created = '2026-01-01T00:00:00Z', file, updated = '2026-01-09T00:00:00Z' }) {
+function aLog(
+  sha: string,
+  { created = '2026-01-01T00:00:00Z', file, updated = '2026-01-09T00:00:00Z' }: GitLogOptions,
+) {
   return [`${sha}\t${updated}`, '', `M\t${file}`, `${sha}\t${created}`, '', `A\t${file}`].join('\n')
 }
 
-function aParsedDoc(patch) {
+function aParsedDoc(patch: Partial<Parameters<typeof derive>[0][number]>) {
   const relPath = patch.relPath ?? 'concept/x'
   return {
     body: '## 정의\n\n본문 문단.\n',
@@ -61,8 +74,8 @@ function aParsedDoc(patch) {
 }
 
 /** 파일별(마지막 arg) 로그를 돌려주는 stub 러너. 경로는 부분일치로 찾는다(vault 접두사 주입에 무관). */
-function makeRunner(logByRelPath) {
-  return (args) => {
+function makeRunner(logByRelPath: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => {
     const file = String(args.at(-1))
     for (const [rel, log] of Object.entries(logByRelPath)) {
       if (file.includes(`${rel}.md`)) return log
@@ -115,12 +128,12 @@ const WORLD_RUNNER = makeRunner({
   'tech/HBM': aLog(HBM_SHA, { file: 'wiki/tech/HBM.md' }),
 })
 
-function docOf(docs, relPath) {
+function docOf(docs: readonly SummaryDoc[], relPath: string) {
   return docs.find((doc) => doc.breadcrumb.join('/') === relPath)
 }
 
 /** 본문 하나짜리 문서를 파생해 excerpt 만 뽑는다. */
-function excerptOf(body) {
+function excerptOf(body: string) {
   const { docs } = deriveForTest(
     [aParsedDoc({ body, relPath: 'tech/HBM' })],
     makeRunner({ 'tech/HBM': aLog(HBM_SHA, { file: 'wiki/tech/HBM.md' }) }),
@@ -334,7 +347,7 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
     )
 
     // eslint-disable-next-line unicorn/prefer-structured-clone -- JSON 직렬화 경계에서 배송되는 키를 검증한다.
-    const payloadTags = JSON.parse(JSON.stringify(tags))
+    const payloadTags: unknown = JSON.parse(JSON.stringify(tags))
 
     expect(payloadTags.__proto__).toEqual([HBM_ID])
     expect(payloadTags.constructor).toEqual([HBM_ID])
@@ -389,7 +402,7 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
   it.each(['제목', '앵커', '별칭'])(
     '위키링크 %s 절은 256자까지 해석하고 초과하면 원문을 보존한다',
     (part) => {
-      const link = (length) => {
+      const link = (length: number) => {
         const text = '가'.repeat(length)
         if (part === '제목') return `[[${text}]]`
         if (part === '앵커') return `[[제목#${text}]]`
@@ -406,8 +419,9 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
     // 하한(MIN_BUDGET_MS)은 12K 측정치가 너무 작을 때 잡음이 비율을 흔드는 것을 막는다.
     const MIN_BUDGET_MS = 100
     const LINEAR_RATIO_LIMIT = 6
-    const median = (values) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-    const measure = (input) => {
+    const median = (values: readonly number[]) =>
+      values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+    const measure = (input: string) => {
       const samples = Array.from({ length: 3 }, () => {
         const start = performance.now()
         excerptOf(input)

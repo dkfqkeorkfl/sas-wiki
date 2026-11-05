@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
 
+import type { Frontmatter } from '../parse.ts'
+
 const ID = '0192a000-0000-7000-8000-0000000000aa'
 
-function document(relPath, extra = {}) {
+function document(relPath: string, extra: Frontmatter = {}) {
   return {
     body: '## 개요\n\n기준 시점의 분석이다.\n',
     breadcrumb: relPath.split('/'),
@@ -13,7 +15,7 @@ function document(relPath, extra = {}) {
   }
 }
 
-function generate(docs) {
+function generate(docs: Parameters<typeof derive>[0]) {
   return derive(
     docs,
     (args) => [`${'a'.repeat(40)}\t2026-08-28T00:00:00Z`, '', `A\t${args.at(-1)}`].join('\n'),

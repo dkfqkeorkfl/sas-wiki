@@ -13,7 +13,11 @@ import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
 
-const deriveForTest = (parsedDocs, runGit) => derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
+import type { RunGitText } from '../git.ts'
+import type { Frontmatter } from '../parse.ts'
+
+const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
+  derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
 
 const UUIDV7_A = '0192f0c0-8000-7000-8000-0123456789ab'
 // git 생성 해시 — UUIDv7 도 아니고 slice(0,12) 도 UUIDv7 A 와 다르다(현행 id 출처).
@@ -22,12 +26,12 @@ const CREATED = '2026-01-01T00:00:00Z'
 const UPDATED = '2026-01-09T00:00:00Z'
 
 /** `git log --follow --name-status --format=%H%x09%aI` 실제 출력(최신순: M 그리고 A). */
-function aLog(sha, file) {
+function aLog(sha: string, file: string) {
   return [`${sha}\t${UPDATED}`, '', `M\t${file}`, `${sha}\t${CREATED}`, '', `A\t${file}`].join('\n')
 }
 
-function makeRunner(logByRelPath) {
-  return (args) => {
+function makeRunner(logByRelPath: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => {
     const file = String(args.at(-1))
     for (const [rel, log] of Object.entries(logByRelPath)) {
       if (file.includes(`${rel}.md`)) return log
@@ -37,7 +41,7 @@ function makeRunner(logByRelPath) {
 }
 
 /** frontmatter 에 UUIDv7 id 가 저작된 합성 파싱 문서. */
-function aParsedDoc(relPath, frontmatterPatch = {}) {
+function aParsedDoc(relPath: string, frontmatterPatch: Frontmatter = {}) {
   return {
     body: '## 정의\n\n본문 문단.\n',
     bodyLineOffset: 6,

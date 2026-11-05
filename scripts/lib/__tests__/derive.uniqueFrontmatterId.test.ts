@@ -15,7 +15,10 @@ import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
 
-const deriveForTest = (parsedDocs, runGit) => derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
+import type { RunGitText } from '../git.ts'
+
+const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
+  derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
 
 const UUIDV7_A = '0192f0c0-8000-7000-8000-0123456789ab'
 const UUIDV7_B = '0192f0c0-8000-7000-9abc-0123456789ab'
@@ -23,14 +26,14 @@ const UUIDV7_B = '0192f0c0-8000-7000-9abc-0123456789ab'
 const HASH_A = 'aaaaaaaaaaaa000000000000000000000000aaaa'
 const HASH_B = 'bbbbbbbbbbbb111111111111111111111111bbbb'
 
-function aLog(sha, file) {
+function aLog(sha: string, file: string) {
   const created = '2026-01-01T00:00:00Z'
   const updated = '2026-01-09T00:00:00Z'
   return [`${sha}\t${updated}`, '', `M\t${file}`, `${sha}\t${created}`, '', `A\t${file}`].join('\n')
 }
 
-function makeRunner(logByRelPath) {
-  return (args) => {
+function makeRunner(logByRelPath: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => {
     const file = String(args.at(-1))
     for (const [rel, log] of Object.entries(logByRelPath)) {
       if (file.includes(`${rel}.md`)) return log
@@ -39,7 +42,7 @@ function makeRunner(logByRelPath) {
   }
 }
 
-function aParsedDoc(relPath, id) {
+function aParsedDoc(relPath: string, id: string) {
   return {
     body: '## 정의\n\n본문 문단.\n',
     bodyLineOffset: 6,

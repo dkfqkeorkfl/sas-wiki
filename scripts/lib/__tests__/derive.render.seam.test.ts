@@ -15,7 +15,15 @@ import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
 
-const deriveForTest = (parsedDocs, runGit) => derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
+import type { RunGitText } from '../git.ts'
+
+interface ParsedDocPatch extends Partial<Parameters<typeof derive>[0][number]> {
+  id: string
+  relPath: string
+}
+
+const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
+  derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
 
 const NOTE_SHA = '1111111111110000000000000000000000001111'
 const HBM_SHA = '2222222222221111111111111111111111112222'
@@ -23,7 +31,7 @@ const NOTE_ID = '0192a000-0000-7000-8000-0000000000aa'
 const HBM_ID = '0192b000-0000-7000-8000-0000000000bb'
 
 /** `git log --follow --name-status --format=%H%x09%aI` 의 실제 출력(최신순). */
-function aLog(sha, file) {
+function aLog(sha: string, file: string) {
   return [
     `${sha}\t2026-01-09T00:00:00Z`,
     '',
@@ -35,8 +43,8 @@ function aLog(sha, file) {
 }
 
 /** 파일별(마지막 arg) 로그를 돌려주는 스텁 러너 — 경로 부분일치(vault 접두사 주입 무관). */
-function makeRunner(logByRel) {
-  return (args) => {
+function makeRunner(logByRel: Readonly<Record<string, string>>) {
+  return (args: readonly string[]) => {
     const file = String(args.at(-1))
     for (const [rel, log] of Object.entries(logByRel)) {
       if (file.includes(`${rel}.md`)) return log
@@ -45,7 +53,7 @@ function makeRunner(logByRel) {
   }
 }
 
-function aParsedDoc(patch) {
+function aParsedDoc(patch: ParsedDocPatch) {
   const relPath = patch.relPath
   return {
     body: '## 정의\n\n본문.\n',
@@ -72,7 +80,7 @@ const RUNNER = makeRunner({
   note: aLog(NOTE_SHA, 'wiki/note.md'),
 })
 
-function bodyOf(rel) {
+function bodyOf(rel: string) {
   const { bodies } = deriveForTest(WORLD, RUNNER)
   return bodies.find((body) => body.breadcrumb.join('/') === rel)
 }
