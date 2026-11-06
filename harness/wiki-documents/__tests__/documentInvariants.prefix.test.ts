@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
-import type { GitCommitRecord, RunGitText } from '../../../scripts/lib/git.ts'
+import type { GitCommitRecord, RunGitText } from '#scripts/lib/git'
 
 /**
  * ★★ **이 파일에서 원시 레거시 토큰을 담는 유일한 줄이 바로 아래다** — 예외 E8 의 표적
@@ -63,4 +63,4 @@ describe('컨벤션 검사의 접두사 무관성 (FS4 pair)', () => {
     expect(clean.map((shape) => shape.threw)).toEqual([false, false, false])
   })
 })
-import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
+import { readFirst } from '#scripts/test-utils/payloadBuilders'

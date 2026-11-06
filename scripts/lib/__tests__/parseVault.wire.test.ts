@@ -9,7 +9,7 @@
 //   단언 **내용은 무변경**이다.
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 
 import { makeGitRunner } from '../git.ts'
 

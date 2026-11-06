@@ -3,13 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 
-import {
-  cleanup,
-  commit,
-  initVault,
-  makeOut,
-  writeDoc,
-} from '../../../scripts/test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 describe('R3 build — frontmatter id 없으면 실패한다(git-hash 구제 제거)', () => {
   it('frontmatter id 가 없는 문서는 build 가 스키마 위반으로 실패한다', () => {

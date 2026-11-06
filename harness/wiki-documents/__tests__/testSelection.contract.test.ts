@@ -2,13 +2,13 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { commandArgs, repoRoot, runVitest, withProbe } from '../../test-utils/vitestProbe.ts'
+import { commandArgs, repoRoot, runVitest, withProbe } from '#harness/test-utils/vitestProbe'
 import {
   assertObjectArray,
   assertObjectRecord,
   assertString,
   parseObjectJson,
-} from '../../../scripts/test-utils/payloadBuilders.ts'
+} from '#scripts/test-utils/payloadBuilders'
 
 function parseCollectedFiles(text: string, base: string) {
   const values: unknown = JSON.parse(text)

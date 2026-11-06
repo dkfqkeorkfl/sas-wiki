@@ -9,12 +9,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectedVault, InspectionReportResult } from '../documentIntegrity.ts'
 
-import { createExampleVault } from '../../../scripts/test-utils/seedExampleVault.ts'
+import { createExampleVault } from '#scripts/test-utils/seedExampleVault'
 import {
   assertObjectRecord,
   assertString,
   parseObjectJson,
-} from '../../../scripts/test-utils/payloadBuilders.ts'
+} from '#scripts/test-utils/payloadBuilders'
 
 // 결정성: SOURCE_DATE_EPOCH 를 고정해 generatedAt 을 못 박는다(재빌드 byte-identical 의 전제).
 const EPOCH = '1700000000'

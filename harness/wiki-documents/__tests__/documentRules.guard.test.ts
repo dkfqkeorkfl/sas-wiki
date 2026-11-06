@@ -2,17 +2,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { collectMarkdownFilesRecursive } from '../../../scripts/lib/parse.ts'
-import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
-import {
-  GIT_HISTORY_TIMEOUT_MS,
-  makeGitRunner,
-  memoizeGitRunner,
-} from '../../../scripts/lib/git.ts'
+import { collectMarkdownFilesRecursive } from '#scripts/lib/parse'
+import { collectHeadDocuments } from '#scripts/lib/headState'
+import { GIT_HISTORY_TIMEOUT_MS, makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
 import { inspectVault } from '../documentIntegrity.ts'
 import { inspectDocument } from '../documentRules.ts'
-import type { HeadDocumentSnapshot } from '../../../scripts/lib/headState.ts'
-import type { RunGit } from '../../../scripts/lib/git.ts'
+import type { HeadDocumentSnapshot } from '#scripts/lib/headState'
+import type { RunGit } from '#scripts/lib/git'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const wikiDir = path.join(root, 'wiki')

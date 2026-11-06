@@ -1,26 +1,26 @@
 import path from 'node:path'
 
-import { DOC_ID_FIELD, findDuplicateIds, isDocId, judgeDocId } from '../../scripts/lib/docId.ts'
-import { isDraft } from '../../scripts/lib/draft.ts'
-import { createHeadDocState, docPath, WIKI_PREFIX } from '../../scripts/lib/headState.ts'
+import { DOC_ID_FIELD, findDuplicateIds, isDocId, judgeDocId } from '#scripts/lib/docId'
+import { isDraft } from '#scripts/lib/draft'
+import { createHeadDocState, docPath, WIKI_PREFIX } from '#scripts/lib/headState'
 import {
   anyMarkdown,
   collectDeletedDocEvents,
   readFrontmatterFieldChange,
   readIdAtDeletion,
-} from '../../scripts/lib/git.ts'
-import { loadSchema, validateItem } from '../../scripts/lib/schemaValidator.ts'
+} from '#scripts/lib/git'
+import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 
-import type { Env } from '../../scripts/lib/cliEnv.ts'
-import type { RunGitText } from '../../scripts/lib/git.ts'
+import type { Env } from '#scripts/lib/cliEnv'
+import type { RunGitText } from '#scripts/lib/git'
 import type {
   HeadDocExclusion,
   HeadDocState,
   HeadDocument,
   HeadDocumentSnapshot,
-} from '../../scripts/lib/headState.ts'
-import type { Frontmatter } from '../../scripts/lib/parse.ts'
-import type { JsonSchemaValue } from '../../scripts/lib/schemaValidator.ts'
+} from '#scripts/lib/headState'
+import type { Frontmatter } from '#scripts/lib/parse'
+import type { JsonSchemaValue } from '#scripts/lib/schemaValidator'
 
 export const REASON_CODES = [
   'NO_FRONTMATTER',

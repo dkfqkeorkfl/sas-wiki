@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
-import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
+import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
 
 import type { RunGitText } from '../git.ts'
 import type { Frontmatter } from '../parse.ts'

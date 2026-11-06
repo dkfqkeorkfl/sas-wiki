@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { repoRoot, withProbe } from '../../test-utils/vitestProbe.ts'
+import { repoRoot, withProbe } from '#harness/test-utils/vitestProbe'
 
 const guard = 'harness/wiki-documents/__tests__/documentRules.guard.test.ts'
 const rules = 'harness/wiki-documents/documentRules.ts'

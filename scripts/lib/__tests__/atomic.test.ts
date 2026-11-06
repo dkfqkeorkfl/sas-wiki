@@ -22,7 +22,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { classifyFsError, writeFileAtomic } from '../atomic.ts'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
 
 function isErrnoError(error: unknown): error is Error & { code?: unknown } {
   return error instanceof Error

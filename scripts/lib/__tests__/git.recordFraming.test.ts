@@ -58,7 +58,7 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 import type * as GitModule from '../git.ts'
 import type * as WalkModule from '../gitWalk.ts'
 

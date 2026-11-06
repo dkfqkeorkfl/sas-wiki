@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { cleanup } from '../../../scripts/test-utils/tmpGitVault.ts'
-import { seedCleanVault } from '../../../scripts/test-utils/pollutedVault.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
+import { seedCleanVault } from '#scripts/test-utils/pollutedVault'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const tmps: string[] = []

@@ -1,4 +1,4 @@
-import type { Frontmatter } from '../../scripts/lib/parse.ts'
+import type { Frontmatter } from '#scripts/lib/parse'
 
 export interface DocumentRuleInput {
   body?: string | null | undefined

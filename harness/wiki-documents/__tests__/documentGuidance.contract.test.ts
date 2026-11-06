@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { assertString } from '../../../scripts/test-utils/payloadBuilders.ts'
+import { assertString } from '#scripts/test-utils/payloadBuilders'
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
 const readme = read('README.md')

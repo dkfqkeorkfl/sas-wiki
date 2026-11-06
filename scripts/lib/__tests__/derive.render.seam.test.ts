@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'
-import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
+import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
 
 interface ParsedDocPatch extends Partial<Parameters<typeof derive>[0][number]> {
   id: string

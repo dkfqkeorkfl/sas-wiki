@@ -1,22 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  cleanup,
-  commit,
-  feedCommit,
-  initVault,
-  writeDoc,
-} from '../../../scripts/test-utils/tmpGitVault.ts'
-import type * as Payloads from '../../../scripts/lib/payloads.ts'
-import type * as Parsing from '../../../scripts/lib/parseVault.ts'
-import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
+import type * as Payloads from '#scripts/lib/payloads'
+import type * as Parsing from '#scripts/lib/parseVault'
+import { readFirst } from '#scripts/test-utils/payloadBuilders'
 
-const payloads = await vi.importActual<typeof Payloads>('../../../scripts/lib/payloads.ts')
-const parsing = await vi.importActual<typeof Parsing>('../../../scripts/lib/parseVault.ts')
+const payloads = await vi.importActual<typeof Payloads>('#scripts/lib/payloads')
+const parsing = await vi.importActual<typeof Parsing>('#scripts/lib/parseVault')
 const roots: string[] = []
 afterEach(() => {
   cleanup(...roots.splice(0))
-  vi.doUnmock('../../../scripts/lib/payloads.ts')
-  vi.doUnmock('../../../scripts/lib/parseVault.ts')
+  vi.doUnmock('#scripts/lib/payloads')
+  vi.doUnmock('#scripts/lib/parseVault')
   vi.resetModules()
 })
 
@@ -39,7 +33,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     const normal = await import('../documentIntegrity.ts')
     expect(normal.inspectVault({ vault, env: 'dev' }).feeds.items).toHaveLength(1)
     vi.resetModules()
-    vi.doMock('../../../scripts/lib/payloads.ts', () => ({
+    vi.doMock('#scripts/lib/payloads', () => ({
       ...payloads,
       buildFeeds(input: Parameters<typeof Payloads.buildFeeds>[0]) {
         return { ...payloads.buildFeeds(input), unexpected: true }
@@ -54,7 +48,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
   it('스키마를 통과하는 tree 누락도 불변식 집행에서 실패한다', async () => {
     const vault = seed()
     vi.resetModules()
-    vi.doMock('../../../scripts/lib/payloads.ts', () => ({
+    vi.doMock('#scripts/lib/payloads', () => ({
       ...payloads,
       buildSummary(input: Parameters<typeof Payloads.buildSummary>[0]) {
         return { ...payloads.buildSummary(input), tree: [] }
@@ -68,7 +62,7 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     const vault = seed()
     const missingId = '0192b000-0000-7000-8000-0000000000bb'
     vi.resetModules()
-    vi.doMock('../../../scripts/lib/parseVault.ts', () => ({
+    vi.doMock('#scripts/lib/parseVault', () => ({
       ...parsing,
       parseVault(...args: Parameters<typeof Parsing.parseVault>) {
         const result = parsing.parseVault(...args)

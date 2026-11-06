@@ -1,11 +1,11 @@
 import path from 'node:path'
 
-import { SCHEMA_VERSION } from '../../scripts/lib/artifact.ts'
-import { writeFileAtomic } from '../../scripts/lib/atomic.ts'
+import { SCHEMA_VERSION } from '#scripts/lib/artifact'
+import { writeFileAtomic } from '#scripts/lib/atomic'
 
-import type { Env } from '../../scripts/lib/cliEnv.ts'
-import type { FeedWalkStats } from '../../scripts/lib/gitWalk.ts'
-import type { HeadDocExclusion } from '../../scripts/lib/headState.ts'
+import type { Env } from '#scripts/lib/cliEnv'
+import type { FeedWalkStats } from '#scripts/lib/gitWalk'
+import type { HeadDocExclusion } from '#scripts/lib/headState'
 
 export interface ReportInput {
   env: Env

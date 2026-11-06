@@ -27,7 +27,7 @@ import {
   DOC_D,
   GENERATED_AT,
   SOURCE_COMMIT,
-} from '../../test-utils/payloadBuilders.ts'
+} from '#scripts/test-utils/payloadBuilders'
 
 type RawFixture = Record<string, unknown>
 

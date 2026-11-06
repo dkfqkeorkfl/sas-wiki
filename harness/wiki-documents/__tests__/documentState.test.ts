@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { judgeDocs as judge } from '../documentState.ts'
-import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
-import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
-import type { Frontmatter } from '../../../scripts/lib/parse.ts'
+import { loadSchema } from '#scripts/lib/schemaValidator'
+import { readFirst } from '#scripts/test-utils/payloadBuilders'
+import type { Frontmatter } from '#scripts/lib/parse'
 import type {
   DocumentExclusion,
   JudgeContext,

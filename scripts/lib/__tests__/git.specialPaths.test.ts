@@ -10,7 +10,7 @@ import {
   makeGitRunner,
   readFrontmatterFieldChange,
 } from '../git.ts'
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import type { RunGit } from '../git.ts'
 
 interface HistoryFixture {

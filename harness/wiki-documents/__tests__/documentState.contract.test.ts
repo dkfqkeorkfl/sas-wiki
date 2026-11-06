@@ -2,12 +2,12 @@ import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { REASON_CODES } from '../documentState.ts'
 import { fileURLToPath } from 'node:url'
-import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
+import { loadSchema } from '#scripts/lib/schemaValidator'
 import {
   assertSchemaObject,
   assertStringArray,
   readSchemaProperty,
-} from '../../../scripts/test-utils/payloadBuilders.ts'
+} from '#scripts/test-utils/payloadBuilders'
 const REASON_CODES_LITERAL = [
   'NO_FRONTMATTER',
   'MISSING_TYPE',

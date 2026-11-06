@@ -3,13 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 
-import {
-  cleanup,
-  commit,
-  initVault,
-  makeOut,
-  writeDoc,
-} from '../../../scripts/test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 const UUIDV7_B = '0192f0c0-8000-7000-9abc-0123456789ab'
 

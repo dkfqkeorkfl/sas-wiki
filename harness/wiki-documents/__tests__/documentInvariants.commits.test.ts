@@ -1,12 +1,12 @@
 // 문서 검사 정책의 정상·위반 회귀. 실제 wiki 대신 격리 fixture를 사용한다.
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, commit, initVault, writeDoc } from '../../../scripts/test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 import { inspectVault } from '../documentIntegrity.ts'
 
 import { checkCommitConventions } from '../documentInvariants.ts'
-import type { GitCommitRecord, RunGitText } from '../../../scripts/lib/git.ts'
+import type { GitCommitRecord, RunGitText } from '#scripts/lib/git'
 
 const WIKI_PREFIX = 'wiki/'
 

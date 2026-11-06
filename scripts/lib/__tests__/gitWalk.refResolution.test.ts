@@ -18,9 +18,9 @@ import { makeGitRunner } from '../git.ts'
 import { collectFeedItems } from '../gitWalk.ts'
 import type { FeedItem } from '../payloads.ts'
 import type { RunGitText } from '../git.ts'
-import { walkFeeds } from '../../test-utils/walkFeeds.ts'
-import { seedStrayVault } from '../../test-utils/pollutedVault.ts'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import { walkFeeds } from '#scripts/test-utils/walkFeeds'
+import { seedStrayVault } from '#scripts/test-utils/pollutedVault'
+import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 
 interface BlobFixtureError extends Error {
   status?: number | undefined

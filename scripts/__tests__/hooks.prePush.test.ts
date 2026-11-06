@@ -38,6 +38,7 @@ function installFixtureHook(vault: string, bin: string) {
   ]) {
     copyFileSync(path.join(repo, domain, name), path.join(vault, domain, name))
   }
+  copyFileSync(path.join(repo, 'package.json'), path.join(vault, 'package.json'))
   symlinkSync(path.join(repo, 'node_modules'), path.join(vault, 'node_modules'), 'dir')
   writeFileSync(path.join(vault, '.gitignore'), 'node_modules\nlogs\n')
   const config = path.join(vault, 'fixture.config.mjs')

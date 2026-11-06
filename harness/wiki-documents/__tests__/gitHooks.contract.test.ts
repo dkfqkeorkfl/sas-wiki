@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { repoRoot } from '../../test-utils/vitestProbe.ts'
-import { assertObjectRecord, parseObjectJson } from '../../../scripts/test-utils/payloadBuilders.ts'
+import { repoRoot } from '#harness/test-utils/vitestProbe'
+import { assertObjectRecord, parseObjectJson } from '#scripts/test-utils/payloadBuilders'
 
 const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
 const scripts = pkg.scripts

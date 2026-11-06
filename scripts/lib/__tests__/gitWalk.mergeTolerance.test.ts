@@ -24,10 +24,10 @@
 // 규범 A: 경로는 전부 리터럴이다(`'vault/wiki'` · `'wiki'`). 구현 상수에서 만들지 않는다.
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, feedCommit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
-import { walkFeeds } from '../../test-utils/walkFeeds.ts'
+import { cleanup, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
+import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import type { FeedItem } from '../payloads.ts'
-import type { WriteDocOptions } from '../../test-utils/tmpGitVault.ts'
+import type { WriteDocOptions } from '#scripts/test-utils/tmpGitVault'
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'

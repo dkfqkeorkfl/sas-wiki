@@ -24,7 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { extractTrailers } from '../../lib/feed.ts'
+import { extractTrailers } from '#scripts/lib/feed'
 import { isVaultDoc, readVaultFacts } from '../vaultFacts.ts'
 import type { VaultCommit, VaultFacts } from '../vaultFacts.ts'
 import { readFirst } from '../payloadBuilders.ts'

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { makeGitRunner, memoizeGitRunner } from '../../../scripts/lib/git.ts'
-import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
-import { cleanup, commit, initVault, writeDoc } from '../../../scripts/test-utils/tmpGitVault.ts'
+import { makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
+import { collectHeadDocuments } from '#scripts/lib/headState'
+import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
-import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
-import type { GitBufferOptions, GitRunOptions, GitTextOptions } from '../../../scripts/lib/git.ts'
+import { readFirst } from '#scripts/test-utils/payloadBuilders'
+import type { GitBufferOptions, GitRunOptions, GitTextOptions } from '#scripts/lib/git'
 
 describe('환경별 문서 검사에서 같은 입력의 공유', () => {
   it('snapshot과 성공 Git 조회를 공유해도 두 환경의 가시성을 각각 계산한다', () => {

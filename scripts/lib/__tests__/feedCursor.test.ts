@@ -35,12 +35,12 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
-import { runCliWithLoadLog } from '../../test-utils/runtimeLoad.ts'
-import { aFeedItem } from '../../test-utils/payloadBuilders.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
+import { runCliWithLoadLog } from '#scripts/test-utils/runtimeLoad'
+import { aFeedItem } from '#scripts/test-utils/payloadBuilders'
 import { isPlainObject } from '../schemaValidator.ts'
-import type { CliObservation } from '../../test-utils/runtimeLoad.ts'
-import type { FeedsCliResult } from '../../test-utils/cursorVault.ts'
+import type { CliObservation } from '#scripts/test-utils/runtimeLoad'
+import type { FeedsCliResult } from '#scripts/test-utils/cursorVault'
 import type { GitFailure } from '../git.ts'
 import {
   initTinyRepo,
@@ -48,7 +48,7 @@ import {
   makeSlowGitShim,
   runFeedsCli,
   seedFeedVault,
-} from '../../test-utils/cursorVault.ts'
+} from '#scripts/test-utils/cursorVault'
 
 interface CursorFixtureError extends Error {
   status?: number | undefined

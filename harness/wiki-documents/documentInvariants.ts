@@ -7,17 +7,17 @@
 // 메시지 계약: **무엇이 무엇을 못 찾았는지**를 담는다. "invariant 1 violated" 류는 대량 실패 시
 // 원인 추적이 불가능하다.
 
-import { getCommitDocStatuses, underWikiPrefix } from '../../scripts/lib/git.ts'
+import { getCommitDocStatuses, underWikiPrefix } from '#scripts/lib/git'
 
-import type { GitCommitRecord, GitDocStatus, RunGitText } from '../../scripts/lib/git.ts'
-import type { FeedWalkStats } from '../../scripts/lib/gitWalk.ts'
+import type { GitCommitRecord, GitDocStatus, RunGitText } from '#scripts/lib/git'
+import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type {
   BodyPayload,
   FeedsPayload,
   SummaryDoc,
   SummaryPayload,
   SummaryTreeNode,
-} from '../../scripts/lib/payloads.ts'
+} from '#scripts/lib/payloads'
 
 type InvariantDocument = Partial<SummaryDoc>
 type InvariantId = InvariantDocument['id']

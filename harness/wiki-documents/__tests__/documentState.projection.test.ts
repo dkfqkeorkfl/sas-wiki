@@ -4,30 +4,21 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { FEED_REF_REASONS } from '../../../scripts/lib/feedSurvival.ts'
+import { FEED_REF_REASONS } from '#scripts/lib/feedSurvival'
 
 import { checkFeedResolution } from '../documentInvariants.ts'
 
-import { parseVault } from '../../../scripts/lib/parseVault.ts'
-import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
-import { makeGitRunner, memoizeGitRunner } from '../../../scripts/lib/git.ts'
+import { parseVault } from '#scripts/lib/parseVault'
+import { collectHeadDocuments } from '#scripts/lib/headState'
+import { makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
 import { auditHeadDocState } from '../documentState.ts'
-import type { Env } from '../../../scripts/lib/cliEnv.ts'
-import type { ParsedVault } from '../../../scripts/lib/parseVault.ts'
-import type {
-  BodyRecord,
-  FeedItem,
-  SummaryDoc,
-  SummaryTreeNode,
-} from '../../../scripts/lib/payloads.ts'
+import type { Env } from '#scripts/lib/cliEnv'
+import type { ParsedVault } from '#scripts/lib/parseVault'
+import type { BodyRecord, FeedItem, SummaryDoc, SummaryTreeNode } from '#scripts/lib/payloads'
 
-import { cleanup } from '../../../scripts/test-utils/tmpGitVault.ts'
-import {
-  assertError,
-  assertObjectRecord,
-  readFirst,
-} from '../../../scripts/test-utils/payloadBuilders.ts'
-import type { HeadDocExclusion } from '../../../scripts/lib/headState.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
+import { assertError, assertObjectRecord, readFirst } from '#scripts/test-utils/payloadBuilders'
+import type { HeadDocExclusion } from '#scripts/lib/headState'
 
 import {
   CONTROL_FEED_TITLE,
@@ -45,7 +36,7 @@ import {
   TWIN_B_REL,
   TWIN_FEED_TITLE,
   TWIN_TAG,
-} from '../../../scripts/test-utils/pollutedVault.ts'
+} from '#scripts/test-utils/pollutedVault'
 
 const SCHEMA_DIR = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
 

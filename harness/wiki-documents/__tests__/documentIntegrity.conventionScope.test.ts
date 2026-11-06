@@ -7,13 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 
-import {
-  cleanup,
-  feedCommit,
-  git,
-  initVault,
-  writeDoc,
-} from '../../../scripts/test-utils/tmpGitVault.ts'
+import { cleanup, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
@@ -269,4 +263,4 @@ describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', 
     }
   })
 })
-import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
+import { readFirst } from '#scripts/test-utils/payloadBuilders'

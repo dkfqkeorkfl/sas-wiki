@@ -26,9 +26,9 @@
 //   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(P1 FP4 전례).
 import { describe, expect, it } from 'vitest'
 
-import { ID_A, ID_B, T2, seedSurvivalVault } from '../../test-utils/survivalVault.ts'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
-import { walkFeeds } from '../../test-utils/walkFeeds.ts'
+import { ID_A, ID_B, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import type { FeedItem } from '../payloads.ts'
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)

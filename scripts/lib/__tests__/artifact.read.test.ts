@@ -29,7 +29,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { buildSummary } from '../payloads.ts'
 import type { ArtifactReadResult, readArtifact } from '../artifact.ts'
 import { isPlainObject } from '../schemaValidator.ts'
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ARTIFACT_FIXTURE_DIR = path.join(HERE, '..', '__fixtures__', 'artifact')

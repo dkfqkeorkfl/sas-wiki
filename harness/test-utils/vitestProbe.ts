@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { isPlainObject } from '../../scripts/lib/schemaValidator.ts'
+import { isPlainObject } from '#scripts/lib/schemaValidator'
 
 import type { SpawnSyncReturns } from 'node:child_process'
 
@@ -63,6 +63,13 @@ export function commandArgs(name: string): string[] {
   return args
 }
 
+/** 복사한 파일의 별칭이 풀리도록 임시 프로젝트에 저장소의 imports 표를 넣는다. */
+function probeManifest(): string {
+  const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  const imports = isPlainObject(pkg) ? pkg.imports : undefined
+  return `${JSON.stringify({ type: 'module', imports })}\n`
+}
+
 /** 두 회귀 모듈이 공유하는 임시 프로젝트 수명·설치된 러너 연결. */
 export function withProbe<T>(callback: (context: ProbeContext) => T): T {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-harness-'))
@@ -73,7 +80,7 @@ export function withProbe<T>(callback: (context: ProbeContext) => T): T {
   }
   try {
     symlinkSync(path.join(repoRoot, 'node_modules'), path.join(root, 'node_modules'), 'dir')
-    write('package.json', '{"type":"module"}\n')
+    write('package.json', probeManifest())
     write(
       'vitest.config.mjs',
       `export default { test: {

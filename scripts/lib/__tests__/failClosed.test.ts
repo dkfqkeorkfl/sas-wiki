@@ -12,7 +12,7 @@ import { makeGitRunner, readFrontmatterFieldChange } from '../git.ts'
 import { parseVault } from '../parseVault.ts'
 import type { RunGitText } from '../git.ts'
 
-import { walkFeeds } from '../../test-utils/walkFeeds.ts'
+import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 
 import {
   cleanup,
@@ -21,7 +21,7 @@ import {
   git,
   initVault,
   writeDoc,
-} from '../../test-utils/tmpGitVault.ts'
+} from '#scripts/test-utils/tmpGitVault'
 
 const UUIDV7_PUBLIC = '0192f0c0-8000-7000-8000-0123456789ab'
 

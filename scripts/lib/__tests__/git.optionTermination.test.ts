@@ -51,7 +51,7 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import type * as GitModule from '../git.ts'
 
 async function loadGitModule() {

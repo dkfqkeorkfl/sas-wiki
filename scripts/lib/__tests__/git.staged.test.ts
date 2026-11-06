@@ -22,7 +22,7 @@ import {
   underWikiPrefix,
   writeStagedFile,
 } from '../git.ts'
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 const isWikiDoc = underWikiPrefix('wiki/')
 

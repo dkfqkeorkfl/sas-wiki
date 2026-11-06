@@ -28,7 +28,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
 import { writeFileAtomic } from '../atomic.ts'
 import { anyMarkdown, checkHistoryIntegrity, collectEverDeletedDocPaths, makeGitRunner } from '../git.ts' // prettier-ignore
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ATOMIC_SOURCE = path.resolve(HERE, '..', 'atomic.ts')

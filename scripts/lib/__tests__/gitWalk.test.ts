@@ -29,15 +29,15 @@ import {
   git,
   initVault,
   writeDoc,
-} from '../../test-utils/tmpGitVault.ts'
-import type { FeedCommitSpec } from '../../test-utils/tmpGitVault.ts'
+} from '#scripts/test-utils/tmpGitVault'
+import type { FeedCommitSpec } from '#scripts/test-utils/tmpGitVault'
 import type { FeedItem } from '../payloads.ts'
 
 interface SeedFeedSpec extends FeedCommitSpec {
   subject: string
 }
 
-const { walkFeeds } = await import('../../test-utils/walkFeeds.ts')
+const { walkFeeds } = await import('#scripts/test-utils/walkFeeds')
 
 // 유효 UUIDv7(스키마 pattern 준수) — 문서 정체성.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'

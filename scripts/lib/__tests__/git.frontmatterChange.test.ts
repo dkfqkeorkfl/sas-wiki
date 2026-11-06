@@ -15,7 +15,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { makeGitRunner, readFrontmatterFieldChange } from '../git.ts'
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 const X = '0192f0c0-8000-7000-8000-00000000000a'
 const Y = '0192f0c0-8000-7000-8000-00000000000b'

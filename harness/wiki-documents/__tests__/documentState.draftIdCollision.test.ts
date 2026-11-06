@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
-import { makeGitRunner } from '../../../scripts/lib/git.ts'
-import { cleanup, commit, initVault, writeDoc } from '../../../scripts/test-utils/tmpGitVault.ts'
+import { collectHeadDocuments } from '#scripts/lib/headState'
+import { makeGitRunner } from '#scripts/lib/git'
+import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { auditHeadDocState, REASON_CODES } from '../documentState.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { cleanup } from '#scripts/test-utils/tmpGitVault'
 import { isPlainObject } from '../schemaValidator.ts'
 
 interface DriverReport {

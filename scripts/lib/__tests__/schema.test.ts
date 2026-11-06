@@ -24,7 +24,7 @@ import {
   aSummary,
   aWorld,
   DOC_A,
-} from '../../test-utils/payloadBuilders.ts'
+} from '#scripts/test-utils/payloadBuilders'
 
 const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'schema')
 

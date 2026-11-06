@@ -1,21 +1,21 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { checkAnchorExists } from '../../scripts/lib/derive.ts'
-import { parseCommitForFeed } from '../../scripts/lib/feed.ts'
-import { applyIgnoreFeeds, loadIgnoreFeeds, reportIgnoreHygiene } from '../../scripts/lib/ignore.ts'
+import { checkAnchorExists } from '#scripts/lib/derive'
+import { parseCommitForFeed } from '#scripts/lib/feed'
+import { applyIgnoreFeeds, loadIgnoreFeeds, reportIgnoreHygiene } from '#scripts/lib/ignore'
 import {
   checkGitAvailable,
   collectGitLog,
   GIT_HISTORY_TIMEOUT_MS,
   makeGitRunner,
   memoizeGitRunner,
-} from '../../scripts/lib/git.ts'
-import { collectHeadDocuments, WIKI_PREFIX } from '../../scripts/lib/headState.ts'
-import { extractWikilinks } from '../../scripts/lib/parse.ts'
-import { assertHistoryIntegrity, parseVault } from '../../scripts/lib/parseVault.ts'
-import { buildBody, buildFeeds, buildSummary } from '../../scripts/lib/payloads.ts'
-import { loadSchema, validateItem } from '../../scripts/lib/schemaValidator.ts'
+} from '#scripts/lib/git'
+import { collectHeadDocuments, WIKI_PREFIX } from '#scripts/lib/headState'
+import { extractWikilinks } from '#scripts/lib/parse'
+import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
+import { buildBody, buildFeeds, buildSummary } from '#scripts/lib/payloads'
+import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
 import {
   checkCommitConventions,
@@ -24,17 +24,13 @@ import {
 } from './documentInvariants.ts'
 import { buildReport, writeReport } from './documentReport.ts'
 
-import type { Env } from '../../scripts/lib/cliEnv.ts'
-import type { DerivedVault } from '../../scripts/lib/derive.ts'
-import type { RunGit } from '../../scripts/lib/git.ts'
-import type { FeedWalkStats } from '../../scripts/lib/gitWalk.ts'
-import type {
-  HeadDocExclusion,
-  HeadDocument,
-  HeadDocumentSnapshot,
-} from '../../scripts/lib/headState.ts'
-import type { ParsedVault } from '../../scripts/lib/parseVault.ts'
-import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '../../scripts/lib/payloads.ts'
+import type { Env } from '#scripts/lib/cliEnv'
+import type { DerivedVault } from '#scripts/lib/derive'
+import type { RunGit } from '#scripts/lib/git'
+import type { FeedWalkStats } from '#scripts/lib/gitWalk'
+import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scripts/lib/headState'
+import type { ParsedVault } from '#scripts/lib/parseVault'
+import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport } from './documentReport.ts'
 
 export type DeadlinkSeverity = 'warn' | 'error' | 'ignore'

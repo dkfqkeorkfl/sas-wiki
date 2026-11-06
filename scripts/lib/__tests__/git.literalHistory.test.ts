@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { getFileHistory, makeGitRunner } from '../git.ts'
-import { cleanup, commit, git, initVault } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, git, initVault } from '#scripts/test-utils/tmpGitVault'
 
 describe.each([
   ['package[.]json', 'package.json'],

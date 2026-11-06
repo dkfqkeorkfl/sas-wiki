@@ -27,13 +27,13 @@
 // 규범 F: 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { feeds } from '../../feeds.ts'
+import { feeds } from '#scripts/feeds'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
-import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
+import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 
 /** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다(규범 A). */
 const ID_GAMMA = '0192f000-0000-7000-8000-0000000000f1'
