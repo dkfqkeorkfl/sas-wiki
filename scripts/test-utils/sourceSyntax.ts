@@ -8,11 +8,6 @@
 //   공허하게 만들기 때문이다.
 import ts from 'typescript'
 
-export interface CallableArity {
-  calls: number[]
-  parameters: number[]
-}
-
 type StaticConfigProperty = (ts.PropertyAssignment | ts.ShorthandPropertyAssignment) & {
   name: Exclude<ts.PropertyName, ts.ComputedPropertyName>
 }
@@ -57,19 +52,6 @@ function isNamed(node: ts.Node, name: string) {
 
 const isCallTo = (node: ts.Node, name: string) =>
   ts.isCallExpression(node) && isNamed(node.expression, name)
-
-const INDIRECT_CALL_METHODS = new Set(['apply', 'bind', 'call'])
-
-/** `name.call(…)` 처럼 함수 객체의 메서드를 거치는 호출. 첫 인자가 `this` 라 인자 수가 어긋난다. */
-function isIndirectCallTo(node: ts.Node, name: string) {
-  if (!ts.isCallExpression(node)) return false
-  const callee = unwrapValue(node.expression)
-  return (
-    ts.isPropertyAccessExpression(callee) &&
-    INDIRECT_CALL_METHODS.has(callee.name.text) &&
-    isNamed(callee.expression, name)
-  )
-}
 
 function propertyKey(property: ts.ObjectLiteralElementLike) {
   if (ts.isPropertyAssignment(property) && !ts.isComputedPropertyName(property.name)) {
@@ -153,14 +135,6 @@ export function constStringArray(source: string, name: string): string[] {
   })
 }
 
-/** 실행 때의 인자 수. 전개 인자와 함수 객체 메서드 경유는 소스만으로 셀 수 없다. */
-function argumentCount(call: ts.CallExpression, name: string) {
-  if (isIndirectCallTo(call, name) || call.arguments.some((node) => ts.isSpreadElement(node))) {
-    throw new Error(`${name} 의 인자 수를 정적으로 셀 수 없다: ${call.getText()}`)
-  }
-  return call.arguments.length
-}
-
 /** 타입 전용 `this` 매개변수는 실행 때 지워진다. */
 const isThisParameter = (parameter: ts.ParameterDeclaration) =>
   ts.isIdentifier(parameter.name) && parameter.name.text === 'this'
@@ -169,28 +143,6 @@ function implementationDeclarations(source: string, name: string) {
   return collectNodes(source, ts.isFunctionDeclaration).filter(
     (node) => node.name?.text === name && node.body !== undefined,
   )
-}
-
-/**
- * 함수 `name` 의 선언과 호출을 갈라 인자 노드 수를 센다. 본문 없는 오버로드 시그니처는 세지 않는다.
- * 호출 대상의 타입 표기는 벗겨서 본다. 별칭이나 콜백으로 넘긴 참조는 호출로 잡히지 않는다.
- *
- * @param source 소스 텍스트
- * @param name 함수 이름
- * @returns 호출별 인자 수 · 구현 선언별 매개변수 수
- * @throws 전개 인자나 `call`·`apply`·`bind` 경유 호출이 있으면 던진다
- */
-export function callableArity(source: string, name: string): CallableArity {
-  const declarations = implementationDeclarations(source, name)
-  const calls = collectNodes(source, ts.isCallExpression).filter(
-    (node) => isCallTo(node, name) || isIndirectCallTo(node, name),
-  )
-  return {
-    calls: calls.map((call) => argumentCount(call, name)),
-    parameters: declarations.map(
-      (declaration) => declaration.parameters.filter((node) => !isThisParameter(node)).length,
-    ),
-  }
 }
 
 /** 함수 구현의 단일 객체 구조분해 매개변수에서 입력 키를 읽는다. */

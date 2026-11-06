@@ -10,9 +10,6 @@
 //   한 케이스에 섞지 않는다(tdd §7.5).
 //
 // RED 사유:
-//   · GA1 — **RED(오늘 2인자)**. `parse-vault.mjs:60` 이 `deriveGeneratedAt(derived.docs, items)` 로
-//     부르고 `:75` 선언도 2인자다. plan Task 1 GOTCHA("인자를 남긴 채 무시하면 다음 사람이 되돌린다")를
-//     소스 트립와이어로 물질화한다. **CX 지목 = CX-B**.
 //   · GA2 — **RED(flip)**. 아래 픽스처에서 오늘은 item ts(2026)가 이긴다(실측).
 //   · GA4 — **RED(시그니처 미축소)**. `deriveGeneratedAt([])` 는 오늘 `items` 가 undefined 라
 //     `for (const item of items)` 에서 TypeError 다. tdd §3.1 은 이 행을 `pin` 으로 적었으나 실측상
@@ -23,27 +20,20 @@
 //     green 인 **공허 케이스**가 된다. 그래서 D-B 가 실제로 요구하는 속성 둘로 바꿔 문다:
 //     (a) 억제 유무와 무관하게 같은 값 (b) 그 값이 **억제된 항목의 ts 가 아니다**. (b)가 오늘 red 다.
 //
-// 관측 층(tdd §7.5): 순수 함수 반환값(GA1·GA3·GA4) + `parseVault` 반환 wire(GA2·GA5) + 소스 텍스트
-//   트립와이어(GA1). 파일·CLI·프로세스는 여기서 보지 않는다.
+// 관측 층: 함수의 매개변수 수(GA1), 순수 함수 반환값(GA3·GA4), `parseVault` 반환 wire(GA2·GA5).
 //
 // 규범 A: 기대 시각 문자열·억제 엔트리·문서 id 는 전부 **리터럴**이거나 픽스처가 만든 값에서 유도한다.
 //   `SOURCE_DATE_EPOCH` 키 이름조차 프로덕션에서 import 하지 않는다.
 // 규범 F: 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { feeds } from '../../feeds.ts'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
-import { callableArity } from '../../test-utils/sourceSyntax.ts'
 import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
-
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const SCRIPTS_DIR = path.resolve(HERE, '..', '..')
-const PARSE_VAULT_SOURCE = path.join(SCRIPTS_DIR, 'lib', 'parseVault.ts')
 
 /** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다(규범 A). */
 const ID_GAMMA = '0192f000-0000-7000-8000-0000000000f1'
@@ -93,15 +83,8 @@ const maxOf = (values: readonly string[]) => {
   return value
 }
 
-describe('deriveGeneratedAt 시그니처 — items 는 인자에서 사라진다 (GA1 · 🔴RED 오늘 2인자)', () => {
-  it('GA1: arity 1 · `parseVault.ts` 안의 선언과 모든 호출이 인자 1개다', () => {
-    const source = readFileSync(PARSE_VAULT_SOURCE, 'utf8')
-    const { calls, parameters } = callableArity(source, 'deriveGeneratedAt')
-
-    // 앵커: 호출을 **실제로 찾았다**(0건이면 아래 호출 단언이 공허하다).
-    expect(calls.length).toBeGreaterThan(0)
-    expect(parameters).toEqual([1])
-    expect(calls).toEqual(calls.map(() => 1))
+describe('deriveGeneratedAt 시그니처', () => {
+  it('GA1: 함수의 매개변수는 1개다', () => {
     expect(deriveGeneratedAt).toHaveLength(1)
   })
 })

@@ -7,7 +7,7 @@
 // 않는다.
 import { describe, expect, it } from 'vitest'
 
-import { callableArity, constStringArray, parseArgsOptionKeys } from '../sourceSyntax.ts'
+import { constStringArray, parseArgsOptionKeys } from '../sourceSyntax.ts'
 
 const source = (...lines: readonly string[]) => lines.join('\n')
 
@@ -168,87 +168,5 @@ describe('문자열 배열 — 값 선언의 초기화식에서만 읽는다', (
 describe('문자열 배열 — 타입 표기를 벗겨 읽는다', () => {
   it('SX22: non-null 단언과 원소의 `as const` 를 벗긴다', () => {
     expect(constStringArray("const NAME = ['a' as const, 'b']!", 'NAME')).toEqual(['a', 'b'])
-  })
-})
-
-describe('함수 arity — 선언과 호출을 가른다', () => {
-  it('SX9: `deriveGeneratedAt<Doc>(docs)` 도 호출로 센다', () => {
-    const text = source(
-      'function deriveGeneratedAt<T>(docs: T[]) {}',
-      'deriveGeneratedAt<Doc>(docs)',
-    )
-
-    expect(callableArity(text, 'deriveGeneratedAt')).toEqual({ calls: [1], parameters: [1] })
-  })
-
-  it('SX10: 타입 인자를 단 호출의 인자 2개를 놓치지 않는다', () => {
-    const text = source('function pick(docs) {}', 'pick<Doc>(docs, items)')
-
-    expect(callableArity(text, 'pick')).toEqual({ calls: [2], parameters: [1] })
-  })
-
-  it('SX11: 타입 인자·중첩 호출의 쉼표는 인자 경계가 아니다', () => {
-    const text = source(
-      'function pick(docs: Map<string, Doc>) {}',
-      'pick(build(first, second))',
-      'pick(new Map<string, Doc>())',
-    )
-
-    expect(callableArity(text, 'pick')).toEqual({ calls: [1, 1], parameters: [1] })
-  })
-
-  it('SX12: 오버로드 시그니처·문자열·주석의 이름은 세지 않는다', () => {
-    const text = source(
-      'function pick(docs: Doc[]): Doc',
-      'function pick(docs: Doc[], extra?: Doc): Doc',
-      'function pick(docs, extra) {}',
-      "const label = 'pick(a, b, c)'",
-      '// pick(a, b, c, d)',
-    )
-
-    expect(callableArity(text, 'pick')).toEqual({ calls: [], parameters: [2] })
-  })
-
-  it('SX23: 정상 호출 곁의 단언으로 감싼 2인자 호출을 놓치지 않는다', () => {
-    const text = source(
-      'function pick(docs) {}',
-      'const first = pick(docs)',
-      'const second = (pick as Fn)(docs, items)',
-    )
-
-    expect(callableArity(text, 'pick')).toEqual({ calls: [1, 2], parameters: [1] })
-  })
-
-  it('SX24: 괄호·non-null·꺾쇠·satisfies·옵셔널 호출도 호출로 센다', () => {
-    const text = source(
-      'const a1 = (pick)(a, b)',
-      'const a2 = pick!(a, b)',
-      'const a3 = (<Fn>pick)(a, b)',
-      'const a4 = (pick satisfies Fn)(a, b)',
-      'const a5 = (pick as Fn)!(a, b)',
-      'const a6 = pick?.(a, b)',
-    )
-
-    expect(callableArity(text, 'pick').calls).toEqual([2, 2, 2, 2, 2, 2])
-  })
-
-  it('SX25: 전개 인자는 개수를 알 수 없어 예외다', () => {
-    expect(() => callableArity('pick(...args)', 'pick')).toThrow('인자 수를 정적으로 셀 수 없다')
-  })
-
-  it('SX26: `call`·`apply`·`bind` 경유는 개수를 알 수 없어 예외다', () => {
-    for (const text of [
-      'pick.call(null, a, b)',
-      '(pick as Fn).apply(null, [a, b])',
-      'pick.bind(null, a)',
-    ]) {
-      expect(() => callableArity(text, 'pick'), text).toThrow('인자 수를 정적으로 셀 수 없다')
-    }
-  })
-
-  it('SX27: 타입 전용 `this` 매개변수는 세지 않는다', () => {
-    const text = 'function pick(this: Context, docs) {}'
-
-    expect(callableArity(text, 'pick').parameters).toEqual([1])
   })
 })
