@@ -286,10 +286,8 @@ function resolveFeedItems(
  *   그래서 ②가 어차피 매 status 마다 필요해 이 순서 교환의 성능 이득은 **오늘은 0**이다(①을 먼저
  *   시도하는 비용만 추가된다). 이득은 피드 id 부여 이후에 생긴 커밋이 실제로 쌓여야 나타난다.
  */
-function resolveDocRef(
-  status: GitDocStatus,
-  sha: string,
-  {
+function resolveDocRef(status: GitDocStatus, sha: string, context: FeedResolveContext) {
+  const {
     allHeadIds,
     headIds,
     invalidIds,
@@ -299,35 +297,18 @@ function resolveDocRef(
     runGit,
     stats,
     strayDocPaths,
-  }: FeedResolveContext,
-) {
-  for (const ref of refsForStatus(sha, status)) {
-    const id = readBlobId(runGit, ref)
-    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
-    if (id && invalidIds.has(id)) {
-      stats.invalidExcludedRefs.push({ path: status.path, sha })
-      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
-    }
-    if (id && allHeadIds.has(id))
-      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
-  }
+  } = context
+  const blobRef = resolveBlobDocRef(status, sha, { allHeadIds, headIds, invalidIds, runGit, stats })
+  if (blobRef !== null) return blobRef
   const pathIndex = resolvePathIndex()
   const invalidPathIndex = resolveInvalidPathIndex()
-  for (const key of [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]) {
-    if (key === null) {
-      continue
-    }
-
-    const id = pathIndex.get(key)
-    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
-    const invalidId = invalidPathIndex.get(key)
-    if (invalidId && invalidIds.has(invalidId)) {
-      stats.invalidExcludedRefs.push({ path: status.path, sha })
-      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
-    }
-    if (id && allHeadIds.has(id))
-      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
-  }
+  const indexedRef = resolveIndexedDocRef(status, sha, pathIndex, invalidPathIndex, {
+    allHeadIds,
+    headIds,
+    invalidIds,
+    stats,
+  })
+  if (indexedRef !== null) return indexedRef
   if (strayDocPaths.has(status.path) || (status.oldPath && strayDocPaths.has(status.oldPath))) {
     stats.invalidExcludedRefs.push({ path: status.path, sha })
     stats.unresolvedPaths.push({ path: status.path, sha })
@@ -344,6 +325,61 @@ function resolveDocRef(
         ? 'deleted'
         : 'unresolved',
   } satisfies FeedSurvivalRef
+}
+
+function resolveBlobDocRef(
+  status: GitDocStatus,
+  sha: string,
+  {
+    allHeadIds,
+    headIds,
+    invalidIds,
+    runGit,
+    stats,
+  }: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'runGit' | 'stats'>,
+) {
+  for (const ref of refsForStatus(sha, status)) {
+    const id = readBlobId(runGit, ref)
+    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
+    if (id && invalidIds.has(id)) {
+      stats.invalidExcludedRefs.push({ path: status.path, sha })
+      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
+    }
+    if (id && allHeadIds.has(id))
+      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
+  }
+  return null
+}
+
+function resolveIndexedDocRef(
+  status: GitDocStatus,
+  sha: string,
+  pathIndex: ReadonlyMap<string, string>,
+  invalidPathIndex: ReadonlyMap<string, string>,
+  {
+    allHeadIds,
+    headIds,
+    invalidIds,
+    stats,
+  }: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'stats'>,
+) {
+  const keys = [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]
+  for (const key of keys) {
+    if (key === null) {
+      continue
+    }
+
+    const id = pathIndex.get(key)
+    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
+    const invalidId = invalidPathIndex.get(key)
+    if (invalidId && invalidIds.has(invalidId)) {
+      stats.invalidExcludedRefs.push({ path: status.path, sha })
+      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
+    }
+    if (id && allHeadIds.has(id))
+      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
+  }
+  return null
 }
 
 /**

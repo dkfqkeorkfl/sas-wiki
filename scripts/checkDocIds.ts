@@ -32,7 +32,7 @@ import {
 } from './lib/parse.ts'
 
 import type { DocIdJudgment } from './lib/docId.ts'
-import type { RunGitText } from './lib/git.ts'
+import type { RunGit, RunGitText } from './lib/git.ts'
 
 interface CheckDocIdsOptions {
   updateIndex?: boolean | undefined
@@ -60,6 +60,15 @@ interface DocIdFillPlan extends FilledDocId {
   mode: number | undefined
   staged: string
   worktree: string | null
+}
+
+interface DocIdCheckContext {
+  blocked: DocIdCheckEntry[]
+  merging: boolean
+  plans: DocIdFillPlan[]
+  runGit: RunGit
+  skipped: DocIdCheckEntry[]
+  vaultDir: string
 }
 
 // --vault 미지정 시 기본값 = 스크립트 자기 리포 루트(cwd 무관).
@@ -94,44 +103,7 @@ export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): 
   const plans: DocIdFillPlan[] = []
   const changes = listStagedDocChanges(runGit, { isDocPath: underWikiPrefix(WIKI_PREFIX) })
   for (const change of changes) {
-    const staged = decodeUtf8(readStagedBytes(runGit, change.path))
-    if (staged === null) {
-      blocked.push({
-        path: change.path,
-        reason: 'UTF-8 이 아닙니다 — UTF-8 로 저장해 다시 커밋하세요',
-      })
-      continue
-    }
-
-    // frontmatter 가 해석되지 않으면 id 줄이 멀쩡해도 id 를 읽을 수 없다(검증기도 문서로 보지 않는다).
-    //   id 를 되돌리라고 하면 틀린 안내가 되므로 먼저 가른다.
-    if (!hasReadableFrontmatter(staged)) {
-      blocked.push({ path: change.path, reason: UNREADABLE_FRONTMATTER })
-      continue
-    }
-
-    const headPath = change.oldPath ?? change.path
-    const [before, after] = readFrontmatterFieldChange(runGit, change.path, {
-      contents: staged,
-      headPath,
-      pattern: DOC_ID_FIELD,
-    })
-    const verdict = judgeDocId([before, after])
-    if ((verdict === 'changed' || verdict === 'damaged') && isDocId(before)) {
-      blocked.push({ path: change.path, reason: blockReason(runGit, headPath, verdict, before, after) }) // prettier-ignore
-    } else if (verdict === 'unregistered') {
-      if (merging) {
-        skipped.push({
-          path: change.path,
-          reason:
-            '병합 중이라 채우지 않습니다 — 병합 커밋 뒤 이 문서에 빈 `id:` 줄을 넣고 git add 해 커밋하면 채워집니다',
-        })
-        continue
-      }
-      const plan = planFill(vaultDir, change.path, staged)
-      if ('reason' in plan) blocked.push({ path: change.path, reason: plan.reason })
-      else plans.push(plan)
-    }
+    planStagedDocId(change, { blocked, merging, plans, runGit, skipped, vaultDir })
   }
   if (blocked.length > 0) return { blocked, filled: [], skipped }
 
@@ -142,6 +114,50 @@ export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): 
     if (updateIndex) writeStagedFile(runGit, plan.path, plan.staged)
   }
   return { blocked, filled: plans.map(({ id, path: docPath }) => ({ id, path: docPath })), skipped }
+}
+
+function planStagedDocId(
+  change: ReturnType<typeof listStagedDocChanges>[number],
+  { blocked, merging, plans, runGit, skipped, vaultDir }: DocIdCheckContext,
+) {
+  const staged = decodeUtf8(readStagedBytes(runGit, change.path))
+  if (staged === null) {
+    blocked.push({
+      path: change.path,
+      reason: 'UTF-8 이 아닙니다 — UTF-8 로 저장해 다시 커밋하세요',
+    })
+    return
+  }
+
+  // frontmatter 가 해석되지 않으면 id 줄이 멀쩡해도 id 를 읽을 수 없다(검증기도 문서로 보지 않는다).
+  //   id 를 되돌리라고 하면 틀린 안내가 되므로 먼저 가른다.
+  if (!hasReadableFrontmatter(staged)) {
+    blocked.push({ path: change.path, reason: UNREADABLE_FRONTMATTER })
+    return
+  }
+
+  const headPath = change.oldPath ?? change.path
+  const [before, after] = readFrontmatterFieldChange(runGit, change.path, {
+    contents: staged,
+    headPath,
+    pattern: DOC_ID_FIELD,
+  })
+  const verdict = judgeDocId([before, after])
+  if ((verdict === 'changed' || verdict === 'damaged') && isDocId(before)) {
+    blocked.push({ path: change.path, reason: blockReason(runGit, headPath, verdict, before, after) }) // prettier-ignore
+  } else if (verdict === 'unregistered') {
+    if (merging) {
+      skipped.push({
+        path: change.path,
+        reason:
+          '병합 중이라 채우지 않습니다 — 병합 커밋 뒤 이 문서에 빈 `id:` 줄을 넣고 git add 해 커밋하면 채워집니다',
+      })
+      return
+    }
+    const plan = planFill(vaultDir, change.path, staged)
+    if ('reason' in plan) blocked.push({ path: change.path, reason: plan.reason })
+    else plans.push(plan)
+  }
 }
 
 const UNREADABLE_FRONTMATTER =

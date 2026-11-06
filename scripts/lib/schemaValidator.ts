@@ -192,17 +192,50 @@ function validateAgainstSchema(
   const schema = readSchema(resolved)
 
   if (schema.type) checkType(data, schema.type, errors, fieldPath)
+  validateConst(data, schema, errors, fieldPath)
+  validateEnum(data, schema, errors, fieldPath)
+  validatePattern(data, schema, errors, fieldPath)
+  validateFormat(data, schema, errors, fieldPath)
+  validateMinimum(data, schema, errors, fieldPath)
+  validateMinLength(data, schema, errors, fieldPath)
+  validateItems(data, schema, errors, fieldPath, root)
+
+  if (isPlainObject(data)) {
+    validateRequired(data, schema, errors, fieldPath)
+    validateProperties(data, schema, errors, fieldPath, root)
+    validateAdditionalProperties(data, schema, errors, fieldPath, root)
+  }
+
+  if (Array.isArray(schema.anyOf)) {
+    const alternatives: readonly JsonSchemaValue[] = schema.anyOf
+    validateAnyOf(data, alternatives, errors, fieldPath, root)
+  }
+  validateAllOf(data, schema, errors, fieldPath, root)
+  validateConditional(data, schema, errors, fieldPath, root)
+  validateDiscriminator(data, schema, errors, fieldPath, root)
+}
+
+function validateConst(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   if (schema.const !== undefined && !isJsonEqual(data, schema.const)) {
     errors.push(`${fieldPath}: const 위반(기대값과 일치하지 않는다)`)
   }
+}
+
+function validateEnum(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   if (schema.enum?.every((allowed) => !isJsonEqual(data, allowed))) {
     errors.push(
       `${fieldPath}: enum 위반(허용값: ${JSON.stringify(schema.enum)}, 실제: ${JSON.stringify(data)})`,
     )
   }
+}
+
+function validatePattern(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   if (typeof data === 'string' && schema.pattern && !new RegExp(schema.pattern, 'u').test(data)) {
     errors.push(`${fieldPath}: pattern 위반("${schema.pattern}")`)
   }
+}
+
+function validateFormat(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   // `format` 은 `date-time` **한 값만** 지원한다(범용 포맷 검증기가 아니다 — 다른 format 값은
   // 무시한다). RFC 3339 §5.6 은 date-time 을 `full-date "T" full-time` 문법으로 정의하는데, 이
   // 검증기의 `pattern` 은 자릿수·구분자 같은 **형태**만 보고 각 자리의 **값 범위**(월 01-12·시
@@ -213,9 +246,15 @@ function validateAgainstSchema(
   if (typeof data === 'string' && schema.format === 'date-time' && Number.isNaN(Date.parse(data))) {
     errors.push(`${fieldPath}: format 위반(date-time 아님: "${data}")`)
   }
+}
+
+function validateMinimum(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   if (typeof data === 'number' && schema.minimum !== undefined && data < schema.minimum) {
     errors.push(`${fieldPath}: minimum 위반(>= ${String(schema.minimum)} 필요)`)
   }
+}
+
+function validateMinLength(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   if (
     typeof data === 'string' &&
     schema.minLength !== undefined &&
@@ -223,67 +262,127 @@ function validateAgainstSchema(
   ) {
     errors.push(`${fieldPath}: minLength 위반(>= ${String(schema.minLength)} 필요)`)
   }
+}
 
+function validateItems(
+  data: unknown,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
   if (schema.items !== undefined && Array.isArray(data)) {
     for (const [index, item] of data.entries())
       validateAgainstSchema(item, schema.items, errors, `${fieldPath}[${String(index)}]`, root)
   }
+}
 
-  if (isPlainObject(data)) {
-    if (schema.required) {
-      for (const requiredKey of schema.required) {
-        if (!hasOwnField(data, requiredKey) || data[requiredKey] === undefined)
-          errors.push(`${fieldPath}: 필수 필드 누락 "${requiredKey}"`)
-      }
-    }
-
-    if (schema.properties) {
-      for (const [key, propertySchema] of Object.entries(schema.properties)) {
-        if (!hasOwnField(data, key) || data[key] === undefined) continue
-        validateAgainstSchema(data[key], propertySchema, errors, `${fieldPath}.${key}`, root)
-      }
-    }
-
-    // strict 쓰기(README · 불변식 8종): 모르는 필드 = 빌드 버그. 제거된 필드가 산출물에 남아 있으면
-    // 여기서 죽는다 — 그것이 스키마 3종의 존재 이유다. `additionalProperties` 가 스키마 객체면
-    // `Record<K, V>`(wiki_body.json 의 docs) 로 취급해 잉여 키의 **값**을 그 스키마로 검증한다.
-    const extra = schema.additionalProperties
-    if (extra !== undefined && extra !== true) {
-      const known = new Set(Object.keys(schema.properties ?? {}))
-      for (const [key, value] of Object.entries(data)) {
-        if (known.has(key)) continue
-        const subPath = `${fieldPath}.${key}`
-        if (resolveRef(extra, root) === false)
-          errors.push(`${subPath}: 정의되지 않은 필드 "${key}"`)
-        else validateAgainstSchema(value, extra, errors, subPath, root)
-      }
+function validateRequired(
+  data: Record<string, unknown>,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+) {
+  if (schema.required) {
+    for (const requiredKey of schema.required) {
+      if (!hasOwnField(data, requiredKey) || data[requiredKey] === undefined)
+        errors.push(`${fieldPath}: 필수 필드 누락 "${requiredKey}"`)
     }
   }
+}
 
+function validateProperties(
+  data: Record<string, unknown>,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
+  if (schema.properties) {
+    for (const [key, propertySchema] of Object.entries(schema.properties)) {
+      if (!hasOwnField(data, key) || data[key] === undefined) continue
+      validateAgainstSchema(data[key], propertySchema, errors, `${fieldPath}.${key}`, root)
+    }
+  }
+}
+
+function validateAdditionalProperties(
+  data: Record<string, unknown>,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
+  // strict 쓰기(README · 불변식 8종): 모르는 필드 = 빌드 버그. 제거된 필드가 산출물에 남아 있으면
+  // 여기서 죽는다 — 그것이 스키마 3종의 존재 이유다. `additionalProperties` 가 스키마 객체면
+  // `Record<K, V>`(wiki_body.json 의 docs) 로 취급해 잉여 키의 **값**을 그 스키마로 검증한다.
+  const extra = schema.additionalProperties
+  if (extra !== undefined && extra !== true) {
+    validateExtraPropertyValues(data, schema, extra, errors, fieldPath, root)
+  }
+}
+
+function validateExtraPropertyValues(
+  data: Record<string, unknown>,
+  schema: JsonSchema,
+  extra: JsonSchemaValue,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
+  const known = new Set(Object.keys(schema.properties ?? {}))
+  for (const [key, value] of Object.entries(data)) {
+    if (known.has(key)) continue
+    const subPath = `${fieldPath}.${key}`
+    if (resolveRef(extra, root) === false) errors.push(`${subPath}: 정의되지 않은 필드 "${key}"`)
+    else validateAgainstSchema(value, extra, errors, subPath, root)
+  }
+}
+
+function validateAnyOf(
+  data: unknown,
+  alternatives: readonly JsonSchemaValue[],
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
   // `anyOf` — 분기 중 **하나라도** 통과하면 통과다. 각 분기를 **버려지는 오류 버퍼**로 시험하고,
   //   전부 실패했을 때만 한 줄로 보고한다(분기별 오류를 그대로 흘리면 "정상값인데 오류 N건" 이 된다).
   //   ★ 이 갈래가 없으면 `anyOf` 를 쓴 필드가 **무검증으로 통과**한다 — 선언은 있는데 거동이 없는
   //   상태이고, 그것은 스키마 계층의 결속을 조용히 비운다(feeds 의 `nextCursor` 가 그 자리다).
-  if (Array.isArray(schema.anyOf)) {
-    const alternatives: readonly JsonSchemaValue[] = schema.anyOf
-    const branchErrors = alternatives.map((branch) => {
-      const probe: string[] = []
-      validateAgainstSchema(data, branch, probe, fieldPath, root)
-      return probe
-    })
-    if (branchErrors.every((probe) => probe.length > 0)) {
-      errors.push(
-        `${fieldPath}: anyOf 분기 어느 것도 만족하지 않는다 — ${branchErrors.flat().join(' / ')}`,
-      )
-    }
+  const branchErrors = alternatives.map((branch) => {
+    const probe: string[] = []
+    validateAgainstSchema(data, branch, probe, fieldPath, root)
+    return probe
+  })
+  if (branchErrors.every((probe) => probe.length > 0)) {
+    errors.push(
+      `${fieldPath}: anyOf 분기 어느 것도 만족하지 않는다 — ${branchErrors.flat().join(' / ')}`,
+    )
   }
+}
 
+function validateAllOf(
+  data: unknown,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
   if (schema.allOf) {
     for (const rule of schema.allOf) {
       validateAgainstSchema(data, rule, errors, fieldPath, root)
     }
   }
+}
 
+function validateConditional(
+  data: unknown,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
   if (schema.if !== undefined) {
     if (matchesCondition(data, schema.if, root)) {
       if (schema.then !== undefined)
@@ -292,7 +391,15 @@ function validateAgainstSchema(
       validateAgainstSchema(data, schema.else, errors, fieldPath, root)
     }
   }
+}
 
+function validateDiscriminator(
+  data: unknown,
+  schema: JsonSchema,
+  errors: string[],
+  fieldPath: string,
+  root: JsonSchemaValue,
+) {
   // 판별 유니온의 **포괄 실패**. `if`/`then` 만 있는 스키마에서 어느 조건도 매치하지 않으면 지금까지는
   // strict 하위 스키마(10키/4키)가 **하나도 적용되지 않아** 임의의 값·잉여 필드가 조용히 통과했다
   // — "제거된 필드가 있으면 fail 한다"는 이 검증기의 존재 이유가 그 경우에만 무력화된다.

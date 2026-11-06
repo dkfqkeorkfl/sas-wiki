@@ -232,11 +232,7 @@ export function walkCursorPage(
   vaultDir: string,
   { after, count, doc, ignoreEntries = [], resolveItems, runGit, timeoutMs }: CursorOptions,
 ): CursorPage {
-  if (count !== undefined && !(Number.isSafeInteger(count) && count >= 1)) {
-    throw new Error(
-      `walkCursorPage() 의 count 는 1 이상의 안전정수이거나 미지정(상한 없음)이어야 합니다: ${JSON.stringify(count)}`,
-    )
-  }
+  validateCursorPageCount(count)
   const resolvedRunGit =
     runGit ?? makeGitRunner(vaultDir, { timeoutMs: timeoutMs ?? LIVE_WALK_TIMEOUT_MS })
   const start = resolveCursorCommit(after, { runGit: resolvedRunGit })
@@ -262,11 +258,7 @@ export function walkCursorPage(
   const batchLimit = bounded ? MAX_BATCHES : 1
 
   for (let batch = 0; batch < batchLimit; batch += 1) {
-    let maxCount: number | null = null
-    if (bounded) {
-      const factor = batch === 0 ? FIRST_BATCH_FACTOR : SECOND_BATCH_FACTOR
-      maxCount = batchMaxCount(count, factor)
-    }
+    const maxCount = cursorBatchMaxCount(count, batch)
     const shas = revListBatch(resolvedRunGit, { maxCount, skipStart, start: walkFrom })
     // D13 — 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
     if (maxCount === null || shas.length < maxCount) historyEnded = true
@@ -276,12 +268,7 @@ export function walkCursorPage(
 
     lastWalked = lastSha
     const resolvedItems = applyIgnoreFeeds(resolveItems(shas), ignoreEntries)
-    for (const item of resolvedItems) {
-      if (seen.has(item.id)) continue
-      seen.add(item.id)
-      if (doc !== undefined && item.docs.every((ref) => ref.id !== doc)) continue
-      collected.push(item)
-    }
+    collectCursorItems(resolvedItems, seen, doc, collected)
     if (bounded && collected.length >= count) break
 
     walkFrom = lastWalked
@@ -290,6 +277,37 @@ export function walkCursorPage(
 
   const items = bounded ? collected.slice(0, count) : collected
   return { items, nextCursor: nextCursorFor({ collected, count, historyEnded, items, lastWalked }) }
+}
+
+function validateCursorPageCount(count: number | undefined) {
+  if (count !== undefined && !(Number.isSafeInteger(count) && count >= 1)) {
+    throw new Error(
+      `walkCursorPage() 의 count 는 1 이상의 안전정수이거나 미지정(상한 없음)이어야 합니다: ${JSON.stringify(count)}`,
+    )
+  }
+}
+
+function cursorBatchMaxCount(count: number | undefined, batch: number) {
+  let maxCount: number | null = null
+  if (count !== undefined) {
+    const factor = batch === 0 ? FIRST_BATCH_FACTOR : SECOND_BATCH_FACTOR
+    maxCount = batchMaxCount(count, factor)
+  }
+  return maxCount
+}
+
+function collectCursorItems(
+  resolvedItems: ReturnType<FeedItemResolver>,
+  seen: Set<string>,
+  doc: string | undefined,
+  collected: ReturnType<FeedItemResolver>,
+) {
+  for (const item of resolvedItems) {
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    if (doc !== undefined && item.docs.every((ref) => ref.id !== doc)) continue
+    collected.push(item)
+  }
 }
 
 /**

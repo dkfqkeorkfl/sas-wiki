@@ -74,48 +74,59 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
       continue
     }
 
-    const blockLines: string[] = []
-    while (
-      i < lines.length &&
-      ((lines[i] ?? '').trim() === '' || indentOf(lines[i] ?? '') > topIndent)
-    ) {
-      const next = lines[i] ?? ''
-      if (next.trim() === '') {
-        i += 1
-        continue
-      }
-      blockLines.push(next)
-      i += 1
-    }
-
-    if (blockLines.length === 0) {
-      setOwnField(result, key, null)
-      continue
-    }
-
-    if (blockLines.every((l) => l.trim().startsWith('- '))) {
-      setOwnField(
-        result,
-        key,
-        blockLines.map((l) => parseScalar(l.trim().slice(2))),
-      )
-      continue
-    }
-
-    const nested: Frontmatter = {}
-    for (const nestedLine of blockLines) {
-      const idx = nestedLine.indexOf(':')
-      if (idx === -1) continue
-      setOwnField(
-        nested,
-        nestedLine.slice(0, idx).trim(),
-        parseScalar(nestedLine.slice(idx + 1).trim()),
-      )
-    }
-    setOwnField(result, key, nested)
+    const block = collectFrontmatterBlockLines(lines, i, topIndent)
+    const { blockLines } = block
+    i = block.nextIndex
+    setFrontmatterBlock(result, key, blockLines)
   }
 
   return result
+}
+
+function collectFrontmatterBlockLines(lines: readonly string[], start: number, topIndent: number) {
+  const blockLines: string[] = []
+  let i = start
+  while (
+    i < lines.length &&
+    ((lines[i] ?? '').trim() === '' || indentOf(lines[i] ?? '') > topIndent)
+  ) {
+    const next = lines[i] ?? ''
+    if (next.trim() === '') {
+      i += 1
+      continue
+    }
+    blockLines.push(next)
+    i += 1
+  }
+  return { blockLines, nextIndex: i }
+}
+
+function setFrontmatterBlock(result: Frontmatter, key: string, blockLines: readonly string[]) {
+  if (blockLines.length === 0) {
+    setOwnField(result, key, null)
+    return
+  }
+
+  if (blockLines.every((l) => l.trim().startsWith('- '))) {
+    setOwnField(
+      result,
+      key,
+      blockLines.map((l) => parseScalar(l.trim().slice(2))),
+    )
+    return
+  }
+
+  const nested: Frontmatter = {}
+  for (const nestedLine of blockLines) {
+    const idx = nestedLine.indexOf(':')
+    if (idx === -1) continue
+    setOwnField(
+      nested,
+      nestedLine.slice(0, idx).trim(),
+      parseScalar(nestedLine.slice(idx + 1).trim()),
+    )
+  }
+  setOwnField(result, key, nested)
 }
 
 /**
@@ -387,15 +398,19 @@ function parseScalar(raw: string): unknown {
     return inner === '' ? [] : inner.split(',').map((s) => parseScalar(s.trim()))
   }
   if (v.startsWith('{') && v.endsWith('}')) {
-    const inner = v.slice(1, -1).trim()
-    if (inner === '') return {}
-    const object = {}
-    for (const pair of inner.split(',')) {
-      const idx = pair.indexOf(':')
-      if (idx === -1) continue
-      setOwnField(object, pair.slice(0, idx).trim(), parseScalar(pair.slice(idx + 1).trim()))
-    }
-    return object
+    return parseInlineObject(v)
   }
   return /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v
+}
+
+function parseInlineObject(v: string) {
+  const inner = v.slice(1, -1).trim()
+  if (inner === '') return {}
+  const object = {}
+  for (const pair of inner.split(',')) {
+    const idx = pair.indexOf(':')
+    if (idx === -1) continue
+    setOwnField(object, pair.slice(0, idx).trim(), parseScalar(pair.slice(idx + 1).trim()))
+  }
+  return object
 }

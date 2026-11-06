@@ -484,19 +484,7 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
     if (line.trim() === '') continue
     const status = STATUS_LINE_RE.exec(line)
     if (status && header) {
-      const [, code = '', rawPaths = ''] = status
-      const paths = rawPaths
-        .split('\t')
-        .map((rawPath) =>
-          unquoteGitPath(rawPath, `git log --follow --name-status (${relFilePath})`),
-        )
-      const entry: GitFileHistoryEntry = {
-        pathAtCommit: paths.at(-1) ?? '',
-        sha: header.sha,
-        status: code,
-        ts: header.ts,
-      }
-      if ((code === 'R' || code === 'C') && paths.length > 1) entry.oldPath = paths[0]
+      const entry = parseFileHistoryStatus(status, header, relFilePath)
       history.push(entry)
       // 생성 커밋에서 끊는다. 그 이전은 **이 문서의 히스토리가 아니다** —
       // `--follow` 는 내부적으로 copy 탐지(find_copies_harder)를 켜므로, 비슷한 문서를 새로 만들면
@@ -506,15 +494,38 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
       if (isCreation(entry)) break
       continue
     }
-    const [sha = '', ts] = line.split('\t', 2)
-    if (ts === undefined || ts.trim() === '') {
-      throw new Error(
-        `git log --follow --name-status 출력 헤더에 시각이 없습니다(${relFilePath}): ${line.slice(0, 120)}`,
-      )
-    }
-    header = { sha, ts: normalizeUtcOffset(ts) }
+    header = parseFileHistoryHeader(line, relFilePath)
   }
   return history
+}
+
+function parseFileHistoryStatus(
+  status: RegExpExecArray,
+  header: GitHistoryHeader,
+  relFilePath: string,
+) {
+  const [, code = '', rawPaths = ''] = status
+  const paths = rawPaths
+    .split('\t')
+    .map((rawPath) => unquoteGitPath(rawPath, `git log --follow --name-status (${relFilePath})`))
+  const entry: GitFileHistoryEntry = {
+    pathAtCommit: paths.at(-1) ?? '',
+    sha: header.sha,
+    status: code,
+    ts: header.ts,
+  }
+  if ((code === 'R' || code === 'C') && paths.length > 1) entry.oldPath = paths[0]
+  return entry
+}
+
+function parseFileHistoryHeader(line: string, relFilePath: string) {
+  const [sha = '', ts] = line.split('\t', 2)
+  if (ts === undefined || ts.trim() === '') {
+    throw new Error(
+      `git log --follow --name-status 출력 헤더에 시각이 없습니다(${relFilePath}): ${line.slice(0, 120)}`,
+    )
+  }
+  return { sha, ts: normalizeUtcOffset(ts) }
 }
 
 /**
@@ -888,28 +899,38 @@ function unquoteGitPath(text: string, command: string) {
     v: 0x0b,
   }
   const bytes: number[] = []
-  for (let index = 1; index < text.length - 1; index += 1) {
+  let index = 1
+  while (index < text.length - 1) {
     const char = String.fromCodePoint(text.codePointAt(index) ?? NaN)
     if (char !== '\\') {
       bytes.push(...Buffer.from(char, 'utf8'))
-      index += char.length - 1
+      index += char.length
       continue
     }
-    if (index + 1 >= text.length - 1) throw invalidPath()
-    const next = text[index + 1]
-    if (/[0-3]/u.test(String(next))) {
-      const octal = text.slice(index + 1, index + 4)
-      if (!/^[0-3][0-7]{2}$/u.test(octal)) throw invalidPath()
-      bytes.push(Number.parseInt(octal, 8))
-      index += 3
-    } else {
-      const escaped = escapes[String(next)]
-      if (escaped === undefined) throw invalidPath()
-      bytes.push(escaped)
-      index += 1
-    }
+    index = appendGitPathEscape(text, index, escapes, bytes, invalidPath) + 1
   }
   return Buffer.from(bytes).toString('utf8')
+}
+
+function appendGitPathEscape(
+  text: string,
+  index: number,
+  escapes: Readonly<Record<string, number>>,
+  bytes: number[],
+  invalidPath: () => Error,
+) {
+  if (index + 1 >= text.length - 1) throw invalidPath()
+  const next = text[index + 1]
+  if (/[0-3]/u.test(String(next))) {
+    const octal = text.slice(index + 1, index + 4)
+    if (!/^[0-3][0-7]{2}$/u.test(octal)) throw invalidPath()
+    bytes.push(Number.parseInt(octal, 8))
+    return index + 3
+  }
+  const escaped = escapes[String(next)]
+  if (escaped === undefined) throw invalidPath()
+  bytes.push(escaped)
+  return index + 1
 }
 
 /**

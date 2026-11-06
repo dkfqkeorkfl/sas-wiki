@@ -203,48 +203,58 @@ function collectDeadlinks(parsedDocs: readonly HeadDocument[], derived: DerivedV
   const deadlinks: Deadlink[] = []
   const ambiguous: Deadlink[] = []
   for (const doc of parsedDocs) {
-    for (const link of extractWikilinks(doc.body)) {
-      if (!link.targetRaw) {
-        if (link.anchorRaw && !checkAnchorExists(pathToDoc, doc.relPath, link.anchorRaw)) {
-          deadlinks.push({
-            anchor: link.anchorRaw,
-            from: doc.filePath,
-            reason: '대상 앵커 없음',
-            target: doc.relPath,
-          })
-        }
-        continue
-      }
-      const resolved = resolveTargetPath(link.targetRaw)
-      if (resolved.ambiguous) {
-        ambiguous.push({
-          anchor: link.anchorRaw,
-          from: doc.filePath,
-          reason: '동명 문서 충돌',
-          target: link.targetRaw,
-        })
-        continue
-      }
-      if (!resolved.path) {
-        deadlinks.push({
-          anchor: link.anchorRaw,
-          from: doc.filePath,
-          reason: '대상 문서 없음',
-          target: link.targetRaw,
-        })
-        continue
-      }
-      if (link.anchorRaw && !checkAnchorExists(pathToDoc, resolved.path, link.anchorRaw)) {
+    collectDocumentDeadlinks(doc, pathToDoc, resolveTargetPath, deadlinks, ambiguous)
+  }
+  return { ambiguous, deadlinks }
+}
+
+function collectDocumentDeadlinks(
+  doc: HeadDocument,
+  pathToDoc: DerivedVault['pathToDoc'],
+  resolveTargetPath: DerivedVault['resolveTargetPath'],
+  deadlinks: Deadlink[],
+  ambiguous: Deadlink[],
+) {
+  for (const link of extractWikilinks(doc.body)) {
+    if (!link.targetRaw) {
+      if (link.anchorRaw && !checkAnchorExists(pathToDoc, doc.relPath, link.anchorRaw)) {
         deadlinks.push({
           anchor: link.anchorRaw,
           from: doc.filePath,
           reason: '대상 앵커 없음',
-          target: link.targetRaw,
+          target: doc.relPath,
         })
       }
+      continue
+    }
+    const resolved = resolveTargetPath(link.targetRaw)
+    if (resolved.ambiguous) {
+      ambiguous.push({
+        anchor: link.anchorRaw,
+        from: doc.filePath,
+        reason: '동명 문서 충돌',
+        target: link.targetRaw,
+      })
+      continue
+    }
+    if (!resolved.path) {
+      deadlinks.push({
+        anchor: link.anchorRaw,
+        from: doc.filePath,
+        reason: '대상 문서 없음',
+        target: link.targetRaw,
+      })
+      continue
+    }
+    if (link.anchorRaw && !checkAnchorExists(pathToDoc, resolved.path, link.anchorRaw)) {
+      deadlinks.push({
+        anchor: link.anchorRaw,
+        from: doc.filePath,
+        reason: '대상 앵커 없음',
+        target: link.targetRaw,
+      })
     }
   }
-  return { ambiguous, deadlinks }
 }
 
 function gateDeadlinks(
