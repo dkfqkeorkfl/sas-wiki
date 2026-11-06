@@ -62,7 +62,7 @@ describe('draft와 공개 문서의 ID 충돌', () => {
         expect(
           inspectVault({ vault, env })
             .summary.docs.map((doc) => doc.id)
-            .toSorted(),
+            .toSorted((a, b) => (String(a) < String(b) ? -1 : Number(String(a) > String(b)))),
         ).toEqual(env === 'dev' ? [id, otherId] : [id])
       } finally {
         cleanup(vault)

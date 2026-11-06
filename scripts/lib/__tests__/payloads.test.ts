@@ -92,7 +92,10 @@ describe('buildSummary', () => {
     const summary = summaryOf([aDoc().build()])
 
     expect(summary.schemaVersion).toBe(1)
-    expect(Number.isInteger(summary.schemaVersion)).toBe(true)
+    expect(
+      Number.isFinite(summary.schemaVersion) &&
+        Math.trunc(summary.schemaVersion) === summary.schemaVersion,
+    ).toBe(true)
   })
 
   it('active doc 은 정확히 10키다(body 필드가 새지 않는다)', () => {
@@ -187,7 +190,7 @@ describe('buildBody', () => {
     })
 
     expect(Object.keys(body.docs).toSorted()).toEqual([DOC_A.path, DOC_B.path].toSorted())
-    expect(DOC_D.path in body.docs).toBe(false)
+    expect(Reflect.has(body.docs, DOC_D.path)).toBe(false)
   })
 
   it('값은 정확히 4키다(md·excerpt·links·footnotes 부재)', () => {

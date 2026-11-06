@@ -91,21 +91,17 @@ describe('H4 isDraft — 오탈자 draft 플래그는 공개가 아니다', () =
 // ───────────────────────────────────────────────────────────────────────────────
 // H3 walkFeeds — env 는 'dev' 만 전량. 그 외 **무엇이든** prod 로 취급(fail-closed)
 // ───────────────────────────────────────────────────────────────────────────────
-describe('H3 walkFeeds — dev 가 아닌 env 는 전부 draft 를 숨긴다', () => {
-  /** draft 문서 하나만 건드리는 피드 커밋을 심은 vault. */
-  function seedDraftOnlyFeed() {
-    const vault = initVault()
-    writeDoc(vault, 'tech/HBM', { id: UUIDV7_PUBLIC, title: 'HBM' })
-    commit(vault, 'chore: HBM 문서 생성')
-    writeRawDoc(
-      vault,
-      'tech/비밀',
-      draftDoc({ draftValue: 'true', id: UUIDV7_DRAFT, title: '비밀' }),
-    )
-    feedCommit(vault, { subject: '비밀 문서 초안 작성' })
-    return vault
-  }
+/** draft 문서 하나만 건드리는 피드 커밋을 심은 vault. */
+function seedDraftOnlyFeed() {
+  const vault = initVault()
+  writeDoc(vault, 'tech/HBM', { id: UUIDV7_PUBLIC, title: 'HBM' })
+  commit(vault, 'chore: HBM 문서 생성')
+  writeRawDoc(vault, 'tech/비밀', draftDoc({ draftValue: 'true', id: UUIDV7_DRAFT, title: '비밀' }))
+  feedCommit(vault, { subject: '비밀 문서 초안 작성' })
+  return vault
+}
 
+describe('H3 walkFeeds — dev 가 아닌 env 는 전부 draft 를 숨긴다', () => {
   // git-walk.mjs 는 `loadHeadDocs(dir, env === 'prod')` 로 판정했다 — 'staging'·''·'production'
   //   같은 값이면 excludeDrafts=false 가 되어 draft 참조 피드가 그대로 나갔다. summary/wiki 쪽
   //   parse-vault.mjs 는 `env === 'dev'` 기준이라 **두 경로의 극성이 반대**였다.

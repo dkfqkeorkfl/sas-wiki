@@ -169,7 +169,7 @@ function contextualTokenStarts(source: string, filePath: string) {
  * 비스크립트 텍스트용 문자 스캐너다. 줄 수를 **보존하며** C 계열 주석을 걷어낸다 — 따옴표 상태를
  * 추적한다(정규식 치환이 아니다). 정규식 두 방(블록 먼저 → 줄 나중)을 순서대로 쏘면 두 맹점이 생긴다:
  *   ① 문자열·템플릿 리터럴 안의 `//`·`/*` 쌍도 주석으로 오인해 그 뒤 실제 코드를 지운다.
- *   ② 줄 주석 안에 우연히 `/*` 가 있으면(URL 등) 블록 주석 시작으로 오인해 다음 `*​/` 까지 실제
+ *   ② 줄 주석 안에 우연히 `/*` 가 있으면(URL 등) 블록 주석 시작으로 오인해 다음 별표·슬래시까지 실제
  *      코드를 통째로 삼킨다 — 이 리포에서 같은 형태의 스캐너가 실제로 **16파일 773줄**을 이렇게
  *      놓쳤다.
  *
@@ -200,56 +200,69 @@ function contextualTokenStarts(source: string, filePath: string) {
  *   않으므로 코드 안의 ASI·중첩 템플릿 오판은 여기 해당하지 않고, 산문의 코드 조각에서만 남는다.
  *   좁아진 만큼은 호출부의 `scannedLines` 하한(LS0)이 방어한다.
  */
+function consumeQuotedText(source: string, start: number) {
+  const quote = source[start]
+  let index = start + 1
+  while (index < source.length) {
+    if (source[index] === '\\') {
+      index += 2
+      continue
+    }
+    if (source[index] === quote) return index + 1
+    index += 1
+  }
+  return index
+}
+
+function commentAt(source: string, index: number) {
+  if (source[index] !== '/') return null
+  const next = source[index + 1]
+  if (next === '/' && source[index - 1] !== ':') {
+    const newline = source.indexOf('\n', index)
+    return { end: newline === -1 ? source.length : newline, text: '' }
+  }
+  if (next !== '*') return null
+  const close = source.indexOf('*/', index + 2)
+  const end = close === -1 ? source.length : close + 2
+  return { end, text: blankKeepingLines(source.slice(index, end)) }
+}
+
 function stripCStyleComments(source: string) {
   let out = ''
-  let quote: string | null = null
-  for (let index = 0; index < source.length; index += 1) {
+  let index = 0
+  while (index < source.length) {
     const char = source[index] ?? ''
-    if (quote) {
-      out += char
-      if (char === '\\') {
-        out += source[index + 1] ?? ''
-        index += 1
-        continue
-      }
-      if (char === quote) quote = null
+    if (['"', "'", '`'].includes(char)) {
+      const end = consumeQuotedText(source, index)
+      out += source.slice(index, end)
+      index = end
       continue
     }
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char
-      out += char
-      continue
-    }
-    if (char === '/' && source[index + 1] === '/' && source[index - 1] !== ':') {
-      while (index < source.length && source[index] !== '\n') index += 1
-      index -= 1 // for 루프의 index+=1 과 합쳐 개행 문자 자체는 다음 반복에서 그대로 통과시킨다
-      continue
-    }
-    if (char === '/' && source[index + 1] === '*') {
-      const close = source.indexOf('*/', index + 2)
-      const end = close === -1 ? source.length : close + 2
-      for (let inner = index; inner < end; inner += 1) out += source[inner] === '\n' ? '\n' : ' '
-      index = end - 1 // for 루프의 index+=1 과 합쳐 다음 문자부터 재개한다
+    const comment = commentAt(source, index)
+    if (comment !== null) {
+      out += comment.text
+      index = comment.end
       continue
     }
     if (char === '/' && precedesRegexLiteral(out)) {
       const end = consumeRegexLiteral(source, index)
       if (end !== null) {
         out += source.slice(index, end)
-        index = end - 1
+        index = end
         continue
       }
       // 닫는 '/' 를 같은 줄에서 못 찾았다 — 정규식이 아니라 나눗셈이었다. 안전한 기본 동작(아래
       //   fallthrough)으로 이 '/' 한 글자만 평범하게 통과시킨다.
     }
     out += char
+    index += 1
   }
   return out
 }
 
 const REGEX_PRECEDING_PUNCTUATION = '([{,;:=!&|?+-*%^~<>'
 const REGEX_PRECEDING_KEYWORD_RE =
-  /(^|[^\w$])(return|typeof|instanceof|delete|void|throw|case|yield|await|in|of|new|else|do)$/u
+  /(?:^|[^\w$])(?:return|typeof|instanceof|delete|void|throw|case|yield|await|in|of|new|else|do)$/u
 const REGEX_KEYWORD_WINDOW = 'instanceof'.length + 1 // 가장 긴 키워드 + 그 앞의 경계 문자 한 글자
 
 /**
@@ -276,6 +289,12 @@ function precedesRegexLiteral(out: string) {
  * 돌려준다. **같은 줄 안에서 닫는 `/` 를 못 찾으면 `null`**(정규식 리터럴은 여러 줄에 걸칠 수
  * 없다 — 이 경우 애초에 정규식이 아니었다는 뜻이므로 호출부가 나눗셈으로 되돌린다).
  */
+function consumeRegexFlags(source: string, start: number) {
+  let index = start
+  while (index < source.length && /[a-zA-Z]/u.test(source[index] ?? '')) index += 1
+  return index
+}
+
 function consumeRegexLiteral(source: string, start: number) {
   let index = start + 1
   let inClass = false
@@ -297,9 +316,7 @@ function consumeRegexLiteral(source: string, start: number) {
       continue
     }
     if (char === '/' && !inClass) {
-      index += 1
-      while (index < source.length && /[a-zA-Z]/u.test(source[index] ?? '')) index += 1
-      return index
+      return consumeRegexFlags(source, index + 1)
     }
     index += 1
   }
@@ -329,8 +346,7 @@ function lsGitlinks(root: string) {
       .map((record) => /^(\d{6}) \S+ \d\t([\s\S]*)$/u.exec(record))
       .filter((match) => match?.[1] === '160000')
       .map((match) => {
-        const [, , filePath = ''] = match ?? []
-        return filePath
+        return match?.[2] ?? ''
       }),
   )
 }
@@ -361,13 +377,15 @@ function lsGitlinks(root: string) {
 export function listTracked(repoRoot: string): TrackedFiles {
   const root = path.resolve(repoRoot)
   const gitlinks = lsGitlinks(root)
-  const entries =
-    [...new Set([...lsFiles(root, []), ...lsFiles(root, ['--others', '--exclude-standard'])])] // prettier-ignore
-      .filter((rel) => !gitlinks.has(rel))
+  const allEntries = new Set([
+    ...lsFiles(root, []),
+    ...lsFiles(root, ['--others', '--exclude-standard']),
+  ])
+  const entries = [...allEntries.difference(gitlinks)]
 
   const files: string[] = []
   const skipped: TrackedSkip[] = []
-  for (const rel of entries.sort()) {
+  for (const rel of entries.toSorted()) {
     const full = path.join(root, rel)
     try {
       // `statSync` 는 심링크를 **따라가서** 그 타깃을 본다 — vault 밖을 가리키는 심링크가 그 타깃이

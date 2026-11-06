@@ -271,7 +271,7 @@ function jsoncComment(text: string, index: number) {
   if (text[index] !== '/') return null
   if (text[index + 1] === '/') {
     const newline = text.indexOf('\n', index)
-    return { nextIndex: newline === -1 ? text.length + 1 : newline + 1, value: '\n' }
+    return { nextIndex: (newline === -1 ? text.length : newline) + 1, value: '\n' }
   }
   if (text[index + 1] !== '*') return null
   const close = text.indexOf('*/', index + 2)
@@ -816,8 +816,7 @@ function flagRow(line: string) {
   assertString(field)
   assertString(cells)
   const flag = /^[a-z][a-z-]*/.exec(field)?.[0]
-  if (flag === undefined) return null
-  return { cells: cells.split('|').map((cell) => cell.trim()), flag }
+  return flag === undefined ? null : { cells: cells.split('|').map((cell) => cell.trim()), flag }
 }
 
 function flagRows(scope: TextScope) {

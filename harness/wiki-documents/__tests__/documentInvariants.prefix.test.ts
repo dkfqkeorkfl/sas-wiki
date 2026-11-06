@@ -28,7 +28,8 @@ function violationShape(
     return { threw: false }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    const masked = commits.reduce((text, commit) => text.replaceAll(commit.subject, '<subject>'), message) // prettier-ignore
+    let masked = message
+    for (const commit of commits) masked = masked.replaceAll(commit.subject, '<subject>')
     return { message: masked, threw: true }
   }
 }

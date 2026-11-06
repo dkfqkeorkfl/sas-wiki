@@ -98,9 +98,14 @@ function copyArtifactFixture(name: string, destinationDir: string) {
   return destination
 }
 
-const loaded = await import('../artifact.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+async function loadArtifact() {
+  try {
+    return await import('../artifact.ts')
+  } catch (error) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const loaded = await loadArtifact()
 
 /**
  * **`throw 하지 않는다` 계열 전용 seam 가드**(규범 C10).
@@ -211,8 +216,8 @@ function makeTmp() {
 }
 
 /** 픽스처를 읽어 stale 사유를 캔다(케이스 본문이 짧아지도록 — 단언은 각 케이스가 한다). */
-function readFixture(name: string, expectation = EXPECT_DEV) {
-  return read({ expect: expectation, path: artifactFixturePath(name) })
+function readFixture(name: string) {
+  return read({ expect: EXPECT_DEV, path: artifactFixturePath(name) })
 }
 
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0
@@ -373,7 +378,7 @@ describe('readArtifact — 진단 채널 (RD9 · 🔴RED(flip) 7 → 5)', () => 
     expect(reasons).toHaveLength(5) // 실패 모드 5종이 환경과 무관하게 항상 관측된다
     expect(new Set(reasons).size).toBe(reasons.length)
     // 규범 N — *어느* 5종인지까지 못박는다. 개수만 두면 엉뚱한 사유가 하나 들어오고 하나 빠져도 통과한다.
-    expect([...reasons].sort()).toEqual([
+    expect(reasons.toSorted()).toEqual([
       ENV_MISMATCH,
       MALFORMED,
       MISSING,

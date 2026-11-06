@@ -87,7 +87,8 @@ describe('applyIgnoreFeeds — 억제 id 제거', () => {
   it('억제 목록의 id 를 가진 항목만 제거한다', () => {
     const items = [aFeed(AAA), aFeed(BBB), aFeed(CCC)]
 
-    expect(ids(applyIgnoreFeeds(items, [aTombstone(BBB)]))).toEqual([AAA, CCC])
+    const entries = [aTombstone(BBB)]
+    expect(ids(applyIgnoreFeeds(items, entries))).toEqual([AAA, CCC])
   })
 
   it('남은 항목은 입력 객체와 동일 참조·값이다(억제=제거만, 필드 변형 0)', () => {
@@ -104,7 +105,8 @@ describe('applyIgnoreFeeds — 억제 id 제거', () => {
   it('순서를 보존한다(입력의 subsequence — 페이지네이션 직교)', () => {
     const items = [aFeed(AAA), aFeed(BBB), aFeed(CCC), aFeed(DDD), aFeed(EEE)]
 
-    expect(ids(applyIgnoreFeeds(items, [aTombstone(CCC)]))).toEqual([AAA, BBB, DDD, EEE])
+    const entries = [aTombstone(CCC)]
+    expect(ids(applyIgnoreFeeds(items, entries))).toEqual([AAA, BBB, DDD, EEE])
   })
 })
 
@@ -112,27 +114,29 @@ describe('applyIgnoreFeeds — edge', () => {
   it('빈 억제 목록은 전량을 통과시킨다(무영향)', () => {
     const items = [aFeed(AAA), aFeed(BBB)]
 
-    expect(ids(applyIgnoreFeeds(items, []))).toEqual([AAA, BBB])
+    const result = applyIgnoreFeeds(items, [])
+    expect(ids(result)).toEqual([AAA, BBB])
   })
 
   it('존재하지 않는 id 억제는 no-op 이다(어느 항목과도 불일치)', () => {
     const items = [aFeed(AAA), aFeed(BBB)]
 
-    expect(ids(applyIgnoreFeeds(items, [aTombstone(MISSING)]))).toEqual([AAA, BBB])
+    const entries = [aTombstone(MISSING)]
+    expect(ids(applyIgnoreFeeds(items, entries))).toEqual([AAA, BBB])
   })
 
   it('중복 id 억제는 무해하다(Set)', () => {
     const items = [aFeed(AAA), aFeed(BBB), aFeed(CCC)]
 
-    expect(ids(applyIgnoreFeeds(items, [aTombstone(BBB), aTombstone(BBB)]))).toEqual([AAA, CCC])
+    const entries = [aTombstone(BBB), aTombstone(BBB)]
+    expect(ids(applyIgnoreFeeds(items, entries))).toEqual([AAA, CCC])
   })
 
   it('빈 목록과 채운 목록은 결과가 다르다(no-op 하드코딩 대조군 — 필터가 실제로 작동)', () => {
     const items = [aFeed(AAA), aFeed(BBB)]
 
-    expect(ids(applyIgnoreFeeds(items, []))).not.toEqual(
-      ids(applyIgnoreFeeds(items, [aTombstone(AAA)])),
-    )
+    const entries = [aTombstone(AAA)]
+    expect(ids(applyIgnoreFeeds(items, []))).not.toEqual(ids(applyIgnoreFeeds(items, entries)))
   })
 })
 
@@ -152,7 +156,8 @@ describe('applyIgnoreFeeds — 순수성 / 직교', () => {
   it('ignore 후 slice 가 slice-after-ignore 와 정합한다(ignore ⟂ pagination)', () => {
     const items = [aFeed(AAA), aFeed(BBB), aFeed(CCC), aFeed(DDD), aFeed(EEE)]
 
-    expect(ids(applyIgnoreFeeds(items, [aTombstone(CCC)]).slice(0, 2))).toEqual([AAA, BBB])
+    const filtered = applyIgnoreFeeds(items, [aTombstone(CCC)])
+    expect(ids(filtered.slice(0, 2))).toEqual([AAA, BBB])
   })
 })
 
@@ -185,6 +190,7 @@ describe('reportIgnoreHygiene — stale 관측(GC 아님)', () => {
     reportIgnoreHygiene(entries, new Set()) // AAA 는 stale 로 보고되지만…
 
     // …같은 entries 로 필터하면 여전히 AAA 를 제거한다(hygiene 이 entries 를 비우지 않았다).
-    expect(ids(applyIgnoreFeeds([aFeed(AAA), aFeed(BBB)], entries))).toEqual([BBB])
+    const items = [aFeed(AAA), aFeed(BBB)]
+    expect(ids(applyIgnoreFeeds(items, entries))).toEqual([BBB])
   })
 })

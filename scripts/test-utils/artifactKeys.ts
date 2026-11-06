@@ -110,22 +110,27 @@ export function runPackageScript(
  * 는 경로 안의 홑따옴표를 `'\''`(닫고 · **따옴표 밖에서** 이스케이프된 따옴표 · 다시 열기)로 내보내는데,
  * 밖의 이스케이프를 빼먹으면 그 자리에서 따옴표 상태가 반대로 뒤집혀 뒤따르는 `&&` 를 자르지 못한다.
  */
+function quotedStepChar(command: string, index: number, quote: string) {
+  const char = command[index] ?? ''
+  if (char === '\\' && quote === '"') {
+    return { text: char + (command[index + 1] ?? ''), width: 2, quote }
+  }
+  return { text: char, width: 1, quote: char === quote ? null : quote }
+}
+
 function splitStepsOutsideQuotes(command: string) {
   const steps = []
   let current = ''
   let quote: string | null = null
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index] ?? ''
     if (quote) {
-      current += char
-      if (char === '\\' && quote === '"') {
-        current += command[index + 1] ?? ''
-        index += 1
-        continue
-      }
-      if (char === quote) quote = null
+      const part = quotedStepChar(command, index, quote)
+      current += part.text
+      index += part.width - 1
+      quote = part.quote
       continue
     }
+    const char = command[index] ?? ''
     if (char === '\\') {
       current += char + (command[index + 1] ?? '')
       index += 1
@@ -161,7 +166,8 @@ function retargetVault(rawCommand: string, vault: string) {
 
 /** POSIX 셸 단일 인용 — tmp 경로에 공백이 섞여도 스텝 경계가 깨지지 않게 한다. */
 function quote(value: unknown) {
-  return `'${String(value).replaceAll("'", `'\\''`)}'`
+  const escaped = String(value).replaceAll("'", "'\\''")
+  return `'${escaped}'`
 }
 
 /** `package.json` 의 scripts 객체를 그대로 돌려준다(판정하지 않는다). */

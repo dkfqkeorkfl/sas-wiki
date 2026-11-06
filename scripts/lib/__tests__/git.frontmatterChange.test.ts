@@ -25,13 +25,24 @@ const ID_LINE = /^id\s*:([\s\S]*)$/u
 const TITLE_LINE = /^title\s*:([\s\S]*)$/u
 const HBM = 'wiki/tech/HBM.md'
 
-const read = (vault: string, rel = HBM) => readFileSync(path.join(vault, rel), 'utf8')
+const read = (vault: string) => readFileSync(path.join(vault, HBM), 'utf8')
 /** 인덱스(stage 0)의 내용 그대로. 테스트 헬퍼 `git` 은 출력을 trim 하므로 쓰지 않는다. */
-const staged = (vault: string, rel: string) =>
-  execFileSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8' })
+const staged = (vault: string) =>
+  execFileSync('git', ['show', `:${HBM}`], { cwd: vault, encoding: 'utf8' })
 
-function change(vault: string, rel = HBM, contents = read(vault, rel), pattern = ID_LINE) {
-  return readFrontmatterFieldChange(makeGitRunner(vault), rel, { contents, pattern })
+function change(vault: string, contents = read(vault), pattern = ID_LINE) {
+  return readFrontmatterFieldChange(makeGitRunner(vault), HBM, { contents, pattern })
+}
+
+const failing = (args: readonly string[]) => {
+  if (args.includes('ls-tree')) return `100644 blob abc\t${HBM}\0`
+  if (args.includes('blame')) {
+    throw Object.assign(new Error('Command failed: git blame'), {
+      status: 128,
+      stderr: 'fatal: bad object deadbeef\n',
+    })
+  }
+  return ''
 }
 
 /** 첫 커밋을 문서와 무관한 파일로 만든다 — 문서가 root 커밋이 아닌 일반 커밋에서 생기게 한다. */
@@ -104,7 +115,10 @@ describe('readFrontmatterFieldChange — 커밋된 이력', () => {
     try {
       writeDoc(vault, 'tech/HBM', { id: X, title: 'HBM' })
       commit(vault, 'chore: HBM 생성')
-      writeFileSync(path.join(vault, HBM), read(vault).replace(`id: "${X}"`, `id: '${X}'`))
+      writeFileSync(
+        path.join(vault, HBM),
+        read(vault).replace(`id: "${X}"`, () => `id: '${X}'`),
+      )
       commit(vault, 'chore: 따옴표만 변경')
 
       expect(change(vault)).toEqual([X, X])
@@ -119,7 +133,10 @@ describe('readFrontmatterFieldChange — 커밋된 이력', () => {
       writeDoc(vault, 'tech/옛"이름📄', { id: X, title: 'HBM' })
       commit(vault, 'chore: 옛 이름으로 생성')
       git(vault, ['mv', 'wiki/tech/옛"이름📄.md', HBM])
-      writeFileSync(path.join(vault, HBM), read(vault).replace(X, Y))
+      writeFileSync(
+        path.join(vault, HBM),
+        read(vault).replace(X, () => Y),
+      )
       commit(vault, 'chore: 이름 변경과 id 변경')
 
       expect(change(vault)).toEqual([X, Y])
@@ -169,7 +186,7 @@ describe('readFrontmatterFieldChange — 커밋된 이력', () => {
       writeDoc(vault, 'tech/HBM', { id: X, title: '고대역폭 메모리' })
       commit(vault, 'chore: 제목 변경')
 
-      expect(change(vault, HBM, read(vault), TITLE_LINE)).toEqual(['HBM', '고대역폭 메모리'])
+      expect(change(vault, read(vault), TITLE_LINE)).toEqual(['HBM', '고대역폭 메모리'])
     } finally {
       cleanup(vault)
     }
@@ -185,7 +202,7 @@ describe('readFrontmatterFieldChange — 줄은 그대로인데 실제 id 가 �
       const file = writeDoc(vault, 'tech/HBM', { title: 'HBM' })
       writeFileSync(
         file,
-        readFileSync(file, 'utf8').replace('---\n', `---\nid: '${Y}'\nid: '${X}'\n`),
+        readFileSync(file, 'utf8').replace('---\n', () => `---\nid: '${Y}'\nid: '${X}'\n`),
       )
       commit(vault, 'chore: id 줄이 둘인 문서') // 실제 id = X(뒤의 줄이 이긴다)
       writeFileSync(file, readFileSync(file, 'utf8').replace(`id: '${X}'\n`, ''))
@@ -286,10 +303,13 @@ describe('readFrontmatterFieldChange — 아직 커밋하지 않은 내용', () 
       writeDoc(vault, 'tech/옛이름', { id: X, title: 'HBM' })
       commit(vault, 'chore: 옛 이름으로 생성')
       git(vault, ['mv', 'wiki/tech/옛이름.md', HBM])
-      writeFileSync(path.join(vault, HBM), read(vault).replace(X, Y))
+      writeFileSync(
+        path.join(vault, HBM),
+        read(vault).replace(X, () => Y),
+      )
       git(vault, ['add', '-A'])
 
-      expect(change(vault, HBM, staged(vault, HBM))).toEqual([X, Y])
+      expect(change(vault, staged(vault))).toEqual([X, Y])
     } finally {
       cleanup(vault)
     }
@@ -309,7 +329,7 @@ describe('readFrontmatterFieldChange — 스테이징한 이동에서 id 줄이 
 
       expect(
         readFrontmatterFieldChange(makeGitRunner(vault), HBM, {
-          contents: staged(vault, HBM),
+          contents: staged(vault),
           headPath: 'wiki/tech/옛이름.md',
           pattern: ID_LINE,
         }),
@@ -361,16 +381,6 @@ describe('readFrontmatterFieldChange — 이력이 없음을 오류 문구가 �
 describe('readFrontmatterFieldChange — 실패를 삼키지 않는다', () => {
   it('이력이 있는 경로에서 blame 이 실패하면 던진다', () => {
     // "이력 없음" 으로 삼키면 조회 실패가 "처음 등록" 으로 둔갑해 변경 판별이 조용히 꺼진다.
-    const failing = (args: readonly string[]) => {
-      if (args.includes('ls-tree')) return `100644 blob abc\t${HBM}\0`
-      if (args.includes('blame')) {
-        throw Object.assign(new Error('Command failed: git blame'), {
-          status: 128,
-          stderr: 'fatal: bad object deadbeef\n',
-        })
-      }
-      return ''
-    }
     const contents = `---\ntitle: HBM\nid: '${X}'\n---\n`
 
     expect(() => readFrontmatterFieldChange(failing, HBM, { contents, pattern: ID_LINE })).toThrow(

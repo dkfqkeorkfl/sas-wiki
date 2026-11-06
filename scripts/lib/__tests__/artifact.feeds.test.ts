@@ -36,19 +36,19 @@ import type { Env } from '../cliEnv.ts'
 
 const artifactModule = await import('../artifact.ts')
 
-function feedsArtifactPath(vaultDir: string, env: Env) {
+function feedsArtifactPath(env: Env) {
   if (typeof artifactModule.feedsArtifactPath !== 'function') {
     throw new TypeError('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
   }
-  return artifactModule.feedsArtifactPath(vaultDir, env)
+  return artifactModule.feedsArtifactPath('/v', env)
 }
 
 const posix = (value: string) => value.split(path.sep).join('/')
 
 describe('feeds 아티팩트 경로 — summary 와 다른 슬롯 (FA1 · 🔴RED 함수 부재)', () => {
   it('FA1: env 별로 갈리고 `cache/` 하위이며 **summary 아티팩트와 다른 파일**이다', () => {
-    const dev = feedsArtifactPath('/v', 'dev')
-    const prod = feedsArtifactPath('/v', 'prod')
+    const dev = feedsArtifactPath('dev')
+    const prod = feedsArtifactPath('prod')
 
     expect(dev).not.toBe(prod)
     expect(posix(dev)).toContain('/cache/')
@@ -73,11 +73,11 @@ describe('feeds 아티팩트 경로 — summary 와 다른 슬롯 (FA1 · 🔴RE
     //   함수를 직접 겨냥하므로 방어가 없으면 조용히 통과한다 — 그래서 방어(artifact.mjs:33)가 이
     //   테스트보다 **먼저** 같은 커밋에 있어야 한다(페어4).
     // @ts-expect-error 열거값 밖의 경로 입력으로 탈출 방어를 확인한다
-    expect(() => feedsArtifactPath('/v', '../../../../../../etc/passwd')).toThrow()
+    expect(() => feedsArtifactPath('../../../../../../etc/passwd')).toThrow()
   })
 
   it('FA1c: 평범한 env 값은 여전히 정상 경로를 낸다 (회귀 방지 — 과잉 거부가 아니다)', () => {
-    expect(posix(feedsArtifactPath('/v', 'dev'))).toBe('/v/cache/feeds.dev.json')
-    expect(posix(feedsArtifactPath('/v', 'prod'))).toBe('/v/cache/feeds.prod.json')
+    expect(posix(feedsArtifactPath('dev'))).toBe('/v/cache/feeds.dev.json')
+    expect(posix(feedsArtifactPath('prod'))).toBe('/v/cache/feeds.prod.json')
   })
 })

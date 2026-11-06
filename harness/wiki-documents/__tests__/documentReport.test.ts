@@ -124,7 +124,7 @@ describe('문서 집행 보고와 실패 관측', () => {
         expect(observed.write.error).toBeTruthy()
         expect(detail).toContain(observed.write.error)
         expect(observed.payload.summary.excluded).toBe(duplicate ? 2 : 0)
-        if (duplicate) expect(detail).toContain('DUPLICATE_ID')
+        expect(detail).toContain(duplicate ? 'DUPLICATE_ID' : observed.write.error)
       } finally {
         cleanup(vault, out)
       }
@@ -154,10 +154,11 @@ describe('문서 집행 보고와 실패 관측', () => {
       )
       expect(saved).toEqual(observed)
       assertObjectArray(saved.excluded)
-      expect(saved.excluded.map((entry) => entry.path).toSorted()).toEqual([
-        'wiki/concept/문서.md',
-        'wiki/concept/복사.md',
-      ])
+      expect(
+        saved.excluded
+          .map((entry) => entry.path)
+          .toSorted((a, b) => (String(a) < String(b) ? -1 : Number(String(a) > String(b)))),
+      ).toEqual(['wiki/concept/문서.md', 'wiki/concept/복사.md'])
       expect(validateItem(saved, schema)).toEqual([])
     } finally {
       cleanup(vault, reportDir)

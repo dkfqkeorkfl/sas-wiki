@@ -68,7 +68,9 @@ const DEFAULT_FEED_LIMIT = 50
  * `ts` 필드 — import 하지 않고 이 파일 안에 리터럴로 둔다(규범 A · 이 파일 자신이 이미 그렇게
  * 설계돼 있다 — `writeDoc` 의 `wikiRoot` 리터럴 기본값과 같은 원칙).
  */
-const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/u
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u
+
+const ABSENT_CURSOR_VALUES = new Set<unknown>([undefined, null, ''])
 
 export function walkFeeds(
   vault: string,
@@ -93,7 +95,7 @@ export function walkFeeds(
  */
 function resolveLimit(limit: number | null | undefined) {
   if (limit === undefined || limit === null) return DEFAULT_FEED_LIMIT
-  if (!Number.isInteger(limit) || limit <= 0) {
+  if (!Number.isFinite(limit) || Math.trunc(limit) !== limit || limit <= 0) {
     throw new Error(`pageFeeds limit 은 양의 정수여야 한다: ${JSON.stringify(limit)}`)
   }
   return limit
@@ -110,7 +112,7 @@ export function pageFeeds<T extends Pick<FeedItem, 'id' | 'ts'>>(
   return {
     items: paged.slice(0, resolvedLimit),
     nextCursor:
-      paged.length > resolvedLimit && last !== undefined ? { feedId: last.id, ts: last.ts } : null,
+      last !== undefined && paged.length > resolvedLimit ? { feedId: last.id, ts: last.ts } : null,
   }
 }
 
@@ -162,21 +164,23 @@ function parseBoundary(value: unknown, name: string) {
  * 밖(`git-walk.mjs`)이 낸 값이고, 이 파일의 책임은 페이지 경계지 id 형식 검증이 아니다).
  */
 function normalizeCursor(after: unknown): Pick<FeedItem, 'id' | 'ts'> | null {
-  if (after === undefined || after === null || after === '') return null
-  if (typeof after === 'string') {
-    const parsed: unknown = JSON.parse(after)
-    return normalizeCursor(parsed)
+  let value = after
+  while (typeof value === 'string' && value !== '') {
+    const parsed: unknown = JSON.parse(value)
+    value = parsed
   }
-  const id = isObjectRecord(after) ? (after.feedId ?? after.id) : undefined
-  if (
-    !isObjectRecord(after) ||
-    typeof after.ts !== 'string' ||
-    !ISO_DATETIME_RE.test(after.ts) ||
-    typeof id !== 'string'
-  ) {
-    throw new Error(`after 커서는 ISO 8601 ts 와 feedId 를 담아야 한다: ${JSON.stringify(after)}`)
+  if (ABSENT_CURSOR_VALUES.has(value)) return null
+  const cursor = value
+  const id = isObjectRecord(cursor) ? (cursor.feedId ?? cursor.id) : undefined
+  const validTimestamp = hasValidTimestamp(cursor)
+  if (!validTimestamp || typeof id !== 'string') {
+    throw new Error(`after 커서는 ISO 8601 ts 와 feedId 를 담아야 한다: ${JSON.stringify(cursor)}`)
   }
-  return { id, ts: after.ts }
+  return { id, ts: cursor.ts }
+}
+
+function hasValidTimestamp(value: unknown): value is Record<string, unknown> & { ts: string } {
+  return isObjectRecord(value) && typeof value.ts === 'string' && ISO_DATETIME_RE.test(value.ts)
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {

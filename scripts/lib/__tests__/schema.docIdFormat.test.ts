@@ -35,9 +35,8 @@ const feedsSchema = load('feeds.schema.json')
 const bodySchema = load('body.schema.json')
 
 function load(name: string) {
-  return readSchemaObject(
-    loadSchema(fileURLToPath(new URL(`../../schema/${name}`, import.meta.url))),
-  )
+  const schemaPath = fileURLToPath(new URL(`../../schema/${name}`, import.meta.url))
+  return readSchemaObject(loadSchema(schemaPath))
 }
 
 function readSchemaObject(schema: JsonSchemaValue | undefined) {

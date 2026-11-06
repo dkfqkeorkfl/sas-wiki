@@ -27,7 +27,8 @@ const CREATED = '2026-01-01T00:00:00Z'
 const UPDATED = '2026-01-09T00:00:00Z'
 
 /** `git log --follow --name-status --format=%H%x09%aI` 실제 출력(최신순: M 그리고 A). */
-function aLog(sha: string, file: string) {
+function aLog(file: string) {
+  const sha = GIT_HASH
   return [`${sha}\t${UPDATED}`, '', `M\t${file}`, `${sha}\t${CREATED}`, '', `A\t${file}`].join('\n')
 }
 
@@ -61,7 +62,7 @@ function aParsedDoc(relPath: string, frontmatterPatch: Frontmatter = {}) {
 
 describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파생', () => {
   it('docs[0].id 가 frontmatter UUIDv7 이다(git 해시 slice 아님)', () => {
-    const runner = makeRunner({ 'tech/HBM': aLog(GIT_HASH, 'wiki/tech/HBM.md') })
+    const runner = makeRunner({ 'tech/HBM': aLog('wiki/tech/HBM.md') })
 
     const { docs } = deriveForTest([aParsedDoc('tech/HBM', { id: UUIDV7_A })], runner)
 
@@ -71,7 +72,7 @@ describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파�
   })
 
   it('created·updated 는 여전히 fakeGit dates 에서 온다(이력 메타는 파생 유지)', () => {
-    const runner = makeRunner({ 'tech/HBM': aLog(GIT_HASH, 'wiki/tech/HBM.md') })
+    const runner = makeRunner({ 'tech/HBM': aLog('wiki/tech/HBM.md') })
 
     const { docs } = deriveForTest([aParsedDoc('tech/HBM', { id: UUIDV7_A })], runner)
 
@@ -82,7 +83,7 @@ describe('R2 derive — id 는 frontmatter UUIDv7, created/updated 는 git 파�
   })
 
   it('disable 스텁도 frontmatter UUIDv7 id 를 그대로 싣는다', () => {
-    const runner = makeRunner({ 'legacy/폐문서': aLog(GIT_HASH, 'wiki/legacy/폐문서.md') })
+    const runner = makeRunner({ 'legacy/폐문서': aLog('wiki/legacy/폐문서.md') })
 
     const { docs } = deriveForTest(
       [aParsedDoc('legacy/폐문서', { id: UUIDV7_A, status: 'disable', title: '폐문서' })],

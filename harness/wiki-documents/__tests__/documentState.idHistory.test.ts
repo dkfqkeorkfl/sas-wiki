@@ -136,7 +136,7 @@ describe('불변 게이트 기준 = id 줄을 마지막으로 바꾼 커밋의 �
       commit(vault, 'chore: HBM 문서 생성')
       writeFileSync(
         file,
-        readFileSync(file, 'utf8').replace(`id: "${UUIDV7_A}"`, `id: '${UUIDV7_A}'`),
+        readFileSync(file, 'utf8').replace(`id: "${UUIDV7_A}"`, () => `id: '${UUIDV7_A}'`),
       )
       commit(vault, 'chore: 따옴표만 변경')
 

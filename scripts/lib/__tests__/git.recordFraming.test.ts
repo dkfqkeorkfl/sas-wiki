@@ -66,12 +66,15 @@ interface ModuleLoadState {
   __loadError: string
 }
 
-const gitModule = await import('../git.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
-const walkModule = await import('../gitWalk.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+async function loadModule<Module>(load: () => Promise<Module>) {
+  try {
+    return await load()
+  } catch (error) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const gitModule = await loadModule(() => import('../git.ts'))
+const walkModule = await loadModule(() => import('../gitWalk.ts'))
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
 function seam<Module extends object, Name extends keyof Module & string>(

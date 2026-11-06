@@ -28,14 +28,21 @@ function isErrnoError(error: unknown): error is Error & { code?: unknown } {
   return error instanceof Error
 }
 
-const loaded = await import('../atomic.ts').catch((error: unknown) => ({
-  // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
-  //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
-  //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
-  //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
-  __loadError: error instanceof Error ? error.message : String(error),
-  __notImplemented: isErrnoError(error) && error.code === 'ERR_MODULE_NOT_FOUND',
-}))
+async function loadAtomic() {
+  try {
+    return await import('../atomic.ts')
+  } catch (error) {
+    return {
+      // ★ collection error 회피(§ 상단 주석)를 위해 여전히 **넓게** 잡는다 — 그러나 "아직 없다" 라는
+      //   진단은 실제로 모듈 해석이 실패한 경우(`ERR_MODULE_NOT_FOUND`)로 좁힌다. 그 외 원인(문법
+      //   오류·import 하는 다른 모듈의 런타임 버그 등)까지 "미구현" 으로 오도하면 실제 버그가 "아직 코딩
+      //   안 함" 처럼 읽혀 원인 추적이 늦어진다 — 원문(`error.message`)은 두 경우 모두 그대로 싣는다.
+      __loadError: error instanceof Error ? error.message : String(error),
+      __notImplemented: isErrnoError(error) && error.code === 'ERR_MODULE_NOT_FOUND',
+    }
+  }
+}
+const loaded = await loadAtomic()
 
 function moduleOr<K extends 'writeFileAtomic' | 'classifyFsError'>(name: K) {
   if ('__loadError' in loaded) {

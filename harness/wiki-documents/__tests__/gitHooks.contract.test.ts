@@ -28,7 +28,7 @@ describe('git 훅 연결', () => {
     const commands = commandsOf('pre-push')
     expect(commands).toContain('pnpm run test || {')
     expect(commands.join('\n')).toContain('exit 1')
-    expect(commands.filter((line) => /^(pnpm|node) /.test(line))).toEqual(['pnpm run test || {'])
+    expect(commands.filter((line) => /^(?:pnpm|node) /.test(line))).toEqual(['pnpm run test || {'])
   })
   it('uuid는 훅 전용 개발 의존성이다', () => {
     expect(pkg.devDependencies).toHaveProperty('uuid')
@@ -72,7 +72,7 @@ describe('실제 pre-push의 순서와 실패 차단', () => {
       expect(result.status === 0, result.stderr).toBe(testExit === 0)
       expect(readFileSync(traceFile, 'utf8').trim().split('\n')).toEqual(['run test', foreign])
       expect(readFileSync(path.join(gitDir, 'config'), 'utf8')).toBe(originalConfig)
-      if (testExit !== 0) expect(result.stderr).toContain('test가 실패')
+      expect(result.stderr).toContain(testExit === 0 ? '' : 'test가 실패')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

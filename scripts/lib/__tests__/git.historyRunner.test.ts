@@ -21,6 +21,16 @@ function isErrnoError(error: unknown): error is GitFailure {
   return typeof error === 'object' && error !== null
 }
 
+function killTimedOutGit(result: SpawnSyncReturns<string> | undefined, pidFile: string) {
+  if (!isErrnoError(result?.error) || result.error.code !== 'ETIMEDOUT' || !existsSync(pidFile))
+    return
+  try {
+    process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+  } catch (error: unknown) {
+    if (!isErrnoError(error) || error.code !== 'ESRCH') throw error
+  }
+}
+
 describe('한 실행의 Git 조회 공유', () => {
   it('같은 질의는 성공 결과를 공유하고 인자를 그대로 전달한다', () => {
     const real = vi.fn(() => 'result')
@@ -35,8 +45,8 @@ describe('한 실행의 Git 조회 공유', () => {
   it('stdin·encoding·명령이 다르면 별도로 조회한다', () => {
     const real = vi.fn<FixtureGitRunner>((_args, options) => {
       const input = options?.input
-      const encoding = options?.encoding
       if (typeof input !== 'string') throw new TypeError('이 Git 목은 문자열 입력을 받습니다')
+      const encoding = options?.encoding
       return `${input}:${String(encoding)}`
     })
     const run = memoizeGitRunner(forwardFixtureRunner(real))
@@ -109,13 +119,7 @@ describe('Git 자식의 유한 종료', () => {
         status: null,
       })
     } finally {
-      if (isErrnoError(result?.error) && result.error.code === 'ETIMEDOUT' && existsSync(pidFile)) {
-        try {
-          process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
-        } catch (error: unknown) {
-          if (!isErrnoError(error) || error.code !== 'ESRCH') throw error
-        }
-      }
+      killTimedOutGit(result, pidFile)
       rmSync(dir, { recursive: true, force: true })
     }
   })

@@ -89,7 +89,7 @@ export function runCliWithLoadLog(
   options: CliRunOptions = {},
 ): CliObservation {
   const { cwd, env: extraEnv = {}, timeoutMs = 120_000, vault } = options
-  const collidingKeys = FORCED_ENV_KEYS.filter((key) => key in extraEnv)
+  const collidingKeys = FORCED_ENV_KEYS.filter((key) => Reflect.has(extraEnv, key))
   if (collidingKeys.length > 0) {
     throw new Error(
       `runCliWithLoadLog: extraEnv 가 강제 변수를 덮으려 한다(${collidingKeys.join(', ')}) — ` +
@@ -156,9 +156,10 @@ function readCoverageUrls(coverageDir: string) {
       continue
     }
     assertCoverageDocument(parsed)
-    for (const record of parsed.result ?? []) {
+    const records = parsed.result ?? []
+    for (const record of records) {
       if (typeof record.url === 'string') urls.add(record.url)
     }
   }
-  return [...urls].sort()
+  return [...urls].toSorted()
 }

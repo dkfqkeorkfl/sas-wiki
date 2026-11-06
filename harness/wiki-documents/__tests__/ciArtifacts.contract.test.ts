@@ -56,7 +56,7 @@ function assertArtifactPair(payloads: ArtifactPair): asserts payloads is Artifac
   }
 }
 
-function runPair(change: (payloads: ArtifactPair) => void = () => {}, expectedSha = sha) {
+function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
   const script = verificationScript()
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
@@ -71,7 +71,7 @@ function runPair(change: (payloads: ArtifactPair) => void = () => {}, expectedSh
       summary: { ...envelope, docs: [], tags: {}, tree: [] },
       feeds: { ...envelope, items: [], nextCursor: null },
     }
-    change(payloads)
+    change?.(payloads)
     for (const [name, payload] of Object.entries(payloads)) {
       if (payload === undefined) continue
       writeFileSync(

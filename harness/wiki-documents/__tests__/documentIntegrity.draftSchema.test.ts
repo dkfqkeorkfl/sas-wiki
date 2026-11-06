@@ -26,7 +26,8 @@ interface SeedDocument extends WikiDocOptions {
 let idSeq = 0
 
 function nextValidId() {
-  return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
+  idSeq += 1
+  return `0192f0d0-0000-7000-8000-${idSeq.toString(16).padStart(12, '0')}`
 }
 
 /**

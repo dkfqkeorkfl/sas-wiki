@@ -79,7 +79,7 @@ export function readVaultFacts(repoDir: string, { rootSha }: VaultFactsOptions =
     /** HEAD 문서의 frontmatter 최소 파싱 */
     docs: mdFiles.map((relPath) => readDoc(repoDir, relPath)),
     /** 알려진 루트 커밋이 실재하는가(= 히스토리 절단 없음) */
-    hasRootCommit: gitOk(repoDir, ['cat-file', '-e', `${rootSha}^{commit}`]),
+    hasRootCommit: gitOk(repoDir, ['cat-file', '-e', rootSha + '^{commit}']),
     /** `rev-parse --is-shallow-repository` 원문('true' | 'false') */
     isShallow: git(repoDir, ['rev-parse', '--is-shallow-repository']),
     /** HEAD 의 wiki/**\/*.md (repo 상대 posix 경로, 정렬됨) */
@@ -123,11 +123,12 @@ function parseFrontmatter(content: string) {
   const out: Record<string, string> = {}
   for (const line of lines.slice(1)) {
     if (line.trim() === '---') break
-    const matched = /^([A-Z][\w-]*):\s*(.*)$/i.exec(line)
-    if (matched) {
-      const [, key = '', value = ''] = matched
-      out[key] = value.trim()
-    }
+    const matched = /^([A-Z][\w-]*):/i.exec(line)
+    if (matched === null) continue
+    const [prefix, key = ''] = matched
+    const valueMatch = /^(.*)$/.exec(line.slice(prefix.length).trimStart())
+    if (valueMatch === null) continue
+    out[key] = (valueMatch[1] ?? '').trim()
   }
   return out
 }
@@ -175,8 +176,8 @@ function unquoteGitPath(field: string | undefined) {
       continue
     }
     const next = inner[index + 1]
-    if (next !== undefined && next in NAMED_ESCAPES) {
-      const { [next]: byte = 0 } = NAMED_ESCAPES
+    if (next !== undefined && Reflect.has(NAMED_ESCAPES, next)) {
+      const byte = NAMED_ESCAPES[next] ?? 0
       bytes.push(byte)
       index += 1
       continue
@@ -215,7 +216,7 @@ function readCommits(repoDir: string) {
   return raw
     .split(RECORD)
     .filter((record) => record.trim() !== '')
-    .map(parseCommitRecord)
+    .map((record) => parseCommitRecord(record))
 }
 
 function readDoc(repoDir: string, relPath: string) {

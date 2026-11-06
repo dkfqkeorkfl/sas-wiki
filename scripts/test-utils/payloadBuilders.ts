@@ -124,7 +124,7 @@ export function assertString(value: unknown): asserts value is string {
 }
 
 export function assertStringArray(value: unknown): asserts value is string[] {
-  if (!Array.isArray(value) || value.some((entry: unknown) => !(typeof entry === 'string'))) {
+  if (!Array.isArray(value) || value.some((entry: unknown) => typeof entry !== 'string')) {
     throw new Error('문자열 배열이 필요하다')
   }
 }
@@ -556,8 +556,8 @@ function builder<T extends object>(
     build: () => structuredClone(value),
     with: <Patch extends object>(patch: Patch) => builder({ ...value, ...patch }, extras),
   }
-  for (const [name, function_] of Object.entries<BuilderExtra<T>>(extras)) {
-    api[name] = (...args: never[]) => builder(function_(value, ...args), extras)
+  for (const [name, transform] of Object.entries<BuilderExtra<T>>(extras)) {
+    api[name] = (...args: never[]) => builder(transform(value, ...args), extras)
   }
   return api
 }

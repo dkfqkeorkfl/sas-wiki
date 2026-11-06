@@ -30,15 +30,14 @@ const DRAFT_BY_VALUES = ['folder', 'frontmatter']
  */
 export function seedSurvivalVault({ draftBy = 'folder' }: SurvivalVaultOptions = {}): string {
   if (!DRAFT_BY_VALUES.includes(draftBy)) {
-    throw new Error(
-      `seedSurvivalVault: draftBy 가 '${draftBy}' 다 — 허용값은 ${DRAFT_BY_VALUES.map((v) => `'${v}'`).join(' 또는 ')} 뿐이다.`,
-    )
+    const allowed = DRAFT_BY_VALUES.map((value) => "'" + value + "'").join(' 또는 ')
+    throw new Error(`seedSurvivalVault: draftBy 가 '${draftBy}' 다 — 허용값은 ${allowed} 뿐이다.`)
   }
   const vault = initVault()
   writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
   const draftRel = draftBy === 'folder' ? 'dev/실험' : 'lab/실험'
   if (draftBy === 'folder') writeDoc(vault, draftRel, { id: ID_B, wikiRoot: 'wiki' })
-  else writeDraftDoc(vault, draftRel, ID_B)
+  else writeDraftDoc(vault, draftRel)
   writeDoc(vault, 'concept/폐기', { id: ID_C, wikiRoot: 'wiki' })
   commit(vault, 'chore: 초기 문서 3건')
 
@@ -48,7 +47,7 @@ export function seedSurvivalVault({ draftBy = 'folder' }: SurvivalVaultOptions =
   if (draftBy === 'folder') {
     writeDoc(vault, draftRel, { body: '## 정의\n\n실험 갱신.\n', id: ID_B, wikiRoot: 'wiki' })
   } else {
-    writeDraftDoc(vault, draftRel, ID_B, '## 정의\n\n실험 갱신.\n')
+    writeDraftDoc(vault, draftRel, '## 정의\n\n실험 갱신.\n')
   }
   feedCommit(vault, { date: T2, subject: '실험 소식' })
 
@@ -60,12 +59,7 @@ export function seedSurvivalVault({ draftBy = 'folder' }: SurvivalVaultOptions =
   return vault
 }
 
-function writeDraftDoc(
-  root: string,
-  rel: string,
-  id: string,
-  body = '## 정의\n\n본문 문단이다.\n',
-) {
+function writeDraftDoc(root: string, rel: string, body = '## 정의\n\n본문 문단이다.\n') {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const front = [
@@ -74,7 +68,7 @@ function writeDraftDoc(
     'type: concept',
     'status: active',
     'draft: true',
-    `id: "${id}"`,
+    `id: "${ID_B}"`,
     '---',
     '',
     body,

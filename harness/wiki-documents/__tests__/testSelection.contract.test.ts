@@ -18,14 +18,21 @@ function parseCollectedFiles(text: string, base: string) {
       assertString(file)
       return path.relative(base, file).split(path.sep).join('/')
     })
-    .sort()
+    .toSorted()
 }
 
 function testFiles(dir: string): string[] {
-  return readdirSync(path.join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
+  const files: string[] = []
+  const entries = readdirSync(path.join(repoRoot, dir), { withFileTypes: true })
+  for (const entry of entries) {
     const file = `${dir}/${entry.name}`
-    return entry.isDirectory() ? testFiles(file) : /\.test\.(?:mjs|ts)$/u.test(file) ? [file] : []
-  })
+    if (entry.isDirectory()) {
+      files.push(...testFiles(file))
+      continue
+    }
+    if (/\.test\.(?:mjs|ts)$/u.test(file)) files.push(file)
+  }
+  return files
 }
 
 function collected(name: string) {
@@ -33,6 +40,17 @@ function collected(name: string) {
   expect(result.status, result.output).toBe(0)
   return parseCollectedFiles(result.stdout, repoRoot)
 }
+
+const references = (source: string) =>
+  source
+    .matchAll(/\b(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:-]+)/gu)
+    .map((match) => {
+      const [, name = ''] = match
+      return name
+    })
+    .toArray()
+
+const isGuard = (file: string) => /\.guard(?:\.|$)/u.test(path.basename(file))
 
 describe('자동 집행과 수동 회귀의 수집 계약', () => {
   it('훅·CI·자동 명령의 간접 실행에도 수동 회귀를 연결하지 않는다', () => {
@@ -51,13 +69,6 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     )
     const pending = ['test', 'test:coverage', 'build', 'build-dev', 'prepare']
     const visited = new Set<string>()
-    const references = (source: string) =>
-      [...source.matchAll(/\b(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:-]+)/gu)].map(
-        (match) => {
-          const [, name = ''] = match
-          return name
-        },
-      )
     for (const source of automaticSources) {
       expect(source).not.toMatch(/\btest:harness\b/u)
       pending.push(...references(source))
@@ -81,9 +92,11 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     const coverage = collected('test:coverage')
     const manual = collected('test:harness')
     const documentTests = testFiles('harness/wiki-documents')
-    const isGuard = (file: string) => /\.guard(?:\.|$)/u.test(path.basename(file))
-    const expectedAutomatic = [...testFiles('scripts'), ...documentTests.filter(isGuard)].sort()
-    const expectedManual = documentTests.filter((file) => !isGuard(file)).sort()
+    const expectedAutomatic = [
+      ...testFiles('scripts'),
+      ...documentTests.filter((file) => isGuard(file)),
+    ].toSorted()
+    const expectedManual = documentTests.filter((file) => !isGuard(file)).toSorted()
 
     expect(expectedAutomatic.length).toBeGreaterThan(0)
     expect(expectedManual.length).toBeGreaterThan(0)
@@ -99,11 +112,11 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
         'scripts/__tests__/feature.contract.test.ts',
         'harness/wiki-documents/__tests__/example.guard.test.ts',
         'harness/wiki-documents/__tests__/example.guard.source-scan.test.ts',
-      ].sort()
+      ].toSorted()
       const manual = [
         'harness/wiki-documents/__tests__/example.test.ts',
         'harness/wiki-documents/__tests__/example.contract.test.ts',
-      ].sort()
+      ].toSorted()
       for (const file of [...automatic, ...manual]) {
         write(file, "import { it } from 'vitest'; it('fixture', () => {})\n")
       }

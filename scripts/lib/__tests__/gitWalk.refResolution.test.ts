@@ -40,11 +40,7 @@ const docsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs
 
 /** blob 조회 오류만 주입한다. HEAD 상태·커밋·삭제 이력은 각각 별도 입력이다. */
-function collectWithBlobFailure(
-  filePath: string,
-  failure: unknown,
-  { deleted = false, stray = false } = {},
-) {
+function collectWithBlobFailure(filePath: string, failure: unknown, { deleted = false } = {}) {
   const sha = 'a'.repeat(40)
   const runGit = (args: readonly string[]) => {
     if (args[0] === 'rev-list') {
@@ -65,7 +61,7 @@ function collectWithBlobFailure(
       headDocs: [],
       invalidDocs: [],
       invalidRefs: [],
-      strayDocPaths: new Set(stray ? [filePath] : []),
+      strayDocPaths: new Set<string>(),
     },
     runGit,
   })
@@ -112,7 +108,7 @@ describe('unresolved 진단 — stray 가 아닌 미해석 참조는 게이트�
     const filePath = 'wiki/unresolved.md'
     const failure: BlobFixtureError = new Error('Command failed: git show')
     failure.stderr = "fatal: path 'wiki/unresolved.md' does not exist in 'HEAD'"
-    const { items, stats } = collectWithBlobFailure(filePath, failure, { stray: false })
+    const { items, stats } = collectWithBlobFailure(filePath, failure)
 
     expect(items).toEqual([])
     expect(stats.prunedFeeds).toBe(1)

@@ -45,6 +45,18 @@ interface StubRunnerOptions {
 
 const rec = (h: string, d: string, s: string, b: string) => `${h}\u{0}${d}\u{0}${s}\u{0}${b}\u{0}\n`
 
+const promisorRunGit = (args: readonly string[]) =>
+  args.includes('--get-regexp') && args.includes('--type=bool')
+    ? 'remote.origin.promisor false\nremote.backup.promisor true\n'
+    : ''
+
+const fullCloneRunGit = (args: readonly string[]) => {
+  if (!args.includes('--get-regexp')) return ''
+  return args.includes('--type=bool')
+    ? 'remote.origin.promisor false\nremote.backup.promisor false\n'
+    : 'remote.backup.partialclonefilter \n'
+}
+
 /**
  * `rev-parse --is-shallow-repository` · `config --get extensions.partialClone` ·
  * `config --get remote.<name>.partialclonefilter` 에 답하는 stub. `promisorRemote` 를 주면
@@ -108,7 +120,7 @@ describe('makeGitRunner', () => {
     const source = readFileSync(GIT_SOURCE, 'utf8')
     const start = source.indexOf('export function makeGitRunner')
     const end = source.indexOf('\nexport function', start + 1)
-    const body = source.slice(start, end === -1 ? undefined : end)
+    const body = source.slice(start, end === -1 ? source.length : end)
 
     // 앵커: 함수 본문을 실제로 찾았고 여전히 execFileSync 로 git 을 부른다(부재 단언이 공허해지지 않게).
     expect(start).toBeGreaterThan(-1)
@@ -394,24 +406,14 @@ describe('checkHistoryIntegrity — shallow · partial clone 판정', () => {
   })
 
   it('false 인 remote 를 건너뛰고 뒤의 promisor 를 검출한다', () => {
-    const runGit = (args: readonly string[]) =>
-      args.includes('--get-regexp') && args.includes('--type=bool')
-        ? 'remote.origin.promisor false\nremote.backup.promisor true\n'
-        : ''
-    expect(checkHistoryIntegrity(runGit)).toEqual({
+    expect(checkHistoryIntegrity(promisorRunGit)).toEqual({
       partialFilter: 'remote.backup.promisor=true',
       shallow: false,
     })
   })
 
   it('모든 remote 의 promisor 가 false 이고 필터가 비면 full clone 이다', () => {
-    const runGit = (args: readonly string[]) => {
-      if (!args.includes('--get-regexp')) return ''
-      return args.includes('--type=bool')
-        ? 'remote.origin.promisor false\nremote.backup.promisor false\n'
-        : 'remote.backup.partialclonefilter \n'
-    }
-    expect(checkHistoryIntegrity(runGit)).toEqual({ partialFilter: '', shallow: false })
+    expect(checkHistoryIntegrity(fullCloneRunGit)).toEqual({ partialFilter: '', shallow: false })
   })
 
   it('shallow 리포를 shallow 로 판정한다', () => {

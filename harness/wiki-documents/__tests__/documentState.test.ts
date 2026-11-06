@@ -79,8 +79,13 @@ const relPathsOf = (docs: readonly Pick<JudgeDocument, 'relPath'>[]) =>
  * 문서를 읽는다. 그래서 각 질의에 답한다. `--diff-filter=D`(삭제 이력)는 빈 답을 준다 — 이 케이스가
  * 겨냥한 축은 ID_TAMPERED 하나다.
  */
+const tamperingDoc = (id: string) =>
+  `---\ntitle: 변조\ntype: concept\nstatus: active\nid: "${id}"\n---\n\n## 정의\n\n본문 문단이다.\n`
+
+const byPath = (result: Pick<JudgedDocuments<JudgeDocument>, 'excluded'>) =>
+  Object.fromEntries(result.excluded.map((entry) => [entry.path, entry.reasonCode]))
+
 function tamperingRunGit(idBeforeChange = ID_BEFORE_CHANGE) {
-  const doc = (id: string) => `---\ntitle: 변조\ntype: concept\nstatus: active\nid: "${id}"\n---\n\n## 정의\n\n본문 문단이다.\n` // prettier-ignore
   return (args: readonly string[]) => {
     if (args.includes('--diff-filter=D')) return ''
     if (args.includes('rev-parse')) return '1111111111111111111111111111111111111111\n'
@@ -97,7 +102,7 @@ function tamperingRunGit(idBeforeChange = ID_BEFORE_CHANGE) {
     }
     if (args.includes('cat-file')) {
       // 변경 커밋(1111…)에서는 지금 id, 그 부모에서는 바뀌기 전 id 다.
-      return (args.at(-1) ?? '').startsWith('1111') ? doc(ID_TAMPER) : doc(idBeforeChange)
+      return tamperingDoc((args.at(-1) ?? '').startsWith('1111') ? ID_TAMPER : idBeforeChange)
     }
     return ''
   }
@@ -263,8 +268,6 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     //   확인했다. 대표(SCHEMA_VIOLATION 을 유지할 문서) 선정이 배열 **index** 에 의존하면, 같은
     //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 DUPLICATE_PATH
     //   축에서 이미 요구한 "역순 불변" 을 이 축(무효 id 공유 + DUPLICATE_ID)에도 그대로 요구한다.
-    const byPath = (result: Pick<JudgedDocuments<JudgeDocument>, 'excluded'>) =>
-      Object.fromEntries(result.excluded.map((entry) => [entry.path, entry.reasonCode]))
 
     const forward = judge([doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))], ctx()) // prettier-ignore
     const reversed = judge([doc('concept/짝B', fm(BAD_ID)), doc('concept/무효A', fm(BAD_ID))], ctx()) // prettier-ignore
@@ -303,8 +306,10 @@ describe('judgeDocs — 비용 티어', () => {
 
 describe('judgeDocs — 경계·정렬', () => {
   it('DG13: 빈 배열 + 빈 strayPaths → { excluded: [], visible: [] } · throw 없음', () => {
-    expect(() => judge([], ctx({ strayPaths: new Set() }))).not.toThrow()
-    expect(judge([], ctx({ strayPaths: new Set() }))).toEqual({ excluded: [], visible: [] })
+    const context = ctx({ strayPaths: new Set() })
+    expect(() => judge([], context)).not.toThrow()
+    const result = judge([], ctx({ strayPaths: new Set() }))
+    expect(result).toEqual({ excluded: [], visible: [] })
   })
 
   it('DG14: 정상 1 + 오염 전종 → excluded 가 **path 오름차순**이다 (pair · 리포트 결정성)', () => {

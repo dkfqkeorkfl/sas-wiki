@@ -164,17 +164,17 @@ describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => 
   })
 })
 
-describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', () => {
-  function missingTagRunner() {
-    return vi.fn((args: readonly string[]) => {
-      if (args.includes('--stage')) return `100644 ${'a'.repeat(40)} 0\twiki/tech/HBM.md\0`
-      if (args.includes('-v')) return ''
-      if (args.includes('hash-object')) return 'b'.repeat(40)
-      if (args.includes('update-index')) return ''
-      throw new Error(`예상하지 못한 호출: ${args.join(' ')}`)
-    })
-  }
+function missingTagRunner() {
+  return vi.fn((args: readonly string[]) => {
+    if (args.includes('--stage')) return `100644 ${'a'.repeat(40)} 0\twiki/tech/HBM.md\0`
+    if (args.includes('-v')) return ''
+    if (args.includes('hash-object')) return 'b'.repeat(40)
+    if (args.includes('update-index')) return ''
+    throw new Error(`예상하지 못한 호출: ${args.join(' ')}`)
+  })
+}
 
+describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', () => {
   it('태그가 없으면 ls-files 명령과 경로를 담은 오류를 던진다', () => {
     const runGit = missingTagRunner()
     expect(() => {
@@ -312,11 +312,11 @@ describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', ()
 describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱스만 영속으로 본다', () => {
   type IndexCase = [
     label: string,
-    indexFileOf: (gitDir: string) => string | undefined,
+    indexFileOf: ((gitDir: string) => string) | undefined,
     expected: boolean,
   ]
   it.each<IndexCase>([
-    ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', () => {}, false],
+    ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', undefined, false],
     ['상대 경로 .git/index (일반 커밋)', () => '.git/index', false],
     ['절대 경로 <git-dir>/index.lock (commit -a · --include)', (gitDir) => path.join(gitDir, 'index.lock'), false], // prettier-ignore
     ['<git-dir>/next-index-*.lock (경로 지정 커밋의 임시 인덱스)', (gitDir) => path.join(gitDir, 'next-index-4242.lock'), true], // prettier-ignore
@@ -325,7 +325,7 @@ describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱�
     try {
       const gitDir = path.join(vault, '.git')
 
-      expect(isTemporaryIndex(makeGitRunner(vault), { cwd: vault, indexFile: indexFileOf(gitDir) })).toBe(expected) // prettier-ignore
+      expect(isTemporaryIndex(makeGitRunner(vault), { cwd: vault, indexFile: indexFileOf?.(gitDir) })).toBe(expected) // prettier-ignore
     } finally {
       cleanup(vault)
     }

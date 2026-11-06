@@ -24,9 +24,14 @@ import { describe, expect, it } from 'vitest'
 import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않게 지연 import 로 붙든다(tdd §7.3).
-const loaded = await import('../artifact.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+async function loadArtifact() {
+  try {
+    return await import('../artifact.ts')
+  } catch (error) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const loaded = await loadArtifact()
 
 function artifact() {
   if ('__loadError' in loaded) {
@@ -113,7 +118,10 @@ describe('SCHEMA_VERSION — 3 페이로드 공용 (AR7 · 🟢pair)', () => {
       sourceCommit: '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567',
     })
 
-    expect(Number.isInteger(summary.schemaVersion)).toBe(true)
+    expect(
+      Number.isFinite(summary.schemaVersion) &&
+        Math.trunc(summary.schemaVersion) === summary.schemaVersion,
+    ).toBe(true)
     expect([feeds.schemaVersion, body.schemaVersion]).toEqual([
       summary.schemaVersion,
       summary.schemaVersion,

@@ -91,7 +91,7 @@ function computeFenceMask(lines: readonly string[]) {
  *
  */
 function matchAtxHeading(line: string) {
-  const opening = /^ {0,3}#{1,6}(?:[ \t]+(.*))?$/.exec(line)
+  const opening = /^ {0,3}#{1,6}(?:[ \t](.*))?$/.exec(line)
   if (!opening) return null
   const raw = (opening[1] ?? '').trim()
   return raw.replace(/(?:^|[ \t])#+[ \t]*$/, '').trim()
@@ -108,7 +108,7 @@ export function extractHeadings(markdown: string): string[] {
   const fenced = computeFenceMask(lines)
   const headings = []
   for (const [index, line] of lines.entries()) {
-    if (fenced[index]) continue
+    if (fenced.at(index)) continue
     const heading = matchAtxHeading(line)
     if (heading !== null) headings.push(heading)
   }
@@ -136,7 +136,7 @@ export function extractAnchorLinks(markdown: string): string[] {
   const fenced = computeFenceMask(lines)
   const slugs: string[] = []
   for (const [index, line] of lines.entries()) {
-    if (fenced[index]) continue
+    if (fenced.at(index)) continue
     for (const match of stripInlineCode(line).matchAll(/\]\(#([^)]+)\)/g)) {
       const [, slug = ''] = match
       slugs.push(slug)
@@ -163,7 +163,7 @@ export function extractMarkerBlock(markdown: string, name: string): string[] | n
   const openIndexes = []
   const closeIndexes = []
   for (const [index, line] of lines.entries()) {
-    if (fenced[index]) continue
+    if (fenced.at(index)) continue
     if (line.includes(`<!-- contract:${name} -->`)) openIndexes.push(index)
     if (line.includes(`<!-- /contract:${name} -->`)) closeIndexes.push(index)
   }

@@ -192,16 +192,17 @@ describe('validateItem — required·properties 는 own-property 만 인정한�
   })
 })
 
+const inheritedKind = () => {
+  const value: unknown = Object.create({ kind: 'x' })
+  return value
+}
+
 describe('validateItem — `if` 조건도 own-property 만 인정한다', () => {
   // 객체는 `null` 타입을 만족하지 못한다. `if` 가 참일 때만 이 `then` 이 위반을 내므로 위반 유무가 곧
   //   조건 판정이다.
   const REJECT_OBJECT = { type: 'null' }
   const conditionMatches = (condition: JsonSchemaValue, data: unknown) =>
     validateItem(data, { allOf: [{ if: condition, then: REJECT_OBJECT }] }).length > 0
-  const inheritedKind = () => {
-    const value: unknown = Object.create({ kind: 'x' })
-    return value
-  }
 
   const REQUIRED_ONLY = { required: ['kind'] }
   const CONST_ONLY = { properties: { kind: { const: 'x' } } }
@@ -365,14 +366,21 @@ describe('validateItem — boolean과 참조 대상의 스키마 계약', () => 
     },
   ]
 
-  it.each(cases)('$name', ({ schema, expected }) => {
-    if (expected instanceof Error) {
+  it.each(cases.filter((entry) => entry.expected instanceof Error))(
+    '$name',
+    ({ schema, expected }) => {
+      if (!(expected instanceof Error)) throw new TypeError('예상 오류가 필요하다')
       expect(() => validateItem({}, schema)).toThrow(expected)
       expect(() => validateItem({}, schema)).toThrow(Error)
-    } else {
+    },
+  )
+
+  it.each(cases.filter((entry) => !(entry.expected instanceof Error)))(
+    '$name',
+    ({ schema, expected }) => {
       expect(validateItem({}, schema)).toEqual(expected)
-    }
-  })
+    },
+  )
 })
 
 describe('validateItem — 참조를 사용하는 분기도 대상 스키마를 검증한다', () => {

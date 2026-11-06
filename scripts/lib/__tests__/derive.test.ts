@@ -25,9 +25,7 @@ import type { RunGitText } from '../git.ts'
 import type { SummaryDoc } from '../payloads.ts'
 
 interface GitLogOptions {
-  created?: string | undefined
   file: string
-  updated?: string | undefined
 }
 
 const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
@@ -55,11 +53,25 @@ const AI_TAG_ID = '01930000-0000-7000-8000-000000000006'
 const KOREAN_TAG_ID = '01930000-0000-7000-8000-000000000007'
 
 /** `git log --follow --name-status --format=%H%x09%aI` 의 실제 출력(최신순). */
-function aLog(
-  sha: string,
-  { created = '2026-01-01T00:00:00Z', file, updated = '2026-01-09T00:00:00Z' }: GitLogOptions,
-) {
+function aLog(sha: string, { file }: GitLogOptions) {
+  const created = '2026-01-01T00:00:00Z'
+  const updated = '2026-01-09T00:00:00Z'
   return [`${sha}\t${updated}`, '', `M\t${file}`, `${sha}\t${created}`, '', `A\t${file}`].join('\n')
+}
+
+const median = (values: readonly number[]) => {
+  const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+  if (value === undefined) throw new Error('중앙값을 구할 값이 없습니다')
+  return value
+}
+
+const measure = (input: string) => {
+  const samples = Array.from({ length: 3 }, () => {
+    const start = performance.now()
+    excerptOf(input)
+    return performance.now() - start
+  })
+  return median(samples)
 }
 
 function aParsedDoc(patch: Partial<Parameters<typeof derive>[0][number]>) {
@@ -430,19 +442,6 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
     // 하한(MIN_BUDGET_MS)은 12K 측정치가 너무 작을 때 잡음이 비율을 흔드는 것을 막는다.
     const MIN_BUDGET_MS = 100
     const LINEAR_RATIO_LIMIT = 6
-    const median = (values: readonly number[]) => {
-      const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-      if (value === undefined) throw new Error('중앙값을 구할 값이 없습니다')
-      return value
-    }
-    const measure = (input: string) => {
-      const samples = Array.from({ length: 3 }, () => {
-        const start = performance.now()
-        excerptOf(input)
-        return performance.now() - start
-      })
-      return median(samples)
-    }
     const small = '[[a'.repeat(4000)
     const large = '[[a'.repeat(16_000)
     excerptOf(small) // 첫 호출의 모듈 초기화·JIT 비용을 측정에서 뺀다

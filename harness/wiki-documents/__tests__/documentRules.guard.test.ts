@@ -56,10 +56,8 @@ describe('실제 위키 문서', () => {
     (relativeFile, file) => {
       const parsed = snapshot.parsedDocs.find((doc) => doc.filePath === file) ?? null
       const issues = inspectDocument(relativeFile, parsed)
-      expect(
-        issues,
-        `${relativeFile}\n${issues.map((issue) => `${issue.code}: ${issue.message}`).join('\n')}`,
-      ).toEqual([])
+      const issueMessages = issues.map((issue) => `${issue.code}: ${issue.message}`).join('\n')
+      expect(issues, `${relativeFile}\n${issueMessages}`).toEqual([])
     },
   )
 
@@ -100,9 +98,10 @@ describe('실제 위키 문서', () => {
           ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
       )
       for (const entry of stats.deadlinks) {
+        const anchor = entry.anchor ? '#' + entry.anchor : ''
         console.warn(
           `[wiki] deadlink: ${relativePath(root, entry.from)}` +
-            ` -> [[${entry.target}${entry.anchor ? `#${entry.anchor}` : ''}]] (${entry.reason})`,
+            ` -> [[${entry.target}${anchor}]] (${entry.reason})`,
         )
       }
       for (const entry of stats.warnings) {

@@ -16,15 +16,12 @@ import { describe, expect, it } from 'vitest'
 import { derive } from '../derive.ts'
 import { assertActiveDoc } from '../../test-utils/payloadBuilders.ts'
 
-import type { RunGitText } from '../git.ts'
-
 interface ParsedDocPatch extends Partial<Parameters<typeof derive>[0][number]> {
   id: string
   relPath: string
 }
 
-const deriveForTest = (parsedDocs: Parameters<typeof derive>[0], runGit: RunGitText) =>
-  derive(parsedDocs, runGit, { wikiPrefix: 'wiki/' })
+const deriveForTest = () => derive(WORLD, RUNNER, { wikiPrefix: 'wiki/' })
 
 const NOTE_SHA = '1111111111110000000000000000000000001111'
 const HBM_SHA = '2222222222221111111111111111111111112222'
@@ -80,8 +77,9 @@ const RUNNER = makeRunner({
   note: aLog(NOTE_SHA, 'wiki/note.md'),
 })
 
-function bodyOf(rel: string) {
-  const { bodies } = deriveForTest(WORLD, RUNNER)
+function bodyOf() {
+  const rel = 'note'
+  const { bodies } = deriveForTest()
   const body = bodies.find((body) => body.breadcrumb.join('/') === rel)
   if (body === undefined) throw new Error(`본문을 찾지 못했습니다: ${rel}`)
   return body
@@ -89,14 +87,14 @@ function bodyOf(rel: string) {
 
 describe('derive render seam — bodies[].html 계약 보존 (회귀 앵커)', () => {
   it('존재 위키링크가 wiki-link class·data-path 를 보존한다 (실 resolver 경유)', () => {
-    const html = bodyOf('note').html
+    const html = bodyOf().html
 
     expect(html).toContain('class="wiki-link"')
     expect(html).toContain('data-path="HBM"')
   })
 
   it('bodies[].html heading id 가 headings(TOC) 앵커와 일치한다 (lockstep, 실 seam)', () => {
-    const body = bodyOf('note')
+    const body = bodyOf()
 
     for (const { anchor } of body.headings) {
       expect(body.html).toContain(`id="${anchor}"`)
@@ -104,10 +102,10 @@ describe('derive render seam — bodies[].html 계약 보존 (회귀 앵커)', (
   })
 
   it('headings(TOC)·excerpt 파생물이 렌더 교체와 무관하게 유지된다 (회귀 0)', () => {
-    const { bodies, docs } = deriveForTest(WORLD, RUNNER)
+    const { bodies, docs } = deriveForTest()
     const body = bodies.find((b) => b.breadcrumb.join('/') === 'note')
-    const doc = docs.find((d) => d.breadcrumb.join('/') === 'note')
     if (body === undefined) throw new Error('본문을 찾지 못했습니다: note')
+    const doc = docs.find((d) => d.breadcrumb.join('/') === 'note')
     assertActiveDoc(doc)
 
     expect(body.headings.map((heading) => heading.anchor)).toEqual(['개요'])
@@ -117,7 +115,7 @@ describe('derive render seam — bodies[].html 계약 보존 (회귀 앵커)', (
 
 describe('derive render seam — footnote 렌더 드롭 + 추출 존치 (§2 이중 단언)', () => {
   it('footnote 는 렌더에서 드롭되고(<sup> 없음) sources 추출은 존치한다', () => {
-    const body = bodyOf('note')
+    const body = bodyOf()
 
     expect(body.html).not.toContain('<sup') // 렌더 드롭(RED — 현 렌더러는 <sup> 생성)
     // ★ 부재만 확인하면(`<sup>` 없음) 그 자리에 `<sup>` 가 아닌 **다른 형태**로 결함이 새도(예: 마커

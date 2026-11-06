@@ -57,7 +57,6 @@ interface CursorFixtureError extends Error {
 
 interface WalkObservationOptions {
   count: number
-  feedCount: number
 }
 
 interface TextCliResult extends FeedsCliResult {
@@ -108,10 +107,14 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-const cursorModule = await import('../feedCursor.ts').then(
-  (module) => module,
-  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
-)
+async function loadCursorModule() {
+  try {
+    return await import('../feedCursor.ts')
+  } catch (error) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const cursorModule = await loadCursorModule()
 
 /** 규범 C10 — seam 부재를 **케이스 실패**로 만든다(파일 통째 collection error 금지). */
 function seam() {
@@ -384,8 +387,8 @@ function expectHealthyCliRun(run: CliObservation) {
 }
 
 /** 워크 argv 관측 1회 — tmp vault 를 시딩해 조회 CLI 를 띄운다. */
-function observeWalk({ count, feedCount }: WalkObservationOptions) {
-  const seeded = seedFeedVault({ feedCount })
+function observeWalk({ count }: WalkObservationOptions) {
+  const seeded = seedFeedVault({ feedCount: 3 })
   tmps.push(seeded.vault)
   const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', `--count=${String(count)}`], {
     vault: seeded.vault,
@@ -445,7 +448,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       // prettier-ignore
       // ★ 배수를 상수 import 로 만들지 않는다 — **리터럴 count 두 값**에 대해 비례를 관측한다.
       //   상수를 import 하면 CX6(배수를 1 로 되돌리는 변이)이 red 를 못 낸다(규범 A 자기참조 검출).
-      const small = observeWalk({ count: 2, feedCount: 3 })
+      const small = observeWalk({ count: 2 })
       expect(small.batches.length, `배치 0건 (exit=${String(small.exitCode)})\n${small.stderr}`).toBeGreaterThan(0) // prettier-ignore
       const [smallBatch] = small.batches
       if (smallBatch === undefined) throw new Error('배치 호출 인자가 없다')
@@ -453,7 +456,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       expect(maxCountOf(smallBatch)).toBeLessThanOrEqual(6)
       expectHealthyCliRun(small)
 
-      const large = observeWalk({ count: 5, feedCount: 3 })
+      const large = observeWalk({ count: 5 })
       expect(large.batches.length, `배치 0건 (exit=${String(large.exitCode)})\n${large.stderr}`).toBeGreaterThan(0) // prettier-ignore
       const [largeBatch, secondLargeBatch] = large.batches
       if (largeBatch === undefined) throw new Error('배치 호출 인자가 없다')
@@ -472,7 +475,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
     'WA3: 배치는 **최대 2회**다 — 채워지지 않아도 3회째가 없다 (D23)',
     { timeout: 300_000 },
     () => {
-      const observed = observeWalk({ count: 5, feedCount: 3 })
+      const observed = observeWalk({ count: 5 })
 
       // 앵커: 0회·1회로 통과하는 것을 배제한다 — **정확히 2회**를 문다.
       expect(observed.batches.length, `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBe(2) // prettier-ignore
@@ -484,7 +487,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
     // ★ `--max-count=0` 은 exit 0 + 0줄이라 D13(stdout 줄 수) 판정에서 **「히스토리 끝」과 구분
     //   불가**하다(tdd §2.5-① 실측). CLI 층 검증(CQ2)만으로는 **내부 계산 경로**가 0 을 만드는 변이를
     //   못 잡는다 — 하한 **1** 은 리터럴이다.
-    const observed = observeWalk({ count: 1, feedCount: 3 })
+    const observed = observeWalk({ count: 1 })
 
     expect(observed.batches.length, `배치 0건 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBeGreaterThan(0) // prettier-ignore
     for (const argv of observed.batches) {

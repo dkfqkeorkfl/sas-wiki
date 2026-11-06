@@ -136,7 +136,7 @@ export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec):
     const sha = feedCommit(vault, { subject: `소식 ${String(index)}` })
     oldestFirst.push(sha.slice(0, 12))
   }
-  const feedIds = [...oldestFirst].reverse()
+  const feedIds = oldestFirst.toReversed()
 
   const suppressed = feedIds.slice(0, suppressLatest)
   const ignorePath = path.join(vault, IGNORE_FILE)
@@ -212,6 +212,7 @@ export function readFeedPage(vault: string, options: FeedsCliOptions = {}): Feed
   } catch (error) {
     throw new Error(
       `[RED] feeds stdout 이 JSON 이 아니다 (${error instanceof Error ? error.message : String(error)}): ${stdout.slice(0, 200)}`,
+      { cause: error },
     )
   }
   if (!isFeedsPagePayload(page)) {

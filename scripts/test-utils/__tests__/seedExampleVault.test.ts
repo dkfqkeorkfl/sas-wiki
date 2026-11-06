@@ -70,9 +70,11 @@ function execGit(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessE
 /** 테스트마다 새 클론 — 테스트 격리(공유 상태 없음). bare origin 에서 클론하므로 SHA 가 보존된다. */
 function freshClone(name: string) {
   cloneSeq += 1
-  const dst = path.join(ctx.tmpRoot, `${name}-${String(cloneSeq)}`)
-  execFileSync('git', ['clone', '--no-local', '-q', ctx.originDir, dst], { encoding: 'utf8' })
-  return dst
+  const destination = path.join(ctx.tmpRoot, `${name}-${String(cloneSeq)}`)
+  execFileSync('git', ['clone', '--no-local', '-q', ctx.originDir, destination], {
+    encoding: 'utf8',
+  })
+  return destination
 }
 
 beforeAll(() => {
@@ -283,9 +285,9 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
   })
 
   it('예제 커밋 17건이 cwiki|uwiki|feed 규약을 따른다', () => {
-    expect(seeded.examples.length).toBe(17) // R1: every() 의 vacuous 통과 방지
+    expect(seeded.examples).toHaveLength(17) // R1: every() 의 vacuous 통과 방지
     const offenders = seeded.examples.filter(
-      (commit) => !/^(cwiki|uwiki|feed): .+$/.test(commit.subject),
+      (commit) => !/^(?:cwiki|uwiki|feed): .+$/.test(commit.subject),
     )
     expect(offenders.map((commit) => commit.subject)).toEqual([])
   })

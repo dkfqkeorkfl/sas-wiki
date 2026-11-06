@@ -61,6 +61,20 @@ function fatalGitError() {
   })
 }
 
+const benign = (args: readonly string[]) => {
+  if (args[0] === 'config') throw noValueError()
+  return 'false\n'
+}
+
+const brokenConfig = (args: readonly string[]) => {
+  if (args[0] === 'config') throw fatalGitError()
+  return 'false\n'
+}
+
+const broken = () => {
+  throw fatalGitError()
+}
+
 /** 재시도 가능 fs 오류(EPERM/EACCES/EBUSY) — `classifyFsError` 가 'retry' 로 분류하는 그 코드들이다. */
 function fsError(code: string) {
   return Object.assign(new Error(`${code}: operation not permitted, rename`), { code })
@@ -76,12 +90,12 @@ describe('busy-wait 근치 — 소스 트립와이어 (AG1 · 🟢GREEN 회귀 �
   it('AG1: `atomic.ts` 에 busy-wait 루프가 없고 `Atomics.wait` 를 쓰며 **의존성이 늘지 않았다**', () => {
     const source = readFileSync(ATOMIC_SOURCE, 'utf8')
 
-    expect([...source.matchAll(/while\s*\(\s*Date\.now\(\)\s*</gu)]).toHaveLength(0)
+    expect(source.matchAll(/while\s*\(\s*Date\.now\(\)\s*</gu).toArray()).toHaveLength(0)
     expect(source).toContain('Atomics.wait')
 
     // "의존성 0 유지" 를 파일 스코프로 문다 — 이 모듈의 import 는 전부 **내장**이어야 한다.
     //   (`package.json` 전체를 리터럴로 박으면 무관한 의존성 변경에 브리틀해진다.)
-    const specifiers = [...source.matchAll(/^import\s+(?:[^'"()]*?\sfrom\s+)?['"]([^'"]+)['"]/gmu)]
+    const specifiers = source.matchAll(/^import\s[^'"()]*['"]([^'"]+)['"]/gmu).toArray()
     expect(specifiers.length).toBeGreaterThan(0)
     expect(
       specifiers.map((match) => {
@@ -166,17 +180,9 @@ describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3 · 🔴RED 오
   it('AG3: `config --get` 값 없음은 `""` · 임의 실패는 **rethrow**', () => {
     // MIRROR: `revListFeedCandidates` 가 이미 쓰는 "특정 메시지만 흡수" 패턴이다.
     // 앵커: 흡수 arm 이 **실제로 `''` 를 낸다**(전부 던지는 구현 배제).
-    const benign = (args: readonly string[]) => {
-      if (args[0] === 'config') throw noValueError()
-      return 'false\n'
-    }
     expect(checkHistoryIntegrity(benign)).toEqual({ partialFilter: '', shallow: false })
 
-    const broken = (args: readonly string[]) => {
-      if (args[0] === 'config') throw fatalGitError()
-      return 'false\n'
-    }
-    expect(() => checkHistoryIntegrity(broken)).toThrow(/fatal/u)
+    expect(() => checkHistoryIntegrity(brokenConfig)).toThrow(/fatal/u)
   })
 })
 
@@ -199,9 +205,6 @@ describe('F-20 의 서빙 귀결 (AG4 · 🔴RED 오늘 조용한 빈 결과 · 
     const healthy = collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown })
     expect([...healthy]).toContain(DROP_PATH)
 
-    const broken = () => {
-      throw fatalGitError()
-    }
     expect(() => collectEverDeletedDocPaths(broken, { isDocPath: anyMarkdown })).toThrow(/fatal/u)
   })
 })
@@ -227,9 +230,6 @@ describe('AG5 — 커밋 0건 vault 는 **고장이 아니다** (F-20 좁힘의 
     expect([...collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown })]).toEqual([]) // prettier-ignore
 
     // 짝: 넓힌 것은 "커밋 없음" 하나뿐이다 — 진짜 고장은 그대로 던진다.
-    const broken = () => {
-      throw fatalGitError()
-    }
     expect(() => collectEverDeletedDocPaths(broken, { isDocPath: anyMarkdown })).toThrow(/fatal/u)
   })
 })

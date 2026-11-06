@@ -65,8 +65,13 @@ function readCacheDir() {
 }
 
 const SELF = fileURLToPath(import.meta.url)
-const GENERATIONS = Number.parseInt(process.env.GENERATIONS ?? '40', 10)
-const PAYLOAD_KB = Number.parseInt(process.env.PAYLOAD_KB ?? '256', 10)
+function decimalInteger(value: string) {
+  const match = /^[+-]?\d+/u.exec(value.trimStart())
+  return match === null ? NaN : Number(match[0])
+}
+
+const GENERATIONS = decimalInteger(process.env.GENERATIONS ?? '40')
+const PAYLOAD_KB = decimalInteger(process.env.PAYLOAD_KB ?? '256')
 const FILLER_LENGTH = PAYLOAD_KB * 1024
 const ROLE = process.env.ROLE ?? 'driver'
 
@@ -120,9 +125,12 @@ function waitForConsumerReady() {
 
 async function runProducer() {
   // RED 시점에는 `lib/atomic.mjs` 가 없다 → 로드 실패를 **사실로 보고**하고 끝낸다(죽지 않는다).
-  const loaded: AtomicModuleLoad = await import('../lib/atomic.ts').catch((error: unknown) => ({
-    __loadError: error instanceof Error ? error.message : String(error),
-  }))
+  let loaded: AtomicModuleLoad
+  try {
+    loaded = await import('../lib/atomic.ts')
+  } catch (error) {
+    loaded = { __loadError: error instanceof Error ? error.message : String(error) }
+  }
   if (loaded.__loadError !== undefined || typeof loaded.writeFileAtomic !== 'function') {
     writeFileSync(donePath(readCacheDir()), 'load-error')
     return {
@@ -154,6 +162,29 @@ async function runProducer() {
  *  스스로 멈춘다(무한 행 방지). `timedOut` 은 판정하지 않는다 — 사실로만 보고한다. */
 const CONSUMER_DEADLINE_MS = 60_000
 
+function observeGeneration(raw: string, seen: Set<unknown>) {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null) throw new TypeError('세대 페이로드가 null 이다')
+    const intact =
+      isObjectRecord(parsed) &&
+      parsed.marker === `generation-${String(parsed.generation)}` &&
+      typeof parsed.filler === 'string' &&
+      parsed.filler.length === FILLER_LENGTH &&
+      parsed.filler === fillerFor(parsed.generation)
+    if (!intact) return { parseFail: 0, unknownGeneration: 1 }
+    seen.add(parsed.generation)
+    return { parseFail: 0, unknownGeneration: 0 }
+  } catch {
+    return { parseFail: 1, unknownGeneration: 0 }
+  }
+}
+
+function countMissingPublication(error: unknown, published: boolean) {
+  if (!isErrnoError(error) || error.code !== 'ENOENT') throw error
+  return Number(published)
+}
+
 /** 소비자 루프 — 생산자 종료 표식이 보일 때까지 read + JSON.parse 를 반복하며 실패를 분류 집계한다. */
 export function consume(cacheDir: string): AtomicConsumerObservation {
   const target = targetPath(cacheDir)
@@ -179,26 +210,13 @@ export function consume(cacheDir: string): AtomicConsumerObservation {
       const raw = readFileSync(target, 'utf8')
       published = true
       reads += 1
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        if (parsed === null) throw new TypeError('세대 페이로드가 null 이다')
-        const intact =
-          isObjectRecord(parsed) &&
-          parsed.marker === `generation-${String(parsed.generation)}` &&
-          typeof parsed.filler === 'string' &&
-          parsed.filler.length === FILLER_LENGTH &&
-          parsed.filler === fillerFor(parsed.generation)
-        if (intact) seen.add(parsed.generation)
-        else unknownGeneration += 1
-      } catch {
-        parseFail += 1
-      }
+      const observation = observeGeneration(raw, seen)
+      parseFail += observation.parseFail
+      unknownGeneration += observation.unknownGeneration
     } catch (error) {
       // **최초 발행 이전의 부재는 세지 않는다** — 그건 원자성 결함이 아니라 아직 안 만든 것이다.
       // 한 번이라도 보인 뒤의 부재만이 "갈아끼우는 사이에 파일이 사라졌다" 는 증거다.
-      if (isErrnoError(error) && error.code === 'ENOENT') {
-        if (published) enoent += 1
-      } else throw error
+      enoent += countMissingPublication(error, published)
     }
     if (!finished) {
       continue
@@ -286,7 +304,8 @@ function runDriver() {
 if (ROLE === 'producer') {
   process.stdout.write(JSON.stringify(await runProducer()))
 } else if (ROLE === 'consumer') {
-  process.stdout.write(JSON.stringify(consume(readCacheDir())))
+  const cacheDir = readCacheDir()
+  process.stdout.write(JSON.stringify(consume(cacheDir)))
 } else if (process.argv[1] === SELF) {
   process.stdout.write(`${JSON.stringify(runDriver())}\n`)
 }

@@ -24,8 +24,24 @@ import type { ResolveWikiLink } from '../wikilinkPlugin.ts'
 // KNOWN 에 있으면 존재(exists=true), 없으면 데드. path 는 계약 단언을 읽기 쉽게 target 과 동일하게 둔다.
 const KNOWN = new Set(['HBM', '삼성전자'])
 const resolve: ResolveWikiLink = (target) => {
-  if (target === '') return { exists: true, path: 'self' } // 대상 생략([[#anchor]])
-  return { exists: KNOWN.has(target), path: target }
+  return target === ''
+    ? { exists: true, path: 'self' }
+    : { exists: KNOWN.has(target), path: target }
+}
+
+const median = (values: readonly number[]) => {
+  const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+  if (value === undefined) throw new Error('측정 표본이 없다')
+  return value
+}
+
+const measure = (markdown: string) => {
+  const samples = Array.from({ length: 3 }, () => {
+    const start = performance.now()
+    renderMarkdownToHtml(markdown, resolve)
+    return performance.now() - start
+  })
+  return median(samples)
 }
 
 describe('renderMarkdownToHtml — 위키링크 <a> 계약 (급소①)', () => {
@@ -103,19 +119,6 @@ describe('renderMarkdownToHtml — 위키링크 <a> 계약 (급소①)', () => {
     const LINEAR_RATIO_LIMIT = 6
     const unit = '[[word '
     const unclosed = (chars: number) => unit.repeat(Math.ceil(chars / unit.length))
-    const median = (values: readonly number[]) => {
-      const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-      if (value === undefined) throw new Error('측정 표본이 없다')
-      return value
-    }
-    const measure = (markdown: string) => {
-      const samples = Array.from({ length: 3 }, () => {
-        const start = performance.now()
-        renderMarkdownToHtml(markdown, resolve)
-        return performance.now() - start
-      })
-      return median(samples)
-    }
     const small = unclosed(125_000)
     const large = unclosed(500_000)
     renderMarkdownToHtml(unclosed(10_000), resolve) // 첫 호출의 모듈 초기화·JIT 비용을 측정에서 뺀다

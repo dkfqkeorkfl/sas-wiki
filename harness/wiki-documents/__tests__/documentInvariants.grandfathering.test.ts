@@ -27,13 +27,22 @@ const STATUS_MATRIX = [
 ]
 
 describe('문서 변경 상태별 컨벤션 검사', () => {
-  it.each(STATUS_MATRIX)('$label', ({ raw, throws }) => {
+  it.each(STATUS_MATRIX.filter((entry) => entry.throws))('$label', ({ raw }) => {
     const commits = [{ hash: 'c0ffee00gf01', subject: 'chore: 문서 변경 상태 검사' }]
-    const check = () =>
+    const check = () => {
       checkCommitConventions(commits, stubGitStatuses({ c0ffee00gf01: raw }), WIKI_PREFIX)
+    }
 
-    if (throws) expect(check).toThrow(/컨벤션 위반/)
-    else expect(check).not.toThrow()
+    expect(check).toThrow(/컨벤션 위반/)
+  })
+
+  it.each(STATUS_MATRIX.filter((entry) => !entry.throws))('$label', ({ raw }) => {
+    const commits = [{ hash: 'c0ffee00gf01', subject: 'chore: 문서 변경 상태 검사' }]
+    const check = () => {
+      checkCommitConventions(commits, stubGitStatuses({ c0ffee00gf01: raw }), WIKI_PREFIX)
+    }
+
+    expect(check).not.toThrow()
   })
 })
 

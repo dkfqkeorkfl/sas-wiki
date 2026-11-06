@@ -150,7 +150,7 @@ export async function runGeneratorRace({
 
   const files = PUBLICATIONS.map((publication) => ({
     env,
-    file: path.join(vault, ...publication.rel.map((part) => part.replace('<env>', env))),
+    file: path.join(vault, ...publication.rel.map((part) => part.replace('<env>', () => env))),
     kind: publication.kind,
   }))
 

@@ -47,16 +47,16 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
   it.each(['2026-02/29', '2100-02/29', '2026-04/31', '2026-02/30'])(
     '실제 존재하지 않는 날짜 %s를 거부한다',
     (date) => {
-      expect(
-        inspectDocument(`${kind}/${date}. 분석.md`, doc(date.replace('/', '-'))).length,
-      ).toBeGreaterThan(0)
+      const parsed = doc(date.replace('/', '-'))
+      expect(inspectDocument(`${kind}/${date}. 분석.md`, parsed).length).toBeGreaterThan(0)
     },
   )
 
   it.each(['2024-02/29', '2000-02/29', '2026-04/30', '0099-08/28'])(
     '윤년·월말·네 자리 연도 %s를 허용한다',
     (date) => {
-      expect(inspectDocument(`${kind}/${date}. 분석.md`, doc(date.replace('/', '-')))).toEqual([])
+      const parsed = doc(date.replace('/', '-'))
+      expect(inspectDocument(`${kind}/${date}. 분석.md`, parsed)).toEqual([])
     },
   )
 

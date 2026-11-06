@@ -549,6 +549,7 @@ function assertBranchRootedAt(repoDir: string, branch: string, baseRef: string) 
       `'${branch}' 가 이미 있지만 베이스(${baseRef})에서 갈라진 tip 이 아니다 — 임의의 다른 ` +
         `계보 위에 이어 쌓는 것을 거부한다.\n` +
         `다시 만들려면 그 브랜치를 명시적으로 버리고(git branch -D ${branch}) 시작하라.`,
+      { cause: error },
     )
   }
 }
@@ -671,7 +672,11 @@ function editDoc(repoDir: string, relDoc: string, from: string, to: string) {
       `치환 대상이 정확히 1회 등장해야 한다: ${relDoc} <- "${from}" 이(가) ${String(occurrences)}회 등장했다.`,
     )
   }
-  fs.writeFileSync(full, before.replace(from, to), 'utf8')
+  fs.writeFileSync(
+    full,
+    before.replace(from, () => to),
+    'utf8',
+  )
 }
 
 /**

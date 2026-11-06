@@ -11,17 +11,6 @@ import { cleanup, feedCommit, git, initVault, writeDoc } from '../test-utils/tmp
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
-Array.of(
-  '## 개요',
-  '',
-  '파운드리 선단 노드의 수율 곡선과 학습률을 정리한 문서.',
-  '초기 램프업 구간에서 결함 밀도가 지수적으로 감소한다.',
-  '',
-  '## 지표',
-  '',
-  '웨이퍼당 다이 수, 결함 밀도, 파라메트릭 수율을 함께 본다.',
-).join('\n')
-
 /** author-date 를 명시 주입하는 일반 커밋. */
 function commitAt(vault: string, message: string, date: string) {
   git(vault, ['add', '-A'])

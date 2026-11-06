@@ -45,7 +45,8 @@ const PREFIX_STARTSWITH_RE = /startsWith\('([A-Za-z|]+):'\)/
 function productionSources() {
   const sources = new Map<string, string>()
   for (const dir of ['scripts', 'scripts/lib']) {
-    for (const name of readdirSync(path.join(REPO_ROOT, dir))) {
+    const names = readdirSync(path.join(REPO_ROOT, dir))
+    for (const name of names) {
       if (!/\.(?:mjs|ts)$/u.test(name)) continue
       const rel = `${dir}/${name}`
       sources.set(rel, readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
@@ -90,6 +91,13 @@ function feedSubjectLiteral(source: string) {
 /** 부작용 관측용 sink — `parseCommitForFeed` 가 건드리는 두 배열만 담는다. */
 const statsSink: () => FeedParseStats = () => ({ unpublishedFeedCommits: [], warnings: [] })
 
+const commit = (subject: string) => ({
+  authorDate: '2026-01-01T00:00:00Z',
+  body: '',
+  hash: 'c0ffee00fs02',
+  subject,
+})
+
 describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 심사하는 곳 (FS1 pin · CX-6D)', () => {
   it('FS1: subject 접두사 심사 지점이 `feed.ts` 의 `feed:` 뿐이다', () => {
     // ★ 이것이 픽스처 치환의 **1차 근거**다. 접두사를 읽는 곳이 하나뿐이고 그 하나가 `feed:` 만
@@ -125,7 +133,6 @@ describe('행동 무해성 — 옛 접두사와 임의 접두사가 구분되지
     //   (강하다: 마스킹 없이 전량 비교한다 · 싸다: 산출물을 만들지 않는다.)
     const legacyStats = statsSink()
     const choreStats = statsSink()
-    const commit = (subject: string) => ({ authorDate: '2026-01-01T00:00:00Z', body: '', hash: 'c0ffee00fs02', subject }) // prettier-ignore
 
     const legacyResult = parseCommitForFeed(commit(SUBJECTS.legacy), legacyStats)
     const choreResult = parseCommitForFeed(commit(SUBJECTS.chore), choreStats)

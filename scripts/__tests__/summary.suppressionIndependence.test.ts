@@ -33,7 +33,6 @@ import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce } from '../test-utils/generatorRace.ts'
 import { assertItemsPayload, assertObjectArray } from '../test-utils/payloadBuilders.ts'
-import type { Env } from '../lib/cliEnv.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
@@ -48,7 +47,7 @@ const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 const IGNORE_BROKEN = '[{"id":"not-12hex","when":"nope"}]'
 
 const summaryFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.json')
-const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const feedsFile = (vault: string) => path.join(vault, 'cache', 'feeds.dev.json')
 
 const tmps: string[] = []
 afterAll(() => {
@@ -108,14 +107,14 @@ beforeAll(async () => {
   const { feedId, vault } = seedVault()
   const first = await buildStatus(vault)
   const withoutIgnore = {
-    feeds: readOrNull(feedsFile(vault, 'dev')),
+    feeds: readOrNull(feedsFile(vault)),
     summary: readOrNull(summaryFile(vault)),
   }
 
   suppressAll(vault, feedId)
   const second = await buildStatus(vault)
   const withIgnore = {
-    feeds: readOrNull(feedsFile(vault, 'dev')),
+    feeds: readOrNull(feedsFile(vault)),
     summary: readOrNull(summaryFile(vault)),
   }
 
@@ -207,7 +206,7 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · �
     //   성립할 수 없다 — 그 앵커가 「억제만 걸렸다」와 「전부 사라졌다」를 가르는 축이다.
     writeDoc(vault, REL_B, { body: '## 정의\n\n생존 피드용 갱신.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
     feedCommit(vault, { date: FEED_TS, subject: '살아남는 소식' })
-    const artifact = feedsFile(vault, 'dev')
+    const artifact = feedsFile(vault)
 
     // ── arm A: 억제 **없이** 발행 ────────────────────────────────────────────────────────
     const withoutIgnore = publishFeeds(vault)
@@ -247,7 +246,7 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · �
 
 /** CLI 로 feeds 아티팩트를 발행한다 — `--ignore` 는 **명시 인자**여야 관측이 성립한다(IW6). */
 function publishFeeds(vault: string, ignorePath?: string) {
-  const args = ['--env', 'dev', '--count', '200', '--out', feedsFile(vault, 'dev')]
+  const args = ['--env', 'dev', '--count', '200', '--out', feedsFile(vault)]
   if (ignorePath !== undefined) args.push('--ignore', ignorePath)
   return runGeneratorOnce({ args, script: 'feeds.ts', vault })
 }

@@ -14,12 +14,18 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 
+function comparePaths(a: string | undefined, b: string | undefined) {
+  if (a === undefined) return b === undefined ? 0 : 1
+  if (b === undefined) return -1
+  return a < b ? -1 : Number(a > b)
+}
+
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
 /** feedId(=커밋 해시)를 **제외**한 비교 키 — 두 vault 는 해시가 반드시 다르다(tdd §6.4). */
 const tuplesOf = (items: readonly FeedItem[]) =>
   items.map((item) => ({
-    docIds: item.docs.map((doc) => doc.id).toSorted(),
+    docIds: item.docs.map((doc) => doc.id).toSorted(comparePaths),
     title: item.title,
     ts: item.ts,
   }))
@@ -98,7 +104,7 @@ describe('이관 등가 — 서빙 경로 walkFeeds (MV1)', () => {
       expect(items).toHaveLength(3)
       expect(titlesOf(items)).toEqual(['소식3', '소식2', '소식1'])
       // 제목만 살고 연결이 죽은 "반쪽 성공"을 통과시키지 않는다.
-      expect(items.map((item) => item.docs.map((doc) => doc.id).toSorted())).toEqual([
+      expect(items.map((item) => item.docs.map((doc) => doc.id).toSorted(comparePaths))).toEqual([
         [ID_A, ID_B],
         [ID_B],
         [ID_A],
@@ -117,11 +123,9 @@ describe('이관 등가 — 검증 경로 parsePayloads (MV2·MV3)', () => {
 
       expect(result.feeds.items).toHaveLength(3)
       expect(titlesOf(result.feeds.items)).toEqual(['소식3', '소식2', '소식1'])
-      expect(result.feeds.items.map((item) => item.docs.map((doc) => doc.id).toSorted())).toEqual([
-        [ID_A, ID_B],
-        [ID_B],
-        [ID_A],
-      ])
+      expect(
+        result.feeds.items.map((item) => item.docs.map((doc) => doc.id).toSorted(comparePaths)),
+      ).toEqual([[ID_A, ID_B], [ID_B], [ID_A]])
       // 조용히 prune 으로 삼키거나 unresolved 로 흘리는 통과를 배제한다.
       expect(result.stats.unresolvedPaths).toEqual([])
       expect(result.stats.prunedDocRefs).toBe(0)
@@ -161,15 +165,11 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
       // 규범 B: 줄 수 하한이 먼저 — 0줄이면 "전량 R100"이 공허하게 참이 된다.
       expect(lines).toHaveLength(2)
       expect(lines.filter((line) => line.startsWith('R100\t'))).toHaveLength(2)
-      expect(lines.map((line) => line.split('\t', 2)[1]).toSorted()).toEqual(
-        ['vault/wiki/company/삼성.md', 'vault/wiki/tech/HBM.md'].toSorted((a, b) =>
-          a < b ? -1 : Number(a > b),
-        ),
+      expect(lines.map((line) => line.split('\t', 2)[1]).toSorted(comparePaths)).toEqual(
+        ['vault/wiki/company/삼성.md', 'vault/wiki/tech/HBM.md'].toSorted(comparePaths),
       )
-      expect(lines.map((line) => line.split('\t', 3)[2]).toSorted()).toEqual(
-        ['wiki/company/삼성.md', 'wiki/tech/HBM.md'].toSorted((a, b) =>
-          a < b ? -1 : Number(a > b),
-        ),
+      expect(lines.map((line) => line.split('\t', 3)[2]).toSorted(comparePaths)).toEqual(
+        ['wiki/company/삼성.md', 'wiki/tech/HBM.md'].toSorted(comparePaths),
       )
     } finally {
       cleanup(vault)

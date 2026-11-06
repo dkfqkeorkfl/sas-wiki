@@ -54,9 +54,14 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 import type * as GitModule from '../git.ts'
 
-const gitModule = await import('../git.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+async function loadGitModule() {
+  try {
+    return await import('../git.ts')
+  } catch (error) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const gitModule = await loadGitModule()
 
 /** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
 function seam<Name extends keyof typeof GitModule>(name: Name) {
@@ -114,14 +119,14 @@ function seedVault() {
 }
 
 /** argv 를 값으로 만드는 스텁 러너. git 을 부르지 않는다. */
-function collectArgv(sha: string) {
+function collectArgv() {
   const calls: (readonly string[])[] = []
   getCommitDocStatuses(
     (args) => {
       calls.push(args)
       return ''
     },
-    sha,
+    STUB_SHA,
     anyMarkdown,
   )
   return calls
@@ -137,7 +142,7 @@ describe('seam 선단언 (OT0 · 🟢)', () => {
 describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', () => {
   it('OT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다 (🔴RED)', () => {
     expectSeamPresent()
-    const calls = collectArgv(STUB_SHA)
+    const calls = collectArgv()
     const [argv] = calls
 
     // 앵커: 러너가 **한 번** 호출됐고 그것이 우리가 아는 그 `git show` 다(스텁이 헛돌지 않았다).
@@ -171,7 +176,7 @@ describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', (
 describe('`--` 는 대체재가 아니다 (OT2 · 🔴RED)', () => {
   it('OT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다 (🔴RED)', () => {
     expectSeamPresent()
-    const [argv] = collectArgv(STUB_SHA)
+    const [argv] = collectArgv()
     if (argv === undefined) throw new Error('git 호출 인자가 없다')
 
     // 존재 앵커(규범 B/U): 부재 단언 앞에 양성 대조를 둔다. 이 앵커가 없으면 "`--` 가 없다" 는

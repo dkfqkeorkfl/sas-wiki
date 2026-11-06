@@ -28,10 +28,10 @@ import * as gitModule from '../git.ts'
 const SHOW_OUT = ['M\twiki/company/삼성.md', 'A\tREADME.md'].join('\n')
 
 /** args 를 관측하는 stub 러너 — 실 git 불요(빠르고 결정적). 규범 D: 헬퍼에 expect 를 넣지 않는다. */
-function recordingRunner(calls: (readonly string[])[], stdout = SHOW_OUT) {
+function recordingRunner(calls: (readonly string[])[]) {
   return (args: readonly string[]) => {
     calls.push(args)
-    return stdout
+    return SHOW_OUT
   }
 }
 

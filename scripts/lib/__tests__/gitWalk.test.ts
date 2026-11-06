@@ -66,14 +66,9 @@ function seedDoc(vault: string, rel: string, id: string) {
  * 매 호출 본문에 subject 를 심어 diff 를 보장한다(같은 내용이면 빈 커밋이라 git 이 거부).
  * feedId(hash.slice(0,12)) 를 돌려준다.
  */
-function seedFeed(
-  vault: string,
-  rel: string,
-  id: string,
-  { date, importance, keywords, subject }: SeedFeedSpec,
-) {
+function seedFeed(vault: string, rel: string, id: string, { date, subject }: SeedFeedSpec) {
   writeDoc(vault, rel, { body: `## 정의\n\n${subject} 갱신.\n`, id })
-  const hash = feedCommit(vault, { date, importance, keywords, subject })
+  const hash = feedCommit(vault, { date, importance: undefined, keywords: undefined, subject })
   return hash.slice(0, 12)
 }
 
@@ -265,7 +260,7 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
       const ts = tsOf(items)
 
       expect(items).toHaveLength(12) // 누락·중복 0
-      expect(ts).toEqual([...ts].toSorted().reverse()) // ts 내림차순
+      expect(ts).toEqual(ts.toSorted().toReversed()) // ts 내림차순
     } finally {
       cleanup(vault)
     }

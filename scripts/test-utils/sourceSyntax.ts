@@ -155,8 +155,8 @@ export function objectParameterKeys(source: string, name: string): string[] {
   const parameters = declaration?.parameters.filter((parameter) => !isThisParameter(parameter))
   const [parameter] = parameters ?? []
   if (
-    parameters?.length !== 1 ||
     parameter === undefined ||
+    parameters?.length !== 1 ||
     !ts.isObjectBindingPattern(parameter.name)
   ) {
     throw new Error(`${name} 의 매개변수가 단일 객체 구조분해가 아니다`)

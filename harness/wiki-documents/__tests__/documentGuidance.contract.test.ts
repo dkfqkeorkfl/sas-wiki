@@ -10,11 +10,14 @@ const invariants = read('harness/wiki-documents/documentInvariants.ts')
 const state = read('harness/wiki-documents/documentState.ts')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const captures = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) => {
-    const [, capture = ''] = match
-    return capture
-  })
-const labels = (text: string) => unique(captures(text, /\[wiki\]\s+([a-z-]+):/g)).sort()
+  text
+    .matchAll(pattern)
+    .map((match) => {
+      const [, capture = ''] = match
+      return capture
+    })
+    .toArray()
+const labels = (text: string) => unique(captures(text, /\[wiki\]\s+([a-z-]+):/g)).toSorted()
 
 function outputLabels(text: string) {
   const source = ts.createSourceFile('guard.ts', text, ts.ScriptTarget.Latest)
@@ -61,7 +64,7 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
   it('불변식 번호와 제목의 개수가 실제 방출 번호와 같다', () => {
     const emitted = unique(captures(invariants, /fail\(\s*`불변식 (\d+):/g))
       .map(Number)
-      .sort((a, b) => a - b)
+      .toSorted((a, b) => a - b)
     expect(emitted).toEqual([1, 2, 3, 4, 5, 7, 8])
     const documented = captures(block('invariants'), /^\|\s*(\d+)\s*\|/gm).map(Number)
     expect(documented).toEqual(emitted)
@@ -81,7 +84,8 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     ]
     const [declarations = ''] = state.split('export function', 1)
     expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
-    expect(unique(captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g))).toEqual(expected)
+    const reasonCodes = captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g)
+    expect(unique(reasonCodes)).toEqual(expected)
   })
 
   it('보고·경고 라벨을 양방향으로 안내하며 제거된 라벨을 소개하지 않는다', () => {
