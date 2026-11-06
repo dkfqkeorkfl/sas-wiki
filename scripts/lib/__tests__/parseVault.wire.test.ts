@@ -11,13 +11,28 @@ import { describe, expect, it } from 'vitest'
 
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts' // prettier-ignore
 
+import { makeGitRunner } from '../git.ts'
+
 import type { Env } from '../cliEnv.ts'
+import type { GitBufferOptions, GitRunOptions, GitTextOptions, RunGit } from '../git.ts'
 import type { SummaryDoc } from '../payloads.ts'
 
 const { parseVault } = await import('../parseVault.ts')
 const { runSummaryGenerator } = await import('../generator.ts')
 
 const wireOf = (vault: string, env: Env) => parseVault(vault, env).wire
+
+function sourceCommitFailureRunner(vault: string, failure: unknown): RunGit {
+  const real = makeGitRunner(vault)
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer {
+    if (args.join(' ') === 'rev-parse --verify -q HEAD') throw failure
+    return real(args, options)
+  }
+  return run
+}
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb'
@@ -56,6 +71,56 @@ describe('parseVault(...).wire — shape (WP1·WP2 🟢회귀 · 좌표 이동)'
       //   예: 실수로 내부 필드를 wire 에 흘려도 잡지 못한다). SHAPE_KEYS 는 이미 정렬된 8키 전체이므로
       //   `toSorted()` 결과와 **정확히** 같아야 한다 — 부족도 초과도 여기서 잡는다.
       expect(keys).toEqual(SHAPE_KEYS)
+    } finally {
+      cleanup(vault)
+    }
+  })
+})
+
+describe('parseVault(...).wire — sourceCommit 조회 실패', () => {
+  it('HEAD 조회가 null을 던지면 TypeError로 거절한다', () => {
+    const vault = initVault()
+    try {
+      const parse = () =>
+        parseVault(vault, 'dev', { runGit: sourceCommitFailureRunner(vault, null) })
+
+      expect(parse).toThrow(TypeError)
+      expect(parse).toThrow('Git 실패의 상태를 읽을 수 없습니다: null')
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('HEAD 조회의 종료 상태가 1이면 sourceCommit은 null이다', () => {
+    const vault = initVault()
+    try {
+      seedVault(vault)
+
+      const { wire } = parseVault(vault, 'dev', {
+        runGit: sourceCommitFailureRunner(vault, { status: 1 }),
+      })
+
+      expect(wire.sourceCommit).toBeNull()
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('그 밖의 HEAD 조회 실패는 원래 오류를 다시 던진다', () => {
+    const vault = initVault()
+    try {
+      const failure = Object.assign(new Error('HEAD를 읽을 수 없습니다'), { status: 2 })
+
+      let thrown: unknown
+      try {
+        parseVault(vault, 'dev', {
+          runGit: sourceCommitFailureRunner(vault, failure),
+        })
+      } catch (error: unknown) {
+        thrown = error
+      }
+
+      expect(thrown).toBe(failure)
     } finally {
       cleanup(vault)
     }

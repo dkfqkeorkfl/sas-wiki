@@ -222,6 +222,15 @@ const ID = '0192f0c0-8000-7000-8000-0123456789ab'
 const OTHER_ID = '0192f0c1-0000-7000-b000-000000000003'
 
 describe('extractFrontmatterField — 패턴으로 지정한 frontmatter 필드 한 개의 값', () => {
+  it('일치한 정규식에 값 캡처 그룹이 없으면 TypeError를 던진다', () => {
+    const md = `---\nid: '${ID}'\n---\n`
+
+    expect(() => extractFrontmatterField(md, /^id:/mu)).toThrow(TypeError)
+    expect(() => extractFrontmatterField(md, /^id:/mu)).toThrow(
+      'frontmatter 필드 정규식에 값 캡처 그룹이 필요합니다',
+    )
+  })
+
   it('parseFrontmatterYaml 과 같은 스칼라 규칙으로 값을 해석한다(따옴표 제거)', () => {
     const md = `---\nid: '${ID}'\ntitle: "삼성전자"\n---\n\n본문\n`
 

@@ -198,6 +198,18 @@ describe('derive — summary docs 필드 집합', () => {
     expect(samsung.updated).toBe('2026-01-09T00:00:00Z')
   })
 
+  it('숫자 id는 문자열로 변환하지 않고 빈 id로 파생한다', () => {
+    const parsed = aParsedDoc({
+      frontmatter: { id: 123, status: 'active', type: 'concept' },
+      relPath: 'tech/HBM',
+    })
+
+    const { docs } = deriveForTest([parsed], WORLD_RUNNER)
+
+    expect(docOf(docs, 'tech/HBM').id).toBe('')
+    expect(parsed.frontmatter.id).toBe(123)
+  })
+
   it('bodies 는 active 문서의 본문 레코드다(buildBody 입력 · disable 부재)', () => {
     const { bodies } = deriveForTest(WORLD, WORLD_RUNNER)
     const samsung = bodies.find((body) => body.breadcrumb.join('/') === 'company/삼성전자')
@@ -340,6 +352,21 @@ describe('derive — tree (루트 래퍼 없음 · path 누적 경로 · 문서�
 })
 
 describe('derive — tags (Record<tag, docId[]>)', () => {
+  it('숫자 원소가 든 tags는 빈 배열로 파생하고 태그 인덱스에 넣지 않는다', () => {
+    const parsed = aParsedDoc({
+      frontmatter: { id: HBM_ID, status: 'active', tags: [1], type: 'concept' },
+      relPath: 'tech/HBM',
+    })
+
+    const { docs, tags } = deriveForTest([parsed], WORLD_RUNNER)
+    const doc = docOf(docs, 'tech/HBM')
+    assertActiveDoc(doc)
+
+    expect(doc.tags).toEqual([])
+    expect(tags).toEqual({})
+    expect(parsed.frontmatter.tags).toEqual([1])
+  })
+
   it('active 문서만 역색인하고 feed 배열은 없다', () => {
     const { tags } = deriveForTest(WORLD, WORLD_RUNNER)
 

@@ -81,6 +81,25 @@ describe('loadIgnoreFeedsAt — 부재와 읽기 실패를 가른다', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it.each([
+    { name: '배열이 아닌 객체', entries: {} },
+    { name: 'reason이 숫자인 엔트리', entries: [{ id: AAA, when: WHEN, reason: 1 }] },
+  ])('느슨한 스키마를 통과해도 $name는 TypeError로 거절한다', ({ entries }) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ignore-structure-'))
+    try {
+      const ignorePath = path.join(dir, 'ignore.json')
+      writeFileSync(path.join(dir, 'ignore-feeds.schema.json'), '{}')
+      writeFileSync(ignorePath, JSON.stringify(entries))
+
+      expect(() => loadIgnoreFeedsAt(ignorePath, dir)).toThrow(TypeError)
+      expect(() => loadIgnoreFeedsAt(ignorePath, dir)).toThrow(
+        'ignore-feeds.json: 억제 목록의 구조가 올바르지 않습니다',
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('applyIgnoreFeeds — 억제 id 제거', () => {

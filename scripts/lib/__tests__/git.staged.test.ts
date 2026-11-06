@@ -17,6 +17,7 @@ import {
   isTemporaryIndex,
   listStagedDocChanges,
   makeGitRunner,
+  readHeadFile,
   readStagedBytes,
   underWikiPrefix,
   writeStagedFile,
@@ -24,6 +25,20 @@ import {
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 
 const isWikiDoc = underWikiPrefix('wiki/')
+
+const refLookupFailures = [
+  {
+    name: '종료 상태가 2인 실패',
+    failure: Object.assign(new Error('Git 조회 실패'), { status: 2, stderr: '' }),
+  },
+  {
+    name: '종료 상태가 1이어도 stderr가 있는 실패',
+    failure: Object.assign(new Error('Git 조회 실패'), {
+      status: 1,
+      stderr: 'fatal: 저장소를 읽을 수 없습니다',
+    }),
+  },
+]
 
 describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => {
   it.each([
@@ -333,6 +348,22 @@ describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱�
 })
 
 describe('isMergeInProgress — MERGE_HEAD 가 있을 때만 참', () => {
+  it.each(refLookupFailures)('$name는 병합 중이 아님으로 삼키지 않는다', ({ failure }) => {
+    const runGit = vi.fn(() => {
+      throw failure
+    })
+
+    let thrown: unknown
+    try {
+      isMergeInProgress(runGit)
+    } catch (error: unknown) {
+      thrown = error
+    }
+
+    expect(thrown).toBe(failure)
+    expect(runGit).toHaveBeenCalledExactlyOnceWith(['rev-parse', '-q', '--verify', 'MERGE_HEAD'])
+  })
+
   it('병합 전에는 거짓, 충돌로 멈춘 병합 중에는 참', () => {
     const vault = initVault()
     try {
@@ -353,5 +384,23 @@ describe('isMergeInProgress — MERGE_HEAD 가 있을 때만 참', () => {
     } finally {
       cleanup(vault)
     }
+  })
+})
+
+describe('readHeadFile — HEAD 조회 실패를 전파한다', () => {
+  it.each(refLookupFailures)('$name는 HEAD 부재로 삼키지 않는다', ({ failure }) => {
+    const runGit = vi.fn(() => {
+      throw failure
+    })
+
+    let thrown: unknown
+    try {
+      readHeadFile(runGit, 'wiki/tech/HBM.md')
+    } catch (error: unknown) {
+      thrown = error
+    }
+
+    expect(thrown).toBe(failure)
+    expect(runGit).toHaveBeenCalledExactlyOnceWith(['rev-parse', '-q', '--verify', 'HEAD'])
   })
 })

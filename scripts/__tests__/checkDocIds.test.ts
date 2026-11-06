@@ -55,8 +55,7 @@ function stringContaining(value: string) {
 /** 인덱스 내용 원문(`git` 헬퍼는 출력을 trim 하므로 쓰지 않는다). */
 const staged = (vault: string, rel: string) =>
   spawnSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8' }).stdout
-const stagedBytes = (vault: string, rel: string) =>
-  spawnSync('git', ['show', `:${rel}`], { cwd: vault }).stdout
+const stagedBytes = (vault: string) => spawnSync('git', ['show', `:${HBM}`], { cwd: vault }).stdout
 const worktree = (vault: string, rel: string) => readFileSync(path.join(vault, rel), 'utf8')
 /** 훅이 넣은 id 줄(`id: '<id>'`)의 값. */
 const insertedId = (text: string) => /^id: '([^']*)'$/mu.exec(text)?.[1]
@@ -537,7 +536,7 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
 
       expect(filled).toEqual([])
       expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/UTF-8/u) }])
-      expect(stagedBytes(vault, HBM)).toEqual(cp949)
+      expect(stagedBytes(vault)).toEqual(cp949)
       expect(readFileSync(path.join(vault, HBM))).toEqual(cp949)
     } finally {
       cleanup(vault)
@@ -742,6 +741,32 @@ describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
 })
 
 describe('CLI 계약', () => {
+  it('스테이징 뒤 작업 트리가 비 UTF-8이면 사유를 알리고 exit 1로 끝내며 바이트를 보존한다', () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/HBM', { title: 'HBM' })
+      git(vault, ['add', '-A'])
+      const originalStaged = stagedBytes(vault)
+      const invalidUtf8 = Buffer.concat([
+        Buffer.from('---\ntitle: '),
+        Buffer.from([0xbb, 0xef, 0xbc, 0xba]),
+        Buffer.from('\n---\n'),
+      ])
+      writeFileSync(path.join(vault, HBM), invalidUtf8)
+
+      const result = runCli(['--vault', vault], { cwd: vault })
+
+      expect(result.status).toBe(1)
+      expect(result.stdout).toBe('')
+      expect(result.stderr).toContain(HBM)
+      expect(result.stderr).toContain('작업 트리 파일이 UTF-8 이 아닙니다')
+      expect(stagedBytes(vault)).toEqual(originalStaged)
+      expect(readFileSync(path.join(vault, HBM))).toEqual(invalidUtf8)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
   it('채운 문서를 경로와 id 로 알리고 exit 0', () => {
     const vault = initVault()
     try {
