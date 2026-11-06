@@ -1,4 +1,4 @@
-# 내용 변경 없이 이름·경로만 바꾼 기계적 커밋이다. git blame 이 이 커밋들을 건너뛰게 한다.
+# 내용 변경 없이 이름·경로·서식만 바꾸거나 도구가 기계적으로 고친 커밋이다. git blame 이 이 커밋들을 건너뛰게 한다.
 # 사용: git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 # refactor(P2): 이름 규칙에 맞춰 파일을 개명하고 확장자를 .ts 로 바꾼다
@@ -6,3 +6,9 @@
 
 # docs(P2): 개명한 경로를 README·안내 문구·주석에 반영한다
 a096bd0fb2b620c475e6c9e7170006997dde354f
+
+# refactor(P4): 제품 코드에 린트 자동 수정을 적용한다
+da3c3895cc840237b9211e7d336f241e429a025a
+
+# refactor(P4): 테스트와 test-utils 에 린트 자동 수정을 적용한다
+9d5cf2acd1e910eb3b3496a3f657fbcdd8844f23
