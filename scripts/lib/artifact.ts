@@ -80,10 +80,10 @@ export function feedsArtifactPath(vaultDir: string, env: string): string {
  * @param vaultDir vault 리포 루트
  * @returns 절대 경로
  */
-export function reportPath(vaultDir: string, env: string, ext: 'json' | 'txt'): string {
+export function reportPath(vaultDir: string, env: string, extension: 'json' | 'txt'): string {
   const logsDir = path.join(path.resolve(vaultDir), 'logs')
-  const target = path.join(logsDir, `summary.report.${env}.${ext}`)
-  assertWithinBoundary(target, logsDir, 'env/ext', `${env}/${ext}`)
+  const target = path.join(logsDir, `summary.report.${env}.${extension}`)
+  assertWithinBoundary(target, logsDir, 'env/ext', `${env}/${extension}`)
   return target
 }
 

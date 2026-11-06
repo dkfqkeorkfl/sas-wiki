@@ -88,7 +88,8 @@ export function judgeDocs<Doc extends JudgeDocument>(
     }
   }
 
-  for (const [relPath, group] of groupsBy(docs, (doc) => doc.relPath)) {
+  const pathGroups = groupsBy(docs, (doc) => doc.relPath)
+  for (const [relPath, group] of pathGroups) {
     if (group.length < 2) continue
     for (const doc of group) {
       setIssue(issues, doc, 'DUPLICATE_PATH', `중복 path 발견: ${relPath}`, {
@@ -97,7 +98,8 @@ export function judgeDocs<Doc extends JudgeDocument>(
     }
   }
 
-  for (const [id, group] of findDuplicateIds(docs, (doc) => doc.frontmatter?.id)) {
+  const duplicateIds = findDuplicateIds(docs, (doc) => doc.frontmatter?.id)
+  for (const [id, group] of duplicateIds) {
     // 무효 id 를 공유하는 그룹은 대표 하나만 SCHEMA_VIOLATION 을 유지하고 나머지를 DUPLICATE_ID 로
     // 낮춘다. 대표는 **입력 배열 위치가 아니라 docPath 정렬**로 고른다 — `index === 0` 이면 같은
     // 문서 집합을 순서만 바꿔 넣었을 때 어떤 문서가 대표가 되는지도 뒤바뀐다(순서 의존, 재현됨).
@@ -150,7 +152,8 @@ export function judgeDocs<Doc extends JudgeDocument>(
           return [frontmatter.id, docPath(doc, wikiPrefix)]
         }),
     )
-    for (const event of collectDeletedDocEvents(ctx.runGit, { isDocPath: anyMarkdown })) {
+    const deletedEvents = collectDeletedDocEvents(ctx.runGit, { isDocPath: anyMarkdown })
+    for (const event of deletedEvents) {
       const deletedId = readIdAtDeletion(ctx.runGit, event)
       if (deletedId === null || typeof deletedId !== 'string' || !livePathById.has(deletedId))
         continue
@@ -228,19 +231,27 @@ export function auditHeadDocState(
   })
   const collisions =
     env === 'dev' ? new Map<string, HeadDocument[]>() : findDraftPublicIdCollisions(parsedDocs)
-  const collisionPaths = new Set([...collisions.values()].flat().map((doc) => docPath(doc)))
-  const collisionExcluded = [...collisions].flatMap(([id, docs]) =>
-    docs.map<DocumentExclusion>((doc) => ({
-      id,
-      message: `중복 id 발견: ${id}`,
-      path: docPath(doc),
-      reasonCode: 'DUPLICATE_ID',
-    })),
+  const collisionPaths = new Set(
+    collisions
+      .values()
+      .flatMap((docs) => docs)
+      .map((doc) => docPath(doc)),
   )
+  const collisionExcluded = collisions
+    .entries()
+    .flatMap(([id, docs]) =>
+      docs.map<DocumentExclusion>((doc) => ({
+        id,
+        message: `중복 id 발견: ${id}`,
+        path: docPath(doc),
+        reasonCode: 'DUPLICATE_ID',
+      })),
+    )
+    .toArray()
   const excluded = [
     ...judged.excluded.filter((entry) => !collisionPaths.has(entry.path)),
     ...collisionExcluded,
-  ].sort((a, b) => a.path.localeCompare(b.path, 'ko'))
+  ].toSorted((a, b) => a.path.localeCompare(b.path, 'ko'))
   return createHeadDocState(snapshot, env, excluded)
 }
 

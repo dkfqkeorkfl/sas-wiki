@@ -107,7 +107,7 @@ export function deriveGeneratedAt(
         `SOURCE_DATE_EPOCH 형식이 올바르지 않습니다(0 이상의 정수만 허용): "${epoch}"`,
       )
     }
-    const epochMs = Number.parseInt(epoch, 10) * 1000
+    const epochMs = Number(epoch) * 1000
     if (!Number.isFinite(epochMs) || epochMs > MAX_DATE_VALUE_MS) {
       throw new Error(
         `SOURCE_DATE_EPOCH 값이 표현 가능한 날짜 범위를 벗어났습니다: "${epoch}"` +
@@ -154,7 +154,7 @@ function readSourceCommit(runGit: RunGitText) {
   } catch (error: unknown) {
     // null·undefined 실패도 기존과 같은 예외 종류로 거절한다.
     if (error === null || error === undefined) {
-      throw new TypeError(`Git 실패의 상태를 읽을 수 없습니다: ${String(error)}`)
+      throw new TypeError(`Git 실패의 상태를 읽을 수 없습니다: ${String(error)}`, { cause: error })
     }
     if (isGitFailure(error) && error.status === 1) return null
     throw error

@@ -76,10 +76,7 @@ export function extractTrailers(body: string): ExtractedTrailers {
   const allTrailers =
     candidateLines.length > 0 &&
     candidateLines.every(
-      (line) =>
-        /^[A-Z][A-Z-]*:\s*(?:\S.*|[\t\v\f \xA0\u1680\u2000-\u200A\u202F\u205F\u3000\uFEFF])$/i.test(
-          line.trim(),
-        ) || line.trim() === '',
+      (line) => /^[A-Z][A-Z-]*:\s*\S.*$/i.test(line.trim()) || line.trim() === '',
     )
 
   if (allTrailers) {

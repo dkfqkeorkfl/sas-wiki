@@ -262,9 +262,11 @@ export function walkCursorPage(
   const batchLimit = bounded ? MAX_BATCHES : 1
 
   for (let batch = 0; batch < batchLimit; batch += 1) {
-    const maxCount = bounded
-      ? batchMaxCount(count, batch === 0 ? FIRST_BATCH_FACTOR : SECOND_BATCH_FACTOR)
-      : null
+    let maxCount: number | null = null
+    if (bounded) {
+      const factor = batch === 0 ? FIRST_BATCH_FACTOR : SECOND_BATCH_FACTOR
+      maxCount = batchMaxCount(count, factor)
+    }
     const shas = revListBatch(resolvedRunGit, { maxCount, skipStart, start: walkFrom })
     // D13 — 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
     if (maxCount === null || shas.length < maxCount) historyEnded = true
@@ -273,10 +275,11 @@ export function walkCursorPage(
     if (lastSha === undefined) break
 
     lastWalked = lastSha
-    for (const item of applyIgnoreFeeds(resolveItems(shas), ignoreEntries)) {
+    const resolvedItems = applyIgnoreFeeds(resolveItems(shas), ignoreEntries)
+    for (const item of resolvedItems) {
       if (seen.has(item.id)) continue
       seen.add(item.id)
-      if (doc !== undefined && item.docs.every((ref) => !(ref.id === doc))) continue
+      if (doc !== undefined && item.docs.every((ref) => ref.id !== doc)) continue
       collected.push(item)
     }
     if (bounded && collected.length >= count) break
@@ -338,6 +341,8 @@ function revListBatch(runGit: RunGitText, { maxCount, skipStart, start }: Cursor
   return raw.split('\n').filter((line) => line !== '')
 }
 
+const PEEL_COMMIT = '^{commit}'
+
 /**
  * `rev-parse --verify --quiet --end-of-options "<rev>^{commit}"` 의 stdout(전체 객체명).
  * 비0 종료·빈 출력은 `null` — **exit code 숫자에 결속하지 않는다**.
@@ -360,7 +365,7 @@ function revParseCommit(
 ) {
   let raw
   try {
-    raw = runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}^{commit}`])
+    raw = runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}${PEEL_COMMIT}`])
   } catch (error: unknown) {
     if (narrowCatch && !isEmptyHistory(error) && !isSilentNameMiss(error)) throw error
     return null

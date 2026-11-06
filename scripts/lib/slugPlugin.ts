@@ -14,22 +14,24 @@ import { slugifyHeading, withDedupSuffix } from './parse.ts'
  * dedup 카운터(`used`)는 문서마다 새로 초기화한다 — 누수 시 문서 간 앵커가 오염된다.
  */
 export function rehypeSlugSas(): Transformer<Root> {
-  return (tree) => {
-    const used = new Map<string, number>()
-    visit(tree, 'element', (node) => {
-      if (!/^h[1-6]$/.test(node.tagName)) {
-        return
-      }
+  return addHeadingIds
+}
 
-      const target: { properties?: Properties | null | undefined } = node
-      const properties = target.properties
-      if (properties) {
-        node.properties = properties
-      } else {
-        node.properties = {}
-      }
-      node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
-    })
-    return tree
-  }
+function addHeadingIds(tree: Root) {
+  const used = new Map<string, number>()
+  visit(tree, 'element', (node) => {
+    if (!/^h[1-6]$/.test(node.tagName)) {
+      return
+    }
+
+    const target: { properties?: Properties | null | undefined } = node
+    const properties = target.properties
+    if (properties) {
+      node.properties = properties
+    } else {
+      node.properties = {}
+    }
+    node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
+  })
+  return tree
 }

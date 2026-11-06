@@ -27,7 +27,9 @@ export function inspectDocument(
     ]
   }
   const issues: DocumentRuleIssue[] = []
-  const add = (code: string, message: string) => issues.push({ code, message })
+  const add = (code: string, message: string) => {
+    issues.push({ code, message })
+  }
   if (Object.hasOwn(parsed.frontmatter, 'title')) {
     add('AUTHORED_TITLE', 'title을 적지 마세요. 표시 제목은 확장자를 뺀 파일명 전체입니다.')
   }

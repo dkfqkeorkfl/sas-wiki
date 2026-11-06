@@ -71,6 +71,10 @@ function compareLocale(a: string, b: string) {
   return scriptRank(a) - scriptRank(b) || a.localeCompare(b, 'ko')
 }
 
+function nodeName(path: string) {
+  return path.split('/').at(-1) ?? path
+}
+
 export function checkAnchorExists(
   pathToDoc: ReadonlyMap<string, AnchorDocument>,
   targetPath: string,
@@ -118,9 +122,10 @@ export function derive(
 
   const pathToDoc = new Map<string, ResolvedDocument>()
   for (const doc of enriched) {
+    const blockIdPath = doc.filePath === '' ? doc.relPath : (doc.filePath ?? doc.relPath)
     pathToDoc.set(doc.relPath, {
       ...doc,
-      blockIds: extractBlockIds(doc.body, doc.filePath ? doc.filePath : doc.relPath),
+      blockIds: extractBlockIds(doc.body, blockIdPath),
       headingsWithLines: extractHeadingsWithLines(doc.body),
     })
   }
@@ -236,7 +241,6 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
   const idToTitle = new Map(activeDocs.map((doc) => [doc.id, doc.title]))
   const byTitle = (a: string, b: string) =>
     compareLocale(idToTitle.get(a) ?? '', idToTitle.get(b) ?? '')
-  const nodeName = (path: string) => path.split('/').at(-1) ?? path
   const byPath = (a: Pick<SummaryTreeNode, 'path'>, b: Pick<SummaryTreeNode, 'path'>) =>
     scriptRank(nodeName(a.path)) - scriptRank(nodeName(b.path)) || compareLocale(a.path, b.path)
 
@@ -266,13 +270,21 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
 
   function toArray(node: TreeBuilderNode): SummaryTreeNode {
     return {
-      children: [...node.children.values()].map(toArray).toSorted(byPath),
+      children: node.children
+        .values()
+        .map((child) => toArray(child))
+        .toArray()
+        .toSorted(byPath),
       docs: node.docs.toSorted(byTitle),
       path: node.path,
     }
   }
 
-  const top = [...root.children.values()].map(toArray).toSorted(byPath)
+  const top = root.children
+    .values()
+    .map((child) => toArray(child))
+    .toArray()
+    .toSorted(byPath)
   return hasRootDocs ? [{ children: [], docs: root.docs.toSorted(byTitle), path: '' }, ...top] : top
 }
 
@@ -347,7 +359,10 @@ function stripMarkdown(text: string) {
               target: string | undefined,
               anchor: string | undefined,
               display: string | undefined,
-            ) => (display ?? target ?? anchor ?? '').trim(),
+            ) => {
+              const text = [display, target, anchor].find((value) => value !== undefined)
+              return (text ?? '').trim()
+            },
           ),
     )
     .join('')

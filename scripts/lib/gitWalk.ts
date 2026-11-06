@@ -98,7 +98,7 @@ export function collectFeedItems(
     collected.set(item.id, item)
   }
 
-  return { items: [...collected.values()], stats }
+  return { items: collected.values().toArray(), stats }
 }
 
 /**
@@ -314,7 +314,7 @@ function resolveDocRef(
   const pathIndex = resolvePathIndex()
   const invalidPathIndex = resolveInvalidPathIndex()
   for (const key of [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]) {
-    if (!(key !== null)) {
+    if (key === null) {
       continue
     }
 
@@ -334,13 +334,16 @@ function resolveDocRef(
     return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
   }
   const deleted = resolveEverDeletedPaths()
-  if (deleted.has(status.path) || (status.oldPath && deleted.has(status.oldPath))) {
-    return { id: null, reason: 'deleted' } satisfies FeedSurvivalRef
-  }
   // ★ 여기서 `stats.unresolvedPaths` 에 기록하지 않는 것이 의도다. 그 목록은 "프루닝된 모든 경로"가 아니라
   //   `checkFeedResolution` 이 빌드를 중단시키는 게이트라서, 위키 밖 `.md` 를 건드린 feed 처럼 정상적으로
   //   여기까지 오는 참조를 기록하면 평범한 커밋이 빌드를 죽인다. 기록 대상은 stray 문서 분기 하나뿐이다.
-  return { id: null, reason: 'unresolved' } satisfies FeedSurvivalRef
+  return {
+    id: null,
+    reason:
+      deleted.has(status.path) || (status.oldPath && deleted.has(status.oldPath))
+        ? 'deleted'
+        : 'unresolved',
+  } satisfies FeedSurvivalRef
 }
 
 /**

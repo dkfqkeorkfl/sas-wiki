@@ -37,9 +37,9 @@ export function loadSchema(schemaPath: string): JsonSchemaValue {
   return typeof schema === 'boolean' ? schema : readSchema(schema)
 }
 
-export function validateItem(data: unknown, schema: JsonSchemaValue, label?: string): string[] {
+export function validateItem(data: unknown, schema: JsonSchemaValue, label = '$'): string[] {
   const errors: string[] = []
-  validateAgainstSchema(data, schema, errors, label ?? '$', schema)
+  validateAgainstSchema(data, schema, errors, label, schema)
   return errors
 }
 
@@ -200,7 +200,7 @@ function validateAgainstSchema(
       `${fieldPath}: enum 위반(허용값: ${JSON.stringify(schema.enum)}, 실제: ${JSON.stringify(data)})`,
     )
   }
-  if (schema.pattern && typeof data === 'string' && !new RegExp(schema.pattern, 'u').test(data)) {
+  if (typeof data === 'string' && schema.pattern && !new RegExp(schema.pattern, 'u').test(data)) {
     errors.push(`${fieldPath}: pattern 위반("${schema.pattern}")`)
   }
   // `format` 은 `date-time` **한 값만** 지원한다(범용 포맷 검증기가 아니다 — 다른 format 값은
@@ -210,15 +210,15 @@ function validateAgainstSchema(
   // 만으로는 통과한다(재현됨). `Date.parse` 는 ISO 8601 date-time 문자열의 연·월·일·시·분·초를 실제
   // 범위로 검사해 그 값을 걸러낸다(윤달 등 월별 최대 일수까지 보정하지는 않는 한계는 있다 — 이
   // 항목이 재현한 결함 범위 밖이다).
-  if (schema.format === 'date-time' && typeof data === 'string' && Number.isNaN(Date.parse(data))) {
+  if (typeof data === 'string' && schema.format === 'date-time' && Number.isNaN(Date.parse(data))) {
     errors.push(`${fieldPath}: format 위반(date-time 아님: "${data}")`)
   }
-  if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum) {
+  if (typeof data === 'number' && schema.minimum !== undefined && data < schema.minimum) {
     errors.push(`${fieldPath}: minimum 위반(>= ${String(schema.minimum)} 필요)`)
   }
   if (
-    schema.minLength !== undefined &&
     typeof data === 'string' &&
+    schema.minLength !== undefined &&
     data.length < schema.minLength
   ) {
     errors.push(`${fieldPath}: minLength 위반(>= ${String(schema.minLength)} 필요)`)
@@ -231,9 +231,9 @@ function validateAgainstSchema(
 
   if (isPlainObject(data)) {
     if (schema.required) {
-      for (const request of schema.required) {
-        if (!hasOwnField(data, request) || data[request] === undefined)
-          errors.push(`${fieldPath}: 필수 필드 누락 "${request}"`)
+      for (const requiredKey of schema.required) {
+        if (!hasOwnField(data, requiredKey) || data[requiredKey] === undefined)
+          errors.push(`${fieldPath}: 필수 필드 누락 "${requiredKey}"`)
       }
     }
 
@@ -250,12 +250,12 @@ function validateAgainstSchema(
     const extra = schema.additionalProperties
     if (extra !== undefined && extra !== true) {
       const known = new Set(Object.keys(schema.properties ?? {}))
-      for (const key of Object.keys(data)) {
+      for (const [key, value] of Object.entries(data)) {
         if (known.has(key)) continue
         const subPath = `${fieldPath}.${key}`
         if (resolveRef(extra, root) === false)
           errors.push(`${subPath}: 정의되지 않은 필드 "${key}"`)
-        else validateAgainstSchema(data[key], extra, errors, subPath, root)
+        else validateAgainstSchema(value, extra, errors, subPath, root)
       }
     }
   }
@@ -297,14 +297,13 @@ function validateAgainstSchema(
   // strict 하위 스키마(10키/4키)가 **하나도 적용되지 않아** 임의의 값·잉여 필드가 조용히 통과했다
   // — "제거된 필드가 있으면 fail 한다"는 이 검증기의 존재 이유가 그 경우에만 무력화된다.
   // 스키마가 `discriminator` 를 선언하면 "어느 분기에도 안 걸림" 자체를 에러로 만든다.
-  if (schema.discriminator && isPlainObject(data)) {
-    const branches = (schema.allOf ?? [])
-      .map((rule) => readSchema(resolveRef(rule, root)))
-      .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
-    if (branches.length > 0 && branches.every((rule) => !matchesCondition(data, rule.if, root))) {
-      errors.push(
-        `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
-      )
-    }
+  if (!schema.discriminator || !isPlainObject(data)) return
+  const branches = (schema.allOf ?? [])
+    .map((rule) => readSchema(resolveRef(rule, root)))
+    .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
+  if (branches.length > 0 && branches.every((rule) => !matchesCondition(data, rule.if, root))) {
+    errors.push(
+      `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
+    )
   }
 }

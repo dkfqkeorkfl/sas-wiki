@@ -21,10 +21,12 @@ export function wiki(filePath: string): WikiResult | null {
   const parsed = parseMarkdownFile(filePath)
   if (parsed === null) return null
   const meta = parsed.frontmatter.meta
+  const hasMetadata = Boolean(meta)
+  const metadata: unknown = hasMetadata ? meta : {}
 
   return {
     md: parsed.body,
-    meta: meta ? meta : {},
+    meta: metadata,
     status: parsed.frontmatter.status,
   }
 }
@@ -66,8 +68,10 @@ function runCli(argv: readonly string[] = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error: unknown) => {
+  try {
+    await main()
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
-  })
+  }
 }

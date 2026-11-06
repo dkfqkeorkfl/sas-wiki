@@ -102,7 +102,7 @@ export function createHeadDocState(
     .filter((doc) => !invalidSet.has(doc))
     .flatMap((doc) => {
       const id = doc.frontmatter.id ?? doc.relPath
-      return typeof id === 'string' ? [{ draft: isDraft(doc), filePath: docPath(doc), id }] : []
+      return typeof id === 'string' ? { draft: isDraft(doc), filePath: docPath(doc), id } : []
     })
   return {
     draftExcludedDocs,

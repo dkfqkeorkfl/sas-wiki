@@ -100,7 +100,7 @@ export function inspectVault({
   schema,
   deadlinks = 'warn',
   reportDir,
-  onReport = () => {},
+  onReport,
   snapshot: injectedSnapshot,
   runGit: injectedRunGit,
 }: InspectVaultOptions): InspectedVault {
@@ -135,7 +135,7 @@ export function inspectVault({
       ? { error: null, jsonPath: null, txtPath: null }
       : writeReport({ dir: reportDir, env, report: reportPayload })
   // 확인 가능한 진단은 정책이 실패하기 전에 전달한다. 쓰기 실패도 이 시점에 알린다.
-  onReport(reportPayload, report)
+  onReport?.(reportPayload, report)
 
   try {
     checkCommitConventions(commits, runGit, WIKI_PREFIX)
@@ -254,18 +254,19 @@ function gateDeadlinks(
 ) {
   if (ambiguous.length > 0) throw new Error(formatDeadlinks(ambiguous, vaultDir, '동명 문서 충돌'))
   if (severity === 'ignore') return []
-  if (deadlinks.length === 0 || severity === 'warn') return deadlinks
+  if (severity === 'warn' || deadlinks.length === 0) return deadlinks
+  const header = `데드링크 ${String(deadlinks.length)}건 발견`
   throw new Error(
-    `${formatDeadlinks(deadlinks, vaultDir, `데드링크 ${String(deadlinks.length)}건 발견`)}\n내부 deadlinks 정책을 warn 또는 ignore로 지정할 수 있습니다.`,
+    `${formatDeadlinks(deadlinks, vaultDir, header)}\n내부 deadlinks 정책을 warn 또는 ignore로 지정할 수 있습니다.`,
   )
 }
 
 function formatDeadlinks(deadlinks: readonly Deadlink[], vaultDir: string, header: string) {
   const detail = deadlinks
-    .map(
-      (dead) =>
-        `  - ${path.relative(vaultDir, dead.from)} -> [[${dead.target}${dead.anchor ? `#${dead.anchor}` : ''}]] (${dead.reason})`,
-    )
+    .map((dead) => {
+      const anchor = dead.anchor ? `#${dead.anchor}` : ''
+      return `  - ${path.relative(vaultDir, dead.from)} -> [[${dead.target}${anchor}]] (${dead.reason})`
+    })
     .join('\n')
   return `${header}:\n${detail}`
 }
@@ -295,8 +296,9 @@ function validatePayloads(payloads: Record<string, unknown>, schemaDir: string) 
       loadSchema(path.join(schemaDir, `${key}.schema.json`)),
       `$${file}`,
     )
-    if (errors.length > 0)
-      violations.push(`  - ${file}:\n${errors.map((error) => `      * ${error}`).join('\n')}`)
+    if (errors.length === 0) continue
+    const detail = errors.map((error) => `      * ${error}`).join('\n')
+    violations.push(`  - ${file}:\n${detail}`)
   }
   if (violations.length > 0)
     throw new Error(`산출물 스키마 위반 ${String(violations.length)}건:\n${violations.join('\n')}`)

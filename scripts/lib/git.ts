@@ -129,7 +129,7 @@ export function isGitFailure(error: unknown): error is GitFailure {
 
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
 // 커밋 헤더줄(`<hash>\t<date>`)은 소문자 hex 로 시작하므로 이 패턴에 걸리지 않는다.
-const STATUS_LINE_RE = /^([A-Z])(\d*)\t(.+)$/
+const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/
 
 // 상태줄의 경로는 `core.quotepath=false` 여도 `"`·`\\`·제어문자·탭·개행이 들어 있으면 git 이 C 식으로
 // 따옴표를 쳐 내보낸다(`"wiki/a\"b.md"`). 탭 분리는 인용 안의 탭이 `\t` 로 이스케이프되어 있어 안전하다.
@@ -193,6 +193,7 @@ export function checkGitAvailable(runGit: RunGitText): boolean {
   } catch (error: unknown) {
     throw new Error(
       `git CLI 또는 저장소를 사용할 수 없습니다: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     )
   }
 }
@@ -229,17 +230,18 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
   const filter = remoteFilters
     .split(/\r?\n/)
     .map((line) => {
-      const match = /^remote\..+\.partialclonefilter[ \t]+(.*)$/u.exec(line)
+      const match = /^remote\..+\.partialclonefilter[ \t](.*)$/u.exec(line)
       if (match === null) return
       const [, value = ''] = match
       return value.trim()
     })
     .find(Boolean)
   const promisor = promisors.split(/\r?\n/).find((line) => line.endsWith(' true'))
-  const partialFilter =
-    primaryFilter === ''
-      ? (filter ?? (promisor ? `${promisor.slice(0, -5)}=true` : ''))
-      : primaryFilter
+  let partialFilter = primaryFilter
+  if (primaryFilter === '') {
+    const promisorFilter = promisor ? `${promisor.slice(0, -5)}=true` : ''
+    partialFilter = filter ?? promisorFilter
+  }
   return { partialFilter, shallow }
 }
 
@@ -259,7 +261,7 @@ export function collectEverDeletedDocPaths(
   for (const line of raw.split(/\r?\n/)) {
     const match = STATUS_LINE_RE.exec(line)
     if (match?.[1] !== 'D') continue
-    const [, , , rawPaths = ''] = match
+    const rawPaths = match[2] ?? ''
     const filePath = unquoteGitPath(
       rawPaths.split('\t').at(-1) ?? '',
       'git log --diff-filter=D --name-status',
@@ -300,8 +302,8 @@ export function collectDeletedDocEvents(
       sha = line.trim()
       continue
     }
-    if (match[1] !== 'D' || sha === null) continue
-    const [, , , rawPaths = ''] = match
+    if (sha === null || match[1] !== 'D') continue
+    const rawPaths = match[2] ?? ''
     const filePath = unquoteGitPath(
       rawPaths.split('\t').at(-1) ?? '',
       'git log --diff-filter=D --name-status',
@@ -420,7 +422,7 @@ export function getCommitDocStatuses(
   for (const line of raw.split(/\r?\n/)) {
     const match = STATUS_LINE_RE.exec(line)
     if (!match) continue
-    const [, code = '', , rawPaths = ''] = match
+    const [, code = '', rawPaths = ''] = match
     const paths = rawPaths
       .split('\t')
       .map((rawPath) => unquoteGitPath(rawPath, 'git show --name-status'))
@@ -482,7 +484,7 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
     if (line.trim() === '') continue
     const status = STATUS_LINE_RE.exec(line)
     if (status && header) {
-      const [, code = '', , rawPaths = ''] = status
+      const [, code = '', rawPaths = ''] = status
       const paths = rawPaths
         .split('\t')
         .map((rawPath) =>
@@ -625,7 +627,9 @@ export function listStagedDocChanges(
   const changes: StagedDocChange[] = []
   for (let index = 0; index < fields.length - 1;) {
     const record = fields[index] ?? ''
-    const [, newMode = '', , , statusField] = record.split(' ', 5)
+    const fieldsAtRecord = record.split(' ', 5)
+    const newMode = fieldsAtRecord[1] ?? ''
+    const statusField = fieldsAtRecord[4]
     if (statusField === undefined || statusField === '') {
       throw new Error(
         `git diff --cached --raw -z 출력의 상태 칸이 없습니다(${fields[index + 1] ?? ''}): ${record.slice(0, 120)}`,
@@ -760,8 +764,8 @@ export function makeGitRunner(
       ...(input === undefined
         ? { stdio: ['ignore', 'pipe', 'pipe'] }
         : { input, stdio: ['pipe', 'pipe', 'pipe'] }),
-      ...(!(timeoutMs === undefined) && { timeout: timeoutMs }),
-      ...(!(killSignal === undefined) && { killSignal }),
+      ...(timeoutMs !== undefined && { timeout: timeoutMs }),
+      ...(killSignal !== undefined && { killSignal }),
     })
   }
   return run
@@ -850,13 +854,12 @@ function parseBlamePorcelain(porcelain: string, relFilePath: string) {
         `git blame --porcelain (${relFilePath})`,
       )
     }
-    if (line.startsWith('previous ')) {
-      const rest = line.slice('previous '.length)
-      const space = rest.indexOf(' ')
-      previous = {
-        path: unquoteGitPath(rest.slice(space + 1), `git blame --porcelain (${relFilePath})`),
-        sha: rest.slice(0, space),
-      }
+    if (!line.startsWith('previous ')) continue
+    const rest = line.slice('previous '.length)
+    const space = rest.indexOf(' ')
+    previous = {
+      path: unquoteGitPath(rest.slice(space + 1), `git blame --porcelain (${relFilePath})`),
+      sha: rest.slice(0, space),
     }
   }
   if (filePath === undefined) {
@@ -892,8 +895,8 @@ function unquoteGitPath(text: string, command: string) {
       index += char.length - 1
       continue
     }
-    const next = text[index + 1]
     if (index + 1 >= text.length - 1) throw invalidPath()
+    const next = text[index + 1]
     if (/[0-3]/u.test(String(next))) {
       const octal = text.slice(index + 1, index + 4)
       if (!/^[0-3][0-7]{2}$/u.test(octal)) throw invalidPath()

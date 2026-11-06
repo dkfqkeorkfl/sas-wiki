@@ -117,7 +117,8 @@ function renameWithRetry(
       if (action === 'fatal' || attempt >= retries || Date.now() - start >= retryBudgetMs) {
         throw error
       }
-      sleep(Math.min(25 * 2 ** attempt, Math.max(1, retryBudgetMs - (Date.now() - start))))
+      const remaining = Math.max(1, retryBudgetMs - (Date.now() - start))
+      sleep(Math.min(25 * 2 ** attempt, remaining))
       attempt += 1
     }
   }
@@ -134,7 +135,7 @@ function sleep(ms: number) {
   // `NaN` 을 걸러야 한다 — `Atomics.wait(…, NaN)` 은 스펙상 즉시 timeout 이 아니라 **무한 대기**다
   //   (실측: 5초 강제종료까지 반환 없음). 지금은 산술상 NaN 이 될 호출부가 없지만, 예산·재시도 수가
   //   나중에 CLI 플래그로 열리면 그 순간 조용한 프로세스 hang 이 된다.
-  if (!(ms > 0)) return
+  if (ms <= 0 || Number.isNaN(ms)) return
   const view = new Int32Array(new SharedArrayBuffer(4))
   Atomics.wait(view, 0, 0, ms)
 }

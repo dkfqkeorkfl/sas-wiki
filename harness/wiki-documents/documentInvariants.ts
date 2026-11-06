@@ -230,10 +230,10 @@ function flattenTree(nodes: readonly SummaryTreeNode[]) {
 }
 
 function formatConventionViolation({ added, commit, deleted }: ConventionViolation) {
-  const lines = [`  - ${commit.hash.slice(0, 12)} ${commit.subject}`]
-  lines.push(
+  const lines = [
+    `  - ${commit.hash.slice(0, 12)} ${commit.subject}`,
     `      vault 문서 추가와 삭제를 같은 커밋에 담을 수 없다(현재 신규 ${String(added.length)}개, 삭제 ${String(deleted.length)}개).`,
-  )
+  ]
   for (const entry of added) lines.push(`      신규 파일 추가: ${entry.path}`)
   for (const entry of deleted) lines.push(`      동시 삭제:     ${entry.path}`)
   lines.push(
@@ -246,6 +246,6 @@ function formatConventionViolation({ added, commit, deleted }: ConventionViolati
 
 function formatConventionViolations(violations: readonly ConventionViolation[]) {
   const header = `컨벤션 위반 ${String(violations.length)}건 — 빌드를 중단한다:`
-  const body = violations.map(formatConventionViolation).join('\n')
+  const body = violations.map((violation) => formatConventionViolation(violation)).join('\n')
   return `${header}\n${body}`
 }

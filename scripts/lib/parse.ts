@@ -75,13 +75,15 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
     }
 
     const blockLines: string[] = []
-    while (i < lines.length) {
+    while (
+      i < lines.length &&
+      ((lines[i] ?? '').trim() === '' || indentOf(lines[i] ?? '') > topIndent)
+    ) {
       const next = lines[i] ?? ''
       if (next.trim() === '') {
         i += 1
         continue
       }
-      if (indentOf(next) <= topIndent) break
       blockLines.push(next)
       i += 1
     }
@@ -144,7 +146,7 @@ export function extractFrontmatterField(markdown: string, pattern: RegExp): unkn
  * frontmatter 블록이 있고 `parseFrontmatterYaml` 로 해석되는가 — 검증기가 문서로 인정하는 frontmatter 인가.
  */
 export function hasReadableFrontmatter(markdown: string): boolean {
-  return findFieldLine(markdown, /(?!)/u) !== null
+  return readFrontmatterBlock(markdown) !== null
 }
 
 /**
@@ -200,13 +202,14 @@ export function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>
   return n === 0 ? baseSlug : `${baseSlug}-${String(n + 1)}`
 }
 
-const WIKILINK_RE = /\[\[([^\]|#]+)?(#([^\]|]+))?(\|([^\]]+))?\]\]/g
+const WIKILINK_RE = /\[\[([^\]|#]+)?(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g
 
 export function collectMarkdownFilesRecursive(dir: string): string[] {
   if (!fs.existsSync(dir)) return []
   const out: string[] = []
   function walk(currentDir: string): void {
-    for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true })
+    for (const entry of entries) {
       const full = path.join(currentDir, entry.name)
       if (entry.isDirectory()) walk(full)
       else if (entry.isFile() && entry.name.endsWith('.md')) out.push(full)
@@ -243,7 +246,7 @@ export function extractBlockIds(body: string, filePath = ''): Set<string> {
 
 export function extractFootnoteDefs(body: string): Record<string, string> {
   const defs: Record<string, string> = {}
-  const re = /^\[\^([^\]]+)\]:\s*(.+)$/gm
+  const re = /^\[\^([^\]]+)\]:\s*(\S.*|[^\S\r\n\u{2028}\u{2029}])$/gmu
   let match
   while ((match = re.exec(body)) !== null) {
     const [, id = '', text = ''] = match
@@ -260,7 +263,7 @@ export function extractHeadingsWithLines(body: string): HeadingWithLine[] {
   const headings: HeadingWithLine[] = []
   const usedSlugCounts = new Map<string, number>()
   for (const [idx, line] of body.split(/\r?\n/).entries()) {
-    const match = /^(#{1,6})\s+(.+)$/.exec(line)
+    const match = /^(#{1,6})\s+(\S.*|[^\S\r\n\u{2028}\u{2029}])$/u.exec(line)
     if (!match) continue
     const [, marks = '', rawText = ''] = match
     const level = marks.length
@@ -276,7 +279,7 @@ export function extractWikilinks(body: string): Wikilink[] {
   let match
   WIKILINK_RE.lastIndex = 0
   while ((match = WIKILINK_RE.exec(body)) !== null) {
-    const [raw, targetRaw = '', , anchorRaw = '', , displayRaw = ''] = match
+    const [raw, targetRaw = '', anchorRaw = '', displayRaw = ''] = match
     links.push({
       anchorRaw: anchorRaw.trim() || undefined,
       display: displayRaw.trim() || undefined,
@@ -313,13 +316,7 @@ export function parseMarkdownFile(filePath: string): ParsedMarkdown | null {
 
 const FRONTMATTER_BLOCK_RE = /^---(\r?\n)([\s\S]*?)\r?\n---/u
 
-/**
- * frontmatter 블록 안에서 `pattern` 에 맞는 마지막 줄의 위치.
- *
- * @returns 블록이 없거나 해석되지 않으면 null. 맞는 줄이 없으면 `match` 가
- *   null 이다.
- */
-function findFieldLine(markdown: string, pattern: RegExp) {
+function readFrontmatterBlock(markdown: string) {
   const block = FRONTMATTER_BLOCK_RE.exec(markdown)
   if (!block) return null
   const [, eol = '', yamlText = ''] = block
@@ -328,6 +325,19 @@ function findFieldLine(markdown: string, pattern: RegExp) {
   } catch {
     return null
   }
+  return { eol, yamlText }
+}
+
+/**
+ * frontmatter 블록 안에서 `pattern` 에 맞는 마지막 줄의 위치.
+ *
+ * @returns 블록이 없거나 해석되지 않으면 null. 맞는 줄이 없으면 `match` 가
+ *   null 이다.
+ */
+function findFieldLine(markdown: string, pattern: RegExp) {
+  const block = readFrontmatterBlock(markdown)
+  if (!block) return null
+  const { eol, yamlText } = block
   const blockStart = '---'.length + eol.length
   let found: FrontmatterFieldLine = {
     blockStart,
@@ -366,7 +376,7 @@ function indentOf(line: string) {
 
 function parseScalar(raw: string): unknown {
   const v = raw.trim()
-  if (v === '' || v === 'null' || v === '~') return null
+  if (['', 'null', '~'].includes(v)) return null
   if (v === 'true') return true
   if (v === 'false') return false
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
@@ -387,7 +397,5 @@ function parseScalar(raw: string): unknown {
     }
     return object
   }
-  if (/^-?\d+(\.\d+)?$/.test(v))
-    return v.includes('.') ? Number.parseFloat(v) : Number.parseInt(v, 10)
-  return v
+  return /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v
 }

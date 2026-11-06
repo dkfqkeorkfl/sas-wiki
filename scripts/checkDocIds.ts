@@ -92,7 +92,8 @@ export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): 
   const blocked: DocIdCheckEntry[] = []
   const skipped: DocIdCheckEntry[] = []
   const plans: DocIdFillPlan[] = []
-  for (const change of listStagedDocChanges(runGit, { isDocPath: underWikiPrefix(WIKI_PREFIX) })) {
+  const changes = listStagedDocChanges(runGit, { isDocPath: underWikiPrefix(WIKI_PREFIX) })
+  for (const change of changes) {
     const staged = decodeUtf8(readStagedBytes(runGit, change.path))
     if (staged === null) {
       blocked.push({
@@ -116,7 +117,7 @@ export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): 
       pattern: DOC_ID_FIELD,
     })
     const verdict = judgeDocId([before, after])
-    if (verdict === 'changed' || verdict === 'damaged') {
+    if ((verdict === 'changed' || verdict === 'damaged') && isDocId(before)) {
       blocked.push({ path: change.path, reason: blockReason(runGit, headPath, verdict, before, after) }) // prettier-ignore
     } else if (verdict === 'unregistered') {
       if (merging) {
@@ -128,7 +129,7 @@ export function checkDocIds({ updateIndex = true, vault }: CheckDocIdsOptions): 
         continue
       }
       const plan = planFill(vaultDir, change.path, staged)
-      if (typeof plan === 'string') blocked.push({ path: change.path, reason: plan })
+      if ('reason' in plan) blocked.push({ path: change.path, reason: plan.reason })
       else plans.push(plan)
     }
   }
@@ -154,33 +155,43 @@ function blockReason(
   runGit: RunGitText,
   headPath: string,
   verdict: Extract<DocIdJudgment, 'changed' | 'damaged'>,
-  before: unknown,
+  before: string,
   after: unknown,
 ) {
   const head = readHeadFile(runGit, headPath)
   const atHead = head === undefined ? undefined : extractFrontmatterField(head, DOC_ID_FIELD)
-  if (atHead === after) {
+  if (atHead === after && isFieldScalar(after)) {
     return (
-      `id 변경이 이미 이력에 있습니다(${formatFieldValue(before)} → ${formatFieldValue(after ?? '없음')}) — 이 커밋에서 바꾼 것이 아닙니다. ` +
+      `id 변경이 이미 이력에 있습니다(${before} → ${String(after ?? '없음')}) — 이 커밋에서 바꾼 것이 아닙니다. ` +
       'README 의 "id 를 고쳐야 할 때" 에서 이미 push 한 id 의 정정 방법을 따르세요'
     )
   }
-  return verdict === 'changed'
-    ? `id 는 바꿀 수 없습니다(${formatFieldValue(before)} → ${formatFieldValue(after)}) — 원래 id ${formatFieldValue(before)} 로 되돌리세요`
-    : `id 가 지워졌거나 형식이 틀렸습니다 — 원래 id ${formatFieldValue(before)} 로 되돌리세요`
+  return verdict === 'changed' && typeof after === 'string'
+    ? `id 는 바꿀 수 없습니다(${before} → ${after}) — 원래 id ${before} 로 되돌리세요`
+    : `id 가 지워졌거나 형식이 틀렸습니다 — 원래 id ${before} 로 되돌리세요`
 }
 
-function formatFieldValue(value: unknown) {
-  return String(value)
+function isFieldScalar(value: unknown): value is string | number | boolean | null | undefined {
+  return (
+    value === null ||
+    value === undefined ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  )
 }
 
 /**
- * 미등록 문서에 넣을 id 와 고친 내용. 채울 수 없으면 그 사유(문자열).
+ * 미등록 문서에 넣을 id 와 고친 내용. 채울 수 없으면 reason 에 사유를 담는다.
  *
  * 고친 결과를 다시 읽어 넣은 id 가 그대로 읽힐 때만 쓴다 — 빈 `id:` 아래 들여쓴 블록이 있으면 그
  * 줄만 바꿔도 frontmatter 가 해석되지 않게 된다.
  */
-function planFill(vaultDir: string, relPath: string, staged: string) {
+function planFill(
+  vaultDir: string,
+  relPath: string,
+  staged: string,
+): DocIdFillPlan | { reason: string } {
   const absPath = path.join(vaultDir, ...relPath.split('/'))
   // 작업 트리는 일반 파일일 때만 고친다. 없거나 심볼릭 링크 등이면 인덱스만 채운다 — 링크를 따라가
   //   쓰면 링크가 일반 파일로 바뀐다.
@@ -188,7 +199,7 @@ function planFill(vaultDir: string, relPath: string, staged: string) {
   const mode = entry?.isFile() ? entry.mode & 0o7777 : undefined
   const worktree = mode === undefined ? null : decodeUtf8(readFileSync(absPath))
   if (mode !== undefined && worktree === null) {
-    return '작업 트리 파일이 UTF-8 이 아닙니다 — UTF-8 로 저장해 다시 커밋하세요'
+    return { reason: '작업 트리 파일이 UTF-8 이 아닙니다 — UTF-8 로 저장해 다시 커밋하세요' }
   }
   const worktreeId = worktree === null ? undefined : extractFrontmatterField(worktree, DOC_ID_FIELD)
   const id = isDocId(worktreeId) ? worktreeId : newDocId()
@@ -196,12 +207,15 @@ function planFill(vaultDir: string, relPath: string, staged: string) {
 
   const nextStaged = fillLine(staged, line, id)
   if (nextStaged === null) {
-    return 'id 를 넣으면 frontmatter 가 깨집니다(빈 id: 줄 아래 들여쓴 블록) — id 줄을 지우고 다시 커밋하세요'
+    return {
+      reason:
+        'id 를 넣으면 frontmatter 가 깨집니다(빈 id: 줄 아래 들여쓴 블록) — id 줄을 지우고 다시 커밋하세요',
+    }
   }
   let nextWorktree: string | null = null
   if (worktree !== null && !isDocId(worktreeId)) {
     nextWorktree = fillLine(worktree, line, id)
-    if (nextWorktree === null) return `작업 트리 문서: ${UNREADABLE_FRONTMATTER}`
+    if (nextWorktree === null) return { reason: `작업 트리 문서: ${UNREADABLE_FRONTMATTER}` }
   }
   return {
     absPath,
@@ -278,9 +292,10 @@ function runCli(argv: readonly string[] = process.argv.slice(2)) {
 
   // 경로 지정 커밋의 임시 인덱스에 쓰면 커밋에만 들어가고 저장소 인덱스에는 남지 않아 다음
   //   커밋이 id 를 지운다. 그래서 작업 트리에만 넣고 여기서 커밋을 멈춘다.
+  const paths = filled.map((entry) => shellQuote(':(top)' + entry.path)).join(' ')
   console.error(
     '[wiki] check-doc-ids 경로 지정 커밋에서는 인덱스를 고칠 수 없어 작업 트리에만 id 를 넣었습니다.\n' +
-      `  → git add -- ${filled.map((entry) => shellQuote(`:(top)${entry.path}`)).join(' ')} 후 다시 커밋하세요.`,
+      `  → git add -- ${paths} 후 다시 커밋하세요.`,
   )
   process.exitCode = 1
 }
@@ -295,8 +310,10 @@ function usage() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error: unknown) => {
+  try {
+    await main()
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
-  })
+  }
 }

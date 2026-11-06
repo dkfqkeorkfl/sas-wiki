@@ -35,7 +35,8 @@ export function judgeFeedSurvival({ importance, refs }: FeedSurvivalInput): Feed
   const seen = new Set<string>()
   const docs: { id: string }[] = []
 
-  for (const ref of refs ?? []) {
+  const references = refs ?? []
+  for (const ref of references) {
     if (ref.id !== null && ref.id !== undefined) {
       if (!seen.has(ref.id)) {
         seen.add(ref.id)
@@ -43,18 +44,33 @@ export function judgeFeedSurvival({ importance, refs }: FeedSurvivalInput): Feed
       }
       continue
     }
-    if (ref.reason === 'deleted') counters.deleted += 1
-    else if (ref.reason === 'draft-excluded') counters.draftExcluded += 1
-    else if (ref.reason === 'invalid-excluded') counters.invalidExcluded += 1
-    else if (ref.reason === 'unresolved') counters.unresolved += 1
+    countReason(counters, ref.reason)
   }
 
-  let feedSurvives: boolean
-  if (docs.length > 0) feedSurvives = true
-  else if (importance === 'fix') feedSurvives = false
-  else if (counters.draftExcluded > 0) feedSurvives = false
-  else if (counters.unresolved > 0) feedSurvives = false
-  else feedSurvives = true
+  const feedSurvives =
+    docs.length > 0 ||
+    !(importance === 'fix' || counters.draftExcluded > 0 || counters.unresolved > 0)
 
   return { counters, docs, feedSurvives }
+}
+
+function countReason(counters: FeedSurvivalCounters, reason: FeedSurvivalRef['reason']): void {
+  switch (reason) {
+    case 'deleted': {
+      counters.deleted += 1
+      break
+    }
+    case 'draft-excluded': {
+      counters.draftExcluded += 1
+      break
+    }
+    case 'invalid-excluded': {
+      counters.invalidExcluded += 1
+      break
+    }
+    case 'unresolved': {
+      counters.unresolved += 1
+      break
+    }
+  }
 }
