@@ -62,4 +62,4 @@ describe('컨벤션 검사의 접두사 무관성 (FS4 pair)', () => {
     expect(clean.map((shape) => shape.threw)).toEqual([false, false, false])
   })
 })
-import { readFirst } from '../../test-utils/payloadBuilders.ts'
+import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'

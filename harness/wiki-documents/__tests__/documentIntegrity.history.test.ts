@@ -4,7 +4,13 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  git,
+  initVault,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const id = '0192a000-0000-7000-8000-0000000000aa'

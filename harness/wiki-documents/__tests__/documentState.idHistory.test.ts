@@ -7,7 +7,14 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 import path from 'node:path'
 
-import { cleanup, commit, git, initVault, makeOut, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  git,
+  initVault,
+  makeOut,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 
 const UUIDV7_A = '0192f0c0-8000-7000-8000-0123456789ab'
 

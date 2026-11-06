@@ -2,7 +2,7 @@
 //
 // DAMP 경계: 이 파일은 **정상(green) 픽스처만** 만든다. `expect` 를 넣지 않는다.
 //   위반은 스펙 본문에서 **딱 한 곳만** 망가뜨린다 → 무엇이 틀렸는지가 테스트 본문에 보인다.
-//   (vitest include 패턴 `scripts/**/*.test.mjs` 에 안 걸린다 — 의도.)
+//   (vitest.config.ts는 scripts 아래의 .test.ts와 문서 guard 테스트를 수집하므로 이 파일은 제외된다.)
 //
 // 세계관(aWorld): active 2 · disable 1 · 피드 2(하나는 disable 문서를 가리킨다).
 //   이 조합은 **불변식 8종을 전부 통과**한다 — 정상적인 disable 운영이 빌드를 죽이면 계약이 틀린 것이다.
@@ -16,6 +16,7 @@ import type {
   FeedsPagePayload,
   SummaryDoc,
   SummaryPayload,
+  SummaryTreeNode,
 } from '../lib/payloads.ts'
 import type { GitBufferOptions, GitRunOptions, GitTextOptions, RunGit } from '../lib/git.ts'
 import type { JsonSchema, JsonSchemaValue } from '../lib/schemaValidator.ts'
@@ -131,6 +132,10 @@ export function assertStringArray(value: unknown): asserts value is string[] {
 export function assertObjectArray(value: unknown): asserts value is Record<string, unknown>[] {
   if (!Array.isArray(value)) throw new TypeError('객체 배열이 필요하다')
   for (const entry of value) assertObjectRecord(entry)
+}
+
+export function assertError(value: unknown): asserts value is Error {
+  if (!(value instanceof Error)) throw new Error('Error 인스턴스가 필요하다')
 }
 
 export interface DocsObservation {
@@ -297,9 +302,63 @@ export interface SummaryBuilderExtras {
 }
 
 export interface WorldFixture {
-  body: BodyFixture
-  feeds: FeedsFixture
-  summary: SummaryFixture
+  body: BodyPayload
+  feeds: WorldFeeds
+  summary: WorldSummary
+}
+
+interface WorldFeeds extends FeedsPagePayload {
+  items: FeedItem[]
+}
+
+interface WorldSummary extends SummaryPayload {
+  docs: SummaryDoc[]
+  tree: SummaryTreeNode[]
+}
+
+function assertSummaryTree(value: unknown): asserts value is SummaryTreeNode[] {
+  assertObjectArray(value)
+  for (const node of value) {
+    assertString(node.path)
+    assertStringArray(node.docs)
+    assertSummaryTree(node.children)
+  }
+}
+
+function assertSummaryFixture(value: SummaryFixture): asserts value is WorldFixture['summary'] {
+  for (const doc of value.docs) assertSummaryDoc(doc)
+  assertObjectRecord(value.tags)
+  for (const ids of Object.values(value.tags)) assertStringArray(ids)
+  assertSummaryTree(value.tree)
+}
+
+export function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
+  assertObjectArray(value.items)
+  for (const item of value.items) {
+    for (const field of ['body', 'id', 'importance', 'title', 'ts']) assertString(item[field])
+    assertStringArray(item.keywords)
+    assertObjectArray(item.docs)
+    for (const ref of item.docs) assertString(ref.id)
+  }
+}
+
+function assertBodyFixture(value: BodyFixture): asserts value is BodyFixture & BodyPayload {
+  for (const doc of Object.values(value.docs)) {
+    assertObjectRecord(doc)
+    assertString(doc.html)
+    assertObjectRecord(doc.meta)
+    assertObjectArray(doc.headings)
+    for (const heading of doc.headings) {
+      assertString(heading.anchor)
+      assertString(heading.text)
+      if (typeof heading.level !== 'number') throw new TypeError('제목 단계가 필요하다')
+    }
+    assertObjectArray(doc.sources)
+    for (const source of doc.sources) {
+      assertString(source.label)
+      assertString(source.text)
+    }
+  }
 }
 
 /** disable 문서 D — concept/온디바이스-AI (4키 스텁). id = frontmatter 저작 UUIDv7. */
@@ -478,6 +537,9 @@ export function aWorld(): WorldFixture {
     )
     .build()
 
+  assertSummaryFixture(summary)
+  assertFeedsFixture(feeds)
+  assertBodyFixture(body)
   return { body, feeds, summary }
 }
 

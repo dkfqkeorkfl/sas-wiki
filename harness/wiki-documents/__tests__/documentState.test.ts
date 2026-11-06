@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { judgeDocs as judge } from '../documentState.ts'
 import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
-import { readFirst } from '../../test-utils/payloadBuilders.ts'
+import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
 import type { Frontmatter } from '../../../scripts/lib/parse.ts'
 import type {
   DocumentExclusion,

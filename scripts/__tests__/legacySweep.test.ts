@@ -179,13 +179,6 @@ const EXCEPTIONS: ScanException[] = [
     why: '★ 이 시더가 **배포된 예제 vault(`test`·`main`)를 실제로 만들었다**. 히스토리 재작성 금지와 lockstep 이다(OQ-P6-1 = a).',
   },
   {
-    covers: (hit) => /\bmessage: '/.test(hit.text),
-    id: 'E5-harness',
-    liveness: () => realHistoryPrefixCounts().total > 0,
-    path: 'harness/test-utils/seedExampleVault.ts',
-    why: '문서 검사 회귀도 같은 불변 이력 fixture를 사용한다. 가족 간 helper import를 피하는 사본이다.',
-  },
-  {
     covers: (hit, lines) => {
       const ranges = [
         itBlockRange(lines, '예제 커밋 17건이 '),

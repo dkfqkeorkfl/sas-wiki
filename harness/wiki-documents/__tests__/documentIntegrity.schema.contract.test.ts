@@ -4,15 +4,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
-import { seedCleanVault } from '../../test-utils/pollutedVault.ts'
+import { cleanup } from '../../../scripts/test-utils/tmpGitVault.ts'
+import { seedCleanVault } from '../../../scripts/test-utils/pollutedVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
 import {
   assertSchemaObject,
   assertStringArray,
   readSchemaProperties,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 const schemaDir = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
 const tmps: string[] = []

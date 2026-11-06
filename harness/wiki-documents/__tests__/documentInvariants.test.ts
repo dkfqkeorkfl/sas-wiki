@@ -15,10 +15,10 @@ import {
   DOC_D,
   GHOST_ID,
   readFirst,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 import { checkCommitConventions, checkInvariants } from '../documentInvariants.ts'
-import type { WorldFixture } from '../../test-utils/payloadBuilders.ts'
+import type { WorldFixture } from '../../../scripts/test-utils/payloadBuilders.ts'
 
 /** 정상 세계에 한 가지 변형만 가한다(DAMP — 무엇이 틀렸는지 본문에 보인다). */
 function worldWith(mutate: (world: WorldFixture) => void) {

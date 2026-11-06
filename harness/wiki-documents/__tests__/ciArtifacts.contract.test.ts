@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { assertObjectRecord, assertString } from '../../test-utils/payloadBuilders.ts'
+import { assertObjectRecord, assertString } from '../../../scripts/test-utils/payloadBuilders.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')

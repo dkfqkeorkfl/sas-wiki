@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  feedCommit,
+  initVault,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 import type * as Payloads from '../../../scripts/lib/payloads.ts'
 import type * as Parsing from '../../../scripts/lib/parseVault.ts'
-import { readFirst } from '../../test-utils/payloadBuilders.ts'
+import { readFirst } from '../../../scripts/test-utils/payloadBuilders.ts'
 
 const payloads = await vi.importActual<typeof Payloads>('../../../scripts/lib/payloads.ts')
 const parsing = await vi.importActual<typeof Parsing>('../../../scripts/lib/parseVault.ts')

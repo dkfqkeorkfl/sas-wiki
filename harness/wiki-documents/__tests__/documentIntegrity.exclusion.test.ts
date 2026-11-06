@@ -6,9 +6,9 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectedVault } from '../documentIntegrity.ts'
-import { assertObjectRecord } from '../../test-utils/payloadBuilders.ts'
+import { assertObjectRecord } from '../../../scripts/test-utils/payloadBuilders.ts'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
+import { cleanup } from '../../../scripts/test-utils/tmpGitVault.ts'
 
 import {
   seedCleanVault,
@@ -16,7 +16,7 @@ import {
   seedPollutedVault,
   TWIN_A_PATH,
   TWIN_B_PATH,
-} from '../../test-utils/pollutedVault.ts'
+} from '../../../scripts/test-utils/pollutedVault.ts'
 
 const tmps: string[] = []
 

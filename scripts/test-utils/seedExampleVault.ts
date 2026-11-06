@@ -11,10 +11,11 @@
 // 이 스크립트는 **절대 push 하지 않는다.** push 는 사람이 명시적으로 한다.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import type { GitFailure } from '../lib/git.ts'
+import { isGitFailure } from '../lib/git.ts'
 
 export interface SeedVaultOptions {
   branch?: string | undefined
@@ -414,6 +415,30 @@ const STEPS: readonly SeedStep[] = [
 
 let tick = FIRST_TICK
 
+/** 두 문서 검사 회귀가 공유하는, 초기 커밋부터 격리된 예제 저장소. */
+export function createExampleVault(): string {
+  const repo = fs.mkdtempSync(path.join(tmpdir(), 'wiki-example-vault-'))
+  try {
+    git(repo, ['init', '-q', '-b', 'main'])
+    fs.writeFileSync(path.join(repo, 'README.md'), '# sas-wiki\n')
+    git(repo, ['add', '-A'])
+    const date = `${String(FIRST_TICK)} +0000`
+    git(repo, ['commit', '-q', '--no-gpg-sign', '-m', 'Initialize README with project title'], {
+      GIT_AUTHOR_DATE: date,
+      GIT_AUTHOR_EMAIL: BOT_EMAIL,
+      GIT_AUTHOR_NAME: BOT_NAME,
+      GIT_COMMITTER_DATE: date,
+      GIT_COMMITTER_EMAIL: BOT_EMAIL,
+      GIT_COMMITTER_NAME: BOT_NAME,
+    })
+    seedVault({ branch: 'test', repo })
+    return repo
+  } catch (error) {
+    fs.rmSync(repo, { recursive: true, force: true })
+    throw error
+  }
+}
+
 /**
  * 예제 vault 를 `branch` 에 결정적으로 시딩한다. **push 하지 않는다.**
  *
@@ -663,6 +688,7 @@ function git(repoDir: string, args: readonly string[], extraEnv: NodeJS.ProcessE
     encoding: 'utf8',
     env: { ...process.env, ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 120_000,
   }).trim()
 }
 
@@ -725,10 +751,6 @@ function tryGit(repoDir: string, args: readonly string[]) {
   } catch {
     return ''
   }
-}
-
-function isGitFailure(error: unknown): error is GitFailure {
-  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
 function usage() {

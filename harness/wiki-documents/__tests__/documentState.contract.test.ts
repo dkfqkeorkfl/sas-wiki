@@ -7,7 +7,7 @@ import {
   assertSchemaObject,
   assertStringArray,
   readSchemaProperty,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 const REASON_CODES_LITERAL = [
   'NO_FRONTMATTER',
   'MISSING_TYPE',

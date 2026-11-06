@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadHeadDocState, WIKI_PREFIX } from '../../../scripts/lib/headState.ts'
 import { makeGitRunner } from '../../../scripts/lib/git.ts'
 import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
-import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, writeDoc } from '../../../scripts/test-utils/tmpGitVault.ts'
 import { judgeDocs } from '../documentState.ts'
 
 describe('현재 문서 수집과 ID 이력 감사의 경계', () => {

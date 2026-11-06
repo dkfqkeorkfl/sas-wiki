@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  feedCommit,
+  initVault,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 import { loadSchema } from '../../../scripts/lib/schemaValidator.ts'
 import {
@@ -12,7 +18,7 @@ import {
   assertSchemaObject,
   parseObjectJson,
   readSchemaProperties,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 const REPORT_SCHEMA = fileURLToPath(
   new URL('../../../scripts/schema/report.schema.json', import.meta.url),
 )

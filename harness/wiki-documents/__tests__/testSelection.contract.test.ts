@@ -8,7 +8,7 @@ import {
   assertObjectRecord,
   assertString,
   parseObjectJson,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 function parseCollectedFiles(text: string, base: string) {
   const values: unknown = JSON.parse(text)

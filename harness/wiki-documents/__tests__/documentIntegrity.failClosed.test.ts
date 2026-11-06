@@ -1,6 +1,6 @@
 // 문서 검사 정책의 정상·위반 회귀. 실제 wiki 대신 격리 fixture를 사용한다.
 import { describe, expect, it } from 'vitest'
-import { assertError } from '../../test-utils/payloadBuilders.ts'
+import { assertError } from '../../../scripts/test-utils/payloadBuilders.ts'
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -10,7 +10,13 @@ import { inspectVault } from '../documentIntegrity.ts'
 
 import { anyMarkdown, collectDeletedDocEvents, makeGitRunner } from '../../../scripts/lib/git.ts'
 
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  git,
+  initVault,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 
 const UUIDV7_PUBLIC = '0192f0c0-8000-7000-8000-0123456789ab'
 

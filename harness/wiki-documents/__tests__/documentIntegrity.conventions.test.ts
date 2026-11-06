@@ -10,7 +10,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
-import { assertObjectRecord, assertSummaryDoc } from '../../test-utils/payloadBuilders.ts'
+import {
+  assertObjectRecord,
+  assertSummaryDoc,
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 const NAME = 'SAS Wiki Bot'
 

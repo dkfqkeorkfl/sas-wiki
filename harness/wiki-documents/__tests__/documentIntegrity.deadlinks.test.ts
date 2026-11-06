@@ -4,7 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectionStats } from '../documentIntegrity.ts'
 
-import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  git,
+  initVault,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 

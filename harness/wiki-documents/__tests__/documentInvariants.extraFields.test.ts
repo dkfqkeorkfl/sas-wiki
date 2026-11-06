@@ -7,7 +7,7 @@ import {
   assertFeedsFixture,
   DOC_A,
   GHOST_ID,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 import { checkInvariants } from '../documentInvariants.ts'
 

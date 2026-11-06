@@ -5,7 +5,7 @@
 // (vitest include 패턴 `scripts/**/*.test.mjs` 에 안 걸리므로 스위트로 수집되지 않는다 — 의도.)
 import { execFileSync } from 'node:child_process'
 
-import type { GitFailure } from '../lib/git.ts'
+import { isGitFailure } from '../lib/git.ts'
 
 export interface VaultFactsOptions {
   rootSha?: string | undefined
@@ -258,8 +258,4 @@ function tryGit(repoDir: string, args: readonly string[]) {
     if (isGitFailure(error) && error.status === 1) return ''
     throw error
   }
-}
-
-function isGitFailure(error: unknown): error is GitFailure {
-  return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }

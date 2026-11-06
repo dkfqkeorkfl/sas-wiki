@@ -4,7 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { loadSchema, validateItem } from '../../../scripts/lib/schemaValidator.ts'
-import { cleanup, commit, initVault, makeOut, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import {
+  cleanup,
+  commit,
+  initVault,
+  makeOut,
+  writeDoc,
+} from '../../../scripts/test-utils/tmpGitVault.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectionReportResult } from '../documentIntegrity.ts'
 import type { DocumentReport } from '../documentReport.ts'
@@ -14,7 +20,7 @@ import {
   assertObjectRecord,
   assertString,
   parseObjectJson,
-} from '../../test-utils/payloadBuilders.ts'
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 
 interface ReportObservation {
   payload: DocumentReport

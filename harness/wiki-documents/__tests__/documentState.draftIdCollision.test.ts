@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { collectHeadDocuments } from '../../../scripts/lib/headState.ts'
 import { makeGitRunner } from '../../../scripts/lib/git.ts'
-import { cleanup, commit, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault, writeDoc } from '../../../scripts/test-utils/tmpGitVault.ts'
 import { auditHeadDocState, REASON_CODES } from '../documentState.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 

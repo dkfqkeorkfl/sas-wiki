@@ -21,8 +21,12 @@ import type {
   SummaryTreeNode,
 } from '../../../scripts/lib/payloads.ts'
 
-import { cleanup } from '../../test-utils/tmpGitVault.ts'
-import { assertError, assertObjectRecord, readFirst } from '../../test-utils/payloadBuilders.ts'
+import { cleanup } from '../../../scripts/test-utils/tmpGitVault.ts'
+import {
+  assertError,
+  assertObjectRecord,
+  readFirst,
+} from '../../../scripts/test-utils/payloadBuilders.ts'
 import type { HeadDocExclusion } from '../../../scripts/lib/headState.ts'
 
 import {
@@ -41,7 +45,7 @@ import {
   TWIN_B_REL,
   TWIN_FEED_TITLE,
   TWIN_TAG,
-} from '../../test-utils/pollutedVault.ts'
+} from '../../../scripts/test-utils/pollutedVault.ts'
 
 const SCHEMA_DIR = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
 

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 
-import { cleanup, commit, initVault } from '../../test-utils/tmpGitVault.ts'
+import { cleanup, commit, initVault } from '../../../scripts/test-utils/tmpGitVault.ts'
 
 interface WikiDocOptions {
   body?: string | undefined
