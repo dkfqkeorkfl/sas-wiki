@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 
 import path from 'node:path'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectedVault, InspectionReportResult } from '../documentIntegrity.ts'
@@ -20,18 +20,19 @@ import {
 const EPOCH = '1700000000'
 
 interface ReportContext {
-  first: string | null | undefined
   result: InspectedVault | null
   vault: string
 }
 
-const ctx: ReportContext = { first: null, result: null, vault: '' }
+const ctx: ReportContext = { result: null, vault: '' }
 
 beforeAll(() => {
   ctx.vault = createExampleVault()
+})
 
-  ctx.first = process.env.SOURCE_DATE_EPOCH
-  process.env.SOURCE_DATE_EPOCH = EPOCH
+beforeEach(() => {
+  vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH)
+  if (ctx.result !== null) return
 
   // in-process 호출 — 신규 lib(payloads·invariants)이 v8 커버리지에 잡히게 한다(tdd §11).
   // 검사기는 reportDir를 지정하지 않으면 파일을 쓰지 않으므로 결정성은 in-memory payload 2회 조립으로 대조한다(구: out1·out2).
@@ -39,8 +40,6 @@ beforeAll(() => {
 })
 
 afterAll(() => {
-  if (ctx.first === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = String(ctx.first)
   for (const dir of [ctx.vault]) if (dir) rmSync(dir, { force: true, recursive: true })
 })
 
@@ -51,10 +50,16 @@ describe('실 vault ⑧ --out 리포트 파일 쓰기(in-memory 만 검증하면
   //   조용히 no-op 이 되어도) exit/반환값만으로는 잡히지 않는다 — 실재를 직접 본다.
   let outDir: string
   let write: InspectionReportResult
+  let reportWritten = false
 
   beforeAll(() => {
     outDir = mkdtempSync(path.join(tmpdir(), 'wiki-vault-out-'))
-    ;({ report: write } = inspectVault({ reportDir: outDir, vault: ctx.vault }))
+  })
+
+  beforeEach(() => {
+    if (reportWritten) return
+    write = inspectVault({ reportDir: outDir, vault: ctx.vault }).report
+    reportWritten = true
   })
 
   afterAll(() => {

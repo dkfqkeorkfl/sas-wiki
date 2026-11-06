@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { collectMarkdownFilesRecursive } from '#scripts/lib/parse'
 import { collectHeadDocuments } from '#scripts/lib/headState'
@@ -17,8 +17,9 @@ const relativePath = (base: string, file: string) =>
   path.relative(base, file).split(path.sep).join('/')
 let snapshot: HeadDocumentSnapshot
 let runGit: RunGit
+let initialized = false
 
-beforeAll(() => {
+beforeEach(() => {
   const rawCount = process.env.GIT_CONFIG_COUNT ?? '0'
   const count = Number(rawCount)
   if (
@@ -32,14 +33,12 @@ beforeAll(() => {
   vi.stubEnv(`GIT_CONFIG_KEY_${String(count)}`, 'safe.directory')
   vi.stubEnv(`GIT_CONFIG_VALUE_${String(count)}`, path.resolve(root))
   vi.stubEnv('GIT_CONFIG_COUNT', String(count + 1))
+  if (initialized) return
   snapshot = collectHeadDocuments(root)
   runGit = memoizeGitRunner(
     makeGitRunner(root, { timeoutMs: GIT_HISTORY_TIMEOUT_MS, killSignal: 'SIGKILL' }),
   )
-})
-
-afterAll(() => {
-  vi.unstubAllEnvs()
+  initialized = true
 })
 
 describe('실제 위키 문서', () => {

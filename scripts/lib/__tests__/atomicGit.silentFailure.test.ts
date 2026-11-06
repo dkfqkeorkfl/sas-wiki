@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { writeFileAtomic } from '../atomic.ts'
 import { anyMarkdown, checkHistoryIntegrity, collectEverDeletedDocPaths, makeGitRunner } from '../git.ts' // prettier-ignore
@@ -43,7 +43,6 @@ const tmps: string[] = []
 afterAll(() => {
   cleanup(...tmps)
 })
-afterEach(() => vi.restoreAllMocks())
 
 /** git 이 "값이 없다" 로 끝내는 실패(`config --get`) — exit 1 · stderr 없음. 리터럴 shape 다. */
 function noValueError() {

@@ -29,7 +29,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { feeds } from '#scripts/feeds'
 
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
 import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
@@ -119,76 +119,47 @@ describe('generatedAt 원천 — 문서 updated 만 (GA2 · 🔴RED flip: 오늘
 describe('결정성 seam — SOURCE_DATE_EPOCH 가 이긴다 (GA3 · 🟢pin)', () => {
   it('GA3: `SOURCE_DATE_EPOCH` 가 있으면 그 값이 반환된다(벽시계 미사용)', () => {
     // 규범 E 의 근거이기도 하다 — 이 seam 이 있어 재빌드가 흔들리지 않는다.
-    const before = process.env.SOURCE_DATE_EPOCH
-    try {
-      process.env.SOURCE_DATE_EPOCH = '1000000000'
+    vi.stubEnv('SOURCE_DATE_EPOCH', '1000000000')
 
-      // 인자 1개로 부른다(post-GREEN 형태). epoch 분기는 items 를 만지기 **전에** 반환하므로
-      //   오늘의 2인자 시그니처에서도 성립한다 — 그래서 이 행만 진짜 pin 이다.
-      expect(deriveGeneratedAt([{ updated: '2026-01-01T00:00:00Z' }])).toBe(
-        '2001-09-09T01:46:40.000Z',
-      )
-    } finally {
-      if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
-      else process.env.SOURCE_DATE_EPOCH = before
-    }
+    // 인자 1개로 부른다(post-GREEN 형태). epoch 분기는 items 를 만지기 **전에** 반환하므로
+    //   오늘의 2인자 시그니처에서도 성립한다 — 그래서 이 행만 진짜 pin 이다.
+    expect(deriveGeneratedAt([{ updated: '2026-01-01T00:00:00Z' }])).toBe(
+      '2001-09-09T01:46:40.000Z',
+    )
   })
 })
 
 describe('SOURCE_DATE_EPOCH 과도값 — 불투명 RangeError 대신 값·허용범위를 밝힌다', () => {
   it('Date 표현 범위를 넘는 값은 원인이 드러나는 에러를 던진다(불투명 RangeError 아님)', () => {
-    const before = process.env.SOURCE_DATE_EPOCH
-    try {
-      // 자릿수만으로는 형태 검증(`/^\d+$/`)을 통과하지만 *1000 후 Date 표현 범위(±8.64e15ms)를
-      //   넘는 값 — 개선 전에는 `new Date(...).toISOString()` 이 값·범위를 말하지 않는
-      //   `RangeError: Invalid time value` 를 던진다(불투명).
-      process.env.SOURCE_DATE_EPOCH = '99999999999999999'
+    // 자릿수만으로는 형태 검증(`/^\d+$/`)을 통과하지만 *1000 후 Date 표현 범위(±8.64e15ms)를
+    //   넘는 값 — 개선 전에는 `new Date(...).toISOString()` 이 값·범위를 말하지 않는
+    //   `RangeError: Invalid time value` 를 던진다(불투명).
+    vi.stubEnv('SOURCE_DATE_EPOCH', '99999999999999999')
 
-      expect(() => deriveGeneratedAt([])).toThrow(/99999999999999999/u)
-      expect(() => deriveGeneratedAt([])).toThrow(/허용/u)
-    } finally {
-      if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
-      else process.env.SOURCE_DATE_EPOCH = before
-    }
+    expect(() => deriveGeneratedAt([])).toThrow(/99999999999999999/u)
+    expect(() => deriveGeneratedAt([])).toThrow(/허용/u)
   })
 
   it('숫자가 아닌 값도 원인이 드러나는 에러를 던진다(형태 위반)', () => {
-    const before = process.env.SOURCE_DATE_EPOCH
-    try {
-      process.env.SOURCE_DATE_EPOCH = '1e30'
+    vi.stubEnv('SOURCE_DATE_EPOCH', '1e30')
 
-      expect(() => deriveGeneratedAt([])).toThrow(/1e30/u)
-    } finally {
-      if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
-      else process.env.SOURCE_DATE_EPOCH = before
-    }
+    expect(() => deriveGeneratedAt([])).toThrow(/1e30/u)
   })
 
   it('범위 안의 정상값은 여전히 조용히 통과한다(회귀 방지 — GA3 와 같은 seam)', () => {
-    const before = process.env.SOURCE_DATE_EPOCH
-    try {
-      process.env.SOURCE_DATE_EPOCH = '1700000000'
+    vi.stubEnv('SOURCE_DATE_EPOCH', '1700000000')
 
-      expect(() => deriveGeneratedAt([])).not.toThrow()
-      expect(deriveGeneratedAt([])).toBe(new Date(1_700_000_000_000).toISOString())
-    } finally {
-      if (before === undefined) delete process.env.SOURCE_DATE_EPOCH
-      else process.env.SOURCE_DATE_EPOCH = before
-    }
+    expect(() => deriveGeneratedAt([])).not.toThrow()
+    expect(deriveGeneratedAt([])).toBe(new Date(1_700_000_000_000).toISOString())
   })
 })
 
 describe('빈 집합 경계값 (GA4 · 🔴RED 시그니처 미축소)', () => {
   it('GA4: `deriveGeneratedAt([])` === epoch 0', () => {
-    const before = process.env.SOURCE_DATE_EPOCH
-    try {
-      // epoch 오버라이드가 남아 있으면 이 경계값이 그 값으로 가려진다 — 명시적으로 걷어낸다.
-      delete process.env.SOURCE_DATE_EPOCH
+    // epoch 오버라이드가 남아 있으면 이 경계값이 그 값으로 가려진다 — 명시적으로 걷어낸다.
+    vi.stubEnv('SOURCE_DATE_EPOCH', undefined)
 
-      expect(deriveGeneratedAt([])).toBe(EPOCH_ZERO)
-    } finally {
-      if (before !== undefined) process.env.SOURCE_DATE_EPOCH = before
-    }
+    expect(deriveGeneratedAt([])).toBe(EPOCH_ZERO)
   })
 })
 

@@ -26,7 +26,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { walkFeeds } from '../test-utils/walkFeeds.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
@@ -97,26 +97,10 @@ describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
  * 죽는다 — **테스트가 겨냥한 실패가 아니다**. env 기반 config 로 그 한 줄만 되살린다.
  */
 function withSafeDirectory<T>(run: () => T) {
-  const saved = {
-    count: process.env.GIT_CONFIG_COUNT,
-    key: process.env.GIT_CONFIG_KEY_0,
-    value: process.env.GIT_CONFIG_VALUE_0,
-  }
-  process.env.GIT_CONFIG_COUNT = '1'
-  process.env.GIT_CONFIG_KEY_0 = 'safe.directory'
-  process.env.GIT_CONFIG_VALUE_0 = REPO_ROOT
-  try {
-    return run()
-  } finally {
-    restoreEnv('GIT_CONFIG_COUNT', saved.count)
-    restoreEnv('GIT_CONFIG_KEY_0', saved.key)
-    restoreEnv('GIT_CONFIG_VALUE_0', saved.value)
-  }
-}
-
-function restoreEnv(name: string, value: string | undefined) {
-  if (value === undefined) Reflect.deleteProperty(process.env, name)
-  else process.env[name] = value
+  vi.stubEnv('GIT_CONFIG_COUNT', '1')
+  vi.stubEnv('GIT_CONFIG_KEY_0', 'safe.directory')
+  vi.stubEnv('GIT_CONFIG_VALUE_0', REPO_ROOT)
+  return run()
 }
 
 /**

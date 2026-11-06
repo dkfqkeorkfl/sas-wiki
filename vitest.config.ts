@@ -5,6 +5,10 @@ export const documentGuardTests = ['harness/wiki-documents/__tests__/*.guard{,.*
 
 export default defineConfig({
   test: {
+    clearMocks: true,
+    restoreMocks: true,
+    unstubEnvs: true,
+    unstubGlobals: true,
     include: ['scripts/**/*.test.ts', ...documentGuardTests],
     passWithNoTests: false,
     coverage: {

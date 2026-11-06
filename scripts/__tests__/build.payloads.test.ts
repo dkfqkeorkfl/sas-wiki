@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
@@ -44,7 +44,7 @@ let tick = 1_136_239_445
 
 let ctx: BuildContext
 let cleanupVault = ''
-let previousEpoch: string | undefined
+let initialized = false
 
 function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
@@ -118,7 +118,9 @@ function writeDoc(root: string, rel: string, title: string) {
   return id
 }
 
-beforeAll(() => {
+beforeEach(() => {
+  vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH)
+  if (initialized) return
   const vault = mkdtempSync(path.join(tmpdir(), 'wiki-smoke-'))
   cleanupVault = vault
   const ids: Record<string, string | undefined> = {}
@@ -175,19 +177,15 @@ beforeAll(() => {
   git(vault, ['rm', '-q', 'wiki/company/reuse-x.md'])
   commit(vault, 'chore: 경로재사용문서 삭제')
 
-  previousEpoch = process.env.SOURCE_DATE_EPOCH
-  process.env.SOURCE_DATE_EPOCH = EPOCH
-
   // 결정성 검증용 2회 조립(같은 입력·같은 SOURCE_DATE_EPOCH). validate 는 파일을 쓰지 않으므로
   // in-memory payload 를 대조한다(구: out1·out2 byte-identical).
   const result = parsePayloads({ vault })
   const result2 = parsePayloads({ vault })
   ctx = { ids, result, result2 }
+  initialized = true
 })
 
 afterAll(() => {
-  if (previousEpoch === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = previousEpoch
   for (const dir of [cleanupVault]) {
     if (dir) rmSync(dir, { force: true, recursive: true })
   }

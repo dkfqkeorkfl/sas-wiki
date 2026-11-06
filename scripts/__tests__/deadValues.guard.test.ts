@@ -38,12 +38,13 @@
 // 규범 C10: 신설 seam 은 `await import` 로 붙들어 **collection error 가 아니라 케이스 실패**로 만든다.
 import { execFileSync, spawnSync } from 'node:child_process'
 import type { SpawnSyncReturns } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { listTrackedFiles } from '@sas/eslint-plugin-common-ts/core'
 
 import { readArtifactKeys } from '../test-utils/artifactKeys.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
@@ -305,7 +306,7 @@ beforeAll(() => {
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
-  it('SC1: 발행 스키마 **3종**이 전부 `additionalProperties: false` 다 (🔴RED(flip) v3 P2 · 4 → 3)', () => {
+  it('SC1: 발행 스키마 **3종**이 전부 `additionalProperties: false` 다 (🔴RED(flip) v3 P2 · 4 → 3)', async () => {
     // 이 단언이 깨지면 SC2~SC4 가 통째로 약해진다 — 미선언 키가 그냥 통과한다.
     // 🔴 flip 사유: **OQ-P2-5 (a)** — `feeds-artifact.schema.json` 이 폐지되고 `feeds.schema.json` 으로
     //   단일화된다(U2 통합의 스키마 층 귀결 · design-notes `:227`·`:269`). 개수만 줄이면 이 케이스는
@@ -317,7 +318,16 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     }
 
     // ★ 앵커: 스키마 디렉토리가 비어 있지 않고, 3종이 **디스크에 실재한다**(부재 단언의 실재 축).
-    const onDisk = readdirSync(SCHEMA_DIR).filter((name) => name.endsWith('.json'))
+    const tracked = await listTrackedFiles({ repoRoot: REPO_ROOT })
+    if (!tracked.ok) throw new Error(JSON.stringify(tracked.diagnostics))
+    const onDisk = tracked.value
+      .filter(
+        (file) =>
+          path.posix.dirname(file) === 'scripts/schema' &&
+          file.endsWith('.json') &&
+          existsSync(path.join(REPO_ROOT, file)),
+      )
+      .map((file) => path.posix.basename(file))
     expect(onDisk.length).toBeGreaterThan(names.length)
     for (const name of names) expect(onDisk, name).toContain(name)
 

@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
@@ -72,7 +72,7 @@ const BASE_IDENTITY = {
 
 let ctx: BuildContext
 let cleanupVault = ''
-let first: string | null | undefined = null
+let initialized = false
 
 /** 문서의 생성(A) 커밋 sha — created 날짜 파생 검증에 쓴다(id 출처는 더 이상 아니다). */
 function creationSha(relDoc: string) {
@@ -155,22 +155,20 @@ function prepareSeedRepo() {
   return repo
 }
 
-beforeAll(() => {
+beforeEach(() => {
+  vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH)
+  if (initialized) return
   cleanupVault = prepareSeedRepo()
-
-  first = process.env.SOURCE_DATE_EPOCH
-  process.env.SOURCE_DATE_EPOCH = EPOCH
 
   // in-process 호출 — 신규 lib(payloads·invariants)이 v8 커버리지에 잡히게 한다(tdd §11).
   // validate 는 파일을 쓰지 않으므로 결정성은 in-memory payload 2회 조립으로 대조한다(구: out1·out2).
   const result = parsePayloads({ vault: cleanupVault })
   const result2 = parsePayloads({ vault: cleanupVault })
   ctx = { result, result2, vault: cleanupVault }
+  initialized = true
 })
 
 afterAll(() => {
-  if (first === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = String(first)
   for (const dir of [cleanupVault]) if (dir) rmSync(dir, { force: true, recursive: true })
 })
 

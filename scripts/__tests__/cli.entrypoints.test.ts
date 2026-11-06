@@ -4,7 +4,7 @@
 //
 // 얇은 셸이라 로직은 endpoints 가 갖는다 — 이 smoke 는 각 CLI 의 argv 파싱·출력·에러 경로만 실 git
 //   시딩으로 1회 태워 "셸이 실제로 돈다"를 고정한다(0% 커버리지 → 셸 분기 커버).
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -57,23 +57,15 @@ async function run(
 // D3: --vault 누락 시 기본값 = REPO_ROOT(실 repo). vitest 의 GIT_CONFIG_GLOBAL=/dev/null 로 전역
 //   safe.directory 예외가 사라져 9p/컨테이너에서 실 repo git 이 dubious-ownership 로 죽으므로 주입한다
 //   (build.uuidv7-e2e 관례). tmp vault 케이스엔 무해.
-const SAVED_GIT_ENV: Record<string, string | undefined> = {}
 // REPO_ROOT 를 기본 vault 로 쓰는 summary·feeds arm 의 git 소유권 방어만 남긴다. wiki 는 이제
 //   `--file` 로 tmp vault 문서를 직접 읽으므로 실 저장소 프리빌드 산출물을 소비하지 않는다.
-beforeAll(() => {
+beforeEach(() => {
   for (const [k, v] of [
     ['GIT_CONFIG_COUNT', '1'],
     ['GIT_CONFIG_KEY_0', 'safe.directory'],
     ['GIT_CONFIG_VALUE_0', REPO_ROOT],
   ] satisfies [string, string][]) {
-    SAVED_GIT_ENV[k] = process.env[k]
-    process.env[k] = v
-  }
-})
-afterAll(() => {
-  for (const [k, v] of Object.entries(SAVED_GIT_ENV)) {
-    if (v === undefined) Reflect.deleteProperty(process.env, k)
-    else process.env[k] = v
+    vi.stubEnv(k, v)
   }
 })
 

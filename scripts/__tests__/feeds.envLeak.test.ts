@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ID_A, ID_B, ID_C, T1, T2, T3 } from '../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
@@ -109,26 +109,10 @@ describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
  * (identity 는 여전히 주입되지 않으므로 헤르메틱 규약은 깨지지 않는다).
  */
 function withSafeDirectory<T>(run: () => T) {
-  const saved = {
-    count: process.env.GIT_CONFIG_COUNT,
-    key: process.env.GIT_CONFIG_KEY_0,
-    value: process.env.GIT_CONFIG_VALUE_0,
-  }
-  process.env.GIT_CONFIG_COUNT = '1'
-  process.env.GIT_CONFIG_KEY_0 = 'safe.directory'
-  process.env.GIT_CONFIG_VALUE_0 = REPO_ROOT
-  try {
-    return run()
-  } finally {
-    restoreEnv('GIT_CONFIG_COUNT', saved.count)
-    restoreEnv('GIT_CONFIG_KEY_0', saved.key)
-    restoreEnv('GIT_CONFIG_VALUE_0', saved.value)
-  }
-}
-
-function restoreEnv(name: string, value: string | undefined) {
-  if (value === undefined) Reflect.deleteProperty(process.env, name)
-  else process.env[name] = value
+  vi.stubEnv('GIT_CONFIG_COUNT', '1')
+  vi.stubEnv('GIT_CONFIG_KEY_0', 'safe.directory')
+  vi.stubEnv('GIT_CONFIG_VALUE_0', REPO_ROOT)
+  return run()
 }
 
 /**

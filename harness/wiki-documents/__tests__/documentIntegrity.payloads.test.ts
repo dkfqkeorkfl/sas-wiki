@@ -11,11 +11,7 @@ const roots: string[] = []
 
 beforeEach(() => vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH))
 afterEach(() => {
-  try {
-    cleanup(...roots.splice(0))
-  } finally {
-    vi.unstubAllEnvs()
-  }
+  cleanup(...roots.splice(0))
 })
 
 function appendDoc(root: string, rel: string, paragraph: string) {

@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { fileURLToPath } from 'node:url'
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 import { assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
@@ -28,31 +28,23 @@ const VAULT = path.resolve(HERE, '..', '..')
 // GIT_CONFIG_GLOBAL=/dev/null 을 걸어 전역 safe.directory 예외가 사라지므로, 컨테이너에서 vault 가
 // 러너와 다른 소유자면 `git rev-parse` 가 dubious-ownership 로 죽는다(셋업 붕괴). safe.directory 를
 // **이 vault 경로에 한해** GIT_CONFIG 로 주입해 실행 가능하게 만든다 — 단언은 그대로다(약화 아님).
-const GIT_CONFIG_KEYS = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']
-
 let ctx: BuildContext
-const previousGitConfig: NodeJS.ProcessEnv = {}
+let initialized = false
 
-beforeAll(() => {
-  for (const key of GIT_CONFIG_KEYS) previousGitConfig[key] = process.env[key]
-  process.env.GIT_CONFIG_COUNT = '1'
-  process.env.GIT_CONFIG_KEY_0 = 'safe.directory'
-  process.env.GIT_CONFIG_VALUE_0 = VAULT
+beforeEach(() => {
+  vi.stubEnv('GIT_CONFIG_COUNT', '1')
+  vi.stubEnv('GIT_CONFIG_KEY_0', 'safe.directory')
+  vi.stubEnv('GIT_CONFIG_VALUE_0', VAULT)
+  if (initialized) return
   // 마이그레이션 전엔 12-hex 주입이 UUIDv7 스키마에 걸려 throw 할 수 있다(수렴 RED — 정상).
   //
   // ★ `env` 를 빼면 안 된다. 기본값이 `prod` 인데 이 vault 의 문서는 전부 `wiki/dev/` 아래라
   //   prod 에서는 문서 모집단이 통째로 비어(docs=0) 아래 단언들이 빈 배열끼리 비교하는 공허
   //   통과가 된다. 여기서 `dev` 를 명시하는 것이 이 파일의 검사 대상을 존재하게 만드는 조건이다.
   ctx = { result: parsePayloads({ env: 'dev', vault: VAULT }) }
+  initialized = true
   // 실제 67문서 vault 빌드는 순차 재현에서 78s였다. 다른 hook의 기본 60s 제한은 유지한다.
 }, 120_000)
-
-afterAll(() => {
-  for (const key of GIT_CONFIG_KEYS) {
-    if (previousGitConfig[key] === undefined) Reflect.deleteProperty(process.env, key)
-    else process.env[key] = previousGitConfig[key]
-  }
-})
 
 describe('R8 실 vault 빌드 — 폭 3종 동시 검증', () => {
   it('summary 6문서 id 가 전부 UUIDv7 이다', () => {
