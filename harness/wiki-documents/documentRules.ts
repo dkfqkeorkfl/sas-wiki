@@ -65,8 +65,8 @@ export function inspectDocument(
   if (asOfValue !== asOf) {
     add('AS_OF', `meta.asOf를 경로의 기준일과 같은 문자열 '${asOf}'로 작성하세요.`)
   }
-  const [firstLine = ''] = (parsed.body ?? '').trimStart().split(/\r?\n/)
-  const noticeDate = new RegExp(`(?<!\\d)${asOf}(?!\\d)`)
+  const [firstLine = ''] = (parsed.body ?? '').trimStart().split(/\r?\n/, 1)
+  const noticeDate = new RegExp(String.raw`(?<!\d)${asOf}(?!\d)`)
   if (!noticeDate.test(firstLine) || !firstLine.includes('기준')) {
     add('AS_OF_NOTICE', `본문 첫 줄에 ${asOf} 기준이라는 안내를 작성하세요.`)
   }

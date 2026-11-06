@@ -235,10 +235,9 @@ function resolveFeedItems(
 
   const items = []
   for (const { commit, post } of feedCommits) {
-    const docs = []
-    for (const status of statusesByCommit.get(commit.hash) ?? []) {
-      docs.push(resolveDocRef(status, commit.hash, context))
-    }
+    const docs = Array.from(statusesByCommit.get(commit.hash) ?? [], (status) =>
+      resolveDocRef(status, commit.hash, context),
+    )
     const survival = judgeFeedSurvival({ importance: post.importance, refs: docs })
     // ★ Task 10(F-17) 실측 수정 — `unresolved`(stray 문서 참조)를 이 합에서 빠뜨리면 그 사유로
     //   드랍된 feed 가 `items` 에서는 사라지는데(아래 continue) `prunedFeeds`/`prunedDocRefs` 는 0인
@@ -315,17 +314,19 @@ function resolveDocRef(
   const pathIndex = resolvePathIndex()
   const invalidPathIndex = resolveInvalidPathIndex()
   for (const key of [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]) {
-    if (key !== null) {
-      const id = pathIndex.get(key)
-      if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
-      const invalidId = invalidPathIndex.get(key)
-      if (invalidId && invalidIds.has(invalidId)) {
-        stats.invalidExcludedRefs.push({ path: status.path, sha })
-        return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
-      }
-      if (id && allHeadIds.has(id))
-        return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
+    if (!(key !== null)) {
+      continue
     }
+
+    const id = pathIndex.get(key)
+    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
+    const invalidId = invalidPathIndex.get(key)
+    if (invalidId && invalidIds.has(invalidId)) {
+      stats.invalidExcludedRefs.push({ path: status.path, sha })
+      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
+    }
+    if (id && allHeadIds.has(id))
+      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
   }
   if (strayDocPaths.has(status.path) || (status.oldPath && strayDocPaths.has(status.oldPath))) {
     stats.invalidExcludedRefs.push({ path: status.path, sha })

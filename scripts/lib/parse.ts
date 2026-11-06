@@ -52,7 +52,7 @@ export function parseFrontmatterYaml(yamlText: string, filePath = ''): Frontmatt
 
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    if (line.trim() === '' || line.trim().startsWith('#')) {
+    if (line.trim() === '' || line.trimStart().startsWith('#')) {
       i += 1
       continue
     }
@@ -155,8 +155,7 @@ export function hasReadableFrontmatter(markdown: string): boolean {
  */
 export function findFrontmatterFieldLine(markdown: string, pattern: RegExp): number | undefined {
   const target = findFieldLine(markdown, pattern)
-  if (!target?.match) return undefined
-  return markdown.slice(0, target.start).split('\n').length
+  return target?.match ? markdown.slice(0, target.start).split('\n').length : undefined
 }
 
 /**
@@ -225,14 +224,14 @@ export function collectMarkdownFilesRecursive(dir: string): string[] {
  * 폴더 크럼(표시용)은 `breadcrumb.slice(0, -1)` 이다.
  */
 export function derivePathAndBreadcrumb(filePath: string, wikiDir: string): DocumentPath {
-  const relWithExt = path.relative(wikiDir, filePath).split(path.sep).join('/')
-  const rel = relWithExt.replace(/\.md$/, '')
+  const relWithExtension = path.relative(wikiDir, filePath).split(path.sep).join('/')
+  const rel = relWithExtension.replace(/\.md$/, '')
   return { breadcrumb: rel.split('/'), path: rel }
 }
 
 export function extractBlockIds(body: string, filePath = ''): Set<string> {
   const ids = new Set<string>()
-  const re = /\^([a-zA-Z0-9-]+)\s*$/gm
+  const re = /\^([a-z0-9-]+)\s*$/gim
   let match
   while ((match = re.exec(body)) !== null) {
     const [, id = ''] = match
@@ -367,8 +366,7 @@ function indentOf(line: string) {
 
 function parseScalar(raw: string): unknown {
   const v = raw.trim()
-  if (v === '') return null
-  if (v === 'null' || v === '~') return null
+  if (v === '' || v === 'null' || v === '~') return null
   if (v === 'true') return true
   if (v === 'false') return false
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
@@ -376,19 +374,18 @@ function parseScalar(raw: string): unknown {
   }
   if (v.startsWith('[') && v.endsWith(']')) {
     const inner = v.slice(1, -1).trim()
-    if (inner === '') return []
-    return inner.split(',').map((s) => parseScalar(s.trim()))
+    return inner === '' ? [] : inner.split(',').map((s) => parseScalar(s.trim()))
   }
   if (v.startsWith('{') && v.endsWith('}')) {
     const inner = v.slice(1, -1).trim()
     if (inner === '') return {}
-    const obj = {}
+    const object = {}
     for (const pair of inner.split(',')) {
       const idx = pair.indexOf(':')
       if (idx === -1) continue
-      setOwnField(obj, pair.slice(0, idx).trim(), parseScalar(pair.slice(idx + 1).trim()))
+      setOwnField(object, pair.slice(0, idx).trim(), parseScalar(pair.slice(idx + 1).trim()))
     }
-    return obj
+    return object
   }
   if (/^-?\d+(\.\d+)?$/.test(v))
     return v.includes('.') ? Number.parseFloat(v) : Number.parseInt(v, 10)

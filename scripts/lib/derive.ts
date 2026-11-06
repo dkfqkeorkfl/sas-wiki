@@ -61,7 +61,7 @@ export interface DerivedVault {
 
 /** excerpt 최대 길이(평문 기준). 초과하면 말줄임표 없이 자른다. */
 const EXCERPT_MAX = 160
-const ASCII_LETTER_START = /^[A-Za-z]/
+const ASCII_LETTER_START = /^[A-Z]/i
 
 function scriptRank(text: string) {
   return ASCII_LETTER_START.test(text) ? 0 : 1
@@ -120,9 +120,7 @@ export function derive(
   for (const doc of enriched) {
     pathToDoc.set(doc.relPath, {
       ...doc,
-      blockIds: doc.filePath
-        ? extractBlockIds(doc.body, doc.filePath)
-        : extractBlockIds(doc.body, doc.relPath),
+      blockIds: extractBlockIds(doc.body, doc.filePath ? doc.filePath : doc.relPath),
       headingsWithLines: extractHeadingsWithLines(doc.body),
     })
   }
@@ -188,7 +186,7 @@ export function derive(
     docs,
     pathToDoc,
     resolveTargetPath,
-    tags: Object.fromEntries([...tags.entries()].toSorted(([a], [b]) => compareLocale(a, b))),
+    tags: Object.fromEntries([...tags].toSorted(([a], [b]) => compareLocale(a, b))),
     tree: buildTree(docs.filter((doc) => doc.status !== 'disable')),
   }
 }
@@ -253,12 +251,12 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
       continue
     }
     let node = root
-    let acc = ''
+    let accumulator = ''
     for (const part of folders) {
-      acc = acc ? `${acc}/${part}` : part
+      accumulator = accumulator ? `${accumulator}/${part}` : part
       let child = node.children.get(part)
       if (child === undefined) {
-        child = { children: new Map(), docs: [], path: acc }
+        child = { children: new Map(), docs: [], path: accumulator }
         node.children.set(part, child)
       }
       node = child
@@ -328,8 +326,9 @@ function makeWikilinkResolver(
     const targetRaw = target ? target.trim() : ''
     if (targetRaw === '') return { exists: pathToDoc.has(selfPath), path: selfPath }
     const resolved = resolveTargetPath(targetRaw)
-    if (!resolved.path) return { exists: false, path: targetRaw }
-    return { exists: pathToDoc.has(resolved.path), path: resolved.path }
+    return resolved.path
+      ? { exists: pathToDoc.has(resolved.path), path: resolved.path }
+      : { exists: false, path: targetRaw }
   }
 }
 

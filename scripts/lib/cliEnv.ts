@@ -36,6 +36,7 @@ export function isEnv(value: unknown): value is Env {
  * @returns 거절 사유 문구 · 유효하면 null
  */
 export function envEnumError(value: unknown): string | null {
-  if (isEnv(value)) return null
-  return `알 수 없는 --env 값: ${JSON.stringify(value)} — ${ALLOWED.join('|')} 만 허용합니다`
+  return isEnv(value)
+    ? null
+    : `알 수 없는 --env 값: ${JSON.stringify(value)} — ${ALLOWED.join('|')} 만 허용합니다`
 }

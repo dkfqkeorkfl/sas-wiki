@@ -166,16 +166,13 @@ export function judgeDocs<Doc extends JudgeDocument>(
     }
   }
 
-  const excluded: DocumentExclusion[] = []
-  for (const strayPath of ctx.strayPaths ?? []) {
-    excluded.push({
-      id: null,
-      message: `frontmatter 가 없어 문서로 해석되지 않는 파일: ${strayPath}`,
-      path: strayPath,
-      reasonCode: 'NO_FRONTMATTER',
-    })
-  }
-  for (const [doc, issue] of issues.entries()) {
+  const excluded: DocumentExclusion[] = Array.from(ctx.strayPaths ?? [], (strayPath) => ({
+    id: null,
+    message: `frontmatter 가 없어 문서로 해석되지 않는 파일: ${strayPath}`,
+    path: strayPath,
+    reasonCode: 'NO_FRONTMATTER',
+  }))
+  for (const [doc, issue] of issues) {
     excluded.push({
       id: typeof doc.frontmatter?.id === 'string' ? doc.frontmatter.id : null,
       message: issue.message,
@@ -251,8 +248,8 @@ export function auditHeadDocState(
 function findDraftPublicIdCollisions(parsedDocs: readonly HeadDocument[]) {
   return new Map(
     [...findDuplicateIds(parsedDocs, (doc) => doc.frontmatter.id)].filter(([, docs]) => {
-      const flags = docs.map((doc) => isDraft(doc))
-      return flags.includes(true) && flags.includes(false)
+      const flags = new Set(docs.map((doc) => isDraft(doc)))
+      return flags.has(true) && flags.has(false)
     }),
   )
 }

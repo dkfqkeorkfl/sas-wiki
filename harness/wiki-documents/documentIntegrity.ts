@@ -100,7 +100,7 @@ export function inspectVault({
   schema,
   deadlinks = 'warn',
   reportDir,
-  onReport = () => undefined,
+  onReport = () => {},
   snapshot: injectedSnapshot,
   runGit: injectedRunGit,
 }: InspectVaultOptions): InspectedVault {

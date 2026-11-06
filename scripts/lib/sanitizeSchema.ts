@@ -13,15 +13,15 @@ import type { Options } from 'rehype-sanitize'
  */
 // 기본 스키마의 `a` 속성에는 이미 `['className', 'data-footnote-backref']` 제약이 들어 있다.
 // className 항목이 둘이면 첫(제약) 항목이 이겨 wiki-link 가 걸러진다 → 하나로 **병합**한다.
-const defaultAttrs = defaultSchema.attributes ?? {}
-const defaultAAttrs = defaultAttrs.a ?? []
-type ClassNameAttribute = Exclude<(typeof defaultAAttrs)[number], string> & { 0: 'className' }
+const defaultAttributes = defaultSchema.attributes ?? {}
+const defaultAAttributes = defaultAttributes.a ?? []
+type ClassNameAttribute = Exclude<(typeof defaultAAttributes)[number], string> & { 0: 'className' }
 
-const aWithoutClassName = defaultAAttrs.filter(
+const aWithoutClassName = defaultAAttributes.filter(
   (entry) => !(Array.isArray(entry) && entry[0] === 'className'),
 )
 const defaultAClassNames = (
-  defaultAAttrs.find(
+  defaultAAttributes.find(
     (entry): entry is ClassNameAttribute => Array.isArray(entry) && entry[0] === 'className',
   ) ?? ['className']
 ).slice(1)
@@ -29,7 +29,7 @@ const defaultAClassNames = (
 export const sanitizeSchema: Options = {
   ...defaultSchema,
   attributes: {
-    ...defaultAttrs,
+    ...defaultAttributes,
     a: [
       ...aWithoutClassName,
       ['className', ...defaultAClassNames, 'wiki-link', 'wiki-link-dead'],

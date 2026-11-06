@@ -85,9 +85,7 @@ export function feeds(
   env = 'prod',
   window: FeedsWindow = {},
 ): Promise<FeedsPagePayload> {
-  return new Promise((resolve) => {
-    resolve(computeFeeds(vault, env, window))
-  })
+  return Promise.try(() => computeFeeds(vault, env, window))
 }
 
 function computeFeeds(vault: string, env: string, window: FeedsWindow) {
@@ -149,8 +147,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
  * 읽기·스키마 검증·문구는 `lib/ignore.mjs` 한 곳이 소유한다(FC10 이 fail-loud 를 문다).
  */
 function loadIgnoreEntries(vaultDir: string, ignoreArg: string | undefined) {
-  if (ignoreArg === undefined) return []
-  return loadIgnoreFeedsAt(resolveFromVault(vaultDir, ignoreArg))
+  return ignoreArg === undefined ? [] : loadIgnoreFeedsAt(resolveFromVault(vaultDir, ignoreArg))
 }
 
 /** 응답 item ts 의 max. 항목이 없으면 epoch — 벽시계를 읽지 않는다. */

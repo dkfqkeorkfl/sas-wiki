@@ -24,7 +24,7 @@ export function wiki(filePath: string): WikiResult | null {
 
   return {
     md: parsed.body,
-    meta: Boolean(meta) ? meta : {},
+    meta: meta ? meta : {},
     status: parsed.frontmatter.status,
   }
 }

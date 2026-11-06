@@ -29,15 +29,16 @@ function isErrnoError(error: unknown): error is ErrnoError {
 }
 
 function isIgnoreEntries(value: unknown): value is IgnoreEntry[] {
-  if (!Array.isArray(value)) return false
-  return value.every(
-    (entry: unknown) =>
-      isPlainObject(entry) &&
-      typeof entry.id === 'string' &&
-      typeof entry.when === 'string' &&
-      (entry.reason === undefined || typeof entry.reason === 'string') &&
-      (entry.by === undefined || typeof entry.by === 'string'),
-  )
+  return Array.isArray(value)
+    ? value.every(
+        (entry: unknown) =>
+          isPlainObject(entry) &&
+          typeof entry.id === 'string' &&
+          typeof entry.when === 'string' &&
+          (entry.reason === undefined || typeof entry.reason === 'string') &&
+          (entry.by === undefined || typeof entry.by === 'string'),
+      )
+    : false
 }
 
 /** 생산 JSON Schema 디렉토리 — 이 모듈은 scripts/lib/ 이므로 상위 scripts/schema. */

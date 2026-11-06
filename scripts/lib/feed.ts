@@ -53,7 +53,7 @@ export const IMPORTANCE = new Set(['breaking', 'fix', 'highlight', 'normal'])
  */
 export const byRecencyThenId = (a: FeedRecencyKey, b: FeedRecencyKey): number => {
   const diff = Date.parse(b.ts) - Date.parse(a.ts)
-  return diff !== 0 && !Number.isNaN(diff) ? diff : a.id.localeCompare(b.id)
+  return diff === 0 || Number.isNaN(diff) ? a.id.localeCompare(b.id) : diff
 }
 
 export function extractTrailers(body: string): ExtractedTrailers {
@@ -76,7 +76,10 @@ export function extractTrailers(body: string): ExtractedTrailers {
   const allTrailers =
     candidateLines.length > 0 &&
     candidateLines.every(
-      (line) => /^[A-Za-z][A-Za-z-]*:\s*.+$/.test(line.trim()) || line.trim() === '',
+      (line) =>
+        /^[A-Z][A-Z-]*:\s*(?:\S.*|[\t\v\f \xA0\u1680\u2000-\u200A\u202F\u205F\u3000\uFEFF])$/i.test(
+          line.trim(),
+        ) || line.trim() === '',
     )
 
   if (allTrailers) {

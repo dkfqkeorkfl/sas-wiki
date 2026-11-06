@@ -50,7 +50,7 @@ function checkType(
   fieldPath: string,
 ) {
   const types = Array.isArray(typeSpec) ? typeSpec : [typeSpec]
-  if (!types.some((type) => typeMatches(value, type))) {
+  if (types.every((type) => !typeMatches(value, type))) {
     errors.push(`${fieldPath}: 타입 불일치(기대: ${types.join('|')})`)
   }
 }
@@ -115,8 +115,8 @@ function matchesCondition(
   if (typeof resolved === 'boolean') return resolved
   const schema = readSchema(resolved)
   if (isPlainObject(data) && schema.properties) {
-    for (const [key, propSchema] of Object.entries(schema.properties)) {
-      const property = readSchema(resolveRef(propSchema, root))
+    for (const [key, propertySchema] of Object.entries(schema.properties)) {
+      const property = readSchema(resolveRef(propertySchema, root))
       if (property.const !== undefined && (!hasOwnField(data, key) || data[key] === undefined))
         return false
     }
@@ -195,7 +195,7 @@ function validateAgainstSchema(
   if (schema.const !== undefined && !isJsonEqual(data, schema.const)) {
     errors.push(`${fieldPath}: const 위반(기대값과 일치하지 않는다)`)
   }
-  if (schema.enum && !schema.enum.some((allowed) => isJsonEqual(data, allowed))) {
+  if (schema.enum?.every((allowed) => !isJsonEqual(data, allowed))) {
     errors.push(
       `${fieldPath}: enum 위반(허용값: ${JSON.stringify(schema.enum)}, 실제: ${JSON.stringify(data)})`,
     )
@@ -231,16 +231,16 @@ function validateAgainstSchema(
 
   if (isPlainObject(data)) {
     if (schema.required) {
-      for (const req of schema.required) {
-        if (!hasOwnField(data, req) || data[req] === undefined)
-          errors.push(`${fieldPath}: 필수 필드 누락 "${req}"`)
+      for (const request of schema.required) {
+        if (!hasOwnField(data, request) || data[request] === undefined)
+          errors.push(`${fieldPath}: 필수 필드 누락 "${request}"`)
       }
     }
 
     if (schema.properties) {
-      for (const [key, propSchema] of Object.entries(schema.properties)) {
+      for (const [key, propertySchema] of Object.entries(schema.properties)) {
         if (!hasOwnField(data, key) || data[key] === undefined) continue
-        validateAgainstSchema(data[key], propSchema, errors, `${fieldPath}.${key}`, root)
+        validateAgainstSchema(data[key], propertySchema, errors, `${fieldPath}.${key}`, root)
       }
     }
 
@@ -271,7 +271,7 @@ function validateAgainstSchema(
       validateAgainstSchema(data, branch, probe, fieldPath, root)
       return probe
     })
-    if (!branchErrors.some((probe) => probe.length === 0)) {
+    if (branchErrors.every((probe) => probe.length > 0)) {
       errors.push(
         `${fieldPath}: anyOf 분기 어느 것도 만족하지 않는다 — ${branchErrors.flat().join(' / ')}`,
       )
@@ -301,7 +301,7 @@ function validateAgainstSchema(
     const branches = (schema.allOf ?? [])
       .map((rule) => readSchema(resolveRef(rule, root)))
       .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
-    if (branches.length > 0 && !branches.some((rule) => matchesCondition(data, rule.if, root))) {
+    if (branches.length > 0 && branches.every((rule) => !matchesCondition(data, rule.if, root))) {
       errors.push(
         `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
       )

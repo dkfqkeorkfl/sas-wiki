@@ -11,8 +11,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { SCHEMA_VERSION } from './payloads.ts'
-
 interface ArtifactInput {
   expect: { env: string; schemaVersion: number }
   path: string
@@ -29,8 +27,6 @@ interface StaleArtifact {
 }
 
 export type ArtifactReadResult = FreshArtifact | StaleArtifact
-
-export { SCHEMA_VERSION }
 
 /**
  * `target` 이 `boundary` **안쪽**(자기 자신 포함)인지 확인한다 — 아니면 throw.
@@ -153,3 +149,5 @@ function isErrnoError(error: unknown): error is { code?: unknown } {
 function isArtifactEnvelope(value: unknown): value is { env?: unknown; schemaVersion?: unknown } {
   return typeof value === 'object' && value !== null
 }
+
+export { SCHEMA_VERSION } from './payloads.ts'

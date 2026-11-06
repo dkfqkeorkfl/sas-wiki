@@ -276,7 +276,7 @@ export function walkCursorPage(
     for (const item of applyIgnoreFeeds(resolveItems(shas), ignoreEntries)) {
       if (seen.has(item.id)) continue
       seen.add(item.id)
-      if (doc !== undefined && !item.docs.some((ref) => ref.id === doc)) continue
+      if (doc !== undefined && item.docs.every((ref) => !(ref.id === doc))) continue
       collected.push(item)
     }
     if (bounded && collected.length >= count) break

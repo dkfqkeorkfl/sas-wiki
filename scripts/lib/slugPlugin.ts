@@ -17,16 +17,18 @@ export function rehypeSlugSas(): Transformer<Root> {
   return (tree) => {
     const used = new Map<string, number>()
     visit(tree, 'element', (node) => {
-      if (/^h[1-6]$/.test(node.tagName)) {
-        const target: { properties?: Properties | null | undefined } = node
-        const properties = target.properties
-        if (properties) {
-          node.properties = properties
-        } else {
-          node.properties = {}
-        }
-        node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
+      if (!/^h[1-6]$/.test(node.tagName)) {
+        return
       }
+
+      const target: { properties?: Properties | null | undefined } = node
+      const properties = target.properties
+      if (properties) {
+        node.properties = properties
+      } else {
+        node.properties = {}
+      }
+      node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
     })
     return tree
   }

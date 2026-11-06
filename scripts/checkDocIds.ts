@@ -272,15 +272,17 @@ function runCli(argv: readonly string[] = process.argv.slice(2)) {
     process.exitCode = 1
     return
   }
-  if (!updateIndex && filled.length > 0) {
-    // 경로 지정 커밋의 임시 인덱스에 쓰면 커밋에만 들어가고 저장소 인덱스에는 남지 않아 다음
-    //   커밋이 id 를 지운다. 그래서 작업 트리에만 넣고 여기서 커밋을 멈춘다.
-    console.error(
-      '[wiki] check-doc-ids 경로 지정 커밋에서는 인덱스를 고칠 수 없어 작업 트리에만 id 를 넣었습니다.\n' +
-        `  → git add -- ${filled.map((entry) => shellQuote(`:(top)${entry.path}`)).join(' ')} 후 다시 커밋하세요.`,
-    )
-    process.exitCode = 1
+  if (updateIndex || filled.length === 0) {
+    return
   }
+
+  // 경로 지정 커밋의 임시 인덱스에 쓰면 커밋에만 들어가고 저장소 인덱스에는 남지 않아 다음
+  //   커밋이 id 를 지운다. 그래서 작업 트리에만 넣고 여기서 커밋을 멈춘다.
+  console.error(
+    '[wiki] check-doc-ids 경로 지정 커밋에서는 인덱스를 고칠 수 없어 작업 트리에만 id 를 넣었습니다.\n' +
+      `  → git add -- ${filled.map((entry) => shellQuote(`:(top)${entry.path}`)).join(' ')} 후 다시 커밋하세요.`,
+  )
+  process.exitCode = 1
 }
 
 /** 셸에 그대로 붙여 넣을 수 있게 작은따옴표로 감싼다. */

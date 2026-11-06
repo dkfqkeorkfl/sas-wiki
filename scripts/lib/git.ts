@@ -230,7 +230,7 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
     .split(/\r?\n/)
     .map((line) => {
       const match = /^remote\..+\.partialclonefilter[ \t]+(.*)$/u.exec(line)
-      if (match === null) return undefined
+      if (match === null) return
       const [, value = ''] = match
       return value.trim()
     })
@@ -360,7 +360,7 @@ export function collectGitLog(runGit: RunGitText): GitCommitRecord[] {
 export function parseCommitRecords(raw: string): GitCommitRecord[] {
   if (raw === '') return []
 
-  const tokens = raw.split('\x00')
+  const tokens = raw.split('\u{0}')
   if (tokens.length % 4 !== 1) {
     throw new Error(`git 커밋 레코드 프레이밍이 올바르지 않습니다: 토큰 ${String(tokens.length)}개`)
   }
@@ -504,7 +504,7 @@ export function getFileHistory(runGit: RunGitText, relFilePath: string): GitFile
       if (isCreation(entry)) break
       continue
     }
-    const [sha = '', ts] = line.split('\t')
+    const [sha = '', ts] = line.split('\t', 2)
     if (ts === undefined || ts.trim() === '') {
       throw new Error(
         `git log --follow --name-status 출력 헤더에 시각이 없습니다(${relFilePath}): ${line.slice(0, 120)}`,
@@ -625,7 +625,7 @@ export function listStagedDocChanges(
   const changes: StagedDocChange[] = []
   for (let index = 0; index < fields.length - 1;) {
     const record = fields[index] ?? ''
-    const [, newMode = '', , , statusField] = record.split(' ')
+    const [, newMode = '', , , statusField] = record.split(' ', 5)
     if (statusField === undefined || statusField === '') {
       throw new Error(
         `git diff --cached --raw -z 출력의 상태 칸이 없습니다(${fields[index + 1] ?? ''}): ${record.slice(0, 120)}`,
@@ -760,8 +760,8 @@ export function makeGitRunner(
       ...(input === undefined
         ? { stdio: ['ignore', 'pipe', 'pipe'] }
         : { input, stdio: ['pipe', 'pipe', 'pipe'] }),
-      ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
-      ...(killSignal === undefined ? {} : { killSignal }),
+      ...(!(timeoutMs === undefined) && { timeout: timeoutMs }),
+      ...(!(killSignal === undefined) && { killSignal }),
     })
   }
   return run
@@ -794,8 +794,9 @@ export function memoizeGitRunner<Result extends string | Buffer>(
 
 /** HEAD 의 파일 내용. HEAD 가 없거나(커밋 0건) HEAD 에 그 경로가 없으면 `undefined`. */
 export function readHeadFile(runGit: RunGitText, relFilePath: string): string | undefined {
-  if (!hasHead(runGit) || !isInHead(runGit, relFilePath)) return undefined
-  return readBlob(runGit, 'HEAD', relFilePath)
+  return hasHead(runGit) && isInHead(runGit, relFilePath)
+    ? readBlob(runGit, 'HEAD', relFilePath)
+    : undefined
 }
 
 /**
@@ -820,8 +821,9 @@ function isInHead(runGit: RunGitText, relFilePath: string) {
 
 /** HEAD 나 인덱스에 있는 경로인가 — blame 이 받는 경로다. */
 function isTracked(runGit: RunGitText, relFilePath: string) {
-  if (isInHead(runGit, relFilePath)) return true
-  return runGit([...QUOTEPATH_OFF, 'ls-files', '-z', '--', `:(literal)${relFilePath}`]) !== ''
+  return isInHead(runGit, relFilePath)
+    ? true
+    : runGit([...QUOTEPATH_OFF, 'ls-files', '-z', '--', `:(literal)${relFilePath}`]) !== ''
 }
 
 function readBlob(runGit: RunGitText, rev: string, relFilePath: string | null) {
@@ -837,7 +839,7 @@ function readBlob(runGit: RunGitText, rev: string, relFilePath: string | null) {
 function parseBlamePorcelain(porcelain: string, relFilePath: string) {
   const lines = porcelain.split('\n')
   const [firstLine = ''] = lines
-  const [sha = ''] = firstLine.split(' ')
+  const [sha = ''] = firstLine.split(' ', 1)
   let filePath: string | undefined
   let previous: GitBlobReference | null = null
   for (const line of lines.slice(1)) {
@@ -884,7 +886,7 @@ function unquoteGitPath(text: string, command: string) {
   }
   const bytes: number[] = []
   for (let index = 1; index < text.length - 1; index += 1) {
-    const char = String.fromCodePoint(text.codePointAt(index) ?? Number.NaN)
+    const char = String.fromCodePoint(text.codePointAt(index) ?? NaN)
     if (char !== '\\') {
       bytes.push(...Buffer.from(char, 'utf8'))
       index += char.length - 1
