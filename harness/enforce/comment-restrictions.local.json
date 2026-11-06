@@ -1,0 +1,30 @@
+{
+  "$schema": "../common-ts/dist/schemas/comment-restrictions.schema.json",
+  "patterns": [
+    {
+      "id": "temporary-doc-name",
+      "regex": "\\b(?:plan|research|prd)\\.md\\b",
+      "message": "끝나면 보관되는 임시 문서를 가리키지 말고 배경을 주석에 적는다."
+    },
+    {
+      "id": "temporary-doc-word",
+      "regex": "\\bPRD\\b",
+      "message": "끝나면 보관되는 임시 문서를 가리키지 말고 배경을 주석에 적는다."
+    },
+    {
+      "id": "tdd-section-reference",
+      "regex": "tdd(?:\\.md)?\\s*§",
+      "message": "저장소에 없는 문서의 절을 가리키지 말고 지금 동작과 이유를 적는다."
+    },
+    {
+      "id": "norm-letter-reference",
+      "regex": "규범\\s+[A-Z]\\b",
+      "message": "저장소에 없는 문서의 번호를 가리키지 말고 지금 동작과 이유를 적는다."
+    },
+    {
+      "id": "jsdoc-type-annotation",
+      "regex": "@(?:param|returns?|type|typedef)\\s+\\{",
+      "message": "타입은 TypeScript 로 쓰고 JSDoc 중괄호 타입을 쓰지 않는다."
+    }
+  ]
+}

@@ -521,6 +521,30 @@
       "rule": "no-unexpected-multiline",
       "setting": "error",
       "content": "`eslint-config-prettier`가 함께 끄는 코어 정확성 규칙을 되살린다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/prefer-number-is-safe-integer",
+      "setting": "off",
+      "content": "JSON Schema integer 와 CLI 정수 판정은 수학적 정수를 뜻한다. safe 범위로 바꾸면 큰 정수의 판정이 달라진다."
+    },
+    {
+      "scope": "sas-wiki/temp-file-names",
+      "rule": "sonarjs/pseudo-random",
+      "setting": "off",
+      "content": "임시 파일 이름의 충돌을 피하는 값이고 보안 값이 아니다. 내장 crypto 모듈은 deadValues 가드가 금지한다."
+    },
+    {
+      "scope": "sas-wiki/git-runner",
+      "rule": "sonarjs/no-os-command-from-path",
+      "setting": "off",
+      "content": "이 모듈은 사용자가 설치한 git 을 배열 인수로 부르는 경계다. 셸을 쓰지 않는다."
+    },
+    {
+      "scope": "sas-wiki/feed-subject",
+      "rule": "regexp/no-super-linear-backtracking",
+      "setting": "off",
+      "content": "입력은 커밋 제목 한 줄이고, 정규식 문자열은 feed.prefixClosure 계약 테스트가 고정한다. 공백만 있는 제목의 판정을 바꾸지 않으려고 유지한다."
     }
   ]
 }

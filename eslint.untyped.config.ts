@@ -13,6 +13,8 @@ export default defineConfig([
     // disableTypeChecked 는 typescript-eslint 규칙만 끈다. 아래는 타입 정보가 없으면 판정이 달라지는
     // 다른 플러그인 규칙이다. 타입 인식 설정에서는 그대로 켜져 있다.
     rules: {
+      'common-ts/filename-export-match': 'off',
+      'common-ts/relative-near-import': 'off',
       'sonarjs/no-redundant-optional': 'off',
       'unicorn/no-non-function-verb-prefix': 'off',
       'unicorn/no-useless-boolean-cast': 'off',
