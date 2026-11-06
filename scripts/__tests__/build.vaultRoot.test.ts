@@ -161,10 +161,10 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
       // 규범 B: 줄 수 하한이 먼저 — 0줄이면 "전량 R100"이 공허하게 참이 된다.
       expect(lines).toHaveLength(2)
       expect(lines.filter((line) => line.startsWith('R100\t'))).toHaveLength(2)
-      expect(lines.map((line) => line.split('\t')[1]).toSorted()).toEqual(
+      expect(lines.map((line) => line.split('\t', 2)[1]).toSorted()).toEqual(
         ['vault/wiki/company/삼성.md', 'vault/wiki/tech/HBM.md'].toSorted(),
       )
-      expect(lines.map((line) => line.split('\t')[2]).toSorted()).toEqual(
+      expect(lines.map((line) => line.split('\t', 3)[2]).toSorted()).toEqual(
         ['wiki/company/삼성.md', 'wiki/tech/HBM.md'].toSorted(),
       )
     } finally {

@@ -41,7 +41,7 @@ const loadedSummary = await import('../lib/generator.ts')
 
 async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loadedSummary.runSummaryGenerator !== 'function') {
-    throw new Error('[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 없다')
+    throw new TypeError('[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 없다')
   }
   // ★ `await` 는 **선제적**이다 — D-A 가 `runSummaryGenerator` 를 async 로 만든다(OQ-P4-3 승인).
   //   동기 반환값에 붙는 `await` 는 무해하므로 이 파일은 전후 양쪽에서 같은 의미를 갖는다.

@@ -443,7 +443,7 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
       })
       return median(samples)
     }
-    const small = '[[a'.repeat(4_000)
+    const small = '[[a'.repeat(4000)
     const large = '[[a'.repeat(16_000)
     excerptOf(small) // 첫 호출의 모듈 초기화·JIT 비용을 측정에서 뺀다
 

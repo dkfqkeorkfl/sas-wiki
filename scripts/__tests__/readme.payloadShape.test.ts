@@ -324,7 +324,7 @@ function exampleObject(scope: DocScope, marker: string, needle: string) {
 /** 표의 **키 행** — 첫 칸이 백틱 식별자인 행만. (헤더·구분선·산문 행은 구조적으로 제외된다.) */
 function tableKeyRows(scope: TextScope) {
   return scope.lines
-    .map((line) => /^\|\s*`([A-Za-z][A-Za-z0-9_]*)`\s*\|/.exec(line))
+    .map((line) => /^\|\s*`([A-Z]\w*)`\s*\|/i.exec(line))
     .filter((match) => match !== null)
     .map((match) => {
       const [, key] = match
@@ -582,8 +582,8 @@ function topLevelReturnKeys(returnBlock: string) {
   if (/^ {4}\.\.\./m.test(returnBlock)) {
     throw new Error('return 블록에 spread(`...`)가 있다 — 정적 텍스트 스캔으로는 키를 셀 수 없다. WP1 파서를 갱신하라.') // prettier-ignore
   }
-  const colonForm = captures(returnBlock, /^ {4}([A-Za-z][A-Za-z0-9_]*):/gm)
-  const shorthandForm = captures(returnBlock, /^ {4}([A-Za-z][A-Za-z0-9_]*)\s*(?:,|\n\s*})/gm)
+  const colonForm = captures(returnBlock, /^ {4}([A-Z]\w*):/gim)
+  const shorthandForm = captures(returnBlock, /^ {4}([A-Z]\w*)\s*(?:,|\n\s*\})/gim)
   return sorted(unique([...colonForm, ...shorthandForm]))
 }
 
@@ -753,7 +753,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** 사용법 코드블록이 소유하는 공통 플래그 — 플래그표의 결속 대상이 아니다(리터럴 · 규범 A). */
-const COMMON_FLAGS = ['env', 'vault']
+const COMMON_FLAGS = new Set(['env', 'vault'])
 
 /** `### feeds` CLI 절(=`### wiki` 직전까지). `### feeds 반환값` 과 **정확 일치로** 가른다. */
 function feedsCliScope() {
@@ -801,7 +801,7 @@ describe('결속 — feeds 플래그표 ↔ CLI 옵션 (LZ8 · 🔴RED(flip) v3 
     const ghost = documented.filter((flag) => !options.includes(flag))
     expect(ghost, `표에 있는데 CLI 가 모르는 플래그: ${ghost.join('·')}`).toEqual([])
     const undocumented = options.filter(
-      (flag) => !COMMON_FLAGS.includes(flag) && !documented.includes(flag),
+      (flag) => !COMMON_FLAGS.has(flag) && !documented.includes(flag),
     )
     expect(undocumented, `CLI 가 받는데 표에 없는 플래그: ${undocumented.join('·')}`).toEqual([])
 

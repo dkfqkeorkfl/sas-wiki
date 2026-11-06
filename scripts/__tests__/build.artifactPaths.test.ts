@@ -50,10 +50,10 @@ describe('경로 정확 형태 고정 (PL9)', () => {
     const vault = path.resolve('/v')
 
     if (typeof artifactModule.feedsArtifactPath !== 'function') {
-      throw new Error('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
+      throw new TypeError('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
     }
     if (typeof artifactModule.reportPath !== 'function') {
-      throw new Error('[RED] scripts/lib/artifact.ts 에 reportPath export 가 아직 없다')
+      throw new TypeError('[RED] scripts/lib/artifact.ts 에 reportPath export 가 아직 없다')
     }
 
     expect(artifactModule.feedsArtifactPath(vault, 'dev')).toBe(

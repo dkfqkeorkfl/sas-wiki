@@ -32,10 +32,9 @@ interface ArtifactPair {
 }
 
 function verificationScript() {
-  const match =
-    /      - name: Verify prod artifact pair\n        run: \|\n((?:          [^\n]*\n)+)/u.exec(
-      workflow,
-    )
+  const match = / {6}- name: Verify prod artifact pair\n {8}run: \|\n((?: {10}[^\n]*\n)+)/u.exec(
+    workflow,
+  )
   expect(match, 'CI에 실행 가능한 prod 세트 확인 단계가 없습니다.').not.toBeNull()
   const [, script = ''] = match ?? []
   return script
@@ -53,11 +52,11 @@ function assertArtifactPair(payloads: ArtifactPair): asserts payloads is Artifac
     assertString(payload.env)
     assertString(payload.generatedAt)
     assertString(payload.sourceCommit)
-    if (typeof payload.schemaVersion !== 'number') throw new Error('스키마 버전이 필요하다')
+    if (typeof payload.schemaVersion !== 'number') throw new TypeError('스키마 버전이 필요하다')
   }
 }
 
-function runPair(change: (payloads: ArtifactPair) => void = () => undefined, expectedSha = sha) {
+function runPair(change: (payloads: ArtifactPair) => void = () => {}, expectedSha = sha) {
   const script = verificationScript()
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
@@ -85,7 +84,7 @@ function runPair(change: (payloads: ArtifactPair) => void = () => undefined, exp
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, GITHUB_SHA: expectedSha },
-      timeout: 10000,
+      timeout: 10_000,
       killSignal: 'SIGKILL',
     })
     expect(result.error).toBeUndefined()
@@ -115,7 +114,7 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     expect(upload).toContain('archive: true')
     expect(upload).toContain('overwrite: false')
     expect(upload).toContain('if-no-files-found: error')
-    const files = /path: \|\n((?:            [^\n]+\n?)+)/u.exec(upload)
+    const files = /path: \|\n((?: {12}[^\n]+\n?)+)/u.exec(upload)
     expect(files).not.toBeNull()
     const [, fileList = ''] = files ?? []
     expect(

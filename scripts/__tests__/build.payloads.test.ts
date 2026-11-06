@@ -44,7 +44,7 @@ let tick = 1_136_239_445
 
 let ctx: BuildContext
 let cleanupVault = ''
-let prevEpoch: string | undefined
+let previousEpoch: string | undefined
 
 function appendDoc(root: string, rel: string, paragraph: string) {
   const full = path.join(root, 'wiki', `${rel}.md`)
@@ -174,7 +174,7 @@ beforeAll(() => {
   git(vault, ['rm', '-q', 'wiki/company/reuse-x.md'])
   commit(vault, 'chore: 경로재사용문서 삭제')
 
-  prevEpoch = process.env.SOURCE_DATE_EPOCH
+  previousEpoch = process.env.SOURCE_DATE_EPOCH
   process.env.SOURCE_DATE_EPOCH = EPOCH
 
   // 결정성 검증용 2회 조립(같은 입력·같은 SOURCE_DATE_EPOCH). validate 는 파일을 쓰지 않으므로
@@ -185,8 +185,8 @@ beforeAll(() => {
 })
 
 afterAll(() => {
-  if (prevEpoch === undefined) delete process.env.SOURCE_DATE_EPOCH
-  else process.env.SOURCE_DATE_EPOCH = prevEpoch
+  if (previousEpoch === undefined) delete process.env.SOURCE_DATE_EPOCH
+  else process.env.SOURCE_DATE_EPOCH = previousEpoch
   for (const dir of [cleanupVault]) {
     if (dir) rmSync(dir, { force: true, recursive: true })
   }

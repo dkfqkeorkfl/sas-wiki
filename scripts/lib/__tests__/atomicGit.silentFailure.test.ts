@@ -81,7 +81,7 @@ describe('busy-wait 근치 — 소스 트립와이어 (AG1 · 🟢GREEN 회귀 �
 
     // "의존성 0 유지" 를 파일 스코프로 문다 — 이 모듈의 import 는 전부 **내장**이어야 한다.
     //   (`package.json` 전체를 리터럴로 박으면 무관한 의존성 변경에 브리틀해진다.)
-    const specifiers = [...source.matchAll(/^import\s+(?:[^'"()]*?\s+from\s+)?['"]([^'"]+)['"]/gmu)]
+    const specifiers = [...source.matchAll(/^import\s+(?:[^'"()]*?\sfrom\s+)?['"]([^'"]+)['"]/gmu)]
     expect(specifiers.length).toBeGreaterThan(0)
     expect(
       specifiers.map((match) => {

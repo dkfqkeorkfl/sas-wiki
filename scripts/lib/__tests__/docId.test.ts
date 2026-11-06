@@ -77,10 +77,10 @@ describe('DOC_ID_FIELD — 검증기(parseFrontmatterYaml)와 같은 값을 읽�
   // 검증기는 키를 String#trim 으로 다듬으므로 콜론 앞의 NBSP·전각 공백(한글 입력기로 치기 쉽다)도
   //   `id` 키로 읽는다. 추출기가 이런 줄을 놓치면 검증기가 보는 id 와 변경 판별이 보는 id 가 갈린다.
   it.each([
-    ['NBSP', `id\u00a0: '${UUIDV7}'`],
-    ['전각 공백', `id\u3000: '${UUIDV7}'`],
+    ['NBSP', `id\u{A0}: '${UUIDV7}'`],
+    ['전각 공백', `id\u{3000}: '${UUIDV7}'`],
     ['폼 피드', `id\f: '${UUIDV7}'`],
-    ['값 끝의 줄 구분자(U+2028)', `id: '${UUIDV7}'\u2028`],
+    ['값 끝의 줄 구분자(U+2028)', `id: '${UUIDV7}'\u{2028}`],
     ['CRLF 뒤에 남은 CR', `id: '${UUIDV7}'\r`],
   ])('콜론·값 주변의 %s', (_label, line) => {
     const yaml = `title: 문서\n${line}`

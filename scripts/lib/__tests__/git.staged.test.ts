@@ -23,12 +23,6 @@ import {
 } from '../git.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../../test-utils/tmpGitVault.ts'
 
-type IndexCase = [
-  label: string,
-  indexFileOf: (gitDir: string) => string | undefined,
-  expected: boolean,
-]
-
 const isWikiDoc = underWikiPrefix('wiki/')
 
 describe('listStagedDocChanges — 이번 커밋에 들어가는 문서', () => {
@@ -256,7 +250,7 @@ describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', ()
       chmodSync(path.join(vault, 'wiki', 'tech', 'HBM.md'), 0o755)
       git(vault, ['add', '-A'])
       const modeOf = () =>
-        git(vault, ['ls-files', '--stage', '--', 'wiki/tech/HBM.md']).split(' ')[0]
+        git(vault, ['ls-files', '--stage', '--', 'wiki/tech/HBM.md']).split(' ', 1)[0]
 
       writeStagedFile(makeGitRunner(vault), 'wiki/tech/HBM.md', '---\ntitle: HBM\n---\n')
 
@@ -316,8 +310,13 @@ describe('readStagedBytes · writeStagedFile — 인덱스만 읽고 쓴다', ()
 })
 
 describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱스만 영속으로 본다', () => {
+  type IndexCase = [
+    label: string,
+    indexFileOf: (gitDir: string) => string | undefined,
+    expected: boolean,
+  ]
   it.each<IndexCase>([
-    ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', () => undefined, false],
+    ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', () => {}, false],
     ['상대 경로 .git/index (일반 커밋)', () => '.git/index', false],
     ['절대 경로 <git-dir>/index.lock (commit -a · --include)', (gitDir) => path.join(gitDir, 'index.lock'), false], // prettier-ignore
     ['<git-dir>/next-index-*.lock (경로 지정 커밋의 임시 인덱스)', (gitDir) => path.join(gitDir, 'next-index-4242.lock'), true], // prettier-ignore

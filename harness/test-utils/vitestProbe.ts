@@ -46,7 +46,7 @@ export function commandArgs(name: string): string[] {
   const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   const command = isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts[name] : undefined
   if (typeof command !== 'string') {
-    throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+    throw new TypeError(`${name}: 직접 Vitest run 명령이어야 합니다.`)
   }
   const [binary, action, ...args] = command.split(/\s+/u)
   if (binary !== 'vitest' || action !== 'run' || args.some((arg) => /[;&|$`]/u.test(arg))) {

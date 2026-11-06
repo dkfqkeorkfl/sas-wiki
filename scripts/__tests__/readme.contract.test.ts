@@ -68,7 +68,7 @@ function expandBraces(token: string) {
 }
 function documentedArtifactPaths(scope: DocScope) {
   return unique(
-    captures(scopeText(scope), /((?:cache|logs)\/[A-Za-z0-9.<>{},*_-]+)/g)
+    captures(scopeText(scope), /((?:cache|logs)\/[\w.<>{},*-]+)/g)
       .flatMap((token) => expandBraces(token))
       .map((token) => token.replace(/\.$/, '')),
   ).sort()
@@ -251,11 +251,11 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     expect(newForm.length, 'env 분리 이후 경로가 README 에 한 번도 안 나온다').toBeGreaterThanOrEqual(1) // prettier-ignore
 
     const stale: string[] = []
-    README_LINES.forEach((line, index) => {
+    for (const [index, line] of README_LINES.entries()) {
       if (line.includes('cache/summary.json'))
         stale.push(`README.md:${String(index + 1)} cache/summary.json`)
       if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line)) stale.push(`README.md:${String(index + 1)} logs/summary.report.*`) // prettier-ignore
-    })
+    }
     expect(stale, 'env 없는 옛 경로 서술 — 복붙하면 없는 파일을 가리킨다').toEqual([])
   })
 })

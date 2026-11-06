@@ -31,10 +31,10 @@ const VAULT = path.resolve(HERE, '..', '..')
 const GIT_CONFIG_KEYS = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']
 
 let ctx: BuildContext
-const prevGitConfig: NodeJS.ProcessEnv = {}
+const previousGitConfig: NodeJS.ProcessEnv = {}
 
 beforeAll(() => {
-  for (const key of GIT_CONFIG_KEYS) prevGitConfig[key] = process.env[key]
+  for (const key of GIT_CONFIG_KEYS) previousGitConfig[key] = process.env[key]
   process.env.GIT_CONFIG_COUNT = '1'
   process.env.GIT_CONFIG_KEY_0 = 'safe.directory'
   process.env.GIT_CONFIG_VALUE_0 = VAULT
@@ -49,8 +49,8 @@ beforeAll(() => {
 
 afterAll(() => {
   for (const key of GIT_CONFIG_KEYS) {
-    if (prevGitConfig[key] === undefined) Reflect.deleteProperty(process.env, key)
-    else process.env[key] = prevGitConfig[key]
+    if (previousGitConfig[key] === undefined) Reflect.deleteProperty(process.env, key)
+    else process.env[key] = previousGitConfig[key]
   }
 })
 

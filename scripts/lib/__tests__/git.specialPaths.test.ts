@@ -22,7 +22,7 @@ interface HistoryFixture {
   runGit: RunGit
 }
 
-const NAMES = ['따옴표"', '역슬래시\\', '탭\t', '개행\n', '캐리지\r', '제어\x01\x07\b\f\v']
+const NAMES = ['따옴표"', '역슬래시\\', '탭\t', '개행\n', '캐리지\r', '제어\u{1}\u{7}\b\f\v']
 
 /** 추가·이동·삭제를 모두 남긴다. 본문은 같아야 git 이 이동으로 판정한다. */
 function withHistory(name: string, check: (history: HistoryFixture) => void) {
@@ -148,7 +148,7 @@ describe('git — 잘못된 인용 경로를 거절한다', () => {
   it('알려진 이스케이프와 완전한 8진 바이트는 원문으로 복원한다', () => {
     const quoted = '"wiki/\\\"\\\\\\a\\b\\f\\n\\r\\t\\v\\141.md"'
     expect(getCommitDocStatuses(() => `A\t${quoted}\n`, 'sha', anyMarkdown)).toEqual([
-      { path: 'wiki/"\\\x07\b\f\n\r\t\va.md', status: 'A' },
+      { path: 'wiki/"\\\u{7}\b\f\n\r\t\va.md', status: 'A' },
     ])
   })
 })

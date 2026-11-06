@@ -47,7 +47,7 @@ function moduleOr<K extends 'writeFileAtomic' | 'classifyFsError'>(name: K) {
   const module: Partial<typeof loaded> = loaded
   const member = module[name]
   if (typeof member !== 'function') {
-    throw new Error(`[RED] atomic.ts 에 ${name} export 가 아직 없다 (P3 Task 6 미구현)`)
+    throw new TypeError(`[RED] atomic.ts 에 ${name} export 가 아직 없다 (P3 Task 6 미구현)`)
   }
   return member
 }

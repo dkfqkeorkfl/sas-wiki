@@ -515,13 +515,13 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     const anchor = await import('../lib/payloads.ts')
     expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
-    for (const ext of ['mjs', 'ts']) {
+    for (const extension of ['mjs', 'ts']) {
       interface ModuleOutcome {
         code?: unknown
         resolved: boolean
       }
       const outcome: ModuleOutcome = await import(
-        new URL(`../lib/fingerprint.${ext}`, import.meta.url).href
+        new URL(`../lib/fingerprint.${extension}`, import.meta.url).href
       ).then(
         () => ({ resolved: true }),
         (error: unknown) => ({
@@ -530,7 +530,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
         }),
       )
 
-      expect(outcome.resolved, `scripts/lib/fingerprint.${ext} 가 아직 살아 있다`).toBe(false)
+      expect(outcome.resolved, `scripts/lib/fingerprint.${extension} 가 아직 살아 있다`).toBe(false)
       expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
     }
   })

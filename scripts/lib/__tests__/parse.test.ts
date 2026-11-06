@@ -57,7 +57,7 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   // `object[key] = value` 는 키가 `__proto__` 면 값을 저장하지 않고 프로토타입을 바꾼다. 값이 객체나
   //   배열이나 null 이면 프로토타입이 교체되고, 문자열이면 키가 조용히 사라진다. 대입 자리마다 값의
   //   모양이 달라서 입력을 자리별로 나눈다. 한 자리만 고쳐서는 이 묶음이 초록이 되지 않는다.
-  const ownProto = (object: object) => {
+  const ownPrototype = (object: object) => {
     const value: unknown = Object.getOwnPropertyDescriptor(object, '__proto__')?.value
     return value
   }
@@ -65,7 +65,7 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   function expectDataKey(object: object, value: unknown) {
     expect(Object.getPrototypeOf(object)).toBe(Object.prototype)
     expect(Object.hasOwn(object, '__proto__')).toBe(true)
-    expect(ownProto(object)).toEqual(value)
+    expect(ownPrototype(object)).toEqual(value)
   }
 
   it('블록 매핑 값: 프로토타입이 그대로이고 `meta` 가 상속되지 않는다', () => {
@@ -299,7 +299,7 @@ describe('hasReadableFrontmatter — 검증기가 문서로 인정하는 frontma
     ['필드가 없어도 블록이 해석되면 참', '---\ntitle: x\n---\n', true],
     ['frontmatter 없음', '# 제목\n', false],
     ['최상위 들여쓰기', '---\ntitle: x\n type: t\n---\n', false],
-    ['BOM 으로 시작', '\ufeff---\ntitle: x\n---\n', false],
+    ['BOM 으로 시작', '\u{FEFF}---\ntitle: x\n---\n', false],
   ])('%s → %s', (_label, markdown, expected) => {
     expect(hasReadableFrontmatter(markdown)).toBe(expected)
   })

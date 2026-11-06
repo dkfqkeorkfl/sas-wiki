@@ -62,7 +62,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
       expect(source).not.toMatch(/\btest:harness\b/u)
       pending.push(...references(source))
     }
-    while (pending.length) {
+    while (pending.length > 0) {
       const name = pending.pop()
       assertString(name)
       if (visited.has(name)) continue
@@ -91,7 +91,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     expect(coverage).toEqual(automatic)
     expect(manual).toEqual(expectedManual)
     expect(manual.filter((file) => automatic.includes(file))).toEqual([])
-  }, 60000)
+  }, 60_000)
 
   it('같은 분야에서 가드 종류만 자동 수집하고 스크립트 계약도 자동에 유지한다', () => {
     withProbe(({ root, write }) => {
@@ -119,7 +119,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
       expect(collect('test:coverage')).toEqual(automatic)
       expect(collect('test:harness')).toEqual(manual)
     })
-  }, 60000)
+  }, 60_000)
 
   it.each(['test', 'test:coverage', 'test:harness'])('%s는 빈 수집을 실패로 전달한다', (name) => {
     withProbe(({ root }) => {

@@ -42,13 +42,15 @@ function assertNumberRecord(value: unknown): asserts value is Record<string, num
 function assertConsumerObservation(value: unknown): asserts value is ConsumerObservation {
   assertObjectRecord(value)
   if (typeof value.reads !== 'number' || typeof value.generationsSeen !== 'number') {
-    throw new Error('소비자 읽기 횟수와 세대 수가 필요하다')
+    throw new TypeError('소비자 읽기 횟수와 세대 수가 필요하다')
   }
   assertNumberRecord(value.counts)
-  if (value.byKind !== undefined && value.byKind !== null) {
-    assertObjectRecord(value.byKind)
-    for (const counts of Object.values(value.byKind)) assertNumberRecord(counts)
+  if (value.byKind === undefined || value.byKind === null) {
+    return
   }
+
+  assertObjectRecord(value.byKind)
+  for (const counts of Object.values(value.byKind)) assertNumberRecord(counts)
 }
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -161,7 +163,7 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
       for (const value of sourceCommits) expect(value).toMatch(/^[0-9a-f]{40}$/u)
       for (const value of generatedAts) {
         expect(typeof value).toBe('string')
-        if (typeof value !== 'string') throw new Error('생성 시각 문자열이 필요하다')
+        if (typeof value !== 'string') throw new TypeError('생성 시각 문자열이 필요하다')
         expect(value.length).toBeGreaterThan(0)
       }
 

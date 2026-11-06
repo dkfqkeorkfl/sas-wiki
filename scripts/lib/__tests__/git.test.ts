@@ -43,7 +43,7 @@ interface StubRunnerOptions {
   upstreamFilter?: string | undefined
 }
 
-const rec = (h: string, d: string, s: string, b: string) => `${h}\x00${d}\x00${s}\x00${b}\x00\n`
+const rec = (h: string, d: string, s: string, b: string) => `${h}\u{0}${d}\u{0}${s}\u{0}${b}\u{0}\n`
 
 /**
  * `rev-parse --is-shallow-repository` · `config --get extensions.partialClone` ·

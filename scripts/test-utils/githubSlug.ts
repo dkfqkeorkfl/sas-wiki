@@ -121,7 +121,7 @@ export function extractHeadings(markdown: string): string[] {
  * 줄을 넘어가는 스팬은 다루지 않는다(그 경우는 이미 코드펜스이거나 극히 드문 형태다 — 근사 범위).
  */
 function stripInlineCode(line: string) {
-  return line.replace(/(`+)[^`]*?\1/g, '')
+  return line.replaceAll(/(`+)[^`]*\1/g, '')
 }
 
 /**
@@ -170,8 +170,7 @@ export function extractMarkerBlock(markdown: string, name: string): string[] | n
   if (openIndexes.length !== 1 || closeIndexes.length !== 1) return null
   const [openIndex = 0] = openIndexes
   const [closeIndex = 0] = closeIndexes
-  if (closeIndex <= openIndex) return null
-  return lines.slice(openIndex + 1, closeIndex)
+  return closeIndex <= openIndex ? null : lines.slice(openIndex + 1, closeIndex)
 }
 
 /** README 원문 — 호출부가 경로를 매번 조립하지 않게 하는 얇은 편의(사실만 캔다). */

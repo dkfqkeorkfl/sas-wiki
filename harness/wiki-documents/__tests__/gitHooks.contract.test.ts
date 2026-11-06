@@ -55,7 +55,7 @@ describe('실제 pre-push의 순서와 실패 차단', () => {
       const result = spawnSync('sh', ['-e', path.join(repoRoot, '.husky/pre-push')], {
         cwd: dir,
         encoding: 'utf8',
-        timeout: 10000,
+        timeout: 10_000,
         env: {
           ...process.env,
           PATH: dir + path.delimiter + String(process.env.PATH),

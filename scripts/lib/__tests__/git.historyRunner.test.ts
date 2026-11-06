@@ -36,7 +36,7 @@ describe('한 실행의 Git 조회 공유', () => {
     const real = vi.fn<FixtureGitRunner>((_args, options) => {
       const input = options?.input
       const encoding = options?.encoding
-      if (typeof input !== 'string') throw new Error('이 Git 목은 문자열 입력을 받습니다')
+      if (typeof input !== 'string') throw new TypeError('이 Git 목은 문자열 입력을 받습니다')
       return `${input}:${String(encoding)}`
     })
     const run = memoizeGitRunner(forwardFixtureRunner(real))

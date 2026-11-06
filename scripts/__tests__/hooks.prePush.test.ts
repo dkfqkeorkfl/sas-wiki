@@ -77,7 +77,7 @@ describe('실제 pre-push의 문서 집행', () => {
         spawnSync('git', ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'], {
           cwd: vault,
           encoding: 'utf8',
-          timeout: 180000,
+          timeout: 180_000,
           killSignal: 'SIGKILL',
           env: { ...process.env, PATH: `${bin}${path.delimiter}${String(process.env.PATH)}` },
         })
@@ -107,5 +107,5 @@ describe('실제 pre-push의 문서 집행', () => {
     } finally {
       cleanup(vault, remote, bin)
     }
-  }, 180000)
+  }, 180_000)
 })

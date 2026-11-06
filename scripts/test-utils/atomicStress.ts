@@ -54,7 +54,7 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 
 function assertCacheDir(value: unknown): asserts value is string {
   if (typeof value !== 'string') {
-    throw new Error('CACHE_DIR 환경 변수가 필요합니다')
+    throw new TypeError('CACHE_DIR 환경 변수가 필요합니다')
   }
 }
 
@@ -200,10 +200,12 @@ export function consume(cacheDir: string): AtomicConsumerObservation {
         if (published) enoent += 1
       } else throw error
     }
-    if (finished) {
-      trailing -= 1
-      if (trailing <= 0) break
+    if (!finished) {
+      continue
     }
+
+    trailing -= 1
+    if (trailing <= 0) break
   }
   return { enoent, generationsSeen: seen.size, parseFail, reads, timedOut, unknownGeneration }
 }

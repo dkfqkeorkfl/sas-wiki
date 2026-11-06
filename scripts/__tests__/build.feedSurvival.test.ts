@@ -24,7 +24,7 @@ const ID_E = '0192e000-0000-7000-8000-0000000000ee'
  * 보이지 않는 바이트를 소스에 그대로 두지 않고 escape 로 못박는다 — 에디터·포매터가 일반 공백으로
  * 바꿔치면 PS3 이 조용히 공허해진다.
  */
-const NBSP = '\u00A0'
+const NBSP = '\u{A0}'
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 

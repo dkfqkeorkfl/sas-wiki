@@ -265,9 +265,9 @@ function precedesRegexLiteral(out: string) {
   while (end > 0 && (out[end - 1] === ' ' || out[end - 1] === '\t')) end -= 1
   if (end === 0) return true // 파일 시작
   const last = out[end - 1] ?? ''
-  if (last === '\n') return true
-  if (REGEX_PRECEDING_PUNCTUATION.includes(last)) return true
-  return REGEX_PRECEDING_KEYWORD_RE.test(out.slice(Math.max(0, end - REGEX_KEYWORD_WINDOW), end))
+  return last === '\n' || REGEX_PRECEDING_PUNCTUATION.includes(last)
+    ? true
+    : REGEX_PRECEDING_KEYWORD_RE.test(out.slice(Math.max(0, end - REGEX_KEYWORD_WINDOW), end))
 }
 
 /**

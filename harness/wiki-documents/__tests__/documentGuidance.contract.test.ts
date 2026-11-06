@@ -79,7 +79,7 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
       'ID_TAMPERED',
       'DELETED_ID_REUSE',
     ]
-    const [declarations = ''] = state.split('export function')
+    const [declarations = ''] = state.split('export function', 1)
     expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
     expect(unique(captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g))).toEqual(expected)
   })

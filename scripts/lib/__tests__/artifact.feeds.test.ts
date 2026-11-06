@@ -38,7 +38,7 @@ const artifactModule = await import('../artifact.ts')
 
 function feedsArtifactPath(vaultDir: string, env: Env) {
   if (typeof artifactModule.feedsArtifactPath !== 'function') {
-    throw new Error('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
+    throw new TypeError('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
   }
   return artifactModule.feedsArtifactPath(vaultDir, env)
 }

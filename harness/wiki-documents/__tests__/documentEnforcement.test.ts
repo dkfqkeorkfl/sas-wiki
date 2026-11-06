@@ -32,20 +32,20 @@ function probe({
     if (!empty) write(`wiki/${file}`, body)
     write(
       'scripts/lib/parse.ts',
-      `import { collectMarkdownFilesRecursive, derivePathAndBreadcrumb, parseMarkdownFile as parse } from ${JSON.stringify(parser)}
+      String.raw`import { collectMarkdownFilesRecursive, derivePathAndBreadcrumb, parseMarkdownFile as parse } from ${JSON.stringify(parser)}
        import { appendFileSync } from 'node:fs'
        export { collectMarkdownFilesRecursive, derivePathAndBreadcrumb }
        export function parseMarkdownFile(file) {
-         appendFileSync(new URL('../../parses', import.meta.url), file + '\\n')
+         appendFileSync(new URL('../../parses', import.meta.url), file + '\n')
          if (${String(parseError)}) throw new Error('fixture parse failure')
          return parse(file)
        }`,
     )
     write(
       'harness/wiki-documents/documentIntegrity.ts',
-      `import { appendFileSync } from 'node:fs'
+      String.raw`import { appendFileSync } from 'node:fs'
        export function inspectVault({ env, onReport }) {
-         appendFileSync(new URL('../../calls', import.meta.url), env + '\\n')
+         appendFileSync(new URL('../../calls', import.meta.url), env + '\n')
          if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },

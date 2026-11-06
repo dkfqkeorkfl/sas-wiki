@@ -86,16 +86,16 @@ function readArtifactFixtureText(name: string) {
  * 복사본은 `destDir` 아래 같은 `name` 으로 둔다. 원본과 목적지 경계를 따로 본다 — `../artifact/x.json`
  * 같은 이름은 원본 경계 안이어도 목적지 경계 밖으로 나간다. 어느 쪽이든 벗어나면 쓰기 전에 throw 한다.
  */
-function copyArtifactFixture(name: string, destDir: string) {
+function copyArtifactFixture(name: string, destinationDir: string) {
   const source = artifactFixturePath(name)
-  const dest = assertContained(
-    destDir,
-    path.join(destDir, name),
+  const destination = assertContained(
+    destinationDir,
+    path.join(destinationDir, name),
     'copyArtifactFixture(destDir, name)',
   )
-  mkdirSync(path.dirname(dest), { recursive: true })
-  copyFileSync(source, dest)
-  return dest
+  mkdirSync(path.dirname(destination), { recursive: true })
+  copyFileSync(source, destination)
+  return destination
 }
 
 const loaded = await import('../artifact.ts').catch((error: unknown) => ({
@@ -127,7 +127,7 @@ function read(input: Parameters<typeof readArtifact>[0]) {
     )
   }
   if (typeof loaded.readArtifact !== 'function') {
-    throw new Error('[RED] artifact.ts 에 readArtifact export 가 아직 없다')
+    throw new TypeError('[RED] artifact.ts 에 readArtifact export 가 아직 없다')
   }
   return loaded.readArtifact(input)
 }

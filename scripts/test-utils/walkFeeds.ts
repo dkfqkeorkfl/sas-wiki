@@ -148,7 +148,7 @@ function parseBoundary(value: unknown, name: string) {
   }
   const ms = Date.parse(value)
   if (Number.isNaN(ms)) {
-    throw new Error(
+    throw new TypeError(
       `pageFeeds ${name} 경계가 유효한 ISO 8601 날짜-시각이 아니다: ${JSON.stringify(value)}`,
     )
   }

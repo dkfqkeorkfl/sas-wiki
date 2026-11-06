@@ -32,7 +32,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..', '..')
 const SUBJECTS = { chore: 'chore: 제목', feed: 'feed: 제목', legacy: 'cwiki: 제목' }
 
 /** 커밋 subject 접두사를 심사하는 **소스 형태 2종**. 리터럴이다(규범 A — 프로덕션에서 유도하지 않는다). */
-const PREFIX_REGEX_RE = /\/\^\(?([A-Za-z|]+)\)?:/
+const PREFIX_REGEX_RE = /\/\^\(?([A-Z|]+)\)?:/i
 
 const PREFIX_STARTSWITH_RE = /startsWith\('([A-Za-z|]+):'\)/
 
@@ -67,13 +67,13 @@ function productionSources() {
 function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
   const sites: SubjectPrefixSite[] = []
   for (const [file, source] of sources) {
-    source.split('\n').forEach((text, index) => {
-      if (!/subject/i.test(text)) return
+    for (const [index, text] of source.split('\n').entries()) {
+      if (!/subject/i.test(text)) continue
       const asRegex = PREFIX_REGEX_RE.exec(text)
       if (asRegex) sites.push({ file, form: 'regex', line: index + 1, token: asRegex[1] })
       const asStartsWith = PREFIX_STARTSWITH_RE.exec(text)
       if (asStartsWith) sites.push({ file, form: 'startsWith', line: index + 1, token: asStartsWith[1] }) // prettier-ignore
-    })
+    }
   }
   return sites
 }

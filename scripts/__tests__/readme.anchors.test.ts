@@ -74,7 +74,7 @@ const SLUG_CORPUS = [
 ]
 
 /** ★ AC6 의 allowlist — 현 README heading 에 실제로 등장하는 구두점 **전수**(실측 5종). */
-const HEADING_PUNCTUATION_ALLOWLIST = ['-', '—', '=', '→', '/']
+const HEADING_PUNCTUATION_ALLOWLIST = new Set(['-', '—', '=', '→', '/'])
 
 describe('README 앵커 — 코퍼스 비공허 (AC0 · H3)', () => {
   it('AC0: 링크와 heading 이 실제로 파싱됐다', () => {
@@ -102,7 +102,7 @@ describe('README 앵커 — 링크가 전부 절에 닿는다 (AC1 pin · CX-6I)
     const missing = [...new Set<string>(extractAnchorLinks(markdown))]
       .filter((slug) => !known.has(slug))
       .map((slug) => {
-        const [prefix = ''] = slug.split('-')
+        const [prefix = ''] = slug.split('-', 1)
         const near = slugs.filter((candidate) => candidate.includes(prefix))
         return `](#${slug}) → 없음. 근접 후보: ${near.length > 0 ? near.join(', ') : '없음'}`
       })
@@ -206,7 +206,7 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     }
 
     expect(used.size).toBeGreaterThan(0) // 앵커: 구두점이 실제로 있다(빈 집합의 공허한 통과 배제)
-    const unknown = [...used].filter((char) => !HEADING_PUNCTUATION_ALLOWLIST.includes(char))
+    const unknown = [...used].filter((char) => !HEADING_PUNCTUATION_ALLOWLIST.has(char))
     expect(
       unknown,
       `heading 에 새 구두점 ${unknown.map((c) => JSON.stringify(c)).join(', ')} 이 들어왔다.\n` +

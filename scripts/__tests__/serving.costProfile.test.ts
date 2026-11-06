@@ -55,7 +55,7 @@ const SCRIPTS_DIR = path.resolve(HERE, '..')
  * `wiki.mjs` 는 이 집합의 소비처가 아니다. 같은 git shim 에서 `feeds.mjs` 호출을 양성 대조로
  * 삼아, `wiki.mjs` 의 0건이 관측기 사망이 아니라 실제 비용 계약임을 구분한다.
  */
-const LIVE_WALK_VERBS = ['rev-list', 'rev-parse']
+const LIVE_WALK_VERBS = new Set(['rev-list', 'rev-parse'])
 
 /** 로드 관측 좌표 — 경로 조각 리터럴. */
 const RENDER = '/lib/render.ts'
@@ -151,7 +151,7 @@ function gitVerb(argv: readonly string[]) {
     }
     return token
   }
-  return undefined
+  return
 }
 
 /**
@@ -236,7 +236,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
     //   그래서 `observedVerbs` 를 기대 배열에서 유도하지 않고 `hitFeeds.gitCalls` 에서 직접 뽑는다 —
     //   집계의 출처는 실측 데이터이고, 기대 집합은 **비교 상대**로만 쓰인다.
     const observedVerbs = [...new Set(hitFeeds.gitCalls.map((argv) => gitVerb(argv)))]
-      .filter((verb) => verb !== undefined && LIVE_WALK_VERBS.includes(verb))
+      .filter((verb) => verb !== undefined && LIVE_WALK_VERBS.has(verb))
       .sort()
     expect(observedVerbs, `관측된 git 호출: ${JSON.stringify(gitVerbs(hitFeeds))}`).toEqual(
       [...LIVE_WALK_VERBS].sort(),

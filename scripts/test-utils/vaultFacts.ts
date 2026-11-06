@@ -123,7 +123,7 @@ function parseFrontmatter(content: string) {
   const out: Record<string, string> = {}
   for (const line of lines.slice(1)) {
     if (line.trim() === '---') break
-    const matched = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
+    const matched = /^([A-Z][\w-]*):\s*(.*)$/i.exec(line)
     if (matched) {
       const [, key = '', value = ''] = matched
       out[key] = value.trim()
@@ -201,12 +201,11 @@ function parseNameStatus(tail: string) {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const [status = '', first, second] = line.split('\t')
+      const [status = '', first, second] = line.split('\t', 3)
       const code = status.charAt(0) // R100 · C075 → R · C
-      if (code === 'R' || code === 'C') {
-        return { newPath: unquoteGitPath(second), path: unquoteGitPath(first), status: code }
-      }
-      return { path: unquoteGitPath(first), status: code }
+      return code === 'R' || code === 'C'
+        ? { newPath: unquoteGitPath(second), path: unquoteGitPath(first), status: code }
+        : { path: unquoteGitPath(first), status: code }
     })
 }
 

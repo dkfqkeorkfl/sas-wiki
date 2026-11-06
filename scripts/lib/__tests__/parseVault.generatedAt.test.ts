@@ -114,8 +114,9 @@ describe('generatedAt 원천 — 문서 updated 만 (GA2 · 🔴RED flip: 오늘
     const maxDocUpdated = maxOf(
       wire.docs.map((doc) => {
         assertActiveDoc(doc)
-        if (doc.updated === null) return new Date(0).toISOString()
-        return new Date(doc.updated).toISOString()
+        return doc.updated === null
+          ? new Date(0).toISOString()
+          : new Date(doc.updated).toISOString()
       }),
     )
     const maxItemTs = maxOf(wire.items.map((item) => new Date(item.ts).toISOString()))

@@ -119,17 +119,17 @@ export function assertObjectRecord(value: unknown): asserts value is Record<stri
 }
 
 export function assertString(value: unknown): asserts value is string {
-  if (typeof value !== 'string') throw new Error('문자열이 필요하다')
+  if (typeof value !== 'string') throw new TypeError('문자열이 필요하다')
 }
 
 export function assertStringArray(value: unknown): asserts value is string[] {
-  if (!Array.isArray(value) || !value.every((entry: unknown) => typeof entry === 'string')) {
+  if (!Array.isArray(value) || value.some((entry: unknown) => !(typeof entry === 'string'))) {
     throw new Error('문자열 배열이 필요하다')
   }
 }
 
 export function assertObjectArray(value: unknown): asserts value is Record<string, unknown>[] {
-  if (!Array.isArray(value)) throw new Error('객체 배열이 필요하다')
+  if (!Array.isArray(value)) throw new TypeError('객체 배열이 필요하다')
   for (const entry of value) assertObjectRecord(entry)
 }
 
@@ -139,7 +139,7 @@ export interface DocsObservation {
 
 export function assertDocsPayload(value: unknown): asserts value is DocsObservation {
   assertObjectRecord(value)
-  if (!Array.isArray(value.docs)) throw new Error('문서 배열이 필요하다')
+  if (!Array.isArray(value.docs)) throw new TypeError('문서 배열이 필요하다')
 }
 
 export interface ItemsObservation {
@@ -148,7 +148,7 @@ export interface ItemsObservation {
 
 export function assertItemsPayload(value: unknown): asserts value is ItemsObservation {
   assertObjectRecord(value)
-  if (!Array.isArray(value.items)) throw new Error('항목 배열이 필요하다')
+  if (!Array.isArray(value.items)) throw new TypeError('항목 배열이 필요하다')
 }
 
 export interface FeedIdsObservation extends ItemsObservation, Record<string, unknown> {
@@ -186,7 +186,7 @@ export function assertSummaryDoc(value: unknown): asserts value is SummaryDoc {
   assertObjectRecord(value)
   assertStringArray(value.breadcrumb)
   if (typeof value.id !== 'string' || typeof value.title !== 'string') {
-    throw new Error('유효한 summary 문서가 필요하다')
+    throw new TypeError('유효한 summary 문서가 필요하다')
   }
   if (value.status !== 'disable') assertActiveDoc(value)
 }
@@ -494,8 +494,8 @@ function builder<T extends object>(
     build: () => structuredClone(value),
     with: <Patch extends object>(patch: Patch) => builder({ ...value, ...patch }, extras),
   }
-  for (const [name, fn] of Object.entries<BuilderExtra<T>>(extras)) {
-    api[name] = (...args: never[]) => builder(fn(value, ...args), extras)
+  for (const [name, function_] of Object.entries<BuilderExtra<T>>(extras)) {
+    api[name] = (...args: never[]) => builder(function_(value, ...args), extras)
   }
   return api
 }

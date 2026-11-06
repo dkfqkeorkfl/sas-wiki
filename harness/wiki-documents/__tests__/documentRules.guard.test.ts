@@ -114,6 +114,6 @@ describe('실제 위키 문서', () => {
 
       expect(report.error, `${env} 보고서 쓰기 실패: ${String(report.error)}`).toBeNull()
     },
-    180000,
+    180_000,
   )
 })

@@ -258,9 +258,8 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
         { length: 12 },
         (_, i) => `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
       )
-      dates.forEach((date, i) =>
-        seedFeed(vault, 'company/삼성', ID_A, { date, subject: `b${String(i)}` }),
-      )
+      for (const [i, date] of dates.entries())
+        seedFeed(vault, 'company/삼성', ID_A, { date, subject: `b${String(i)}` })
 
       const items = walkFeeds(vault, { count: 50 })
       const ts = tsOf(items)

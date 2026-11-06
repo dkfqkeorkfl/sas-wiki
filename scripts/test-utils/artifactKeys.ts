@@ -48,8 +48,9 @@ export function readArtifactKeys(filePath: string): string[] | null {
   } catch {
     return null
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-  return Object.keys(parsed).toSorted()
+  return parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)
+    ? null
+    : Object.keys(parsed).toSorted()
 }
 
 /**
@@ -73,7 +74,7 @@ export function runPackageScript(
   const scripts = readPackageScripts()
   const raw = isObjectRecord(scripts) ? scripts[name] : undefined
   if (typeof raw !== 'string') {
-    throw new Error(`[RED] package.json 의 scripts.${name} 이 아직 없다 (v3 P1 Task 7 미구현)`)
+    throw new TypeError(`[RED] package.json 의 scripts.${name} 이 아직 없다 (v3 P1 Task 7 미구현)`)
   }
 
   const command = retargetVault(raw, vault)

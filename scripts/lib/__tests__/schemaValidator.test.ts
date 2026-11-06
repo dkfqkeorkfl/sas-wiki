@@ -180,7 +180,7 @@ describe('validateItem — required·properties 는 own-property 만 인정한�
   it('properties — 상속된 값은 재귀 검증 대상이 아니다(own 아닌 값은 만지지 않는다, 재현)', () => {
     const optionalA = { properties: { a: { type: 'string' } }, type: 'object' }
     // 상속된 a 는 타입도 위반(number, string 아님)이지만 own 이 아니므로 애초에 대상이 아니다.
-    const data: unknown = Object.create({ a: 12345 })
+    const data: unknown = Object.create({ a: 12_345 })
 
     expect(validateItem(data, optionalA)).toEqual([])
   })
@@ -270,7 +270,7 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
   const summarySchema = loadSchema(
     fileURLToPath(new URL('../../schema/summary.schema.json', import.meta.url)),
   )
-  if (typeof summarySchema === 'boolean') throw new Error('summary 스키마가 객체가 아니다')
+  if (typeof summarySchema === 'boolean') throw new TypeError('summary 스키마가 객체가 아니다')
   const definitions = summarySchema.definitions
   if (definitions === undefined) throw new Error('summary 스키마 정의가 없다')
   const summaryDoc = definitions.summaryDoc

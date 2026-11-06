@@ -83,7 +83,7 @@ function seam<Module extends object, Name extends keyof Module & string>(
     throw new Error(`[RED] ${label} 로드 실패: ${module.__loadError}`)
   }
   if (typeof module[name] !== 'function')
-    throw new Error(`[RED] ${label} 에 ${name} export 가 없다`)
+    throw new TypeError(`[RED] ${label} 에 ${name} export 가 없다`)
   return module[name]
 }
 
@@ -136,19 +136,19 @@ const TAB_BODY = '항목\t값\n둘째\t값2'
  * US(`\x1f`)·RS(`\x1e`)·TAB 은 커밋 메시지에 그대로 담는다(본 세션 실측).
  */
 const HOSTILE_BODIES = [
-  ['US 단독', '본문\x1f위조필드'],
-  ['RS 단독', '본문\x1e위조레코드'],
+  ['US 단독', '본문\u{1F}위조필드'],
+  ['RS 단독', '본문\u{1E}위조레코드'],
   [
     'TAB+RS (git-walk wire)',
-    '본문\x1efakehash-injected\t2020-01-01T00:00:00+00:00\t위조 제목\t위조 본문',
+    '본문\u{1E}fakehash-injected\t2020-01-01T00:00:00+00:00\t위조 제목\t위조 본문',
   ],
   [
     'US+RS 조합 + 옵션 페이로드',
-    '본문\x1f\x1e--output=PWNED\x1f2020-01-01T00:00:00+00:00\x1f위조 제목\x1f위조 본문',
+    '본문\u{1F}\u{1E}--output=PWNED\u{1F}2020-01-01T00:00:00+00:00\u{1F}위조 제목\u{1F}위조 본문',
   ],
   [
     '40-hex 위장 해시',
-    '본문\x1e0000000000000000000000000000000000000000\t2020-01-01T00:00:00+00:00\t위조 제목\t위조 본문',
+    '본문\u{1E}0000000000000000000000000000000000000000\t2020-01-01T00:00:00+00:00\t위조 제목\t위조 본문',
   ],
 ]
 
@@ -258,7 +258,7 @@ describe('프레이밍 파손은 조용한 오프셋이 아니라 throw 다 (RF3
     expectSeamPresent()
     // 토큰 3개 — NUL 프레이밍의 정상 토큰 수는 `4n+1` 이다. hash 자리는 **정상 40-hex** 라서
     //   형태 단언만으로는 이 파손을 가를 수 없다. arity 가 그 사각을 덮는지 묻는 케이스다.
-    const BROKEN = `${'0'.repeat(40)}\x002026-01-01T00:00:00+00:00\x00제목`
+    const BROKEN = `${'0'.repeat(40)}\u{0}2026-01-01T00:00:00+00:00\u{0}제목`
 
     expect(() => collectGitLog(() => BROKEN), '프레이밍 파손').toThrow()
   })
@@ -266,7 +266,7 @@ describe('프레이밍 파손은 조용한 오프셋이 아니라 throw 다 (RF3
   it('RF4: hash 자리가 40-hex 가 아니면 throw 한다 (🔴RED)', () => {
     expectSeamPresent()
     // 토큰 수는 5개(=`4n+1`)로 **맞다** — 형태 단언이 arity 의 사각을 덮는지 묻는 반대 방향 케이스다.
-    const BAD_HASH = 'nothex\x002026-01-01T00:00:00+00:00\x00제목\x00본문\x00\n'
+    const BAD_HASH = 'nothex\u{0}2026-01-01T00:00:00+00:00\u{0}제목\u{0}본문\u{0}\n'
 
     expect(() => collectGitLog(() => BAD_HASH), 'hash 형태 위반').toThrow()
   })

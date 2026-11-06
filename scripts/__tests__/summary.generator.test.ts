@@ -55,7 +55,7 @@ const loaded = await import('../lib/generator.ts')
 
 function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
   if (typeof loaded.runSummaryGenerator !== 'function') {
-    throw new Error(
+    throw new TypeError(
       '[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 아직 없다 (P5 OQ-P5-1=A 미구현)',
     )
   }

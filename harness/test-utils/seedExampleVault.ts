@@ -590,7 +590,7 @@ function assertCommitMatchesIntent(
     '-1',
     '--date=raw',
     '--format=%H%n%P%n%T%n%an%n%ae%n%ad%n%cn%n%ce%n%cd',
-  ]).split('\n')
+  ]).split('\n', 9)
 
   if (parent !== beforeHead) {
     throw new Error(
@@ -688,7 +688,7 @@ function git(repoDir: string, args: readonly string[], extraEnv: NodeJS.ProcessE
     encoding: 'utf8',
     env: { ...process.env, ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 120000,
+    timeout: 120_000,
   }).trim()
 }
 

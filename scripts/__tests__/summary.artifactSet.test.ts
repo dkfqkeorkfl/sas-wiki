@@ -84,7 +84,7 @@ async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
     )
   }
   if (typeof generatorModule.runSummaryGenerator !== 'function') {
-    throw new Error('[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 아직 없다')
+    throw new TypeError('[RED] scripts/lib/generator.ts 에 runSummaryGenerator export 가 아직 없다')
   }
   const env = options.env ?? 'prod'
   const artifactPath = options.artifactPath ?? summaryFile(options.vault, env)
@@ -102,7 +102,7 @@ async function generateFeeds(
     )
   }
   if (typeof generatorModule.runFeedsGenerator !== 'function') {
-    throw new Error('[RED] scripts/lib/generator.ts 에 runFeedsGenerator export 가 아직 없다')
+    throw new TypeError('[RED] scripts/lib/generator.ts 에 runFeedsGenerator export 가 아직 없다')
   }
   const env = options.env ?? 'prod'
   const artifactPath = options.artifactPath ?? feedsFile(options.vault, env)
@@ -214,7 +214,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       assertObjectRecord(packageJson.scripts)
       const buildScripts = packageJson.scripts
       const buildDev = buildScripts['build-dev']
-      if (typeof buildDev !== 'string') throw new Error('build-dev 스크립트가 필요하다')
+      if (typeof buildDev !== 'string') throw new TypeError('build-dev 스크립트가 필요하다')
       const chainOrder = ['summary.ts', 'feeds.ts'].map((step) => buildDev.indexOf(step))
       expect(chainOrder[0], 'build-dev 체인에 summary.ts 가 없다').toBeGreaterThanOrEqual(0)
       expect(chainOrder[1], 'build-dev 체인에 feeds.ts 가 없다').toBeGreaterThanOrEqual(0)
@@ -341,7 +341,7 @@ describe('버전은 하나다 — 5 산출물 공용 (FA10 · 🔴RED(flip) v3 P
       await generateFeeds({ env: 'dev', vault })
 
       if (typeof feedsModule.feeds !== 'function') {
-        throw new Error('[RED] scripts/feeds.ts 에 feeds export 가 없다')
+        throw new TypeError('[RED] scripts/feeds.ts 에 feeds export 가 없다')
       }
       const wireFeeds = await feedsModule.feeds(vault, 'dev', {})
       const wireBody = payloadsModule.buildBody({ docs: [], sourceCommit: '0'.repeat(40) })
@@ -439,7 +439,7 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
 
     for (const name of ['build', 'build-dev']) {
       const script = scripts[name]
-      if (typeof script !== 'string') throw new Error('빌드 스크립트가 필요하다')
+      if (typeof script !== 'string') throw new TypeError('빌드 스크립트가 필요하다')
       // 앵커: 같은 문자열이 `--count 200`·`--out` 을 **여전히** 담고 순서가 validate → summary → feeds 다.
       expect(scripts[name], `${name} 앵커: --count 200`).toContain('--count 200')
       expect(scripts[name], `${name} 앵커: --out`).toContain('--out')

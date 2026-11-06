@@ -106,7 +106,8 @@ interface VariantModule {
 
 function assertVariantModule(value: unknown): asserts value is VariantModule {
   assertObjectRecord(value)
-  if (typeof value.checkCommitConventions !== 'function') throw new Error('컨벤션 검사 함수가 없다')
+  if (typeof value.checkCommitConventions !== 'function')
+    throw new TypeError('컨벤션 검사 함수가 없다')
 }
 
 /**

@@ -48,7 +48,7 @@ function collectWithBlobFailure(
   const sha = 'a'.repeat(40)
   const runGit = (args: readonly string[]) => {
     if (args[0] === 'rev-list') {
-      return `${sha}\x002026-03-01T00:00:00Z\x00feed: 참조 소식\x00본문.\n\nImportance: normal\x00\n`
+      return `${sha}\u{0}2026-03-01T00:00:00Z\u{0}feed: 참조 소식\u{0}본문.\n\nImportance: normal\u{0}\n`
     }
     if (args.includes('show') && args.includes('--name-status')) {
       return `${deleted ? 'D' : 'A'}\t${filePath}\n`

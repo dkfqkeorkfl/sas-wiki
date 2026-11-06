@@ -84,7 +84,7 @@ function creationSha(relDoc: string) {
     '--',
     docFile(relDoc),
   ])
-  const [sha = ''] = out.split('\n')
+  const [sha = ''] = out.split('\n', 1)
   return sha
 }
 

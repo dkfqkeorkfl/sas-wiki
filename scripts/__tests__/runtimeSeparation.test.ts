@@ -42,7 +42,7 @@ describe('기능 처리와 문서 감사의 경계', () => {
     async (env) => {
       const vault = seedVault()
       const calls: (readonly string[])[] = []
-      const real = makeGitRunner(vault, { timeoutMs: 30000 })
+      const real = makeGitRunner(vault, { timeoutMs: 30_000 })
       try {
         const result = await runSummaryGenerator({
           vault,
@@ -80,7 +80,7 @@ describe('기능 처리와 문서 감사의 경계', () => {
         {
           encoding: 'utf8',
           env: shim.env(),
-          timeout: 120000,
+          timeout: 120_000,
           killSignal: 'SIGKILL',
         },
       )
@@ -114,7 +114,7 @@ describe('기능 처리와 문서 감사의 경계', () => {
         ],
         {
           encoding: 'utf8',
-          timeout: 120000,
+          timeout: 120_000,
           killSignal: 'SIGKILL',
         },
       )

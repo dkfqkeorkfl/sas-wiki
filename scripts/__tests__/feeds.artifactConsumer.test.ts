@@ -69,10 +69,10 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-function feedsFn() {
+function feedsFunction() {
   // 규범 C10 seam 가드 — 대상이 실제로 함수인지 먼저 확인한다.
   if (typeof feedsModule.feeds !== 'function') {
-    throw new Error('[RED] scripts/feeds.ts 에 feeds export 가 없다')
+    throw new TypeError('[RED] scripts/feeds.ts 에 feeds export 가 없다')
   }
   return feedsModule.feeds
 }
@@ -128,7 +128,7 @@ describe('feeds 는 async 다 (FC2 · 🔴RED 오늘 동기)', () => {
     // 이후 케이스 전부의 전제이자 규범 C10 의 seam 가드다. 신선도 확보(생성기 재사용)가 async 이므로
     //   `feeds()` 도 async 가 된다 — 이관 비용은 §4.3 이 22파일로 전수 계상했다.
     const { vault } = await seedTwoFeedsWithArtifacts()
-    const feeds = feedsFn()
+    const feeds = feedsFunction()
 
     const returned = feeds(vault, 'dev', {})
 
@@ -143,7 +143,7 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
     //   아무것도 증명하지 못한다. 여기서는 **파일에서 읽은** item 과 대조한다 — feeds 가 하는 일은
     //   고르는 것뿐이고, 만드는 것은 생성기다(D-A: 판정 권위는 하나).
     const { newFeedId, oldFeedId, vault } = await seedTwoFeedsWithArtifacts()
-    const page = await feedsFn()(vault, 'dev', {})
+    const page = await feedsFunction()(vault, 'dev', {})
 
     expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
     const artifact = readJson(feedsFile(vault, 'dev'))
@@ -176,7 +176,7 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
 describe('억제는 서빙 시점에 걸린다 (FC4 · 🟢오늘도 성립 — 짝은 FA11)', () => {
   it('FC4: 억제 엔트리가 걸린 id 가 응답에 **없다**', async () => {
     const { newFeedId, vault } = await seedTwoFeedsWithArtifacts()
-    const feeds = feedsFn()
+    const feeds = feedsFunction()
     const ignoreOpts = { ignore: path.join(vault, IGNORE_FILE) }
 
     // 앵커: 억제 **전에는 있었다**(빈 응답으로 부재 단언이 공허해지는 것을 배제).
@@ -222,7 +222,7 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     //   `feeds()` 가 다시 자르는 순간 응답이 그 페이지와 달라진다. 기대값은 호출 전에 뜬 사본이다.
     //   페이지 배열을 기대값으로 쓰면 제자리 절단(`items.splice(count)`)이 기대값까지 함께 줄인다.
     const { vault } = seedTwoFeeds()
-    const { items } = await feedsFn()(vault, 'dev', {})
+    const { items } = await feedsFunction()(vault, 'dev', {})
     const expectedItems = structuredClone(items)
     const page = { items, nextCursor: 'aaaaaaaaaaaa' }
     const walkCursorPage = vi.fn<
@@ -264,7 +264,7 @@ describe('페이지·커서 위임 2축 (FC6 · 🟩pair)', () => {
     // ★ v3 P2 · D6 — `from`/`to` 축 2건은 **개념 소멸**이라 삭제했다(§4.5-⑥). 날짜 구간은 wire 에서
     //   사라지고 화면 기간 프리셋은 **클라이언트 로컬 필터**로 남는다 — 이 층의 계약이 아니다.
     const { newFeedId, oldFeedId, vault } = await seedTwoFeedsWithArtifacts()
-    const feeds = feedsFn()
+    const feeds = feedsFunction()
 
     const all = await feeds(vault, 'dev', {})
     expect(idsOf(all).toSorted()).toEqual([newFeedId, oldFeedId].toSorted())
@@ -283,7 +283,7 @@ describe('서빙 시점 generatedAt 재집계 (FC7 · 🔴RED 억제 전 값이 
     // ★ D-B 의 CWE-204 클로즈다. 아티팩트 값은 억제를 보지 않고(GA5), 서빙 층이 억제 **후** 집합으로
     //   다시 max 를 낸다 — 두 층이다. 아티팩트 층만 고치면(CX-B′) 여기가 red 로 남는다.
     const { newFeedId, vault } = await seedTwoFeedsWithArtifacts()
-    const feeds = feedsFn()
+    const feeds = feedsFunction()
 
     // 앵커: 억제하지 않으면 그 ts 가 **실제로** 응답 generatedAt 이 된다(누출이 실재했다).
     expect((await feeds(vault, 'dev', {})).generatedAt).toBe(new Date(TS_NEW).toISOString())
@@ -299,7 +299,7 @@ describe('서빙 시점 generatedAt 재집계 (FC7 · 🔴RED 억제 전 값이 
 describe('생산자가 자기 출력을 스탬프한다 (FC8 · 🔴RED 필드 부재 · CX-T)', () => {
   it('FC8: 응답 `sourceCommit` 이 feeds 아티팩트와 같다', async () => {
     const { vault } = await seedTwoFeedsWithArtifacts()
-    const page = await feedsFn()(vault, 'dev', {})
+    const page = await feedsFunction()(vault, 'dev', {})
 
     expect(page.sourceCommit).toMatch(/^[0-9a-f]{40}$/u)
     expect(page.sourceCommit).toBe(readJson(feedsFile(vault, 'dev')).sourceCommit)
@@ -311,7 +311,7 @@ describe('malformed 억제 목록은 fail-loud 다 (FC10 · 🟢pin · OQ-P5-6 �
     // 상태 조회의 조기 검출은 사라지지만(D-H 수용) **여기는 남는다** — SU8 이
     //   그 경계를 계약으로 못박는다. 동기 throw 든 rejection 이든 같은 의미로 받는다(형태 축은 FC2 소유).
     const { vault } = await seedTwoFeedsWithArtifacts()
-    const feeds = feedsFn()
+    const feeds = feedsFunction()
     writeFileSync(path.join(vault, IGNORE_FILE), JSON.stringify([{ id: 'not-12hex' }]), 'utf8')
 
     // ★ v3 P2 · D20 — 억제 목록은 **명시 인자**로 들어온다. 「신뢰 못 할 목록은 조용히 무시하지

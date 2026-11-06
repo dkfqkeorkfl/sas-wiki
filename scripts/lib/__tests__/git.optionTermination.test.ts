@@ -64,7 +64,7 @@ function seam<Name extends keyof typeof GitModule>(name: Name) {
     throw new Error(`[RED] scripts/lib/git.ts 로드 실패: ${gitModule.__loadError}`)
   }
   if (typeof gitModule[name] !== 'function') {
-    throw new Error(`[RED] scripts/lib/git.ts 에 ${name} export 가 없다`)
+    throw new TypeError(`[RED] scripts/lib/git.ts 에 ${name} export 가 없다`)
   }
   return gitModule[name]
 }

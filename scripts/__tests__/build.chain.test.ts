@@ -79,9 +79,9 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
 
   it('RN2: 옛 이름은 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // RN1 이 짝이다 — 둘 중 하나만 두면 "경로 오타로 통과" 를 배제하지 못한다.
-    for (const ext of ['mjs', 'ts']) {
+    for (const extension of ['mjs', 'ts']) {
       const outcome: ImportOutcome = await import(
-        new URL(`../lib/${OLD_MODULE}.${ext}`, import.meta.url).href
+        new URL(`../lib/${OLD_MODULE}.${extension}`, import.meta.url).href
       ).then(
         () => ({ resolved: true }),
         (error: unknown) => ({
@@ -90,7 +90,9 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
         }),
       )
 
-      expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${ext} 가 아직 살아 있다`).toBe(false)
+      expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${extension} 가 아직 살아 있다`).toBe(
+        false,
+      )
       expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')
     }
   })
@@ -122,7 +124,7 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
     for (const name of ['build', 'build-dev']) {
       const raw = scripts[name]
       expect(typeof raw, name).toBe('string')
-      if (typeof raw !== 'string') throw new Error(`스크립트 문자열이 필요하다: ${name}`)
+      if (typeof raw !== 'string') throw new TypeError(`스크립트 문자열이 필요하다: ${name}`)
 
       expect(raw, `${name} 이 '||' 로 실패를 삼킨다`).not.toContain('||')
       const steps = raw.split('&&').map((step) => step.trim())
@@ -136,7 +138,7 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
 })
 
 describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
-  it('BD3: summary 쓰기가 실패하면 feeds를 갱신하지 않는다', { timeout: 180000 }, () => {
+  it('BD3: summary 쓰기가 실패하면 feeds를 갱신하지 않는다', { timeout: 180_000 }, () => {
     const { vault } = seedCleanVault()
     tmps.push(vault)
     const ok = runPackageScript('build-dev', { vault })
