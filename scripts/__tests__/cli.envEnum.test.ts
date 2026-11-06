@@ -58,19 +58,17 @@ afterAll(() => {
  * 로 전역 safe.directory 예외를 지우므로, 9p/컨테이너에서 소유자가 다르면 자식 git 이
  * dubious-ownership 로 죽는다. `SOURCE_DATE_EPOCH` 는 결정성 관례(기존 CLI 테스트 동일).
  *
- * ★ `vault` 는 기본값(`VAULT`)이 있는 세 번째 인자다 — 이 파일의 모든 호출부가 실제로 겨냥하는
- * 대상이 `VAULT`(이 파일 하나뿐인 tmp vault) 이기 때문이다. `safe.directory` 값을 `'*'`(전 경로
- * 허용) 대신 이 인자로 좁힌다 — git 은 값을 실재 경로로 정규화하므로 존재하지 않는 경로는 신뢰하지
- * 않는다(git-config(1)).
+ * 모든 호출은 이 파일 하나뿐인 tmp vault(`VAULT`)를 겨냥한다. `safe.directory`도 그 경로로
+ * 좁힌다 — git 은 값을 실재 경로로 정규화하므로 존재하지 않는 경로는 신뢰하지 않는다(git-config(1)).
  */
-function runCli(script: string, args: readonly string[], vault = VAULT) {
+function runCli(script: string, args: readonly string[]) {
   const result = spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8',
     env: {
       ...process.env,
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'safe.directory',
-      GIT_CONFIG_VALUE_0: vault,
+      GIT_CONFIG_VALUE_0: VAULT,
       SOURCE_DATE_EPOCH: '1700000000',
     },
     // 이 파일의 여러 케이스가 같은 CLI 를 여러 번 돌린다(EV5·EV6). `spawnSync` 는 동기 호출이라
@@ -88,6 +86,15 @@ function runCli(script: string, args: readonly string[], vault = VAULT) {
   }
   return result
 }
+
+const idsOf = (result: SpawnSyncReturns<string>) =>
+  parseDocRecordsJson(result.stdout)
+    .docs.map((doc) => doc.id)
+    .toSorted((a, b) => {
+      const left = String(a)
+      const right = String(b)
+      return left < right ? -1 : Number(left > right)
+    })
 
 /** active 1 + draft 1 + 각각을 가리키는 `feed:` 1건 — **dev 와 prod 의 산출이 실제로 다르다**. */
 function makeVault() {
@@ -206,7 +213,6 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       const prodFeeds = runCli(FEEDS, ['--vault', VAULT, '--env', 'prod', '--count=5'])
       expect(bareFeeds.status).toBe(0)
       expect(prodFeeds.status).toBe(0)
-      const idsOf = (result: SpawnSyncReturns<string>) => parseDocRecordsJson(result.stdout).docs.map((doc) => doc.id).toSorted() // prettier-ignore
 
       // 앵커: 이 vault 는 dev 와 prod 를 **실제로 구분한다**(draft 1건). 구분이 없으면 아래 단언이
       //   "무엇을 줘도 같다" 로 공허하게 통과한다.

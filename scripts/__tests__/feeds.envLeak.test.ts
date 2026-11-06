@@ -215,7 +215,7 @@ describe('레거시 토큰 가드 — 신규 파일 한정 (LG1 🔴RED)', () =>
       const offenders = code
         .split('\n')
         .filter((line) => LEGACY_PREFIX_RE.test(line))
-        .filter((line) => !/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/.test(line))
+        .filter((line) => !/not\.(?:toMatch|toContain)|LEGACY_PREFIX_RE/.test(line))
 
       expect(offenders, rel).toEqual([])
     }

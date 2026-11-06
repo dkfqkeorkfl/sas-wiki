@@ -119,10 +119,15 @@ import {
 
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
 //   `docs-contract.test.mjs:47` 과 같은 지연 로드 형태를 그대로 쓴다.
-const slugModule = await import('../test-utils/githubSlug.ts').then(
-  (module) => module,
-  (error: unknown) => ({ loadError: error }),
-)
+async function loadSlugModule() {
+  try {
+    return await import('../test-utils/githubSlug.ts')
+  } catch (error: unknown) {
+    return { loadError: error }
+  }
+}
+
+const slugModule = await loadSlugModule()
 
 function markdownHelpers() {
   if ('loadError' in slugModule) throw slugModule.loadError
@@ -150,13 +155,21 @@ function readSchema(name: string) {
 }
 
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
-const sorted = <T>(values: readonly T[]) => [...values].sort()
-const captures = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) => {
-    const [, capture] = match
-    assertString(capture)
-    return capture
+const sorted = <T>(values: readonly T[]) =>
+  values.toSorted((a, b) => {
+    const left = String(a)
+    const right = String(b)
+    return left < right ? -1 : Number(left > right)
   })
+const captures = (text: string, pattern: RegExp) =>
+  text
+    .matchAll(pattern)
+    .map((match) => {
+      const [, capture] = match
+      assertString(capture)
+      return capture
+    })
+    .toArray()
 
 interface TextScope {
   lines: readonly string[]
@@ -234,48 +247,69 @@ function markerScope(marker: string) {
 // jsonc 예시 블록 → 구조. 정규식으로 키를 훑지 않는 이유: 예시가 **여러 개**인 절에서 정규식은
 //   블록 경계를 모른 채 키를 섞는다(summary 절만 예시 5개다). 구조로 읽으면 그 혼선이 원천 차단된다.
 // ────────────────────────────────────────────────────────────────────────────────────────────
+function jsoncStringEnd(text: string, start: number) {
+  let index = start + 1
+  let escaped = false
+  while (index < text.length) {
+    const char = text[index]
+    assertString(char)
+    index += 1
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
+    if (char === '"') break
+  }
+  return index
+}
+
+function jsoncComment(text: string, index: number) {
+  if (text[index] !== '/') return null
+  if (text[index + 1] === '/') {
+    const newline = text.indexOf('\n', index)
+    return { nextIndex: newline === -1 ? text.length + 1 : newline + 1, value: '\n' }
+  }
+  if (text[index + 1] !== '*') return null
+  const close = text.indexOf('*/', index + 2)
+  if (close === -1) {
+    throw new Error(
+      `jsonc 예시에 미종결 블록 주석이 있다(\`/*\` 뒤에 \`*/\` 가 없다) — 문자 위치 ${String(index)}`,
+    )
+  }
+  return { nextIndex: close + 2, value: '' }
+}
+
+function isTrailingJsoncComma(text: string, index: number) {
+  let ahead = index + 1
+  while (ahead < text.length && /\s/.test(text[ahead] ?? '')) ahead += 1
+  return text[ahead] === '}' || text[ahead] === ']'
+}
+
 /** 주석·트레일링 콤마 제거는 **문자열 인식**으로 한다 — 순진한 치환은 `"https://…"` 를 잘라먹는다. */
 function normalizeJsonc(text: string) {
   let out = ''
-  let inString = false
-  let escaped = false
-  for (let index = 0; index < text.length; index += 1) {
+  let index = 0
+  while (index < text.length) {
     const char = text[index]
     assertString(char)
-    if (inString) {
-      out += char
-      if (escaped) escaped = false
-      else if (char === '\\') escaped = true
-      else if (char === '"') inString = false
-      continue
-    }
     if (char === '"') {
-      inString = true
-      out += char
+      const end = jsoncStringEnd(text, index)
+      out += text.slice(index, end)
+      index = end
       continue
     }
-    if (char === '/' && text[index + 1] === '/') {
-      while (index < text.length && text[index] !== '\n') index += 1
-      out += '\n'
+    const comment = jsoncComment(text, index)
+    if (comment !== null) {
+      out += comment.value
+      index = comment.nextIndex
       continue
     }
-    if (char === '/' && text[index + 1] === '*') {
-      // ★ 닫는 `*/` 가 없으면 EOF 까지 **silently** 주석 취급하지 않는다 — 닫지 않은 블록 주석은
-      //   예시가 실제로 깨졌다는 신호이고(예: 닫기를 빠뜨린 오타), 조용히 삼키면 그 오타가 어떤
-      //   신호도 없이 사라진다. 명시적으로 던져 `exampleObject` 의 catch 가 그 사실을 드러내게 한다.
-      const close = text.indexOf('*/', index + 2)
-      if (close === -1) {
-        throw new Error(`jsonc 예시에 미종결 블록 주석이 있다(\`/*\` 뒤에 \`*/\` 가 없다) — 문자 위치 ${String(index)}`) // prettier-ignore
-      }
-      index = close + 1
-      continue
-    }
-    if (char === ',') {
-      let ahead = index + 1
-      while (ahead < text.length && /\s/.test(text[ahead] ?? '')) ahead += 1
-      if (text[ahead] === '}' || text[ahead] === ']') continue
-    }
-    out += char
+    if (char !== ',' || !isTrailingJsoncComma(text, index)) out += char
+    index += 1
   }
   return out
 }
@@ -285,7 +319,7 @@ function fencedBlocks(scope: TextScope) {
   const blocks = []
   let current: string[] | null = null
   for (const line of scope.lines) {
-    if (/^\s*(```|~~~)/.test(line)) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
       if (current === null) current = []
       else {
         blocks.push(current.join('\n'))
@@ -317,6 +351,7 @@ function exampleObject(scope: DocScope, marker: string, needle: string) {
     const message = isErrorObject(error) ? error.message : undefined
     throw new Error(
       `[${marker}] \`${needle}\` 예시 블록이 JSON 으로 읽히지 않는다: ${String(message)}\n--- 블록 ---\n${String(matched[0])}`,
+      { cause: error },
     )
   }
 }
@@ -415,7 +450,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     // 🔴 v3 P1(§4.3 ① · KY5): 발행자 표지와 상관 토큰이 사라져 **9 → 7** 이 된다.
     // ★ 규범 N — 개수 단독은 *어느* 7키인지 말하지 않는다. **정렬 집합을 함께** 못박는다.
     expect(schema.required).toHaveLength(7)
-    expect([...readSchemaRequired(schema)].sort()).toEqual([
+    expect(readSchemaRequired(schema).toSorted()).toEqual([
       'docs',
       'env',
       'generatedAt',
@@ -482,7 +517,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     // ★ v3 P2(§4.5-① · D22·D48) — required 가 4 → **6종**이 된다(`env`·`nextCursor` 가산). 그래서
     //   `nextCursor` 는 더 이상 optional 이 아니고, 봉투 예시가 그것을 보여주는 것은 **계약**이다.
     const schema = readSchema('feeds.schema.json')
-    expect([...readSchemaRequired(schema)].sort()).toEqual([
+    expect(readSchemaRequired(schema).toSorted()).toEqual([
       'env',
       'generatedAt',
       'items',
@@ -527,7 +562,8 @@ describe('결속 — feeds 반환값 (FP)', () => {
     expect(Array.isArray(item.docs), 'items 예시에 `docs` 배열이 없다').toBe(true)
     expect(item.docs.length, 'items 예시의 `docs` 가 비어 있어 키를 대조할 수 없다').toBeGreaterThan(0) // prettier-ignore
 
-    const diff = keyDiff(sorted(Object.keys(readFirst(item.docs))), docRef)
+    const firstDocKeys = Object.keys(readFirst(item.docs))
+    const diff = keyDiff(sorted(firstDocKeys), docRef)
     expect(diff, diffMessage(`feeds items 예시의 docs[0](${scope.via}) — ghost 는 P2 가 제거한 죽은 필드다`, diff)).toEqual(NO_DIFF) // prettier-ignore
   })
 
@@ -583,7 +619,7 @@ function topLevelReturnKeys(returnBlock: string) {
     throw new Error('return 블록에 spread(`...`)가 있다 — 정적 텍스트 스캔으로는 키를 셀 수 없다. WP1 파서를 갱신하라.') // prettier-ignore
   }
   const colonForm = captures(returnBlock, /^ {4}([A-Z]\w*):/gim)
-  const shorthandForm = captures(returnBlock, /^ {4}([A-Z]\w*)\s*(?:,|\n\s*\})/gim)
+  const shorthandForm = captures(returnBlock, /^ {4}([A-Z]\w*)(?:\s*,|[^\S\n]*\n\s*\})/gim)
   return sorted(unique([...colonForm, ...shorthandForm]))
 }
 
@@ -627,9 +663,9 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     // ⓑ 분리 앵커 — 벌크 원소 계약은 **무손상**이고 응답과 갈라섰다.
     //   🔴 `md` 를 `body.schema.json` 의 `wikiDocBody` 에 넣지 마라 — 그것은 벌크 아티팩트
     //   원소 타입이고 _"정확히 4키"_ + `additionalProperties:false` 다.
-    const bodyKeys = sorted(
-      readSchemaRequired(readSchemaDefinition(readSchema('body.schema.json'), 'wikiDocBody')),
-    )
+    const bodySchema = readSchema('body.schema.json')
+    const wikiDocBody = readSchemaDefinition(bodySchema, 'wikiDocBody')
+    const bodyKeys = sorted(readSchemaRequired(wikiDocBody))
     expect(bodyKeys, '벌크 원소 계약이 함께 흔들렸다(이 컷오버에서 벌크는 무수정이 정답이다)').toEqual(['headings', 'html', 'meta', 'sources']) // prettier-ignore
     expect(projection.filter((key) => bodyKeys.includes(key)), '응답 ∩ 벌크 는 `meta` 하나여야 한다').toEqual(['meta']) // prettier-ignore
 
@@ -677,7 +713,11 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     assertObjectArray(body.headings)
 
     expect(body.headings.length, '벌크 body 예시에 headings 항목이 없다').toBeGreaterThan(0)
-    expect(sorted(Object.keys(readFirst(body.headings))), `벌크 body headings[] 예시(${scope.via})는 살아 있는 계약이다 — 지우지 마라`).toEqual(['anchor', 'level', 'text']) // prettier-ignore
+    const firstHeadingKeys = Object.keys(readFirst(body.headings))
+    expect(
+      sorted(firstHeadingKeys),
+      `벌크 body headings[] 예시(${scope.via})는 살아 있는 계약이다 — 지우지 마라`,
+    ).toEqual(['anchor', 'level', 'text'])
   })
 })
 
@@ -723,10 +763,13 @@ describe('불변식 번호 상호참조 (IV)', () => {
     const references = readme()
       .split('\n')
       .flatMap((line, index) =>
-        [...line.matchAll(/\[불변식\]\(#[^)]+\)\s*(\d+)/g)].map((match) => ({
-          number: Number(match[1]),
-          where: `README.md:${String(index + 1)}  …불변식 ${String(match[1])}`,
-        })),
+        line
+          .matchAll(/\[불변식\]\(#[^)]+\)\s*(\d+)/g)
+          .map((match) => ({
+            number: Number(match[1]),
+            where: `README.md:${String(index + 1)}  …불변식 ${String(match[1])}`,
+          }))
+          .toArray(),
       )
     // 앵커: 참조가 실재한다 — 참조를 다 지워 통과하는 길을 막는다.
     expect(references.length, '불변식 번호 상호참조가 한 건도 없다').toBeGreaterThan(0)
@@ -766,16 +809,19 @@ function feedsCliScope() {
 }
 
 /** 플래그표 행 → `{ flag, cells }`. `` | `--count` | `50` | … | `` 형태만 잡는다. */
+function flagRow(line: string) {
+  const match = /^\|\s*`--([^`]*)`\s*\|(.*)$/.exec(line)
+  if (match === null) return null
+  const [, field, cells] = match
+  assertString(field)
+  assertString(cells)
+  const flag = /^[a-z][a-z-]*/.exec(field)?.[0]
+  if (flag === undefined) return null
+  return { cells: cells.split('|').map((cell) => cell.trim()), flag }
+}
+
 function flagRows(scope: TextScope) {
-  return scope.lines
-    .map((line) => /^\|\s*`--([a-z][a-z-]*)[^`]*`\s*\|(.*)$/.exec(line))
-    .filter((match) => match !== null)
-    .map((match) => {
-      const [, flag, cells] = match
-      assertString(flag)
-      assertString(cells)
-      return { cells: cells.split('|').map((cell) => cell.trim()), flag }
-    })
+  return scope.lines.map((line) => flagRow(line)).filter((row) => row !== null)
 }
 
 /** `feeds.ts` **소스**의 `parseArgs` 호출 인자에서 읽은 옵션 키. 상수를 import 하지 않는다(규범 A). */

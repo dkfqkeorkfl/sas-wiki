@@ -408,9 +408,12 @@ describe('실 vault ⑦ 전역 계약', () => {
   it('3 페이로드가 strict 스키마를 통과한다(제거 필드 0)', () => {
     const { body, feeds, summary } = ctx.result
 
-    expect(validateItem(summary, loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json')))).toEqual([]) // prettier-ignore
-    expect(validateItem(feeds, loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json')))).toEqual([])
-    expect(validateItem(body, loadSchema(path.join(SCHEMA_DIR, 'body.schema.json')))).toEqual([])
+    const summarySchema = loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
+    expect(validateItem(summary, summarySchema)).toEqual([])
+    const feedsSchema = loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
+    expect(validateItem(feeds, feedsSchema)).toEqual([])
+    const bodySchema = loadSchema(path.join(SCHEMA_DIR, 'body.schema.json'))
+    expect(validateItem(body, bodySchema)).toEqual([])
   })
 
   it('sourceCommit 3종이 동일하고 vault HEAD 와 일치한다(불변식 7)', () => {
@@ -429,7 +432,7 @@ describe('실 vault ⑦ 전역 계약', () => {
     //   영원히 false 가 되어 부팅 게이트가 막힌다(P2 확정).
     const { body, feeds, summary } = ctx.result
 
-    expect(Number.isInteger(summary.schemaVersion)).toBe(true)
+    expect(Number.isSafeInteger(summary.schemaVersion)).toBe(true)
     expect([summary.schemaVersion, feeds.schemaVersion, body.schemaVersion]).toEqual([1, 1, 1])
     expect('generatedAt' in body).toBe(false)
   })

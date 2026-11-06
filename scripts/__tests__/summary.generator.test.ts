@@ -225,7 +225,8 @@ describe('runSummaryGenerator — 부분 성공과 경로 (GN4·GN5 · 🔴RED �
     //   **발행 아티팩트**로 재규정했다. 한 파일이 두 이름을 갖는 상태를 없앤 것이지
     //   **단언을 완화한 것이 아니다**(대상·강도·개수 무변경).
     const vault = freshClean()
-    const out = path.join(mkdtempSync(path.join(tmpdir(), 'wiki-gen-out-')), 'other.json')
+    const outDir = mkdtempSync(path.join(tmpdir(), 'wiki-gen-out-'))
+    const out = path.join(outDir, 'other.json')
     tmps.push(path.dirname(out))
 
     const result = await generate({ artifactPath: out, env: 'dev', vault })
@@ -324,7 +325,7 @@ describe('항상 생성한다 (RG1~RG3 · 🔴RED 미구현)', () => {
     expect(result).not.toHaveProperty('status')
 
     const removedStatusKey = ['regener', 'ated'].join('')
-    expect(removedStatusKey in result).toBe(false)
+    expect(Reflect.has(result, removedStatusKey)).toBe(false)
   })
 
   it('RG3: 두 **독립 계산**의 payload 가 직렬화 바이트까지 동일하다 (GN6 승계·강화)', async () => {

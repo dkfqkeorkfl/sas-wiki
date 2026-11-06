@@ -47,8 +47,6 @@ afterAll(() => {
 
 describe('경로 정확 형태 고정 (PL9)', () => {
   it('PL9: `feedsArtifactPath`·`reportPath` 가 리터럴 형태와 정확히 일치한다', () => {
-    const vault = path.resolve('/v')
-
     if (typeof artifactModule.feedsArtifactPath !== 'function') {
       throw new TypeError('[RED] scripts/lib/artifact.ts 에 feedsArtifactPath export 가 아직 없다')
     }
@@ -56,6 +54,7 @@ describe('경로 정확 형태 고정 (PL9)', () => {
       throw new TypeError('[RED] scripts/lib/artifact.ts 에 reportPath export 가 아직 없다')
     }
 
+    const vault = path.resolve('/v')
     expect(artifactModule.feedsArtifactPath(vault, 'dev')).toBe(
       path.join(vault, 'cache', 'feeds.dev.json'),
     )

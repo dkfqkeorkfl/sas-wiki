@@ -146,7 +146,7 @@ describe('발행 아티팩트 — 봉투·버전·스키마 (AR4·AR6·AR8 · �
     const published = readJson(artifactPathOf(vault, 'dev'))
 
     expect(published.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(Number.isInteger(published.schemaVersion)).toBe(true)
+    expect(Number.isSafeInteger(published.schemaVersion)).toBe(true)
   })
 
   it('AR8: 발행 파일이 strict `summary.schema.json` 을 통과한다 (코드·스키마 동시 이동)', async () => {

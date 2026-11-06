@@ -42,9 +42,14 @@ import type { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts
 
 // 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않도록 지연 import 로 붙든다(tdd §7.3).
 //   `rtk` 는 collection error 를 PASS 로 오보고하므로 부재는 **케이스별 명시 실패**여야 한다.
-const generatorModule = await import('../lib/generator.ts').catch((error: unknown) => ({
-  __loadError: error instanceof Error ? error.message : String(error),
-}))
+async function loadGeneratorModule() {
+  try {
+    return await import('../lib/generator.ts')
+  } catch (error: unknown) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+const generatorModule = await loadGeneratorModule()
 const payloadsModule = await import('../lib/payloads.ts')
 const feedsModule = await import('../feeds.ts')
 
@@ -56,8 +61,7 @@ const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 /** 산출물 3종의 경로 — **리터럴 조립**이다(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
 const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
-const reportFile = (vault: string, env: Env) =>
-  path.join(vault, 'logs', `summary.report.${env}.json`)
+const reportFile = (vault: string) => path.join(vault, 'logs', 'summary.report.dev.json')
 
 /** 🔴 v3 P1 · D29(§4.3 ②) — 계약 번호 리셋. 리터럴 복제는 **복제로 유지**한다(규범 A). */
 const SCHEMA_VERSION = 1
@@ -146,12 +150,12 @@ function runCli(script: string, args: readonly string[], vault: string) {
   return result
 }
 
-const publishSummary = (vault: string, env: Env = 'dev') =>
-  runCli(SUMMARY_CLI, ['--vault', vault, '--env', env, '--out', summaryFile(vault, env)], vault)
-const publishFeeds = (vault: string, env: Env = 'dev') =>
+const publishSummary = (vault: string) =>
+  runCli(SUMMARY_CLI, ['--vault', vault, '--env', 'dev', '--out', summaryFile(vault, 'dev')], vault)
+const publishFeeds = (vault: string) =>
   runCli(
     FEEDS_CLI,
-    ['--vault', vault, '--env', env, '--count', '200', '--out', feedsFile(vault, env)],
+    ['--vault', vault, '--env', 'dev', '--count', '200', '--out', feedsFile(vault, 'dev')],
     vault,
   )
 /** active 문서 2건 + 그중 하나를 가리키는 `feed:` 1건. feedId(12hex)를 함께 돌려준다. */
@@ -227,7 +231,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       // 앵커: 실행 **전에는 셋 다 없다**(앞 케이스가 남긴 파일로 통과하는 것을 배제).
       expect(existsSync(summaryFile(vault, 'dev'))).toBe(false)
       expect(existsSync(feedsFile(vault, 'dev'))).toBe(false)
-      expect(existsSync(reportFile(vault, 'dev'))).toBe(false)
+      expect(existsSync(reportFile(vault))).toBe(false)
 
       const summaryRun = publishSummary(vault)
       const feedsRun = publishFeeds(vault)
@@ -240,7 +244,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       //   **빌드가 두 생성 파일을 실제로 냈다**를 관측한다.
       expect(existsSync(summaryFile(vault, 'dev'))).toBe(true)
       expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
-      expect(existsSync(reportFile(vault, 'dev'))).toBe(false)
+      expect(existsSync(reportFile(vault))).toBe(false)
       const published = readJson(summaryFile(vault, 'dev'))
       assertDocsPayload(published)
       expect(published.docs.length).toBeGreaterThan(0)
@@ -397,7 +401,7 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
       )
 
       // ── 대조 arm(앵커): `--ignore` **없이** 같은 vault 를 빌드하면 그 id 가 파일에 **나타난다** ──
-      const control = publishFeeds(vault, 'dev')
+      const control = publishFeeds(vault)
       expect(control.status, control.stderr).toBe(0)
       const controlPayload = readJson(feedsFile(vault, 'dev'))
       assertItemsPayload(controlPayload)

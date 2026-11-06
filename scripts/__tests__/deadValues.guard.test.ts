@@ -125,7 +125,7 @@ function escape(token: string) {
 
 /** 판정 토큰 전체를 한 번에 훑는 교대 패턴 — 파일 1회 통과로 끝낸다(스캔 비용). */
 function deadValuePattern() {
-  return new RegExp(DEAD_VALUE_TOKENS.map(escape).join('|'), 'u')
+  return new RegExp(DEAD_VALUE_TOKENS.map((token) => escape(token)).join('|'), 'u')
 }
 
 /** 히트 한 줄에 어떤 토큰들이 들어 있는지 — 진단 메시지용(판정하지 않는다). */
@@ -194,10 +194,15 @@ const WIRE_ENVELOPE = {
  */
 const SCAN_EXEMPTIONS: string[] = []
 
-const validatorModule = await import('../lib/schemaValidator.ts').then(
-  (module) => module,
-  (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
-)
+async function loadValidatorModule() {
+  try {
+    return await import('../lib/schemaValidator.ts')
+  } catch (error: unknown) {
+    return { __loadError: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+const validatorModule = await loadValidatorModule()
 
 /** 규범 C10 — seam 부재가 collection error 로 접혀 러너 요약에 PASS 로 오보고되는 것을 막는다. */
 function schemaValidator() {
@@ -416,9 +421,9 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     const report = readSchema('report.schema.json')
 
     expect(feeds.required).toHaveLength(FEEDS_ARTIFACT_KEYS.length)
-    expect([...readSchemaRequired(feeds)].sort()).toEqual(FEEDS_ARTIFACT_KEYS)
+    expect(readSchemaRequired(feeds).toSorted()).toEqual(FEEDS_ARTIFACT_KEYS)
     expect(report.required).toHaveLength(REPORT_REQUIRED.length)
-    expect([...readSchemaRequired(report)].sort()).toEqual(REPORT_REQUIRED)
+    expect(readSchemaRequired(report).toSorted()).toEqual(REPORT_REQUIRED)
   })
 })
 
@@ -469,7 +474,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
     //   스키마를 그대로 통과해 **D48 등가 불변식이 조용히 무력화**된다(M6).
     const validator = expectValidatorSeam()
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
-    const required = [...readSchemaRequired(readSchema('feeds.schema.json'))].sort()
+    const required = readSchemaRequired(readSchema('feeds.schema.json')).toSorted()
 
     expect(required).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
     expect(required).toEqual(FEEDS_ARTIFACT_KEYS)
@@ -520,15 +525,16 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
         code?: unknown
         resolved: boolean
       }
-      const outcome: ModuleOutcome = await import(
-        new URL(`../lib/fingerprint.${extension}`, import.meta.url).href
-      ).then(
-        () => ({ resolved: true }),
-        (error: unknown) => ({
+      let outcome: ModuleOutcome
+      try {
+        await import(new URL(`../lib/fingerprint.${extension}`, import.meta.url).href)
+        outcome = { resolved: true }
+      } catch (error: unknown) {
+        outcome = {
           code: isErrorObject(error) ? error.code : undefined,
           resolved: false,
-        }),
-      )
+        }
+      }
 
       expect(outcome.resolved, `scripts/lib/fingerprint.${extension} 가 아직 살아 있다`).toBe(false)
       expect(outcome.code).toBe('ERR_MODULE_NOT_FOUND')

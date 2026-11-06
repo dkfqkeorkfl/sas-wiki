@@ -1,3 +1,4 @@
+import { match as assertMatch } from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,10 +12,14 @@ import {
   readSchemaDefinition,
   readSchemaProperty,
 } from '../test-utils/payloadBuilders.ts'
-const slugModule = await import('../test-utils/githubSlug.ts').then(
-  (module) => module,
-  (error: unknown) => ({ loadError: error }),
-)
+async function loadSlugModule() {
+  try {
+    return await import('../test-utils/githubSlug.ts')
+  } catch (error: unknown) {
+    return { loadError: error }
+  }
+}
+const slugModule = await loadSlugModule()
 function markdownHelpers() {
   if ('loadError' in slugModule) throw slugModule.loadError
   return slugModule
@@ -30,11 +35,14 @@ interface DocScope {
 const readSource = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const captures = (text: string, pattern: RegExp) =>
-  [...text.matchAll(pattern)].map((match) => {
-    const [, capture] = match
-    assertString(capture)
-    return capture
-  })
+  text
+    .matchAll(pattern)
+    .map((entry) => {
+      const [, capture] = entry
+      assertString(capture)
+      return capture
+    })
+    .toArray()
 function docScope(marker: string, locators: readonly string[]) {
   const { extractMarkerBlock } = markdownHelpers()
   const block = extractMarkerBlock(README, marker)
@@ -61,19 +69,45 @@ const EXPECTED_SCHEMA_FILES = [
   'wiki-doc.schema.json',
 ]
 function expandBraces(token: string) {
-  const match = /^(.*)\{([^}]+)\}(.*)$/.exec(token)
-  if (!match) return [token]
-  const [, head = '', choices = '', tail = ''] = match
-  return choices.split(',').map((part) => `${head}${part.trim()}${tail}`)
+  let closing = -1
+  for (let index = token.length - 1; index >= 0; index -= 1) {
+    const char = token[index]
+    if (char === '}') closing = index
+    if (char !== '{' || closing <= index + 1) continue
+    const head = token.slice(0, index)
+    const choices = token.slice(index + 1, closing)
+    const tail = token.slice(closing + 1)
+    return choices.split(',').map((part) => `${head}${part.trim()}${tail}`)
+  }
+  return [token]
 }
 function documentedArtifactPaths(scope: DocScope) {
   return unique(
     captures(scopeText(scope), /((?:cache|logs)\/[\w.<>{},*-]+)/g)
       .flatMap((token) => expandBraces(token))
       .map((token) => token.replace(/\.$/, '')),
-  ).sort()
+  ).toSorted()
 }
 const EN_MARKERS = ['feed-ref-reasons', 'importance', 'exit-codes']
+
+const envelope = (importance: string) => ({
+  env: 'dev',
+  generatedAt: '2023-11-14T22:13:20.000Z',
+  items: [
+    {
+      body: '',
+      docs: [],
+      id: 'abcdef012345',
+      importance,
+      keywords: [],
+      title: 'x',
+      ts: '2026-01-01T00:00:00Z',
+    },
+  ],
+  nextCursor: null,
+  schemaVersion: 1,
+  sourceCommit: '9e0a3a0c8072f436503c5065ca4b4b863cd434fb',
+})
 
 const EN_ENUM_CONTRACTS = [
   {
@@ -108,16 +142,6 @@ const EN_ENUM_CONTRACTS = [
         'importance',
       ).enum
       // ★ 앵커는 **선언이 아니라 거동**이다: 검증기가 `fix` 봉투를 통과시키고 `bogus` 를 거부한다.
-      const envelope = (importance: string) => ({
-        // v3 P2 · D22 — wire 봉투에 `env` 가 남는다(캐시 최소 검증의 유일한 판별축).
-        env: 'dev',
-        generatedAt: '2023-11-14T22:13:20.000Z',
-        items: [{ body: '', docs: [], id: 'abcdef012345', importance, keywords: [], title: 'x', ts: '2026-01-01T00:00:00Z' }], // prettier-ignore
-        nextCursor: null,
-        // v3 P1 · D29 — 계약 번호 리셋(§4.3 ②). 스키마는 값을 pin 하지 않는다(`minimum: 1`).
-        schemaVersion: 1,
-        sourceCommit: '9e0a3a0c8072f436503c5065ca4b4b863cd434fb',
-      })
       expect(validateItem(envelope('fix'), schema, '$feeds')).toEqual([])
       expect(validateItem(envelope('bogus'), schema, '$feeds').length).toBeGreaterThan(0)
       return fromSchema
@@ -129,17 +153,17 @@ const EN_ENUM_CONTRACTS = [
   },
   {
     documented: (scope: DocScope) =>
-      unique(captures(scopeText(scope), /exit(?:\s+code)?\s+([1-9])/g)).sort(),
+      unique(captures(scopeText(scope), /exit(?:\s+code)?\s+([1-9])/g)).toSorted(),
     expected: ['1', '2'],
     fromCode: () => {
       const fromSource = unique(
         ['scripts/feeds.ts', 'scripts/summary.ts', 'scripts/wiki.ts']
           .map((rel) => readSource(rel))
           .flatMap((source) => captures(source, /process\.exit(?:Code)?(?:\(|\s*=\s*)(\d)/g)),
-      ).sort()
+      ).toSorted()
       // 앵커: `2` 가 **세 엔드포인트 전부**에서 나온다(한 파일만 보고 통과하는 것 배제).
       for (const rel of ['scripts/feeds.ts', 'scripts/summary.ts', 'scripts/wiki.ts']) {
-        expect(readSource(rel), rel).toMatch(/process\.exitCode = 2/)
+        assertMatch(readSource(rel), /process\.exitCode = 2/, rel)
       }
       return fromSource
     },
@@ -179,7 +203,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
       reportPath('/v', ENV_PLACEHOLDER, 'txt'),
     ]
       .map((full) => path.relative('/v', full))
-      .sort()
+      .toSorted()
 
     // 앵커: 4개가 **서로 다르다**(한 함수가 같은 값을 4번 내는 것을 배제).
     expect(unique(fromCode)).toHaveLength(4)
@@ -196,7 +220,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     //   그 파일은 `feeds.schema.json` 과 동형이 되는 순간 「합치지 않은 이유」를 설명할 수 없어 폐지된다.
     const onDisk = readdirSync(path.join(REPO_ROOT, 'scripts/schema'))
       .filter((name) => name.endsWith('.json'))
-      .sort()
+      .toSorted()
 
     // 앵커: 디스크 목록이 비어 있지 않고, 살아남는 2종이 **둘 다** 있다(리터럴 대조).
     expect(onDisk).toHaveLength(EXPECTED_SCHEMA_FILES.length) // 규범 N
@@ -206,7 +230,9 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     expect(onDisk, 'feeds-artifact.schema.json 이 아직 살아 있다').not.toContain('feeds-artifact.schema.json') // prettier-ignore
 
     const scope = docScope('artifacts', ['.schema.json'])
-    const documented = unique(captures(scopeText(scope), /([a-z][a-z-]*\.schema\.json)/g)).sort()
+    const documented = unique(
+      captures(scopeText(scope), /([a-z][a-z-]*\.schema\.json)/g),
+    ).toSorted()
     expect(documented, `문서 결속면(${scope.via}) — 스키마 파일 목록을 마커 구간에 적어라`).toEqual(
       EXPECTED_SCHEMA_FILES,
     )

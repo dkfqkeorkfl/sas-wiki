@@ -68,15 +68,13 @@ function nextDate() {
 let idSeq = 0
 
 function nextDocId() {
-  return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
+  idSeq += 1
+  return `0192f0d0-0000-7000-8000-${idSeq.toString(16).padStart(12, '0')}`
 }
 
-function writeDoc(
-  root: string,
-  rel: string,
-  title: string,
-  body = `${title} 문서의 정의 문단이다.`,
-) {
+function writeDoc(root: string, title: string) {
+  const rel = 'company/x'
+  const body = `${title} 문서의 정의 문단이다.`
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   const id = nextDocId()
@@ -111,13 +109,13 @@ afterEach(() => {
 describe('parsePayloads — feed 참조의 explained prune', () => {
   it('삭제된 옛 문서 경로에 새 문서가 살아 있어도 옛 feed 는 unresolved 가 아니라 prune 된다', () => {
     const { vault } = makeVault()
-    writeDoc(vault, 'company/x', '옛문서')
+    writeDoc(vault, '옛문서')
     commit(vault, 'chore: 옛문서 생성')
     appendDoc(vault, 'company/x', '퇴역 전 마지막 소식을 남긴다.')
     commit(vault, 'feed: 옛문서 마지막 소식\n\n본문.\n\nKeywords: 퇴역')
     git(vault, ['rm', '-q', 'wiki/company/x.md'])
     commit(vault, 'chore: 옛문서 삭제')
-    writeDoc(vault, 'company/x', '새문서')
+    writeDoc(vault, '새문서')
     commit(vault, 'chore: 새문서 생성')
 
     const result = parsePayloads({ vault })

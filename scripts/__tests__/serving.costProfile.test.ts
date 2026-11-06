@@ -29,6 +29,7 @@
 // ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
 //   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
 //   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례).
+import { strictEqual } from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -101,8 +102,8 @@ beforeAll(() => {
   //   조용히 무너져도(예: 생성기가 exit 0 이면서 아티팩트를 못 씀) 그것을 잡는 히트 케이스가 없었다
   //   (다른 vault·다른 CLI 를 호출하는 hitFeeds/coldFeeds 로는 이 준비 단계 실패가 전파되지 않는다).
   //   exit 0 과 아티팩트 실재를 함께 못박는다 — exit 0 인데 파일이 없으면 exit code 만으로는 못 잡는다.
-  expect(warmFeeds.exitCode, warmFeeds.stderr).toBe(0)
-  expect(existsSync(feedsOut), 'warmFeeds 준비가 feeds 아티팩트를 만들지 않았다').toBe(true)
+  strictEqual(warmFeeds.exitCode, 0, warmFeeds.stderr)
+  strictEqual(existsSync(feedsOut), true, 'warmFeeds 준비가 feeds 아티팩트를 만들지 않았다')
 
   // ★ §4.5-③ arm 갱신 — D15 로 `--count` 가 **필수**가 되므로 PU4 가 관측하는 이 arm 이 그것을 실어야
   //   한다. 안 실으면 C4 착륙 즉시 이 arm 이 exit 2(count 누락)가 되어 PU4 의 red 사유가 「조회가 git 을
@@ -129,6 +130,7 @@ const countUrls = (observation: CliObservation, fragment: string) =>
   observation.loadedUrls.filter((url) => url.includes(fragment)).length
 const gitVerbs = (observation: CliObservation) =>
   observation.gitCalls.map((argv) => argv.filter((token) => !token.startsWith('-')).join(' '))
+const count = (text: string, token: string) => text.split(token).length - 1
 
 /**
  * git argv 의 **verb 위치**(첫 서브커맨드 토큰). `-c <key>=<value>` 글로벌 옵션이 verb 앞에 올 수
@@ -138,6 +140,7 @@ const gitVerbs = (observation: CliObservation) =>
  */
 function gitVerb(argv: readonly string[]) {
   let index = 0
+  let verb: string | undefined
   while (index < argv.length) {
     const token = argv[index]
     if (token === undefined) throw new Error('git 인자 토큰이 필요하다')
@@ -149,9 +152,10 @@ function gitVerb(argv: readonly string[]) {
       index += 1
       continue
     }
-    return token
+    verb = token
+    break
   }
-  return
+  return verb
 }
 
 /**
@@ -174,7 +178,8 @@ function productionSources() {
   while (stack.length > 0) {
     const current = stack.pop()
     if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const entries = readdirSync(current, { withFileTypes: true })
+    for (const entry of entries) {
       if (entry.name === '__tests__' || (current === SCRIPTS_DIR && entry.name === 'test-utils'))
         continue
       const child = path.join(current, entry.name)
@@ -192,7 +197,8 @@ function testSources() {
     const current = stack.pop()
     if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
     if (!statSync(current, { throwIfNoEntry: false })?.isDirectory()) continue
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const entries = readdirSync(current, { withFileTypes: true })
+    for (const entry of entries) {
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
       else if (entry.isFile() && /\.(?:mjs|ts)$/u.test(entry.name)) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
@@ -237,9 +243,13 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
     //   집계의 출처는 실측 데이터이고, 기대 집합은 **비교 상대**로만 쓰인다.
     const observedVerbs = [...new Set(hitFeeds.gitCalls.map((argv) => gitVerb(argv)))]
       .filter((verb) => verb !== undefined && LIVE_WALK_VERBS.has(verb))
-      .sort()
+      .toSorted((a, b) => {
+        const left = String(a)
+        const right = String(b)
+        return left < right ? -1 : Number(left > right)
+      })
     expect(observedVerbs, `관측된 git 호출: ${JSON.stringify(gitVerbs(hitFeeds))}`).toEqual(
-      [...LIVE_WALK_VERBS].sort(),
+      [...LIVE_WALK_VERBS].toSorted(),
     )
     expect(verbCount(hitFeeds, 'rev-parse')).toBeGreaterThanOrEqual(1)
     expect(verbCount(hitFeeds, 'rev-list')).toBeGreaterThanOrEqual(1)
@@ -417,7 +427,6 @@ describe('얕은 티어 근절 게이트 (TR6 · 🔴RED 후행 · Task 9 · CX-
     //     확정한다. 남기기로 하면 이 케이스의 대상에서 **명시적으로 제외**하고 사유를 여기 남긴다.
     const production = productionSources()
     const tests = testSources()
-    const count = (text: string, token: string) => text.split(token).length - 1
 
     // 앵커: `__tests__` 에는 `walkFeeds` 가 **여전히 있다**(심볼 자체는 살아 있고, 스캐너도 살아 있다).
     expect(count(tests, 'walkFeeds')).toBeGreaterThan(0)

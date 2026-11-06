@@ -33,7 +33,8 @@ function commitAt(vault: string, message: string, date: string) {
 }
 
 /** 위키 **밖** 파일 — frontmatter 가 없어 문서로 해석되지 않는다(README·docs/*). */
-function writePlain(vault: string, relPath: string, text: string) {
+function writePlain(vault: string, text: string) {
+  const relPath = 'docs/폐기.md'
   const full = path.join(vault, ...relPath.split('/'))
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, text, 'utf8')
@@ -51,7 +52,7 @@ describe('CN3 — 위키 밖에서 삭제된 .md 가 문서 후보 게이트를 
     try {
       writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot: 'wiki' })
       commitAt(vault, 'chore: 삼성 생성', '2026-01-01T00:00:00Z')
-      writePlain(vault, 'docs/폐기.md', '# 폐기 예정 메모\n\n초안이다.\n')
+      writePlain(vault, '# 폐기 예정 메모\n\n초안이다.\n')
       commitAt(vault, 'chore: 폐기 메모 초안', '2026-01-02T00:00:00Z')
 
       writeDoc(vault, 'company/삼성', {
@@ -59,7 +60,7 @@ describe('CN3 — 위키 밖에서 삭제된 .md 가 문서 후보 게이트를 
         id: ID_A,
         wikiRoot: 'wiki',
       })
-      writePlain(vault, 'docs/폐기.md', '# 폐기 예정 메모\n\n초안을 갱신했다.\n')
+      writePlain(vault, '# 폐기 예정 메모\n\n초안을 갱신했다.\n')
       feedCommit(vault, { date: '2026-01-03T00:00:00Z', subject: '정리 소식' })
 
       git(vault, ['rm', '-q', 'docs/폐기.md'])

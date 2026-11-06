@@ -12,9 +12,9 @@ describe('summary.ts 엔트리 import-safety', () => {
   it('summary.ts 를 import 해도 main() 이 실행되지 않는다(부작용/exit 없이 로드)', async () => {
     // import 가 resolve 되고 그 다음 줄에 도달한다는 것 자체가 "main 미실행" 의 증거
     // (가드 부재 시 process.exit 로 여기 도달 못 함).
-    const module_ = await import('../summary.ts')
+    const summaryModule = await import('../summary.ts')
 
-    expect(module_).toBeDefined()
+    expect(summaryModule).toBeDefined()
   })
 
   it('파생 순수 함수를 lib/* 에서 개별 import 할 수 있다', async () => {

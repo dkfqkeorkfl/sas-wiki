@@ -337,7 +337,11 @@ describe('checkDocIds — 정상이면 건드리지 않는다', () => {
       writeDoc(vault, 'tech/이동전', { body: '이동할 문서 본문 '.repeat(20), id: X.replace('a', 'c'), title: '이동' }) // prettier-ignore
       commit(vault, 'chore: 문서들')
       writeDoc(vault, 'tech/HBM', { body: '## 정의\n\n고친 본문.\n', id: X, title: 'HBM' })
-      writeRaw(vault, worktree(vault, 'wiki/tech/따옴표.md').replace(`"${Y}"`, `'${Y}'`), 'wiki/tech/따옴표.md') // prettier-ignore
+      writeRaw(
+        vault,
+        worktree(vault, 'wiki/tech/따옴표.md').replace(`"${Y}"`, () => `'${Y}'`),
+        'wiki/tech/따옴표.md',
+      )
       git(vault, ['add', '-A'])
       git(vault, ['mv', 'wiki/tech/이동전.md', 'wiki/tech/이동후.md'])
 
@@ -401,7 +405,11 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
       commit(vault, 'chore: 문서들')
       git(vault, ['mv', 'wiki/tech/바뀜전.md', 'wiki/tech/바뀜후.md'])
       git(vault, ['mv', 'wiki/tech/지움전.md', 'wiki/tech/지움후.md'])
-      writeRaw(vault, worktree(vault, 'wiki/tech/바뀜후.md').replace(X, X.replace('a', 'd')), 'wiki/tech/바뀜후.md') // prettier-ignore
+      writeRaw(
+        vault,
+        worktree(vault, 'wiki/tech/바뀜후.md').replace(X, () => X.replace('a', 'd')),
+        'wiki/tech/바뀜후.md',
+      )
       writeRaw(vault, worktree(vault, 'wiki/tech/지움후.md').replace(/^id: .*\n/mu, ''), 'wiki/tech/지움후.md') // prettier-ignore
       git(vault, ['add', '-A'])
 
@@ -604,31 +612,39 @@ describe('checkDocIds — 병합 커밋 중에도 판단·차단은 한다', () 
   })
 })
 
-describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
-  /** 이 스크립트를 부르는 pre-commit 훅 디렉터리를 만든다(`core.hooksPath` 로 지정한다). */
-  function hooksDir() {
-    const dir = mkdtempSync(path.join(tmpdir(), 'check-doc-ids-hooks-'))
-    const hook = path.join(dir, 'pre-commit')
-    writeFileSync(hook, `#!/bin/sh\nexec "${process.execPath}" "${SCRIPT}" --vault .\n`)
-    chmodSync(hook, 0o755)
-    return dir
-  }
+/** 이 스크립트를 부르는 pre-commit 훅 디렉터리를 만든다(`core.hooksPath` 로 지정한다). */
+function hooksDir() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'check-doc-ids-hooks-'))
+  const hook = path.join(dir, 'pre-commit')
+  writeFileSync(hook, `#!/bin/sh\nexec "${process.execPath}" "${SCRIPT}" --vault .\n`)
+  chmodSync(hook, 0o755)
+  return dir
+}
 
-  const commitArgs = (hooks: string, args: readonly string[]) => [
-    '-c',
-    `core.hooksPath=${hooks}`,
-    'commit',
-    '--no-gpg-sign',
-    ...args,
-  ]
-  const commitWithHook = (vault: string, hooks: string, args: readonly string[]) =>
-    git(vault, commitArgs(hooks, args))
-  const tryCommit = (vault: string, hooks: string, args: readonly string[]) =>
-    spawnSync('git', commitArgs(hooks, args), {
-      cwd: vault,
-      encoding: 'utf8',
-      env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }, // prettier-ignore
-    })
+const commitArgs = (hooks: string, args: readonly string[]) => [
+  '-c',
+  `core.hooksPath=${hooks}`,
+  'commit',
+  '--no-gpg-sign',
+  ...args,
+]
+
+const commitWithHook = (vault: string, hooks: string, args: readonly string[]) =>
+  git(vault, commitArgs(hooks, args))
+const tryCommit = (vault: string, hooks: string, args: readonly string[]) =>
+  spawnSync('git', commitArgs(hooks, args), {
+    cwd: vault,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 't',
+      GIT_AUTHOR_EMAIL: 't@t',
+      GIT_COMMITTER_NAME: 't',
+      GIT_COMMITTER_EMAIL: 't@t',
+    },
+  })
+
+describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
   const committedId = (vault: string) => insertedId(git(vault, ['show', `HEAD:${HBM}`]))
 
   it.each([

@@ -137,7 +137,7 @@ describe('wiki.ts CLI smoke', () => {
     const json: unknown = JSON.parse(await run(wikiMain, ['--file', file]))
     assertObjectRecord(json)
 
-    expect(Object.keys(json).sort()).toEqual(['md', 'meta', 'status'])
+    expect(Object.keys(json).toSorted()).toEqual(['md', 'meta', 'status'])
     expect(json.md).toContain('갱신.')
   })
 })

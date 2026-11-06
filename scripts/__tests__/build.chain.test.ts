@@ -46,7 +46,7 @@ const OLD_MODULE = ['valid', 'ate'].join('')
 
 const summaryArtifact = (vault: string, env: Env) =>
   path.join(vault, 'cache', `summary.${env}.json`)
-const feedsArtifact = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const feedsArtifact = (vault: string) => path.join(vault, 'cache', 'feeds.dev.json')
 const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
 const tmps: string[] = []
@@ -80,15 +80,16 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN2: 옛 이름은 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // RN1 이 짝이다 — 둘 중 하나만 두면 "경로 오타로 통과" 를 배제하지 못한다.
     for (const extension of ['mjs', 'ts']) {
-      const outcome: ImportOutcome = await import(
-        new URL(`../lib/${OLD_MODULE}.${extension}`, import.meta.url).href
-      ).then(
-        () => ({ resolved: true }),
-        (error: unknown) => ({
+      let outcome: ImportOutcome
+      try {
+        await import(new URL(`../lib/${OLD_MODULE}.${extension}`, import.meta.url).href)
+        outcome = { resolved: true }
+      } catch (error: unknown) {
+        outcome = {
           code: isErrnoError(error) ? error.code : undefined,
           resolved: false,
-        }),
-      )
+        }
+      }
 
       expect(outcome.resolved, `scripts/lib/${OLD_MODULE}.${extension} 가 아직 살아 있다`).toBe(
         false,
@@ -143,7 +144,7 @@ describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
     tmps.push(vault)
     const ok = runPackageScript('build-dev', { vault })
     expect(ok.exitCode, ok.stderr).toBe(0)
-    const artifact = feedsArtifact(vault, 'dev')
+    const artifact = feedsArtifact(vault)
     const before = readFileSync(artifact, 'utf8')
     git(vault, ['commit', '--allow-empty', '-m', 'chore: 다음 세대'])
     rmSync(summaryArtifact(vault, 'dev'))
@@ -166,7 +167,7 @@ describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
       expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0)
 
       const summary = readJson(summaryArtifact(vault, 'dev'))
-      const feeds = readJson(feedsArtifact(vault, 'dev'))
+      const feeds = readJson(feedsArtifact(vault))
       assertObjectRecord(summary)
       assertObjectRecord(feeds)
 

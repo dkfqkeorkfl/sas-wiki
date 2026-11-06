@@ -86,7 +86,8 @@ function nextDate() {
 let idSeq = 0
 
 function nextDocId() {
-  return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
+  idSeq += 1
+  return `0192f0d0-0000-7000-8000-${idSeq.toString(16).padStart(12, '0')}`
 }
 
 function writeDoc(root: string, rel: string, title: string) {
@@ -202,11 +203,12 @@ describe('build.smoke — 3 페이로드 산출', () => {
   it('3 페이로드가 strict 스키마를 통과한다', () => {
     const { body, feeds, summary } = ctx.result
 
-    expect(validateItem(summary, loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json')))).toEqual(
-      [],
-    )
-    expect(validateItem(feeds, loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json')))).toEqual([])
-    expect(validateItem(body, loadSchema(path.join(SCHEMA_DIR, 'body.schema.json')))).toEqual([])
+    const summarySchema = loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
+    expect(validateItem(summary, summarySchema)).toEqual([])
+    const feedsSchema = loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
+    expect(validateItem(feeds, feedsSchema)).toEqual([])
+    const bodySchema = loadSchema(path.join(SCHEMA_DIR, 'body.schema.json'))
+    expect(validateItem(body, bodySchema)).toEqual([])
   })
 
   it('docs[] 는 정확히 1키(id)만 갖는다', () => {

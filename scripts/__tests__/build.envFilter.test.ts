@@ -46,7 +46,8 @@ interface DualContext extends IndexedContext {
 let idSeq = 0
 
 function nextValidId() {
-  return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
+  idSeq += 1
+  return `0192f0d0-0000-7000-8000-${idSeq.toString(16).padStart(12, '0')}`
 }
 
 /**
@@ -303,8 +304,9 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
 
   beforeAll(() => {
     const vault = initVault()
-    const ids: Record<string, string | undefined> = {}
-    ids.keep = writeWikiDoc(vault, 'concept/keep') // 공개 앵커(prod docs 가 0 이 아니게)
+    const ids: Record<string, string | undefined> = {
+      keep: writeWikiDoc(vault, 'concept/keep'), // 공개 앵커(prod docs 가 0 이 아니게)
+    }
     commit(vault, 'chore: keep 생성')
     ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
     commit(vault, 'chore: secret 생성')
@@ -378,8 +380,9 @@ describe('draft+public 혼합 feed — per-ref prune', () => {
 
   beforeAll(() => {
     const vault = initVault()
-    const ids: Record<string, string | undefined> = {}
-    ids.pub = writeWikiDoc(vault, 'concept/pub')
+    const ids: Record<string, string | undefined> = {
+      pub: writeWikiDoc(vault, 'concept/pub'),
+    }
     commit(vault, 'chore: pub 생성')
     ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
     commit(vault, 'chore: secret 생성')

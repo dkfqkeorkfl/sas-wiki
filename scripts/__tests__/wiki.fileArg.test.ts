@@ -131,11 +131,11 @@ describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 
     // 🔴 오늘 `--file` 은 미선언 옵션이라 `parseArgs`(strict)가 던지고 **exit 2 · stdout 침묵**이다.
     // ★ exit code 만 물면 「exit 2 를 기대하는 케이스가 exit 2 로 통과」하는 자기충족이 된다 —
     //   그래서 이 케이스는 **stdout 3키와 그 값**까지 문다.
-    const res = runCli(['--file', DOC])
+    const result = runCli(['--file', DOC])
 
-    expect(res.status).toBe(0)
+    expect(result.status).toBe(0)
 
-    const payload = parseObjectJson(res.stdout)
+    const payload = parseObjectJson(result.stdout)
     // 규범 N: 개수가 아니라 **정렬 배열 정확 일치**다. `toHaveProperty` 류로 내리면 옛 5키가 남아
     //   있어도 통과해 「호출자가 나머지 2키를 얹는다」는 분담이 관측되지 않는다.
     expect(Object.keys(payload).toSorted()).toEqual(CHILD_KEYS)
@@ -196,13 +196,13 @@ describe('소멸한 5인자는 미선언 옵션이다 (C-4 · 🔴RED 오늘은 
       //   미선언 옵션이다」이지 「`%s` 가 미선언 옵션이다」가 아니다(오늘 그 다섯은 전부 유효하다).
       //   그래서 **stderr 가 어느 인자를 지목하는가**를 문다. 소멸 인자를 argv **앞**에 두는 것도
       //   같은 이유다 — strict 파서는 처음 만난 미선언 옵션을 지목한다.
-      const res = runCli([flag, value, '--file', DOC])
+      const result = runCli([flag, value, '--file', DOC])
 
-      expect(res.status).toBe(EXIT_ARG_CONTRACT)
-      expect(res.stdout).toBe('')
+      expect(result.status).toBe(EXIT_ARG_CONTRACT)
+      expect(result.stdout).toBe('')
 
       // 계약(🔴 오늘 red — 오늘 stderr 는 `--file` 을 지목한다)
-      expect(res.stderr).toContain(flag)
+      expect(result.stderr).toContain(flag)
 
       // ── 앵커(양성 대조 · 케이스 내): 같은 CLI 가 `--file` **단독**에는 exit 0 이다 → 「무엇을 줘도
       //    exit 2」로 통과하는 것을 배제한다.

@@ -55,7 +55,7 @@ afterAll(() => {
 })
 
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
-const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
+const sortedUnique = (values: readonly string[]) => [...new Set(values)].toSorted()
 
 // ────────────────────────────────────────────────────────────────────────────
 // WA4·WA5·WA6 — 인접 페이지 경계 (CJ2 · D45)
@@ -94,7 +94,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 
         '경계에서 항목이 겹친다',
       ).toEqual([])
       // 누락 0 (집합) — 기대는 **시딩 리터럴**이지 구현 산출이 아니다.
-      expect(sortedUnique([...ids1, ...ids2])).toEqual([...seeded.feedIds].sort())
+      expect(sortedUnique([...ids1, ...ids2])).toEqual(seeded.feedIds.toSorted())
     },
   )
 
@@ -233,12 +233,13 @@ describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워
 
       const flat = walked.pages.flat()
       // 합집합 == 전체 (기대는 시딩 리터럴)
-      expect(sortedUnique(flat)).toEqual([...seeded.feedIds].sort())
+      expect(sortedUnique(flat)).toEqual(seeded.feedIds.toSorted())
       // 중복 0 — 집합과 **개수를 함께** 문다(규범 N)
       expect(flat).toHaveLength(7)
       // 마지막만 null · 그 앞은 전부 non-null
       expect(walked.cursors.at(-1)).toBeNull()
-      for (const cursor of walked.cursors.slice(0, -1)) expect(cursor).toMatch(HEX12)
+      const nonFinalCursors = walked.cursors.slice(0, -1)
+      for (const cursor of nonFinalCursors) expect(cursor).toMatch(HEX12)
     },
   )
 })
@@ -388,27 +389,27 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
 // QX — D48 등가 불변식 (N1)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)', () => {
-  /** 캐시 arm 공통 Arrange — 억제 2건이 반영된 **6건 윈도우** 캐시를 굽는다. */
-  function bakeCache() {
-    const seeded = seedFeedVault({ feedCount: 10, suppressLatest: 2 })
-    tmps.push(seeded.vault)
-    const cachePath = path.join(seeded.vault, 'cache', 'feeds.dev.json')
-    const built = runFeedsCli(seeded.vault, {
-      count: 6,
-      ignore: seeded.ignorePath,
-      out: 'cache/feeds.dev.json',
-    })
-    if (built.status !== 0) {
-      throw new Error(
-        `[RED] feeds --ignore --out exit=${String(built.status)}\n${String(built.stderr)}`,
-      )
-    }
-    const cache: unknown = JSON.parse(readFileSync(cachePath, 'utf8'))
-    assertFeedIdsPayload(cache)
-    return { cache, seeded }
+/** 억제 2건이 반영된 6건 윈도우 캐시를 굽는다. */
+function bakeCache() {
+  const seeded = seedFeedVault({ feedCount: 10, suppressLatest: 2 })
+  tmps.push(seeded.vault)
+  const cachePath = path.join(seeded.vault, 'cache', 'feeds.dev.json')
+  const built = runFeedsCli(seeded.vault, {
+    count: 6,
+    ignore: seeded.ignorePath,
+    out: 'cache/feeds.dev.json',
+  })
+  if (built.status !== 0) {
+    throw new Error(
+      `[RED] feeds --ignore --out exit=${String(built.status)}\n${String(built.stderr)}`,
+    )
   }
+  const cache: unknown = JSON.parse(readFileSync(cachePath, 'utf8'))
+  assertFeedIdsPayload(cache)
+  return { cache, seeded }
+}
 
+describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)', () => {
   it(
     'QX1: 같은 구간을 캐시 슬라이스와 라이브 워크로 얻으면 **id 배열이 정확히 같다**',
     { timeout: WALK_TIMEOUT },

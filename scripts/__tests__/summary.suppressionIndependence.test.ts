@@ -47,7 +47,7 @@ const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 /** 스키마 위반 억제 목록 — `id` 가 12hex 가 아니다. 리터럴이다. */
 const IGNORE_BROKEN = '[{"id":"not-12hex","when":"nope"}]'
 
-const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
+const summaryFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.json')
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 
 const tmps: string[] = []
@@ -74,9 +74,9 @@ const suppressAll = (vault: string, feedId: string) => {
   )
 }
 
-async function buildStatus(vault: string, env: Env = 'dev') {
+async function buildStatus(vault: string) {
   try {
-    const result = await prebuildArtifacts(vault, env)
+    const result = await prebuildArtifacts(vault, 'dev')
     return { exitCode: 0, result, stderr: '' }
   } catch (error) {
     return {
@@ -109,14 +109,14 @@ beforeAll(async () => {
   const first = await buildStatus(vault)
   const withoutIgnore = {
     feeds: readOrNull(feedsFile(vault, 'dev')),
-    summary: readOrNull(summaryFile(vault, 'dev')),
+    summary: readOrNull(summaryFile(vault)),
   }
 
   suppressAll(vault, feedId)
   const second = await buildStatus(vault)
   const withIgnore = {
     feeds: readOrNull(feedsFile(vault, 'dev')),
-    summary: readOrNull(summaryFile(vault, 'dev')),
+    summary: readOrNull(summaryFile(vault)),
   }
 
   independence = { feedId, first, second, vault, withIgnore, withoutIgnore }
@@ -145,7 +145,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바
       //   경로는 malformed 억제에도 관용적이다" 를 바로 그 in-process 층으로 검증해야 하고, 아래
       //   IW2 의 짝 앵커도 그 값을 그대로 재사용한다.)
       const { feedId, vault } = seedVault()
-      const out = summaryFile(vault, 'dev')
+      const out = summaryFile(vault)
 
       const before = runGeneratorOnce({
         args: ['--env', 'dev', '--out', out],
@@ -224,7 +224,7 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · �
     // ── arm B: 같은 vault 를 `--ignore` 와 함께 발행 ─────────────────────────────────────
     suppressAll(vault, feedId)
     rmSync(artifact, { force: true })
-    const withIgnore = publishFeeds(vault, 'dev', path.join(vault, IGNORE_FILE))
+    const withIgnore = publishFeeds(vault, path.join(vault, IGNORE_FILE))
     expect(withIgnore.exitCode, withIgnore.stderr).toBe(0)
     const bytesWith = readOrNull(artifact)
     expect(bytesWith, 'arm B 가 파일을 내지 않았다').not.toBeNull()
@@ -246,8 +246,8 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · �
 })
 
 /** CLI 로 feeds 아티팩트를 발행한다 — `--ignore` 는 **명시 인자**여야 관측이 성립한다(IW6). */
-function publishFeeds(vault: string, env: Env = 'dev', ignorePath?: string) {
-  const args = ['--env', env, '--count', '200', '--out', feedsFile(vault, env)]
+function publishFeeds(vault: string, ignorePath?: string) {
+  const args = ['--env', 'dev', '--count', '200', '--out', feedsFile(vault, 'dev')]
   if (ignorePath !== undefined) args.push('--ignore', ignorePath)
   return runGeneratorOnce({ args, script: 'feeds.ts', vault })
 }
@@ -270,7 +270,8 @@ describe('수용한 손실을 계약으로 (SU8 · 🔴RED flip · OQ-P5-6 무�
       expect(brokenArrange.exitCode).toBe(0)
 
       // 앵커: 정상 억제 vault 에서는 셋 다 exit 0 이다(전부 죽는 환경이 아니다).
-      expect((await buildStatus(clean.vault)).exitCode).toBe(0)
+      const cleanStatus = await buildStatus(clean.vault)
+      expect(cleanStatus.exitCode).toBe(0)
       // ★ v3 P2(§4.5-③ · D15·D20) — `--count` 는 CLI 필수이고 억제는 **명시 인자**로만 걸린다.
       //   둘 다 안 주면 이 arm 의 exit≠0 사유가 「인자가 모자라다」로 바뀌어 케이스가 공허해진다.
       const cleanFeeds = runGeneratorOnce({
@@ -281,7 +282,8 @@ describe('수용한 손실을 계약으로 (SU8 · 🔴RED flip · OQ-P5-6 무�
       expect(cleanFeeds.exitCode).toBe(0)
       expect(cleanFeeds.stderr).not.toContain('ignore-feeds')
 
-      expect((await buildStatus(broken.vault)).exitCode).toBe(0)
+      const brokenStatus = await buildStatus(broken.vault)
+      expect(brokenStatus.exitCode).toBe(0)
       const brokenFeeds = runGeneratorOnce({
         args: ['--env', 'dev', '--count', '5', '--ignore', path.join(broken.vault, IGNORE_FILE)],
         script: 'feeds.ts',

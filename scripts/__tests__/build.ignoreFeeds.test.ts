@@ -26,7 +26,8 @@ const MISSING_ID = '000000000000'
 // ── 합성 시딩 (tmp-git-vault.writeDoc 은 pre-id 문서만 만들므로 유효 id 로 로컬 확장 — env-filter 미러) ──
 let idSeq = 0
 function nextValidId() {
-  return `0192f0d0-0000-7000-8000-${(idSeq += 1).toString(16).padStart(12, '0')}`
+  idSeq += 1
+  return `0192f0d0-0000-7000-8000-${idSeq.toString(16).padStart(12, '0')}`
 }
 
 function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {

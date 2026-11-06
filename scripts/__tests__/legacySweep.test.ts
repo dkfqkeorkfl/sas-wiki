@@ -43,10 +43,15 @@ import type { TrackedHit as ScanHit } from '../test-utils/trackedScan.ts'
 // 규범 C10 — 신설 헬퍼를 named import 하면 부재 시 ESM 링크가 파일을 통째로 죽여 **collection
 //   error** 가 되고, 러너 요약이 그것을 "테스트 0건 = 실패 0건" 으로 **PASS 오보고**한다(§7.3).
 //   그래서 붙들었다가 **케이스별로 되던진다** + seam 존재를 먼저 단언한다.
-const scanModule = await import('../test-utils/trackedScan.ts').then(
-  (module) => module,
-  (error: unknown) => ({ loadError: error }),
-)
+async function loadScanModule() {
+  try {
+    return await import('../test-utils/trackedScan.ts')
+  } catch (error: unknown) {
+    return { loadError: error }
+  }
+}
+
+const scanModule = await loadScanModule()
 
 /** 헬퍼 seam. 부재면 **이 케이스만** 죽는다(collection error 아님). */
 function trackedScan() {

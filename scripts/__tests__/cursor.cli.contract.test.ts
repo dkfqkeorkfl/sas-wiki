@@ -71,9 +71,10 @@ const CURSOR_VOCAB = /--after|cursor|커서/iu
 /** count 사유 축 — 위와 **서로 다른 어휘**여야 규범 P 가 성립한다. */
 const COUNT_VOCAB = /count/iu
 /** env 열거 사유 축 — 현행 `lib/cli-env.mjs` 가 제시하는 두 값. */
-const ENV_VOCAB = /dev\|prod|dev\b.*prod/iu
+const ENV_VOCAB = /dev\|prod|dev\b.+prod/iu
 /** 12-hex 커서 정규식 — 리터럴. */
 const HEX12 = /^[0-9a-f]{12}$/u
+const COMMIT_PEEL_SUFFIX = '^{commit}'
 
 /**
  * `runFeedsCli` 의 `spawnSync` 상한(ms) — 이 파일의 모든 호출에 일괄 적용한다.
@@ -102,6 +103,41 @@ afterAll(() => {
 
 /** 공용 vault — feed 커밋 4건. 케이스마다 다시 시딩하면 파일 전체가 분 단위로 늘어난다. */
 let base: FeedVault
+
+const withoutGeneratedAt = (value: unknown) => {
+  assertObjectRecord(value)
+  const page = { ...value }
+  Reflect.deleteProperty(page, 'generatedAt')
+  return page
+}
+
+function productionSources() {
+  const { files } = listTracked(REPO_ROOT)
+  return files.filter(
+    (rel) =>
+      rel.startsWith('scripts/') &&
+      /\.(?:mjs|ts)$/u.test(rel) &&
+      !rel.includes('__tests__/') &&
+      !rel.startsWith('scripts/test-utils/'),
+  )
+}
+
+function feedsOptionKeys() {
+  return parseArgsOptionKeys(readFileSync(path.join(SCRIPTS_DIR, 'feeds.ts'), 'utf8')).toSorted()
+}
+
+const loadCursor = async () => {
+  const module = await import('../lib/feedCursor.ts')
+  return module.walkCursorPage
+}
+
+const spawnFailure = () => {
+  const error: SpawnFailure = new Error('spawn git ENOENT')
+  error.code = 'ENOENT'
+  error.status = null // 프로세스가 시작되지 못했다 — 종료코드 자체가 없다
+  throw error
+}
+
 beforeAll(() => {
   base = seedFeedVault({ feedCount: 4 })
   tmps.push(base.vault)
@@ -126,13 +162,6 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
   //   전체 목록이 되어 같은 인자의 두 출력이 어긋난다.
   // `generatedAt` 만 비교에서 뺀다 — 층이 다른 값이다: 파일의 것은 vault 전체의 `max(doc.updated)`(summary
   //   아티팩트와 같은 세대 표지)이고, stdout 의 것은 필터·억제를 거친 응답 항목 ts 의 max 다.
-  const withoutGeneratedAt = (value: unknown) => {
-    assertObjectRecord(value)
-    const page = { ...value }
-    Reflect.deleteProperty(page, 'generatedAt')
-    return page
-  }
-
   it('`--after` 를 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
     const [first] = full.items
@@ -204,7 +233,6 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
     'CR7: `--after=--output=<tmp>/pwned` 가 exit≠0 이고 **그 경로에 파일이 없다** (CJ1)',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       const target = path.join(base.vault, 'pwned')
 
       // ★★ 위험 실재 앵커 — **먼저 실행한다**. 방어 없이 넘어가면 git 이 그 파일을 **실제로 만든다**.
@@ -291,10 +319,12 @@ describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
       // prettier-ignore
       // ★★ **실 vault 변형 절대 금지.** 12-hex 태그는 그 리포의 모든 축약 해석을 오염시킨다
       //   (실측: `rev-list` 가 _"refname is ambiguous"_ 경고와 함께 **태그 커밋**을 쓴다). tmp 리포에서만.
-      const module = await import('../lib/feedCursor.ts').then(
-      (loaded) => loaded,
-      (error: unknown) => ({ __loadError: error instanceof Error ? error.message : String(error) }),
-    )
+      let module: typeof CursorModule | { __loadError: string }
+      try {
+        module = await import('../lib/feedCursor.ts')
+      } catch (error: unknown) {
+        module = { __loadError: error instanceof Error ? error.message : String(error) }
+      }
       expect(
         '__loadError' in module ? module.__loadError : undefined,
         'scripts/lib/feedCursor.ts 로드 (C3 신설 대상)',
@@ -315,7 +345,15 @@ describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
 
       // ★ 거부 사유가 ③ 임을 같은 하네스에서 보인다 — 이 세 줄이 없으면 "①이 잡았다" 와 구분되지 않는다.
       expect(module.isCursorFormat(shadowed), '① 정규식은 통과한다').toBe(true)
-      expect(tiny.git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${shadowed}^{commit}`])).toBe(tiny.second) // prettier-ignore
+      expect(
+        tiny.git([
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          '--end-of-options',
+          `${shadowed}${COMMIT_PEEL_SUFFIX}`,
+        ]),
+      ).toBe(tiny.second)
 
       expect(module.resolveCursorCommit(shadowed, { runGit }), '③ startsWith 가 잡아야 한다').toBeNull() // prettier-ignore
     },
@@ -392,26 +430,6 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0
 })
 
 describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
-  /** 프로덕션 스캔 대상 — `scripts/**.mjs` 중 테스트 자산을 뺀 것. */
-  function productionSources() {
-    const { files } = listTracked(REPO_ROOT)
-    return files.filter(
-      (rel) =>
-        rel.startsWith('scripts/') &&
-        /\.(?:mjs|ts)$/u.test(rel) &&
-        !rel.includes('__tests__/') &&
-        !rel.startsWith('scripts/test-utils/'),
-    )
-  }
-
-  /**
-   * `feeds.ts` **소스**의 `parseArgs` 호출 인자에서 읽은 옵션 키. 상수를 import 하지 않는다(규범 A).
-   * 부재 단언(`not.toContain('from')`)이 "정말 없다" 와 "못 봤다" 를 가르도록 구문으로 읽는다.
-   */
-  function feedsOptionKeys() {
-    return parseArgsOptionKeys(readFileSync(path.join(SCRIPTS_DIR, 'feeds.ts'), 'utf8')).sort()
-  }
-
   it('CQ3: `DEFAULT_FEED_LIMIT` 이 프로덕션에서 **0건**이다 (침묵 폴백 소멸)', () => {
     const files = productionSources()
     expect(files.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
@@ -521,8 +539,6 @@ describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6 · 규범 P)'
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('빈 저장소 관용', () => {
-  const loadCursor = () => import('../lib/feedCursor.ts').then((m) => m.walkCursorPage)
-
   it('커밋 0건 vault 에서 빈 페이지를 낸다', async () => {
     // `walkCursorPage` 는 이 상태를 흡수하도록 설계돼 있지만, HEAD 해석이 쓰는
     //   `git rev-parse --verify --quiet` 는 실패 **사유를 stderr 에 남기지 않는다**(git 문서:
@@ -553,12 +569,6 @@ describe('빈 저장소 관용', () => {
     //   git 실행 자체가 안 된 경우(미설치·권한)라 **사유도 침묵**이다. 침묵만 보고 흡수하면 이
     //   실패가 "커밋 0건" 으로 둔갑해 피드가 통째로 빈 채 exit 0 이 된다.
     const walkCursorPage: typeof CursorModule.walkCursorPage = await loadCursor()
-    const spawnFailure = () => {
-      const error: SpawnFailure = new Error('spawn git ENOENT')
-      error.code = 'ENOENT'
-      error.status = null // 프로세스가 시작되지 못했다 — 종료코드 자체가 없다
-      throw error
-    }
     const dir = makeOut()
     tmps.push(dir)
 
@@ -607,7 +617,7 @@ describe('진단 마스킹 — spawnEnv 가 진단 메시지로 새지 않는다
 // ── 형식 리터럴이 살아 있는지 (이 파일의 커서 입력이 12-hex 라는 전제) ────────────────────────
 describe('입력 전제', () => {
   it('시딩 커서가 12-hex 다 (앵커)', { timeout: 300_000 }, () => {
-    expect(base.feedIds.length).toBe(4)
+    expect(base.feedIds).toHaveLength(4)
     for (const id of base.feedIds) expect(id).toMatch(HEX12)
   })
 })

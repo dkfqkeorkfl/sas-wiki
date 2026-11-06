@@ -43,14 +43,13 @@ import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
 import { assertFeedIdsPayload, assertObjectRecord } from '../test-utils/payloadBuilders.ts'
-import type { Env } from '../lib/cliEnv.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
 import type * as CursorModule from '../lib/feedCursor.ts'
 
 const feedsModule = await import('../feeds.ts')
 
 /** feeds 아티팩트 경로 — **리터럴 조립**(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
-const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
+const feedsFile = (vault: string) => path.join(vault, 'cache', 'feeds.dev.json')
 
 const FEEDS_SOURCE = new URL('../feeds.ts', import.meta.url)
 const FEED_CURSOR_SOURCE = new URL('../lib/feedCursor.ts', import.meta.url)
@@ -101,9 +100,9 @@ function seedTwoFeeds() {
   return { newFeedId: newSha.slice(0, 12), oldFeedId: oldSha.slice(0, 12), vault }
 }
 
-async function seedTwoFeedsWithArtifacts(env: Env = 'dev') {
+async function seedTwoFeedsWithArtifacts() {
   const seeded = seedTwoFeeds()
-  await prebuildArtifacts(seeded.vault, env)
+  await prebuildArtifacts(seeded.vault, 'dev')
   return seeded
 }
 
@@ -122,6 +121,7 @@ const readJson = (file: string) => {
 }
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
+const count = (text: string, token: string) => text.split(token).length - 1
 
 describe('feeds 는 async 다 (FC2 · 🔴RED 오늘 동기)', () => {
   it('FC2: `feeds` 가 함수이고 호출 결과가 **Promise** 다', async () => {
@@ -145,8 +145,8 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
     const { newFeedId, oldFeedId, vault } = await seedTwoFeedsWithArtifacts()
     const page = await feedsFunction()(vault, 'dev', {})
 
-    expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
-    const artifact = readJson(feedsFile(vault, 'dev'))
+    expect(existsSync(feedsFile(vault))).toBe(true)
+    const artifact = readJson(feedsFile(vault))
     assertFeedIdsPayload(artifact)
     const artifactItems = artifact.items
     const byId = new Map(artifactItems.map((item) => [item.id, item]))
@@ -197,7 +197,6 @@ describe('재구현 금지 트립와이어 (FC5 · 🔴RED 소스 형태 · CX-E
     //   `pageFeeds` 는 프로덕션에서 사라졌으므로(호출자 0) 그 토큰은 이제 **부재 축**이다.
     const source = readFileSync(FEEDS_SOURCE, 'utf8')
     const owner = readFileSync(FEED_CURSOR_SOURCE, 'utf8')
-    const count = (text: string, token: string) => text.split(token).length - 1
     // ★ 주석을 걷어낸 텍스트만 센다 — `feed-cursor.mjs` 는 git 문서 인용·설계 근거 주석에서
     //   `rev-list`·`--skip=1` 을 반복 언급한다(원시 카운트로는 11건 중 10건이 주석). 주석을 안
     //   걷으면 실제 코드가 그 토큰을 더는 안 써도(재구현·삭제) 카운트가 조용히 그대로 남는다.
@@ -286,7 +285,8 @@ describe('서빙 시점 generatedAt 재집계 (FC7 · 🔴RED 억제 전 값이 
     const feeds = feedsFunction()
 
     // 앵커: 억제하지 않으면 그 ts 가 **실제로** 응답 generatedAt 이 된다(누출이 실재했다).
-    expect((await feeds(vault, 'dev', {})).generatedAt).toBe(new Date(TS_NEW).toISOString())
+    const unsuppressed = await feeds(vault, 'dev', {})
+    expect(unsuppressed.generatedAt).toBe(new Date(TS_NEW).toISOString())
 
     suppress(vault, newFeedId)
     const page = await feeds(vault, 'dev', { ignore: path.join(vault, IGNORE_FILE) })
@@ -302,7 +302,7 @@ describe('생산자가 자기 출력을 스탬프한다 (FC8 · 🔴RED 필드 �
     const page = await feedsFunction()(vault, 'dev', {})
 
     expect(page.sourceCommit).toMatch(/^[0-9a-f]{40}$/u)
-    expect(page.sourceCommit).toBe(readJson(feedsFile(vault, 'dev')).sourceCommit)
+    expect(page.sourceCommit).toBe(readJson(feedsFile(vault)).sourceCommit)
   })
 })
 
@@ -317,7 +317,7 @@ describe('malformed 억제 목록은 fail-loud 다 (FC10 · 🟢pin · OQ-P5-6 �
     // ★ v3 P2 · D20 — 억제 목록은 **명시 인자**로 들어온다. 「신뢰 못 할 목록은 조용히 무시하지
     //   않는다」는 계약은 그대로이고, 그 fail-loud 가 도는 자리만 인자 경로로 옮겨졌다(SU8 이 짝).
     const opts = { ignore: path.join(vault, IGNORE_FILE) }
-    await expect(Promise.resolve().then(() => feeds(vault, 'dev', opts))).rejects.toThrow(
+    await expect(Promise.try(() => feeds(vault, 'dev', opts))).rejects.toThrow(
       /ignore-feeds\.json/u,
     )
   })

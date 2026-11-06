@@ -279,15 +279,15 @@ describe('문서 축 — 없는 문서 id 는 빈 배열이다 (D7 · 🔴RED ·
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // D8 — CLI 층. `--doc` 이 `--count` **필수** 계약을 깨지 않는가(D15·D16) + 실제로 전달되는가.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-describe('CLI — `--doc` 이 `--count` 필수 계약을 깨지 않는다 (D8)', () => {
-  /** `--count` 없이 `--doc` 만 준 실행 — 규범 D: 판정하지 않고 raw spawn 결과만 돌려준다. */
-  function runDocOnly() {
-    const vault = newVault()
-    putDoc(vault, REL_A, ID_A, '에이 초판.')
-    commit(vault, 'chore: 문서 1건 생성')
-    return runFeedsCli(vault, { extraArgs: ['--doc', ID_A] })
-  }
+/** `--count` 없이 `--doc` 만 준 실행 — 판정하지 않고 raw spawn 결과만 돌려준다. */
+function runDocOnly() {
+  const vault = newVault()
+  putDoc(vault, REL_A, ID_A, '에이 초판.')
+  commit(vault, 'chore: 문서 1건 생성')
+  return runFeedsCli(vault, { extraArgs: ['--doc', ID_A] })
+}
 
+describe('CLI — `--doc` 이 `--count` 필수 계약을 깨지 않는다 (D8)', () => {
   it('D8-a: `--count` 미지정 → **exit 2** · stdout 침묵 (🟢회귀 가드 — 오늘도 green)', () => {
     const result = runDocOnly()
 

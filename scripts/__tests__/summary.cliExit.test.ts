@@ -34,7 +34,6 @@ import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
 import { assertDocsPayload, assertObjectRecord } from '../test-utils/payloadBuilders.ts'
-import type { Env } from '../lib/cliEnv.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT_DIR = path.resolve(HERE, '..')
@@ -126,8 +125,7 @@ function freshPolluted() {
  * **리터럴 조립이다**(규범 A) — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
-const artifactFile = (vault: string, env: Env = 'dev') =>
-  path.join(vault, 'cache', `summary.${env}.json`)
+const artifactFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.json')
 // ────────────────────────────────────────────────────────────────────────────
 // XC — 종료코드 6종
 // ────────────────────────────────────────────────────────────────────────────
@@ -189,7 +187,8 @@ describe('종료코드 — 전역 실패 (XC3·XC4 · 🔴RED(flip)/RED)', () =>
     // ★ 앵커가 필수다: 현행은 `--out` 자체가 **모르는 인자**라 exit 1 이 나온다 — 즉 "쓰기 실패라서
     //   1" 과 "옵션을 몰라서 1" 이 구분되지 않아 이 케이스가 공허하게 green 이 된다(실측으로 잡았다).
     //   먼저 **정상 `--out` 이 실제로 동작함**을 못박고, 그 다음에 실패 경로를 묻는다.
-    const okPath = path.join(mkdtempSync(path.join(tmpdir(), 'wiki-cli-out-')), 'ok.json')
+    const outDir = mkdtempSync(path.join(tmpdir(), 'wiki-cli-out-'))
+    const okPath = path.join(outDir, 'ok.json')
     tmps.push(path.dirname(okPath))
     const control = runCli(SUMMARY, ['--vault', vault, '--env', 'dev', '--out', okPath])
     expect(control.status, control.stderr).toBe(0)

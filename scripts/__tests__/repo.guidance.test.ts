@@ -24,10 +24,15 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-const scanModule = await import('../test-utils/trackedScan.ts').then(
-  (module) => module,
-  (error: unknown) => ({ loadError: error }),
-)
+async function loadScanModule() {
+  try {
+    return await import('../test-utils/trackedScan.ts')
+  } catch (error: unknown) {
+    return { loadError: error }
+  }
+}
+
+const scanModule = await loadScanModule()
 
 function trackedScan() {
   if ('loadError' in scanModule) throw scanModule.loadError

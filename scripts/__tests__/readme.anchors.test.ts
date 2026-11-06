@@ -33,10 +33,15 @@ import { describe, expect, it } from 'vitest'
 import { slugifyHeading } from '../lib/parse.ts'
 
 // 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다(§7.3).
-const slugModule = await import('../test-utils/githubSlug.ts').then(
-  (module) => module,
-  (error: unknown) => ({ loadError: error }),
-)
+async function loadSlugModule() {
+  try {
+    return await import('../test-utils/githubSlug.ts')
+  } catch (error: unknown) {
+    return { loadError: error }
+  }
+}
+
+const slugModule = await loadSlugModule()
 
 function anchors() {
   if ('loadError' in slugModule) throw slugModule.loadError
@@ -53,7 +58,7 @@ const readReadme = () => anchors().readMarkdown(README_PATH)
  * ★ AC2 의 리터럴 코퍼스. **프로덕션에서 유도하지 않는다**(규범 A) — 유도하면 슬러거가 틀려도
  * 기대가 함께 틀린다.
  *
- * `expected: null` = **`TODO: 사용자 확인`**. 그 문자의 GitHub 처리를 우리가 검증하지 못했고
+ * `expected: null`은 GitHub 실렌더 미확인 표식이다. 그 문자의 GitHub 처리를 우리가 검증하지 못했고
  * (현재 링크 대상이 아니다) 추측으로 기대를 채우지 않는다 — 소유는 **P4 H6-1**(GitHub 실렌더 육안)
  * 이다. 값을 단언하지 않되 **코퍼스에는 남긴다**: 언젠가 그 문자가 링크 대상이 되면 여기가 출발점이다.
  *
@@ -119,7 +124,7 @@ describe('슬러거 감도 — 리터럴 코퍼스 (AC2 · H8)', () => {
   it('AC2: 알려진 heading 이 알려진 slug 로 간다(검증 불가 문자는 단언하지 않는다)', () => {
     const { githubSlug } = anchors()
 
-    // 앵커: 값이 검증된 항목이 **4개 이상**이다(코퍼스가 TODO 만 남아 공허해지는 것을 배제).
+    // 앵커: 값이 검증된 항목이 **4개 이상**이다(코퍼스가 미확인 항목만 남아 공허해지는 것을 배제).
     const asserted = SLUG_CORPUS.filter((entry) => entry.expected !== null)
     expect(asserted.length).toBeGreaterThanOrEqual(4)
 
@@ -127,10 +132,11 @@ describe('슬러거 감도 — 리터럴 코퍼스 (AC2 · H8)', () => {
       expect(githubSlug(entry.text), `${entry.text} — ${entry.note}`).toBe(entry.expected)
     }
 
-    // `TODO: 사용자 확인` 항목: GitHub 실렌더 값은 단언하지 않는다(그 판정은 P4 H6-1 소유). 대신
+    // 미확인 항목은 GitHub 실렌더 값을 단언하지 않는다. 대신
     //   **오늘의 근사 출력을 pin** 한다 — `githubSlug(text) === githubSlug(text)` 같은 자기비교는
     //   슬러거가 이 문자에서 깨져도(예외·빈 문자열·다른 치환) 조용히 통과한다.
-    for (const entry of SLUG_CORPUS.filter((item) => item.expected === null)) {
+    const unverified = SLUG_CORPUS.filter((item) => item.expected === null)
+    for (const entry of unverified) {
       expect(githubSlug(entry.text), entry.note).toBe(entry.pin)
       expect(entry.note).toMatch(/TODO: 사용자 확인/)
     }
@@ -206,7 +212,7 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     }
 
     expect(used.size).toBeGreaterThan(0) // 앵커: 구두점이 실제로 있다(빈 집합의 공허한 통과 배제)
-    const unknown = [...used].filter((char) => !HEADING_PUNCTUATION_ALLOWLIST.has(char))
+    const unknown = [...used.difference(HEADING_PUNCTUATION_ALLOWLIST)]
     expect(
       unknown,
       `heading 에 새 구두점 ${unknown.map((c) => JSON.stringify(c)).join(', ')} 이 들어왔다.\n` +
