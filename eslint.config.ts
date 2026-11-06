@@ -1,13 +1,17 @@
-// 측정·도입 단계의 타입 인식 설정이다. 아직 git 훅·CI 게이트에 연결하지 않으며 개별 규칙은 추후 규칙 결정표로 정한다.
+// 규칙을 끄거나 옵션을 바꾼 이유는 harness/enforce/rule-decisions.json 에 둔다.
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config'
 import js from '@eslint/js'
-import tseslint from 'typescript-eslint'
-import unicorn from 'eslint-plugin-unicorn'
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs'
-import importX from 'eslint-plugin-import-x'
 import vitest from '@vitest/eslint-plugin'
+import prettier from 'eslint-config-prettier/flat'
+import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript'
+import { importX } from 'eslint-plugin-import-x'
+import regexp from 'eslint-plugin-regexp'
+import sonarjs from 'eslint-plugin-sonarjs'
+import unicorn from 'eslint-plugin-unicorn'
+import tseslint from 'typescript-eslint'
 
-export const typed = defineConfig([
+export default defineConfig(
   includeIgnoreFile(`${import.meta.dirname}/.gitignore`),
   globalIgnores([
     'wiki/',
@@ -19,16 +23,110 @@ export const typed = defineConfig([
     '.devcontainer/',
     '.serena/',
     '.cc-suite/',
+    'harness/common-ts/',
+    'harness/common-hooks/',
+    'harness/common-scripts/',
   ]),
   {
+    name: 'sas-wiki/base',
     files: ['**/*.{js,mjs,ts}'],
     extends: [
       js.configs.recommended,
-      ...tseslint.configs.strictTypeChecked,
-      ...tseslint.configs.stylisticTypeChecked,
       unicorn.configs.recommended,
-      eslintComments.recommended,
+      sonarjs.configs.recommended,
+      regexp.configs['flat/recommended'],
       importX.flatConfigs.recommended,
+      eslintComments.recommended,
+    ],
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+      reportUnusedInlineConfigs: 'error',
+    },
+    rules: {
+      'no-undef': 'off',
+      'import-x/default': 'off',
+      'import-x/export': 'off',
+      'import-x/namespace': 'off',
+      'import-x/no-named-as-default-member': 'off',
+      'unicorn/consistent-boolean-name': 'off',
+      'unicorn/expiring-todo-comments': 'off',
+      'unicorn/filename-case': [
+        'error',
+        { cases: { camelCase: true }, checkDirectories: false, multipleFileExtensions: true },
+      ],
+      'unicorn/name-replacements': [
+        'error',
+        {
+          replacements: {
+            arg: false,
+            args: false,
+            ctx: false,
+            dev: false,
+            dir: false,
+            dirs: false,
+            doc: false,
+            docs: false,
+            env: false,
+            envs: false,
+            i: false,
+            idx: false,
+            opts: false,
+            pkg: false,
+            prod: false,
+            ref: false,
+            refs: false,
+            rel: false,
+            repo: false,
+            temp: false,
+            tmp: false,
+            util: false,
+            utils: false,
+          },
+        },
+      ],
+      'unicorn/no-abusive-eslint-disable': 'off',
+      'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
+      'unicorn/no-barrel-files': 'error',
+      'unicorn/no-duplicate-logical-operands': 'off',
+      'unicorn/no-exports-in-scripts': 'off',
+      'unicorn/no-negated-comparison': 'off',
+      'unicorn/no-null': 'off',
+      'unicorn/single-line-block-comment-style': ['error', 'single-line'],
+      'sonarjs/concise-regex': 'off',
+      'sonarjs/duplicates-in-character-class': 'off',
+      'sonarjs/generator-without-yield': 'off',
+      'sonarjs/no-alphabetical-sort': 'off',
+      'sonarjs/no-collection-size-mischeck': 'off',
+      'sonarjs/no-control-regex': 'off',
+      'sonarjs/no-delete-var': 'off',
+      'sonarjs/no-empty-alternatives': 'off',
+      'sonarjs/no-empty-character-class': 'off',
+      'sonarjs/no-empty-group': 'off',
+      'sonarjs/no-extra-arguments': 'off',
+      'sonarjs/no-fallthrough': 'off',
+      'sonarjs/no-invalid-regexp': 'off',
+      'sonarjs/no-misleading-array-reverse': 'off',
+      'sonarjs/no-misleading-character-class': 'off',
+      'sonarjs/no-primitive-wrappers': 'off',
+      'sonarjs/no-regex-spaces': 'off',
+      'sonarjs/no-unused-vars': 'off',
+      'sonarjs/no-useless-catch': 'off',
+      'sonarjs/prefer-regexp-exec': 'off',
+      'sonarjs/prefer-single-boolean-return': 'off',
+      'sonarjs/single-char-in-character-classes': 'off',
+      'sonarjs/single-character-alternation': 'off',
+      'sonarjs/slow-regex': 'off',
+      'sonarjs/super-linear-regex': 'off',
+      'sonarjs/unused-import': 'off',
+    },
+  },
+  {
+    name: 'sas-wiki/typescript',
+    files: ['**/*.ts'],
+    extends: [
+      tseslint.configs.strictTypeChecked,
+      tseslint.configs.stylisticTypeChecked,
+      importX.flatConfigs.typescript,
     ],
     languageOptions: {
       parserOptions: {
@@ -36,15 +134,129 @@ export const typed = defineConfig([
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    settings: {
+      'import-x/resolver-next': [
+        createTypeScriptImportResolver({
+          project: './tsconfig.json',
+          extensionAlias: { '.js': ['.js'], '.ts': ['.ts'] },
+          fullySpecified: true,
+        }),
+      ],
+    },
     rules: {
-      'no-undef': 'off',
+      'no-fallthrough': 'off',
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        { fixStyle: 'separate-type-imports' },
+      ],
+      '@typescript-eslint/naming-convention': [
+        'error',
+        { selector: 'default', format: ['camelCase'], leadingUnderscore: 'allow' },
+        { selector: 'import', format: null },
+        {
+          selector: 'variable',
+          format: ['camelCase', 'UPPER_CASE', 'PascalCase'],
+          leadingUnderscore: 'allow',
+        },
+        { selector: 'typeLike', format: ['PascalCase'] },
+        {
+          selector: ['objectLiteralProperty', 'objectLiteralMethod', 'typeProperty', 'typeMethod'],
+          format: null,
+        },
+      ],
       '@typescript-eslint/no-unsafe-type-assertion': 'error',
+      '@typescript-eslint/require-array-sort-compare': 'error',
+      'sonarjs/deprecation': 'off',
+      'sonarjs/no-array-delete': 'off',
+      'sonarjs/no-duplicate-in-composite': 'off',
+      'sonarjs/no-gratuitous-expressions': 'off',
+      'sonarjs/no-useless-intersection': 'off',
+      'unicorn/no-for-loop': 'off',
+      'unicorn/no-static-only-class': 'off',
+      'unicorn/no-this-assignment': 'off',
+      'unicorn/no-unnecessary-await': 'off',
+      'unicorn/no-unnecessary-boolean-comparison': 'off',
+      'unicorn/no-useless-coercion': 'off',
+      'unicorn/no-useless-template-literals': 'off',
+      'unicorn/prefer-logical-operator-over-ternary': 'off',
+      'unicorn/prefer-string-starts-ends-with': 'off',
+      'unicorn/require-array-sort-compare': 'off',
     },
   },
   {
-    files: ['**/__tests__/**/*.{js,mjs,ts}', '**/*.test.{js,mjs,ts}'],
-    extends: [vitest.configs.recommended],
+    name: 'sas-wiki/legacy-shells',
+    files: ['scripts/*.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { parserOptions: { projectService: false } },
   },
-])
-
-export default typed
+  {
+    name: 'sas-wiki/tests',
+    files: ['**/__tests__/**/*.ts'],
+    extends: [vitest.configs.recommended],
+    rules: {
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'expectSeamPresent'] }],
+      'vitest/no-disabled-tests': 'error',
+      'vitest/valid-expect': ['error', { maxArgs: 2 }],
+      'vitest/warn-todo': 'error',
+      'sonarjs/assertions-in-tests': 'off',
+      'sonarjs/no-duplicate-test-title': 'off',
+      'sonarjs/no-empty-test-title': 'off',
+      'sonarjs/no-exclusive-tests': 'off',
+      'sonarjs/no-interpolation-in-inline-snapshots': 'off',
+      'sonarjs/no-skipped-tests': 'off',
+      'sonarjs/synchronous-suite-callback': 'off',
+    },
+  },
+  {
+    name: 'sas-wiki/test-support',
+    files: ['{scripts,harness}/**/__tests__/**/*.ts', '{scripts,harness}/test-utils/**/*.ts'],
+    rules: {
+      'sonarjs/no-os-command-from-path': 'off',
+      'unicorn/no-top-level-assignment-in-function': 'off',
+    },
+  },
+  {
+    name: 'sas-wiki/schema-keywords',
+    files: ['scripts/lib/__tests__/schemaValidator.test.ts'],
+    rules: { 'unicorn/no-thenable': 'off' },
+  },
+  {
+    name: 'sas-wiki/env-boundary',
+    files: ['scripts/*.ts', 'scripts/lib/*.ts', 'harness/wiki-documents/*.ts'],
+    ignores: ['scripts/checkDocIds.ts', 'scripts/lib/parseVault.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'process',
+          property: 'env',
+          message: 'process.env 는 경계 모듈에서만 읽고 타입이 있는 값으로 넘긴다.',
+        },
+      ],
+    },
+  },
+  {
+    name: 'sas-wiki/generated-at-arity',
+    files: ['scripts/lib/parseVault.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "FunctionDeclaration[id.name='deriveGeneratedAt'][params.length!=1]",
+          message:
+            'generatedAt 은 문서만 입력으로 받는다. items 를 다시 받으면 억제된 항목의 시각이 새어 나간다.',
+        },
+        {
+          selector: "CallExpression[callee.name='deriveGeneratedAt'][arguments.length!=1]",
+          message: 'generatedAt 은 문서만 입력으로 받는다. items 를 다시 넘기지 않는다.',
+        },
+      ],
+    },
+  },
+  { ...prettier, name: 'sas-wiki/prettier', files: ['**/*.{js,mjs,ts}'] },
+  {
+    name: 'sas-wiki/prettier-tail',
+    files: ['**/*.{js,mjs,ts}'],
+    rules: { 'no-unexpected-multiline': 'error' },
+  },
+)
