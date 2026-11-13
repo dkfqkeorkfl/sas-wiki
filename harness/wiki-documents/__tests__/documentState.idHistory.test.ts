@@ -23,7 +23,7 @@ describe('R5 build 불변 게이트 — 사후 id 변조 차단', () => {
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_B, title: 'HBM' }) // 변조: id=B
       commit(vault, 'chore: HBM id 변조')
 
-      // 현행: 게이트 부재 + git-hash 주입 → 변조가 통과 → build 성공(no-throw) → 이 단언이 RED.
+      // frontmatter id 변조를 거부해야 한다. git-hash 를 주입하면 변조가 숨겨진다.
       expect(() => inspectVault({ vault })).toThrow(/ID_TAMPERED/u)
     } finally {
       cleanup(vault, out)

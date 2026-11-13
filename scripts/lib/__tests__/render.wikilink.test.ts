@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// P1 단위 · Task 2 (plan/tdd §Task 2) · 급소① 위키링크 <a> 계약 RED (visible)
+// 위키링크 <a> 렌더 계약
 //
-// RED 사유: renderMarkdownToHtml 이 아직 unified 파이프라인 + 자체 위키링크 플러그인으로
+// 피해야 하는 구성: renderMarkdownToHtml 이 unified 파이프라인 + 자체 위키링크 플러그인으로
 //   교체되지 않았다(seam 미교체 · wikilink-plugin.mjs 부재). 현 손수 렌더러는 resolver 를
 //   구 규약(토큰 문자열 → HTML 문자열)으로 호출하므로, {path, exists} 를 돌려주는 신 규약 더블을
 //   주입하면 <a class="wiki-link"…> 가 아니라 [object Object] 를 낸다 → 계약 단언 실패.
 //
-// 계약(GREEN 이 재현할 seam) — renderMarkdownToHtml(body, resolve):
+// 계약 — renderMarkdownToHtml(body, resolve):
 //   resolve(target, anchor) → { path, exists }   (실 derive resolver 의 축약 더블)
 //   <a class="wiki-link[ wiki-link-dead]" href="#/wiki/{enc(path)}[@{enc(anchor)}]"
 //      data-path="{path}"[ data-anchor="{anchor}"]>{label}</a>

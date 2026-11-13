@@ -1,12 +1,12 @@
 // @vitest-environment node
 //
-// P1 통합(hidden verify) · Task 4 (plan/tdd §Task 4) · 렌더 seam 교체 회귀 0 (합성 vault)
+// 합성 vault 로 렌더 결과와 추출 파생물의 일관성을 검증한다.
 //
 // deriveForTest() 산출 bodies[].html 이 렌더 교체 후에도 위키링크 계약·heading id 를 보존하고,
 //   추출 파생물(headings=TOC · sources=footnote defs · excerpt)이 회귀 0 임을 합성 vault 로 고정한다.
 //   또한 footnote 렌더 드롭(§2)이 seam 을 통과하되 sources 추출은 존치함을 이중 단언한다.
 //
-// RED 사유: 현 render.mjs 는 footnote inline 을 <sup> 로 낸다 → bodies[].html 이 <sup> 를 포함
+// footnote inline 을 <sup> 로 렌더하면 bodies[].html 이 <sup> 를 포함
 //   → 드롭 단언 실패(seam 미교체). 나머지(위키링크 계약·heading id·headings/sources/excerpt)는
 //   교체 전후 보존되어야 하는 회귀 앵커다(현재 green — 약화 금지).
 //
@@ -117,7 +117,7 @@ describe('derive render seam — footnote 렌더 드롭 + 추출 존치 (§2 이
   it('footnote 는 렌더에서 드롭되고(<sup> 없음) sources 추출은 존치한다', () => {
     const body = bodyOf()
 
-    expect(body.html).not.toContain('<sup') // 렌더 드롭(RED — 현 렌더러는 <sup> 생성)
+    expect(body.html).not.toContain('<sup') // footnote 는 <sup> 로 렌더하지 않는다
     // ★ 부재만 확인하면(`<sup>` 없음) 그 자리에 `<sup>` 가 아닌 **다른 형태**로 결함이 새도(예: 마커
     //   텍스트 자체가 깨지거나 엉뚱한 링크가 생겨도) 잡지 못한다(SILENT_PASS). 양성 앵커로 그 문단의
     //   실제 렌더 결과를 리터럴로 고정한다(footnote-ref 는 remark-gfm 미사용이라 일반 참조링크

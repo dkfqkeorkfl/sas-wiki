@@ -34,7 +34,7 @@ const ID_BEFORE_CHANGE = '0192f000-0000-7000-8000-0000000000ff'
 
 const BAD_ID = 'not-a-valid-uuid'
 
-/** 위키 루트 접두사 **리터럴** — `WIKI_PREFIX` 를 import 하지 않는다(규범 A). */
+/** 위키 루트 접두사 **리터럴** — `WIKI_PREFIX` 를 import 하지 않는다. */
 const WIKI_PREFIX = 'wiki/'
 
 /** `parseMarkdownFile` + `derivePathAndBreadcrumb` 결과의 최소 형태(리터럴 조립). */
@@ -142,7 +142,7 @@ describe('judgeDocs — 오염 1종씩', () => {
   })
 
   it('DG2: `type` 키 부재 → MISSING_TYPE 1건 · 정상 문서는 visible 에 남는다', () => {
-    // F4: 현행 `parse-vault.mjs:70` 의 throw 는 **이를 무는 테스트가 0건**이다. 값으로 옮기면서
+    // `type` 키가 없는 문서는 제외 사유로 보고한다. 정상 문서까지 버리지 않도록
     //   "하나 틀리면 전부 버림" 이 되지 않는지를 visible 잔존으로 함께 못박는다.
     const broken = { id: ID_B, status: 'active', title: '타입없음' }
     const docs = [doc('company/정상', fm(ID_A)), doc('concept/타입없음', broken)]
@@ -171,7 +171,7 @@ describe('judgeDocs — 오염 1종씩', () => {
   })
 
   it('DG4: 제거된 `created` 가 frontmatter 에 남았다 → SCHEMA_VIOLATION · message 에 `created`', () => {
-    // `validate.mjs:310` 의 별도 검사가 제외 모델로 **함께** 옮겨졌는가(스키마는 이 키를 막지 않는다 —
+    // `created` 검사가 제외 사유를 만드는가(스키마는 이 키를 막지 않는다 —
     //   wiki-doc.schema.json 은 additionalProperties: true 다).
     const docs = [
       doc('company/정상', fm(ID_A)),
@@ -204,7 +204,7 @@ describe('judgeDocs — 오염 1종씩', () => {
 
 describe('judgeDocs — 중복·결정성·우선순위', () => {
   it('DG6: 같은 id 2건 → **둘 다** DUPLICATE_ID(정확히 2건) · 정상 문서만 visible', () => {
-    // ★ PRD A.3 「둘 다 제외」. `toHaveLength(2)` 는 정확 일치(하한이 아니다) — 하나만 빼는 구현이 red.
+    // ★ 같은 id 를 가진 문서는 둘 다 제외한다. `toHaveLength(2)` 는 정확 일치(하한이 아니다).
     const result = judge(TWIN_DOCS, ctx())
 
     expect(result.excluded).toHaveLength(2)
@@ -227,7 +227,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
   })
 
   it('DG8: 같은 relPath 2건(id 는 다르다) → **둘 다** DUPLICATE_PATH', () => {
-    // F3: 현행 `derive.mjs:51` 의 중복 path throw 는 **회귀 가드가 아예 없다**(grep 0건). 이번에 처음 문다.
+    // 중복 path 를 가진 문서는 id 가 달라도 둘 다 제외해야 한다.
     const docs = [doc('concept/충돌', fm(ID_A)), doc('concept/충돌', fm(ID_B))]
 
     const result = judge(docs, ctx())
@@ -238,7 +238,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
   })
 
   it('DG9: `type` 부재 **이면서** id 도 무효 → 사유는 우선순위 상위인 MISSING_TYPE 하나다', () => {
-    // OQ-P3-3. 사유가 임의로 갈리면 같은 vault 를 두 번 돌린 두 리포트가 달라진다.
+    // 사유가 임의로 갈리면 같은 vault 를 두 번 돌린 두 리포트가 달라진다.
     const docs = [doc('concept/이중오염', { id: BAD_ID, status: 'active', title: '이중오염' })]
 
     const result = judge(docs, ctx())
@@ -248,7 +248,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
   })
 
   it('DG10: 무효 id 문서 A + 같은 id 문자열의 문서 B → A=SCHEMA_VIOLATION · B=DUPLICATE_ID (1-pass)', () => {
-    // OQ-P3-3 **1-pass** pin: 이미 제외된 A 도 중복 계산에 포함된다. fixpoint(제외분을 빼고 재판정)면
+    // **1-pass**: 이미 제외된 A 도 중복 계산에 포함된다. fixpoint(제외분을 빼고 재판정)면
     //   B 가 살아남아 red 다 — 그리고 그 구현은 "결함 문서 덕분에 다른 문서가 통과" 하는 순서 의존이 된다.
     const docs = [doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))]
 
@@ -264,7 +264,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
   })
 
   it('DG10-역순: 같은 무효id 쌍을 역순으로 넣어도 reasonCode 매핑이 동일하다 (순서 무관)', () => {
-    // ★ P5 FIX-NOW(doc-gate.mjs:50) — DG10 제목은 "1-pass" 를 결정적이라 부르지만 정순 입력만
+    // ★ DG10 은 정순 입력의 "1-pass" 동작을
     //   확인했다. 대표(SCHEMA_VIOLATION 을 유지할 문서) 선정이 배열 **index** 에 의존하면, 같은
     //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 DUPLICATE_PATH
     //   축에서 이미 요구한 "역순 불변" 을 이 축(무효 id 공유 + DUPLICATE_ID)에도 그대로 요구한다.
@@ -282,7 +282,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
 
 describe('judgeDocs — 비용 티어', () => {
   it('DG11: runGit 주입 + id 줄의 바로 전 값이 다르다 → ID_TAMPERED', () => {
-    // `validate.mjs:315`(불변 게이트) 흡수. stub 은 **리터럴 반환값을 가진 테스트 로컬 함수**다.
+    // id 변조 검사 stub 은 **리터럴 반환값을 가진 테스트 로컬 함수**다.
     const result = judge(TAMPERED_DOCS, ctx({ runGit: tamperingRunGit() }))
 
     expect(result.excluded).toHaveLength(1)
@@ -314,7 +314,7 @@ describe('judgeDocs — 경계·정렬', () => {
 
   it('DG14: 정상 1 + 오염 전종 → excluded 가 **path 오름차순**이다 (pair · 리포트 결정성)', () => {
     // 입력 순서를 **정렬 역순에 가깝게** 넣는다 — 입력 순서를 그대로 내보내는 구현이 우연히 정렬처럼
-    //   보이는 것을 막는다(tdd §6 CX2 의 "미검증 가설" 대비).
+    //   보이는 것을 막는다(CX2).
     const docs = [
       doc('z-폴더/중복b', fm(ID_DUP)),
       doc('z-폴더/중복a', fm(ID_DUP)),

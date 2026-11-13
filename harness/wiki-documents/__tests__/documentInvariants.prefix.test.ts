@@ -12,7 +12,7 @@ import type { GitCommitRecord, RunGitText } from '#scripts/lib/git'
  */
 const SUBJECTS = { chore: 'chore: 제목', feed: 'feed: 제목', legacy: 'cwiki: 제목' }
 
-/** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
+/** sha → `git show --name-status` stdout. */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
   return (args: readonly string[]) =>
     args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
@@ -37,7 +37,7 @@ function violationShape(
 describe('컨벤션 검사의 접두사 무관성 (FS4 pair)', () => {
   it('FS4: 같은 statuses 면 접두사가 달라도 throw 여부와 진단이 같다', () => {
     // ★ FO1·FO2·FO5 와 **중복이지만 축이 다르다** — FO 는 *per-kind 규칙 소멸*이 주제이고, 여기는
-    //   *접두사 무관성*(치환 안전성)이 주제다. REFACTOR 에서 합치지 않는다(합치면 Task 5 의 안전
+    //   *접두사 무관성*(치환 안전성)이 주제다. 별도로 유지한다(합치면 치환 안전성의
     //   근거가 FO 파일에 숨는다 — §10.3-4).
     const subjects = [SUBJECTS.legacy, SUBJECTS.chore, SUBJECTS.feed]
 

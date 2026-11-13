@@ -1,12 +1,12 @@
 // @vitest-environment node
 //
-// P4 · Task 3 — 발행 아티팩트 계약: 경로·버전 (D-D) — tdd §3.3 (AR2·AR5·AR7)
+// 발행 아티팩트 계약: 경로·버전 (AR2·AR5·AR7)
 //
-// ★ v3 P4 · D27 — **AR1 은 삭제됐다**(그 함수가 사라졌다). 사유는 아래 삭제 자리의 주석에 있다.
+// ★ AR1 의 함수는 공개 표면에 없으며, 경로·버전은 아래 케이스들이 검증한다.
 //
-// RED 사유(작성 당시):
-//   · AR1·AR5 — **RED(모듈 부재)**. `scripts/lib/artifact.mjs` 가 없다(`artifactPath`·`SCHEMA_VERSION`).
-//   · AR2 — **RED(오늘 리터럴이 소비자 쪽에 있다)**. `summary.mjs:46` 이 `path.join(vaultDir, 'cache',
+// 경로 소유권과 공용 버전을 검증한다:
+//   · AR1·AR5 — 경로 헬퍼와 `SCHEMA_VERSION` 의 공개 표면을 검증한다.
+//   · AR2 — 방지하는 동작: `summary.ts` 가 `path.join(vaultDir, 'cache',
 //     'summary.json')` 으로 경로를 **직접 조립**한다 → 경로 리터럴의 거처가 생성기다.
 //   · AR7 — **pair(지금도 green)**. 3 페이로드 공용 `SCHEMA_VERSION` 을 쪼개지 못하게 하는 못이다.
 //
@@ -23,7 +23,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
 
-// 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않게 지연 import 로 붙든다(tdd §7.3).
+// 모듈 로드 실패가 파일 전체를 죽이는 collection error 가 되지 않게 지연 import 로 붙든다.
 async function loadArtifact() {
   try {
     return await import('../artifact.ts')
@@ -52,11 +52,11 @@ const CACHE_DIR = 'cache'
 /** env 무관 단일 슬롯 시절의 파일명 — 이 리터럴이 `summary.mjs` 에 남아 있으면 D-D (c) 위반이다. */
 const LEGACY_FILENAME = 'summary.json'
 
-// ★ v3 P4 · D27(tdd §4.3 · 규범 L — 삭제는 GREEN 원자) — **AR1 은 여기서 삭제됐다.**
+// ★ AR1 이 확인하던 summary 아티팩트 좌표는 생성 CLI가 소유한다.
 //   AR1 은 `artifactPath(vaultDir, env)` 의 env 분리 성질을 물었는데, 그 함수가 사라졌다: summary
 //   summary 아티팩트 좌표는 생성 CLI의 `--out`이 소유하고, wiki CLI는 파일을 직접 읽어 그 좌표를
 //   알지 못한다. 케이스를 남겨 둘 대상 자체가 없으므로 약화가 아니라 소멸이다. 살아남은 두 헬퍼(`feedsArtifactPath` ·
-//   `reportPath`)의 같은 성질은 **PL9**(`__tests__/build.p5-plumbing.test.mjs`)가 정확 형태로 물고,
+//   `reportPath`)의 같은 성질은 **PL9**(`build.artifactPaths.test.ts`)가 정확 형태로 물고,
 //   `cache/summary.<env>.json` 이라는 슬롯 형태는 PL9 의 비충돌 단언과 README `contract:artifacts`
 //   표(`PT1`)가 함께 진다.
 
@@ -64,7 +64,7 @@ describe('artifact 모듈 표면 — 경로·버전만 남는다 (AR5 · 🟩fli
   it('AR5: 살아남은 경로 헬퍼 2종과 `SCHEMA_VERSION` 을 내보내고 제거된 심볼은 없다', () => {
     const module = artifact()
     const removed = ['ARTIFACT_', 'PRO', 'DUCER'].join('')
-    // ★ v3 P4 · D27 — `artifactPath` 는 **표면에서 사라졌다**. 긍정형 열거를 살아남은 것으로
+    // ★ `artifactPath` 는 **표면에 없다**. 긍정형 열거를 제공되는 export 로
     //   재조준하고, 사라진 것은 아래 부재 축이 문다(둘이 함께 있어야 「전부 지워도 통과」가 막힌다).
     const gone = ['artifact', 'Path'].join('')
 
@@ -76,7 +76,7 @@ describe('artifact 모듈 표면 — 경로·버전만 남는다 (AR5 · 🟩fli
   })
 })
 
-describe('경로 소유권 트립와이어 (AR2 · 🔴RED 리터럴이 생성기에 있다)', () => {
+describe('경로 소유권 트립와이어 (AR2)', () => {
   it('AR2: `summary.ts` 는 경로 리터럴을 재기입하지 않고 `artifact.ts` 가 소유한다', () => {
     // ★ D-D (c). 경로 리터럴이 **두 곳**(생성기·소비자, 나아가 두 리포)에 생기면 파일명이 바뀔 때
     //   한쪽만 따라가고, 소비자는 옛 경로를 "부재" 로 읽어 매 요청 18초 재생성을 돈다.
@@ -86,8 +86,8 @@ describe('경로 소유권 트립와이어 (AR2 · 🔴RED 리터럴이 생성�
     expect(countLiteral(summarySource, CACHE_DIR)).toBe(0)
     expect(countLiteral(summarySource, LEGACY_FILENAME)).toBe(0)
 
-    // 앵커(규범 B): 소유자 쪽에는 디렉토리 리터럴이 **있다** — "아무 데도 없어서" 통과하는 것을 배제.
-    //   ★ v3 P4 · D27: 예전 주석은 `artifactPath` 의 반환을 증거로 들었으나 그 함수는 사라졌다.
+    // 앵커: 소유자 쪽에는 디렉토리 리터럴이 **있다** — "아무 데도 없어서" 통과하는 것을 배제.
+    //   경로 헬퍼의 반환값뿐 아니라 소유자 소스의 리터럴도 확인한다.
     //   지금 그 리터럴을 소유하는 것은 살아남은 `feedsArtifactPath`·`reportPath` 이고, 파일명이 env
     //   로 조립된다는 성질은 **PL9** 가 정확 형태로 문다.
     expect(countLiteral(readFileSync(ARTIFACT_SOURCE, 'utf8'), CACHE_DIR)).toBeGreaterThan(0)
@@ -96,7 +96,7 @@ describe('경로 소유권 트립와이어 (AR2 · 🔴RED 리터럴이 생성�
 
 describe('SCHEMA_VERSION — 3 페이로드 공용 (AR7 · 🟢pair)', () => {
   it('AR7: `buildSummary`·`buildFeeds`·`buildBody` 의 schemaVersion 이 **서로 같다**', () => {
-    // ★ 페이로드별 분리 금지 pin(P2 확정). 쪼개면 소비자 `sameGeneration`(`src/api/news.ts:118`)이
+    // ★ 페이로드별 버전 분리 금지. 쪼개면 소비자 `src/api/news.ts` 의 `sameGeneration` 이
     //   영원히 false 가 되고 `WikiDataProvider` 부팅 게이트가 통째로 막힌다 — 화면이 죽는데 테스트는
     //   전부 green 인 상태가 만들어진다. 값 자체(1→2)는 AR6 이 문다.
     const summary = buildSummary({

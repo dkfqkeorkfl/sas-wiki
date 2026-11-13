@@ -10,7 +10,7 @@ import type { GitCommitRecord, RunGitText } from '#scripts/lib/git'
 
 const WIKI_PREFIX = 'wiki/'
 
-/** sha → `git show --name-status` stdout(그 외 조회는 ''). 기존 `invariants.test.mjs:244` 패턴 재사용. */
+/** sha → `git show --name-status` stdout(그 외 조회는 ''). */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
   return (args: readonly string[]) =>
     args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
@@ -55,7 +55,7 @@ describe('checkCommitConventions — 접두사는 더 이상 규칙이 아니다
 
 describe('1파일 규칙이 사라져도 진짜 위험은 계속 잡힌다', () => {
   it('FO3: 한 커밋이 만든 두 문서가 **같은 id** 면 build 가 죽는다(빌드 전체 게이트)', () => {
-    // ★ 이 짝이 없으면 §4-⑩(P1 무수정 pin 해제)이 **보호 순감소**가 된다. `cwiki` 1파일 규칙이
+    // ★ 커밋당 파일 수 제한과 별개로 id 중복은 막아야 한다. `cwiki` 1파일 규칙이
     //   막던 유일한 실질 위험은 "한 커밋 2문서" 그 자체가 아니라 **id 중복**이다 — 중복이면 참조가
     //   비는 게 아니라 **틀린 문서**를 가리킨다.
     // 실측: 이 vault 는 `derive` 의 중복-id 게이트가 먼저 끊는다(불변식 8 은 그 뒤의 최후 방어선).
@@ -105,7 +105,7 @@ describe('checkCommitConventions — A+D 가드는 접두사 무관 전 커밋�
   })
 
   it('FO8: 위반 메시지가 존재하지 않는 컨벤션을 안내하지 않는다 )', () => {
-    // 현행 `invariants.mjs:262` 는 "이동만 담은 uwiki 커밋과 … 분리하라" 를 출력한다. P2 이후 그런
+    // 위반 메시지는 현재 유효한 절차만 안내해야 한다. "이동만 담은 uwiki 커밋과 … 분리하라" 는
     //   컨벤션은 없다 — 없는 절차를 안내하는 진단은 사용자를 막다른 길로 보낸다.
     const commits = [{ hash: 'c0ffee00fo08', subject: 'feed: 이동하며 재작성' }]
     const runGit = stubGitStatuses({
@@ -114,7 +114,7 @@ describe('checkCommitConventions — A+D 가드는 접두사 무관 전 커밋�
 
     const message = violationMessage(commits, runGit)
 
-    // 앵커 먼저(규범 B): 메시지가 비어 있지 않고 분리 안내를 실제로 담는다.
+    // 앵커 먼저: 메시지가 비어 있지 않고 분리 안내를 실제로 담는다.
     expect(message).not.toBeNull()
     expect(message).toMatch(/분리/)
     // 그 다음에 레거시 토큰 부재를 단언한다.

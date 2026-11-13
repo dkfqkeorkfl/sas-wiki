@@ -1,14 +1,14 @@
-// P3 — 오염 문서 시딩 원자 (POLLUTED-BASE 외 4종). **`expect` 를 두지 않는다**(tdd §2.3 규범 D).
+// 오염 문서 시딩 원자 (POLLUTED-BASE 외 4종). **`expect` 를 두지 않는다**.
 //
 // DAMP 경계: 이 파일은 **시딩 사실만** 만든다. "무엇이 틀렸고 그래서 어떻게 되어야 하는가" 는
 //   각 스펙 본문에서 단언한다 — 헬퍼가 판정하면 스펙만 읽고는 무엇을 무는지 알 수 없다.
 //   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
 //
-// 자기참조 공허성 금지(tdd §2.3 규범 A): 아래 id·경로·태그·사유 문자열은 **전부 리터럴**이다.
+// 자기참조 공허성 금지: 아래 id·경로·태그·사유 문자열은 **전부 리터럴**이다.
 //   `WIKI_PREFIX`·`REASON_CODES`·`IMPORTANCE` 를 import 해 입력을 만들지 않는다. 드리프트 감지는
 //   트립와이어 스펙(PG9 · PL3)이 담당한다.
 //
-// 왜 5파일이 이 헬퍼를 공유하는가(tdd §10.3-5): POLLUTED-BASE 가 `build.doc-exclusion` ·
+// 왜 5파일이 이 헬퍼를 공유하는가: POLLUTED-BASE 가 `build.doc-exclusion` ·
 //   `serving.exclusion` · `summary.generator` · `summary.cli-exit` · `validate.exclusion` 에서
 //   반복된다. 시딩은 기계이고 단언은 의미다 — 기계만 뽑는다(DRY), 의미는 각 스펙에 남긴다(DAMP).
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -113,7 +113,7 @@ export function writeTaggedDoc(
   )
 }
 
-/** 오염 ①: `type` 키가 아예 없다(현행 `parse-vault.mjs:70` 이 throw 하는 그 상태). */
+/** 오염 ①: `type` 키가 아예 없다. */
 export function writeMissingTypeDoc(root: string, rel: string, id: string): string {
   return writeRawDoc(root, rel, [
     `title: ${String(rel.split('/').at(-1))}`,
@@ -177,14 +177,14 @@ export function seedCleanVault(): CleanVault {
 }
 
 /**
- * **POLLUTED-BASE** — tdd §3.2 의 공통 픽스처.
+ * **POLLUTED-BASE** — 오염 문서 제외 검사의 공통 픽스처.
  *
  * ```text
  * wiki/company/정상.md       id=ID_A    tags:[반도체]  → 대조군(반드시 살아남는다)
  * wiki/concept/쌍둥이-A.md   id=ID_DUP  tags:[메모리]  ┐ 같은 id 를 가진 2건 —
- * wiki/concept/쌍둥이-B.md   id=ID_DUP  tags:[메모리]  ┘ PRD A.3 「둘 다 제외」
- * feed: 정상 소식   (T1) → 정상 수정
- * feed: 쌍둥이 소식 (T2) → 쌍둥이-A 수정   ← 제외 문서를 가리키는 피드(생존해야 한다 · docs [])
+ * wiki/concept/쌍둥이-B.md   id=ID_DUP  tags:[메모리]  ┘ 「둘 다 제외」
+ * feed: 정상 소식 → 정상 수정
+ * feed: 쌍둥이 소식 → 쌍둥이-A 수정   ← 제외 문서를 가리키는 피드(생존해야 한다 · docs [])
  * ```
  *
  * 세 문서 모두 **draft 가 아니다**(`dev/` 밖 · `draft` 플래그 없음) → dev·prod 양쪽에서 가시 후보다.
@@ -245,7 +245,7 @@ export function seedConventionViolationVault(): ConventionViolationVault {
     'concept/이전',
     ['title: 이전', 'type: concept', 'status: active', `id: "${ID_B}"`],
     // ★ 아래 두 문서의 본문을 **거의 겹치지 않게** 쓴다. `getCommitDocStatuses` 는 `--find-renames`
-    //   를 못박으므로(`git.mjs:240`) 내용이 비슷하면 git 이 A+D 를 **R(rename) 한 건**으로 접어
+    //   를 못박으므로 내용이 비슷하면 git 이 A+D 를 **R(rename) 한 건**으로 접어
     //   버리고, 그러면 이 픽스처가 겨냥한 컨벤션 위반이 발생하지 않는다(실측으로 확인했다).
     '## 정의\n\n노광 장비 도입 일정과 웨이퍼 투입량 계획을 정리한 문서다.\n\n## 로드맵\n\n이머전 노광에서 EUV 로 전환하는 시점을 분기별로 적는다.\n',
   )

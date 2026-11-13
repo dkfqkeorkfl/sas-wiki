@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 예제 vault 를 **결정적으로** 시딩한다 (plan Task 1 / tdd §4.1).
+// 예제 vault 를 **결정적으로** 시딩한다.
 //
 // 이 스크립트가 만드는 히스토리는 되돌릴 수 없다 —
 //   문서 id = frontmatter 저작 UUIDv7(불변), 피드 1건 = 커밋 1건(피드 id = 커밋 해시 12자).
@@ -67,7 +67,7 @@ const BASE_BRANCH = 'main'
  */
 const SEED_BRANCH_RE = /^test(?:-[\w.-]+)?$/
 
-// ── 결정성 6필드 (git t/test-lib.sh 의 test_tick 관례 · build.smoke.test.mjs:28-57 미러) ──
+// ── 결정성 6필드 (git t/test-lib.sh 의 test_tick 관례) ──
 // 하나라도 빠지면 SHA 가 환경마다 달라진다 = 피드 id 가 흔들린다(문서 id 는 frontmatter 저작
 // UUIDv7 이라 SHA 와 무관하게 불변이다 — 흔들리는 것은 피드 id = 커밋 해시다. 아래 :5 참조).
 const BOT_EMAIL = 'bot@sas.wiki'
@@ -75,7 +75,7 @@ const BOT_NAME = 'SAS Wiki Bot'
 const FIRST_TICK = 1_136_239_445
 const TICK_STEP = 60
 
-/** vault 문서 루트(리포 상대). 파일명이 곧 슬러그다 — 슬러그화가 없다(`parse.mjs:99-107`). */
+/** vault 문서 루트(리포 상대). 파일명이 곧 슬러그다 — 슬러그화가 없다. */
 const WIKI_DIR = 'wiki'
 
 const DOC_HBM = 'concept/HBM'
@@ -88,7 +88,7 @@ const DOC_SCRAP = 'concept/폐기예정-메모'
 const DOC_TSMC = 'company/TSMC'
 
 // ── 문서 7종 (frontmatter 계약: schema/wiki-doc.schema.json) ────────────────────
-// GOTCHA(파서가 진짜 YAML 이 아니다 — `parse.mjs:4-65`):
+// GOTCHA(파서가 진짜 YAML 이 아니다 — `parse.ts` 의 `parseFrontmatterYaml`):
 //   · 최상위 키는 들여쓰기 0, 중첩 맵은 1단계까지 · `meta:` 하위는 **정확히 2칸**.
 //   · 숫자로만 이뤄진 값(`005930`)은 따옴표 없이 쓰면 **number 로 파싱**된다 → 스키마의 string 위반.
 //   · `created`/`updated` 를 쓰면 build 가 throw 한다(git 이 채운다). `id` 는 frontmatter 에 저작한
@@ -237,7 +237,7 @@ TSMC 는 세계 최대 파운드리 기업이다.
 }
 
 // ── 히스토리 17커밋 (순서 고정 — 시나리오가 순서에 의존한다) ─────────────────────
-// GOTCHA(trailer — `feed.mjs:26-55`): 본문과 **빈 줄 1개**로 분리된 **마지막 블록**의
+// GOTCHA(trailer — `feed.ts` 의 `extractTrailers`): 본문과 **빈 줄 1개**로 분리된 **마지막 블록**의
 //   **모든 줄**이 `Key: value` 여야 trailer 로 인정된다. 한 줄만 어겨도 블록 전체가 본문으로 흡수된다
 //   (= Keywords·Importance 가 조용히 사라진다).
 // GOTCHA(cwiki): 신규 파일이 **정확히 1개**여야 한다 — 빌드의 커밋 컨벤션 가드가 강제한다(생성 원자성·
@@ -343,7 +343,7 @@ const STEPS: readonly SeedStep[] = [
   },
 
   // 12 · uwiki — **rename**(git mv 단독 커밋). #11 의 diff 경로를 현재 문서 id 로 매핑해야 한다.
-  //   실패하면 앵커가 조용히 사라진다(`feed.mjs:108-109` 가 매칭 실패를 조용히 버린다).
+  //   실패하면 앵커가 조용히 사라진다(`feed.ts` 의 피드 매칭 실패는 조용히 버려진다).
   {
     apply: (repo) => {
       moveDoc(repo, DOC_HBM, DOC_HBM_MOVED)
@@ -682,7 +682,7 @@ function editDoc(repoDir: string, relDoc: string, from: string, to: string) {
 /**
  * git 실행기.
  *
- * `core.quotepath=false` — 한글 경로(`wiki/company/삼성전자.md`)를 octal escape 없이 다룬다(`lib/git.mjs:45` 선례).
+ * `core.quotepath=false` — 한글 경로(`wiki/company/삼성전자.md`)를 octal escape 없이 다룬다.
  *
  * `core.autocrlf` 는 **덮어쓰지 않는다.** 파일을 항상 LF 로 쓰므로(`os.EOL` 금지) add 필터가
  * `true`든 `false`든 blob 은 LF 로 동일하다 = SHA 결정성 유지. 반대로 여기서 `false` 를 강제하면
@@ -737,7 +737,7 @@ function refExists(repoDir: string, ref: string) {
   return tryGit(repoDir, ['rev-parse', '--verify', '--quiet', ref]) !== ''
 }
 
-/** `git rm` 단독 커밋 — 삭제된 문서를 가리키던 피드는 P2 가 prune 한다. */
+/** `git rm` 단독 커밋 — 삭제된 문서를 가리키던 피드는 prune 된다. */
 function removeDoc(repoDir: string, relDoc: string) {
   git(repoDir, ['rm', '-q', posixDocPath(relDoc)])
 }
@@ -762,7 +762,7 @@ function usage() {
   return 'node scripts/test-utils/seedExampleVault.ts --repo <path> [--branch test]'
 }
 
-// 엔트리가드(`build.mjs:268` 선례) — import 시에는 실행되지 않는다.
+// 엔트리가드 — import 시에는 실행되지 않는다.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     main(process.argv.slice(2))

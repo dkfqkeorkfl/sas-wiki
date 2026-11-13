@@ -1,4 +1,4 @@
-// 실 git tmp vault 시딩 프리미티브 — frontmatter UUIDv7 doc-id 무결성 RED 공용 (P1 Task 2·3·4).
+// 실 git tmp vault 시딩 프리미티브 — frontmatter UUIDv7 doc-id 무결성 검사 공용.
 //
 // DAMP 경계: 이 파일은 **정상 시딩 원자만** 제공한다(`expect` 없음). 결함(id 부재·사후 변조·중복)은
 //   각 스펙 본문에서 **딱 한 곳만** 주입한다 → 무엇이 틀렸는지가 스펙에 보인다.
@@ -54,7 +54,7 @@ export interface ReadDocOptions {
 const NAME = 'SAS Wiki Bot'
 const EMAIL = 'bot@sas.wiki'
 
-/** `type: company` 의 스키마 필수 `meta` 최소값. 리터럴이다 — 프로덕션 스키마에서 유도하지 않는다(규범 A). */
+/** `type: company` 의 스키마 필수 `meta` 최소값. 리터럴이다 — 프로덕션 스키마에서 유도하지 않는다. */
 const DEFAULT_COMPANY_META = { exchange: 'KRX', sector: '테스트', ticker: '000000' }
 // 모듈 전역 — 이 인스턴스 안의 **호출 순서**가 이후 만들어지는 모든 vault 의 날짜·SHA 에 영향을
 //   준다(파일 머리 "이 결정성의 실제 범위" 참조). vault 마다 리셋하지 않는다: 리셋하면 내용이 같은
@@ -102,7 +102,7 @@ export function commit(cwd: string, message: string): string {
 /**
  * `feed:` 커밋 원자 — subject + `Keywords`/`Importance` trailer + **author-date 통제**.
  *
- * feeds 바운디드 워크(P5 git-walk) RED 시딩용이다. 기존 `commit` 은 generic subject 만 지원하고
+ * feeds 바운디드 워크 시딩용이다. 기존 `commit` 은 generic subject 만 지원하고
  * author-date 를 통제하지 못해(tick +60 자동) 워크순서=author-date 로 강제된다 — 그러면 "git
  * 워크순서 ≠ author-date → JS 재정렬 권위"(GW3) 를 시딩으로 재현할 수 없다. 이 원자는:
  *   · subject → `feed: <subject>` (feed.mjs FEED_SUBJECT_RE 매칭)
@@ -181,14 +181,14 @@ export function cleanup(...dirs: readonly (string | null | undefined | false)[])
 /**
  * `<wikiRoot>/<rel>.md` 를 쓴다.
  *
- * `id` 를 주면 frontmatter 에 `id: "<id>"`(따옴표 스칼라 — parse.mjs:199 분기)로 넣는다.
+ * `id` 를 주면 frontmatter 에 `id: "<id>"`(따옴표 스칼라)로 넣는다.
  * `id` 를 생략하면 id 줄이 없는 문서(id 등록 전 문서)가 된다. type/status/body 는 기본 유효.
  *
  * `wikiRoot` 는 **리터럴 기본값**이다 — `parse-vault.mjs` 의 `WIKI_PREFIX` 를 import 하지 않는다
- * (자기참조 공허성 금지 · tdd §2.3 규범 A). 드리프트 감지는 트립와이어 스펙
+ * (자기참조 공허성 금지). 드리프트 감지는 트립와이어 스펙
  * `scripts/lib/__tests__/git.doc-predicates.test.mjs` 의 PR5 가 담당한다.
  *
- * **GREEN 단계 기본값은 현행 루트(`'wiki'`)** 다.
+ * **기본값은 현행 루트(`'wiki'`)** 다.
  * 루트 이관을 다루는 신규 스펙은 새 루트든 옛 루트든 `wikiRoot` 를 항상 명시한다.
  */
 export function writeDoc(

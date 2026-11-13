@@ -1,17 +1,17 @@
-// README 앵커 정합(AC) 프리미티브 — GitHub 슬러그 **근사** + 마크다운 구조 추출. tdd §7.2 · OQ-P6-2 = b.
+// README 앵커 정합(AC) 프리미티브 — GitHub 슬러그 **근사** + 마크다운 구조 추출.
 //
-// ★ **판정하지 않는다**(규범 D). `expect` 가 없다 — 사실만 캔다.
+// ★ **판정하지 않는다**. `expect` 가 없다 — 사실만 캔다.
 //
-// ★★ **프로덕션 `slugifyHeading`(`scripts/lib/parse.mjs:67`)을 import 하지 않는다.**
+// ★★ **프로덕션 `slugifyHeading`(`scripts/lib/parse.ts`)을 import 하지 않는다.**
 //   그것은 위키링크 앵커용이고 `-+ → -` 축약이 있어 GitHub 과 갈린다. 실측(N6): 36 heading 중
 //   **8개**에서 결과가 다르고, 현 README 에 **실재하는 링크 `#dev--prod`(2건)를 MISS 로 오판**한다.
 //   "이미 리포에 슬러거가 있는데 왜 또 만드나" 는 가장 자연스럽고 가장 틀린 선택이다 — 그 함정을
 //   **AC3 이 계약으로 못박는다**(여기 주석이 아니라 실행되는 단언이 재발을 막는다).
 //
-// 왜 `github-slugger` 를 안 쓰나(OQ-P6-2 = b): 의존성에 없고(전이 포함 확인) 이 리포는 의존성 추가에
+// 왜 `github-slugger` 를 안 쓰나: 의존성에 없고(전이 포함 확인) 이 리포는 의존성 추가에
 //   보수적이다(리소스 리포 · 9p 공유 `node_modules` 재설치 위험). 대신 방어를 셋으로 나눈다 —
 //   **AC2**(리터럴 코퍼스) · **AC6**(heading 구두점 allowlist — 새 문자가 들어오면 red) ·
-//   **P4 H6-1**(GitHub 실렌더 육안). 실패 방향이 안전하다: 근사가 갈리면 **false red** 가 나지
+//   **H6-1**(GitHub 실렌더 육안). 실패 방향이 안전하다: 근사가 갈리면 **false red** 가 나지
 //   조용히 통과하지 않는다.
 import fs from 'node:fs'
 
@@ -25,7 +25,7 @@ import fs from 'node:fs'
  *
  * ★ 3번이 프로덕션 슬러거와 갈리는 지점이다. 축약하면 `#dev--prod` 를 못 찾는다.
  * ★ `→`(U+2192)의 GitHub 처리는 **우리가 검증하지 못했다**(현재 링크 대상이 아니다) — AC2 코퍼스에서
- *   `TODO: 사용자 확인`(P4 H6-1 소유)으로 두고 기대값을 단언하지 않는다.
+ *   `TODO: 사용자 확인`(H6-1 소유)으로 두고 기대값을 단언하지 않는다.
  */
 export function githubSlug(text: unknown): string {
   return String(text)
@@ -55,7 +55,7 @@ function matchFenceMarker(line: string) {
 
 /**
  * 코드펜스 안 여부를 줄 단위로 계산한다 — S1(fence 종류·길이)·S2(fence 안 링크 제외)·S3(fence 안
- * 마커 제외)이 **같은 규칙을 공유**한다(REFACTOR: 파일 안 로컬 통합 — 새 헬퍼 파일 추출 금지).
+ * 마커 제외)이 **같은 규칙을 공유**한다(파일 안 로컬 통합 — 새 헬퍼 파일 추출 금지).
  *
  * @returns `lines` 와 같은 길이 — i번째 줄이 펜스 **안**(여는/닫는 줄 포함)이면 true
  */
@@ -100,7 +100,7 @@ function matchAtxHeading(line: string) {
 /**
  * ATX heading 텍스트 — **코드펜스 안은 제외**(AC5).
  *
- * 앵커가 실재한다: `README.md:189` 에 bash 주석 `# 1페이지 → items: …` 가 **실제로 있다**.
+ * 앵커가 실재한다: `README.md` 에 bash 주석 `# 1페이지 → items: …` 가 **실제로 있다**.
  * 펜스를 안 보면 그것이 heading 으로 세어져 slug 집합이 오염되고, AC1 이 조용히 넓어진다.
  */
 export function extractHeadings(markdown: string): string[] {

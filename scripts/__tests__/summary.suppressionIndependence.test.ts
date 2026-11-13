@@ -1,28 +1,28 @@
 // @vitest-environment node
 //
-// P5 · Task 8 — 억제 분리의 **종단 계약** (D-H) — tdd §3.8 (SU6~SU8)
+// 억제 분리의 **종단 계약** (SU6~SU8)
 //
-// 단위 축은 SU1~SU4 가 물었으나 **v3 P1 이 그 함수와 전용 테스트를 통째로 없앤다**
+// 단위 축 SU1~SU4 의 함수와 전용 테스트는 존재하지 않는다
 //   (§4.3 ⑤ · 승계처 없는 의도된 손실 — §4.2). 소비자 캐시 축은 **CS4~CS6** 이 문다.
-//   여기서는 **CLI 프로세스**만 관측한다(tdd §7.5) — exit code ·
+//   여기서는 **CLI 프로세스**만 관측한다 — exit code ·
 //   stdout 판정 JSON · 발행된 파일의 **바이트**.
 //
 // 무엇을 얻는가: 억제 한 줄 편집이 summary 산출물 바이트를 바꾸지 않는다는 계약이 명시된다.
 //   D12 의 _"저장만으로 즉시 반영되는 싼 연산"_ 이 복원된다.
 // 무엇을 잃는가(D-H 가 **명시적으로 수용**): 생성기 조회 경로가 malformed 억제 목록을 조기 검출하던
 //   층이 사라진다. **SU8 이 그 경계를 계약으로
-//   못박는다** — 없으면 다음 사람이 회귀로 읽고 되돌린다(OQ-P5-6 = 무변경).
+//   못박는다** — 없으면 다음 사람이 회귀로 읽고 되돌린다.
 //
-// RED 사유:
-//   · SU6 — **RED**. 오늘 억제 입력이 summary 바이트를 바꾼다.
-//   · SU7 — **RED**. feeds 아티팩트가 발행되지 않는다.
-//   · SU8 — **RED(flip)**. 오늘 malformed 억제 vault 에서 생성기 조회 경로가 exit 1 이다.
+// 막아야 할 결합:
+//   · SU6 — 억제 입력이 summary 바이트를 바꾸면 안 된다.
+//   · SU7 — feeds 아티팩트는 명시한 억제 입력을 반영해야 한다.
+//   · SU8 — malformed 억제 입력이 summary 생성을 실패시키면 안 된다.
 //
-// ★ 단언 강도(tdd §12 ⑥ · plan Task 8 VALIDATE): 선택적 필드 제외가 아니라 **완전 바이트
+// ★ 단언 강도: 선택적 필드 제외가 아니라 **완전 바이트
 //   동일**이다. D-B 로 `generatedAt` 까지 억제 무관이 되므로 그것이 성립하고, 약한 형태로 두면
 //   **D-B 가 되돌려져도 green** 이다.
 //
-// 규범 A·B·F: 억제 엔트리는 리터럴이고 tmp git vault 에서만 만든다. "안 변한다" 앞에는 **문서를
+// 억제 엔트리는 리터럴이고 tmp git vault 에서만 만든다. "안 변한다" 앞에는 **문서를
 //   바꾸면 변한다** 앵커를 둔다.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -129,7 +129,7 @@ function readOrNull(file: string) {
   }
 }
 
-describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바이트가 다르다)', () => {
+describe('summary 산출물은 억제와 무관하다 (SU6)', () => {
   it(
     'SU6: `ignore=[]` 와 `ignore=[전량]` 의 summary 아티팩트가 **완전 바이트 동일** — CLI 프로세스 관측',
     { timeout: 300_000 },
@@ -184,7 +184,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// v3 P2 · Task 7 — **SU7 축 교체(flip)** (§4.3). 삭제가 아니라 **극성 반전**이다.
+// **SU7 — feeds 아티팩트는 억제를 반영한다.**
 //
 // 옛 축(SU7): _"두 실행의 feeds 아티팩트가 **바이트 동일**"_ — FA11(억제 **전** 전량)의 논리적
 //   귀결이었다. **D20 이 그 전제를 뒤집는다**: `feeds.mjs --ignore <경로>` 가 억제의 유일한 배선이 되고
@@ -195,10 +195,10 @@ describe('summary 산출물은 억제와 무관하다 (SU6 · 🔴RED 오늘 바
 //
 // ★ Arrange 를 `independence`(모듈 API `runFeedsGenerator` 경유)에서 **CLI** 로 옮긴 이유: D20 이후
 //   억제는 **명시 인자**로만 걸린다(IW6 — 암묵 `loadIgnoreFeeds` 소멸). 인자를 넘기지 않는 경로로
-//   관측하면 GREEN 이 옳게 착륙해도 두 실행이 계속 바이트 동일이라 **이 케이스가 영원히 red** 가 된다.
+//   관측하면 억제가 옳게 구현돼도 두 실행이 계속 바이트 동일이라 **이 케이스가 영원히 실패**한다.
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7 축 교체 · 🔴RED(flip) `--ignore` 미구현)', () => {
+describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7)', () => {
   it('IW2: 억제 유/무 두 실행의 feeds 아티팩트가 **바이트 다르다**', { timeout: 300_000 }, () => {
     const { feedId, vault } = seedVault()
     // ★ 억제되지 **않는** 피드를 하나 더 둔다. `seedVault()` 의 피드는 1건뿐이라 그것을 억제하면
@@ -251,7 +251,7 @@ function publishFeeds(vault: string, ignorePath?: string) {
   return runGeneratorOnce({ args, script: 'feeds.ts', vault })
 }
 
-describe('수용한 손실을 계약으로 (SU8 · 🔴RED flip · OQ-P5-6 무변경)', () => {
+describe('수용한 손실을 계약으로 (SU8)', () => {
   it(
     'SU8: malformed 억제 vault 에서 생성기는 exit 0 · 명시적 `feeds --ignore` 는 exit≠0',
     { timeout: 300_000 },
@@ -271,7 +271,7 @@ describe('수용한 손실을 계약으로 (SU8 · 🔴RED flip · OQ-P5-6 무�
       // 앵커: 정상 억제 vault 에서는 셋 다 exit 0 이다(전부 죽는 환경이 아니다).
       const cleanStatus = await buildStatus(clean.vault)
       expect(cleanStatus.exitCode).toBe(0)
-      // ★ v3 P2(§4.5-③ · D15·D20) — `--count` 는 CLI 필수이고 억제는 **명시 인자**로만 걸린다.
+      // ★ `--count` 는 CLI 필수이고 억제는 **명시 인자**로만 걸린다.
       //   둘 다 안 주면 이 arm 의 exit≠0 사유가 「인자가 모자라다」로 바뀌어 케이스가 공허해진다.
       const cleanFeeds = runGeneratorOnce({
         args: ['--env', 'dev', '--count', '5', '--ignore', path.join(clean.vault, IGNORE_FILE)],

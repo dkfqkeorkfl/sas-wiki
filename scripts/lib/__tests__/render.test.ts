@@ -2,11 +2,11 @@
 //
 // scripts/lib/render.mjs (md→HTML 렌더러) — 계약 불변(포팅 회귀 고정)
 //
-// 삭제(기능 소멸 — P2): `escapeForEmbed` 3건.
-//   `prototype.html` 산출이 사라지면서(`build.mjs:248-266` writeBundle 제거) 임베드 이스케이프의
+// `escapeForEmbed` 는 테스트 대상이 아니다.
+//   `prototype.html` 을 생성하는 writeBundle 이 없어 임베드 이스케이프의
 //   **소비처가 0이 된다** → 함수 자체가 죽는다. 죽은 코드 + 죽은 테스트를 남기지 않는다.
-//   "안 통과해서" 지우는 것이 아니라 **기능 제거에 수반된 삭제**다(tdd §3).
-//   GREEN 이 `render.mjs` 에서 `escapeForEmbed` 를 제거해야 knip 이 green 이 된다.
+//   함수와 테스트는 소비처가 있는 기능을 검증한다.
+//   `render.ts` 의 검증 대상은 `renderMarkdownToHtml` 이다.
 import { describe, expect, it } from 'vitest'
 
 import { renderMarkdownToHtml } from '../render.ts'

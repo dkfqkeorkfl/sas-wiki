@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// P3 · Task 9 — `buildFeedItems` 제거로 사라지는 단위 커버리지 중 **대응물이 없던 3건**을 실 git
+// 참조 해석의 **3가지 데이터 유실 경계**를 실 git
 //   vault 로 옮긴 것. 나머지(FeedItem 7키·다중 docs·정렬·삭제 생존·off-convention 무경고)는 이미
 //   GW1~GW18 · RR1~RR6 · MG1~MG3 · BE1~BE3 · PS1~PS5 · IM4 가 덮으므로 여기 다시 쓰지 않는다.
 //
@@ -10,7 +10,7 @@
 //   RX3 unresolved    : 형태가 `{path, sha}` 에서 어긋나면 진단이 `undefined undefined` 가 되고,
 //                       `.mjs` 라 타입체커가 못 잡는다. 유일한 게이트 소비자는 `checkFeedResolution` 이다
 //
-// 규범 A(자기참조 공허성 금지): 경로·id·사유는 전부 **리터럴**이다. 프로덕션 상수(`WIKI_PREFIX` 등)를
+// 자기참조 공허성 금지: 경로·id·사유는 전부 **리터럴**이다. 프로덕션 상수(`WIKI_PREFIX` 등)를
 //   import 해 입력이나 기대값을 만들지 않는다.
 import { describe, expect, it } from 'vitest'
 

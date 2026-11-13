@@ -32,7 +32,7 @@ export type ArtifactReadResult = FreshArtifact | StaleArtifact
  * `target` 이 `boundary` **안쪽**(자기 자신 포함)인지 확인한다 — 아니면 throw.
  *
  * 문자열 `startsWith` 만 쓰면 `…/cache-evil` 이 `…/cache` 를 통과한다(접두어 일치는 형제 디렉터리를
- * 못 가린다) — `path.sep` 를 경계에 덧붙여야 진짜 하위 경로만 통과한다. P5 FIX-NOW `artifact.mjs:33`
+ * 못 가린다) — `path.sep` 를 경계에 덧붙여야 진짜 하위 경로만 통과한다.
  * — `env`/`ext` 가 `feeds.${env}.json` 처럼 **한 세그먼트 문자열에 보간**되므로, `../../etc/passwd`
  * 같은 값을 주면 `path.join` 의 정규화가 실제로 `cache/`·`logs/` 밖으로 나간다(재현됨). triage 는
  * "현재 호출자는 안전/없음" 을 명시했으므로 결함을 반증하는 red 관측은 요구되지 않는다(G) — 그러나
@@ -52,12 +52,12 @@ function assertWithinBoundary(target: string, boundary: string, label: string, v
   }
 }
 
-// ★ v3 P4 · D27 — `artifactPath(vaultDir, env)` 는 **여기서 사라졌다**. summary 아티팩트 경로를
-//   파생하던 유일한 프로덕션 호출자는 `wiki.mjs:39`·`:44` 였고, 그 자리는 이제 **호출자가 명시하는
+// ★ summary 아티팩트 경로를 파생하는 함수를 두지 않는다. summary 아티팩트 경로를
+//   정하는 것은 파생 함수가 아니라 **호출자가 명시하는
 //   `--summary` 인자**가 소유한다(나머지 3 CLI 가 전부 `--out` 인 것과 같은 형태). 발행 측은 인자로
 //   받은 경로에 쓰므로(`package.json` 의 `--out cache/summary.<env>.json`) 파생 함수가 남을 자리가 없다.
 //   ★ `cache/summary.<env>.json` 이라는 **형태 자체**는 계약으로 남아 있다 — 그 고정은 PL9
-//   (`build.p5-plumbing.test.mjs`)와 README `contract:artifacts` 표가 진다.
+//   경로 검증 테스트와 README `contract:artifacts` 표가 진다.
 /**
  * 내부 feeds 아티팩트의 경로 — **summary 와 다른 파일**이다(D-C). 같은 파일에 쓰면 두 발행물이
  * 서로를 덮어쓴다. `cache/` 하위라는 자리는 같다 — 원자 쓰기 규율

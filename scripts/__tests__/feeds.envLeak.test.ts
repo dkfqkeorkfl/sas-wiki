@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// P2 · (전역) prod 누출 가드 + 레거시 토큰 가드 — tdd §3.11(LK1·LK2) · §3.10(LG1)
+// (전역) prod 누출 가드 + 레거시 토큰 가드 (LK1·LK2·LG1)
 //
-// **hidden — spec gaming 방지.** 이 파일은 GREEN 담당에게 노출하지 않고 **GREEN 자기신고 이후 메인
+// **hidden — spec gaming 방지.** 독립된 검증을 위해 별도
 //   세션이 실행**한다(§3.0). 리포에 이미 `*.verify.test.mjs` = "가드의 가드" 관례가 있다
 //   (`feeds.verify` · `fail-closed.verify` · `immutability.verify`). 다른 케이스를 전부 통과시키면서도
 //   D9 오독으로 prod 를 열어버리는 구현을 여기서 잡는다.
@@ -11,14 +11,14 @@
 //   둘 다 필요하다 — 규칙이 맞아도 예제가 새면 상용에 뉴스가 뜨고, 예제가 안 새도 규칙이 틀리면
 //   미래 데이터가 샌다.
 //
-// RED 사유:
+// 케이스별 검증 대상:
 //   LK1 — 현행에서도 prod 0건이다(전량 draft → 전량 resolve 실패). **오분류하면 3건이 된다**(CX2·CX4).
-//         즉 지금은 green 이고, 이 못의 값어치는 GREEN 이후·반증 단계에서 드러난다.
-//   LK2 — RED(flip). 현행 dev 5 / prod 0 → P2 기대 dev **6** / prod **1(신원 고정)**.
+//         이 케이스는 그 오분류를 검출한다.
+//   LK2 — 기대 dev **6** / prod **1(신원 고정)**.
 //         오분류하면 prod 가 **6건**이 되어 예제 뉴스 5건이 상용으로 샌다(D-A 의 최후 방어선).
-//   LG1 — RED. 신규 파일 8건 중 sas-wiki 소관 7건이 아직 갖춰지지 않았다면 파일 부재로 red.
+//   LG1 — 신규 파일 8건 중 sas-wiki 소관 7건이 갖춰지지 않았다면 파일 부재로 실패한다.
 //
-// **개수만 세지 않는다**(§2.6 OQ-P2-1 확정 A): 신원 단언이라야 "1건이긴 한데 엉뚱한 1건" 을 잡는다.
+// **개수만 세지 않는다**: 신원 단언이라야 "1건이긴 한데 엉뚱한 1건" 을 잡는다.
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -85,8 +85,8 @@ describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
       writeDoc(vault, 'dev/실험3', { body: '## 정의\n\n갱신3.\n', id: ID_C, wikiRoot: 'wiki' })
       feedCommit(vault, { date: T3, subject: '실험3 소식' })
 
-      // ★ 위험 실재 앵커(규범 B): dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
-      //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다(P1 FP4 형).
+      // ★ 위험 실재 앵커: dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
+      //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다(FP4 형).
       expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' })).toSorted()).toEqual(
         ['실험1 소식', '실험2 소식', '실험3 소식'].toSorted(),
       )
@@ -116,10 +116,10 @@ function withSafeDirectory<T>(run: () => T) {
 }
 
 /**
- * 실 vault 를 **전량 훑는** 케이스 전용 타임아웃 — **OQ-P1-2 (c) 「케이스별 `{ timeout: N }`」**.
+ * 실 vault 를 **전량 훑는** 케이스 전용 타임아웃 — 「케이스별 `{ timeout: N }`」.
  * 전역 상향은 금지다(모든 케이스의 hang 감지가 둔해진다) — 대상은 §8-② 실측으로 확정했다.
  *
- * ★ 원인은 `cli-contract.test.mjs:74-77` 이 적은 것과 **같다**: Task 5 가 skip 블록을 없애 매 실행이
+ * ★ 원인은 `cli-contract.test.mjs` 의 전량 재계산과 **같다**: skip 블록 없이 매 실행이
  *   vault 를 전량 재계산한다. 다른 점은 층뿐이다 — 저쪽은 spawn, 이쪽은 `walkFeeds` **in-process
  *   2회**(dev·prod). 이 컨테이너(9p 마운트)의 전체 스위트 부하에서 케이스가 기본 `testTimeout: 30000`
  *   을 넘는다. 단독 실행은 훨씬 빠르므로 **문턱이 아니라 워크로드가 늘어난 것**이다.
@@ -134,7 +134,7 @@ const REAL_VAULT_WALK_TIMEOUT = 180_000
 /** dev 기대 건수 — **리터럴로 박지 않고 신원 목록에서 유도**한다(vault 히스토리 하드결합 금지). */
 const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length + 1 // draft 유래 5 + 삭제 유래 1
 
-describe('prod 누출 가드 — 실 vault 신원 고정 (LK2 🔴RED(flip) · OQ-P2-1 = A)', () => {
+describe('prod 누출 가드 — 실 vault 신원 고정 (LK2)', () => {
   it(
     'LK2: dev 는 신원 목록 전건 · prod 는 **정확히 1건**이고 그 1건이 삭제 유래이며 draft 유래는 전부 부재다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
@@ -178,7 +178,7 @@ describe('prod 누출 가드 — 실 vault 신원 고정 (LK2 🔴RED(flip) · O
   )
 })
 
-describe('레거시 토큰 가드 — 신규 파일 한정 (LG1 🔴RED)', () => {
+describe('레거시 토큰 가드 — 신규 파일 한정 (LG1)', () => {
   it('LG1: 기능·정책 테스트의 현재 소유 파일이 전부 존재하고 각각 최소 1건의 it 를 갖는다(앵커)', () => {
     // 부재 단언(아래 케이스) 앞에 **파일이 실재하고 비어 있지 않다**를 먼저 세운다 — 빈 파일이나
     //   없는 파일에서는 "토큰 0건" 이 자동으로 참이 되어 가드가 공허해진다.
@@ -190,7 +190,7 @@ describe('레거시 토큰 가드 — 신규 파일 한정 (LG1 🔴RED)', () =>
   })
 
   it('LG1: 신규 파일은 레거시 접두사를 **입력**으로 쓰지 않는다(부재를 단언하는 자리만 허용)', () => {
-    // 범위를 신규 파일로 **명시적으로 좁힌다** — 기존 27파일의 소거는 P6 grep 스윕 소관이고,
+    // 범위를 신규 파일로 **명시적으로 좁힌다** — 기존 파일의 소거는 레거시 스윕 소관이고,
     //   여기서 넓히면 §4 원장 밖 변경이 대량 발생한다(§9).
     // 비컨벤션 접두사가 필요한 픽스처는 `chore:` 등 임의값을 쓴다. 예외는 딱 하나 —
     //   "그 토큰이 진단 메시지에 없어야 한다" 를 단언하는 줄(FO8)은 토큰을 적을 수밖에 없다.

@@ -1,18 +1,18 @@
 // @vitest-environment node
 //
-// P1 · R1 — doc-id 형식 게이트 (스키마 pattern 직접 · 파이프라인 무의존) — tdd §3 Task 1
+// doc-id 형식 게이트 (스키마 pattern 직접 · 파이프라인 무의존)
 //
-// RED 사유: 4개 doc-id pattern 이 현행 `^[0-9a-f]{12}$` 다(wiki-doc.id · summary.activeDoc.id ·
+// 거부해야 하는 형식은 doc-id 의 `^[0-9a-f]{12}$` 다(wiki-doc.id · summary.activeDoc.id ·
 //   summary.disableStub.id · feeds.docRef.id). 이 게이트가 UUIDv7 을 **거부**하고 12-hex 를 **수락**하는
 //   한, frontmatter UUIDv7 doc id 는 산출물로 흐를 수 없다. → 스키마 파일의 pattern 을 §0 UUIDv7
 //   정규식으로 바꿔야 green.
 //
-// 왜 파이프라인 무의존인가(tdd §0-2): 현행 파이프라인은 12-hex 를 주입해 통과하므로 UUIDv7 산출물이
+// 파이프라인 무의존: 이 테스트에서는 파이프라인으로 만든 UUIDv7 산출물이
 //   존재하지 않는다. 손으로 쓴 UUIDv7/12-hex 리터럴을 스키마 pattern 에 **직접** 먹여 형식 계약만
 //   고립 검증한다(산출물 착지 불필요).
 //
 // 폭 3종 동시 단언(오전환 방지): doc-id(→UUIDv7) · feed-id(12-hex KEEP) · sourceCommit(40-hex 불가침).
-//   feed-id·sourceCommit 케이스는 **green-stay** 다 — 지금도 통과하고 GREEN 후에도 통과해야 한다.
+//   feed-id·sourceCommit 케이스는 각각 12-hex·40-hex 계약을 유지해야 한다.
 //   그것이 "doc-id 만 전환하고 feed-id/sourceCommit 은 건드리지 않았다"를 못박는다.
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -96,7 +96,7 @@ describe('R1 doc-id 형식 — UUIDv7 수락 / 12-hex 거부 (4 pattern)', () =>
   }
 
   it('wiki-doc 전체 문서 형태로도 UUIDv7 id 는 무오류, 12-hex id 는 오류다', () => {
-    // tdd §3 Task 1 의 예시 — required + pattern 이 문서 레벨에서 함께 작동한다(type=concept 는 meta 무요구).
+    // required + pattern 이 문서 레벨에서 함께 작동한다(type=concept 는 meta 무요구).
     const base = { status: 'active', title: '삼성전자', type: 'concept' }
 
     expect(validateItem({ ...base, id: UUIDV7_A }, wikiDocSchema, 'doc')).toEqual([])

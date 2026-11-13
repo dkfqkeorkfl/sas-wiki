@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// P3 — 원자 발행 동시성 스트레스 드라이버 (AT6 하드 게이트 · tdd §8.2 9p 측정). **`expect` 금지**(규범 D).
+// 원자 발행 동시성 스트레스 드라이버 (AT6 하드 게이트 · 9p 측정). **`expect` 금지**.
 //
 // 왜 프로세스 2개인가: 단일 프로세스 안에서 "쓰고 나서 읽어보니 멀쩡하더라" 는 **아무것도 증명하지
 //   못한다**. Node 는 단일 스레드라 write 와 read 가 애초에 겹치지 않는다. 소비자를 **별도 프로세스**로
 //   띄워야 "생산자가 갈아끼우는 동안 소비자가 무엇을 보는가" 가 관측된다.
 //
 // 판정하지 않는다 — **사실만 센다**. 하드 게이트(컨테이너 로컬 fs 는 0건)는 `atomic.concurrency.test.mjs`
-//   가, 9p 대조는 tdd §8.2 측정표가 각각 결론을 낸다(로컬 0 · 9p >0 이면 우리 코드가 아니라 파일시스템).
+//   가 결론을 내고, 9p 결과와 대조한다(로컬 0 · 9p >0 이면 우리 코드가 아니라 파일시스템).
 //
 // 사용법:
 //   node scripts/__tests__/helpers/atomic-stress.mjs                     # 드라이버 → stdout JSON 1줄
-//   CACHE_DIR=/workspace/sas-wiki/.tmp-atomic node …/atomic-stress.mjs   # 9p 경로 측정(tdd §8.2)
+//   CACHE_DIR=/workspace/sas-wiki/.tmp-atomic node …/atomic-stress.mjs   # 9p 경로 측정
 //   ROLE=producer node …/atomic-stress.mjs                               # 자식 단독(부트스트랩이 쓴다)
 //
 // env: CACHE_DIR(기본 mkdtemp) · GENERATIONS(기본 40) · PAYLOAD_KB(기본 256) · ROLE(기본 driver)
-//   PAYLOAD_KB 를 KB 단위로 키운 이유(tdd §6 CX18): 수 KB 페이로드는 커널이 1회 write 로 내보내
+//   PAYLOAD_KB 를 KB 단위로 키운 이유(CX18): 수 KB 페이로드는 커널이 1회 write 로 내보내
 //   **비원자 구현이어도 찢긴 상태가 잘 재현되지 않는다**. 변이(원자 발행 → 직접 쓰기)가 실제로 red 를
 //   내려면 truncate→write 창이 충분히 벌어져야 한다.
 import { spawnSync } from 'node:child_process'
@@ -124,7 +124,7 @@ function waitForConsumerReady() {
 }
 
 async function runProducer() {
-  // RED 시점에는 `lib/atomic.mjs` 가 없다 → 로드 실패를 **사실로 보고**하고 끝낸다(죽지 않는다).
+  // 원자 쓰기 모듈의 로드 실패를 **사실로 보고**하고 끝낸다(죽지 않는다).
   let loaded: AtomicModuleLoad
   try {
     loaded = await import('../lib/atomic.ts')

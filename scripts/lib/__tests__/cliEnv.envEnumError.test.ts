@@ -1,20 +1,20 @@
 // @vitest-environment node
 //
-// P5 FIX-NOW `lib/cli-env.mjs:29`(N — 서술 정정) · `:31`(S-prod — 로그 인젝션) — tdd Task 5.
+// `envEnumError` 의 미지정 값 거부와 로그 인젝션 방어.
 //
 // ★ 이 파일이 신설되는 이유(실측): `cli-env.mjs` 를 **직접 import** 하는 테스트가 이전에 0건이었다
 //   (`grep -rlE 'cli-env\.mjs' scripts --include='*.test.mjs'` 가 실제 import 가 아니라 주석 인용
 //   2건만 낸다). 4 개 CLI 진입점(`feeds`·`wiki`·`validate`·`summary`)이 이 모듈을 전부 정적으로
 //   물지만 `envEnumError` 자신의 계약을 직접 겨냥한 테스트는 없었다. 종료 배선은 CLI 마다 달라
-//   (`cli-env.mjs:7-10`) 프로세스 층(P2)으로 묶기 어렵고, 이 함수는 술어 하나라 함수 자체(P1)로
+//   (`cliEnv.ts`) 프로세스 단위로 묶기 어렵고, 이 함수는 술어 하나라 함수 자체로
 //   고정하는 편이 강하다.
 import { describe, expect, it } from 'vitest'
 
 import { envEnumError } from '../cliEnv.ts'
 
-describe('envEnumError — 서술 정정 + 로그 인젝션 방어 (P5 FIX-NOW cli-env.mjs:29·:31)', () => {
+describe('envEnumError — 서술 정정 + 로그 인젝션 방어', () => {
   it('CE1: 정정 대조 — 이 함수 자신은 undefined 도 거절한다 (미지정 허용은 호출부 기본값의 책임)', () => {
-    // ★ cli-env.mjs:29 서술 정정의 대조 기록. 예전 주석은 "미지정까지 여기서 막지 않는다" 였지만
+    // ★ `envEnumError` 는 미지정 값도 거부한다.
     //   `ALLOWED.includes(undefined)` 가 false 라 실제로는 거절 문구가 난다 — "미지정은
     //   fail-closed(prod)" 계약은 CLI 의 `parseArgs` 기본값이 지고, 이 함수는 그 사실을 모른다.
     expect(envEnumError(undefined)).not.toBeNull()

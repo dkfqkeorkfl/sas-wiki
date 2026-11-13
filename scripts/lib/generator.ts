@@ -1,12 +1,12 @@
-// summary **생성기** — 요청받으면 계산한다. 신선도 판정은 v3 P1 에서 제거됐다.
+// summary **생성기** — 요청받으면 계산한다. 신선도는 판정하지 않는다.
 //
-// ★ OQ-P5-1 = A: `runSummaryGenerator` 는 예전에 CLI 파일 `scripts/summary.mjs` 에 있었다. `feeds.mjs`·
+// ★ `runSummaryGenerator` 를 CLI 에 두면 호출자가 CLI 전체를 import 하게 된다. `feeds.mjs`·
 //   `wiki.mjs` 가 그것을 import 하면 엔드포인트 CLI 가 다른 CLI 를 무는 꼴이 된다(`main`·`parseCliArgs`·
-//   argv 가드까지 정적 폐쇄에 딸려 온다) — P4 가 `summary()` 를 `lib/summary-endpoint.mjs` 로 옮겨 정리한
+//   argv 가드까지 정적 폐쇄에 딸려 온다) — `summary()` 를 `lib/summaryEndpoint.ts` 에 두는
 //   형태와 어긋난다. 그래서 이 함수를 CLI 밖으로 옮긴다. **재export 는 두지 않는다** — 재export 는
 //   정적 import 와 같은 비용이라 분리가 무효가 된다.
 //
-// ★ 이 파일의 **정적** import 그래프에 파싱·렌더 툴체인이 들어오면 안 된다(규범 G). 판정에 실제로
+// ★ 이 파일의 **정적** import 그래프에 파싱·렌더 툴체인이 들어오면 안 된다. 판정에 실제로
 //   필요한 일은 git HEAD 조회와 파일 쓰기뿐인데, 마크다운 렌더러를 정적으로 물면 호출할 때마다
 //   그 로드 비용(수 초)을 전부 낸다. 그래서 파싱은 실행 본문에서 동적으로 연다.
 import path from 'node:path'
@@ -55,7 +55,7 @@ export interface FeedsGeneratorResult {
  * summary 산출물을 계산하고, `artifactPath` 가 있을 때만 발행한다.
  *
  * 신선도 판정은 지운 값을 다른 값으로 대체하지 않는다. 약화된 판정을 남기면 어떤 산출물도 항상
- * fresh 처럼 보이므로 PRD D34 가 금지한 "발동 불가능한 방어층"이 된다. 쓰기 순서는
+ * fresh 처럼 보이므로 "발동 불가능한 방어층"이 된다. 쓰기 순서는
  * feeds 아티팩트는 `runFeedsGenerator` / `feeds.mjs --out` 이 소유하고, 검사 보고서는 하네스가
  * 집행 시 쓴다. 이 파일은 형제 경로를 파생하지 않는다.
  *
@@ -109,9 +109,9 @@ export async function runSummaryGenerator({
 /**
  * feeds 아티팩트 생성기 — `feeds.mjs --out` 의 동적 import 대상이다.
  *
- * ★ v3 P2(D48·D39·D20) — **페이지 계산을 조회 경로와 같은 코드로 한다.** 예전에는 이 함수가
+ * ★ **페이지 계산을 조회 경로와 같은 코드로 한다.** 이 함수가
  * `parseVault` 가 전량 수집한 items 를 `byRecencyThenId` 로 다시 정렬한 뒤 잘랐고, 그 근거는
- * "조회 경로(`pageFeeds`)도 같은 정렬 권위를 쓴다" 였다. **P2 에서 그 전제가 거짓이 된다** —
+ * "조회 경로(`pageFeeds`)도 같은 정렬 권위를 쓴다" 였다. **이 전제는 성립하지 않는다** —
  * 조회는 커서 기반 git 워크가 되고 정렬 권위가 워크 순서로 이전된다(D39). 두 경로가 다른 순서를
  * 쓰면 D48 등가 불변식("캐시 슬라이스와 라이브 워크가 같은 페이지를 낸다")이 **구조적으로** 깨지므로,
  * 여기서도 `walkCursorPage` 를 부른다. 그 결과 캐시 파일과 라이브 응답이 형태뿐 아니라 **계산까지**

@@ -1,24 +1,24 @@
 // @vitest-environment node
 //
-// P5 · Task 7 — F-19·F-20 **근치** — tdd §3.9 (AG1~AG4)
+// 재시도 대기와 git 실패 전파 계약 (AG1~AG4)
 //
 // 두 결함은 독립이지만 성질이 같다: **조용한 잘못**이다.
-//   · F-19 `atomic.mjs:58-63` — 재시도 대기가 **busy-wait** 다. CPU 를 태우는 것도 문제지만, 진짜
+//   · `atomic.ts` 의 재시도 대기는 **busy-wait** 를 피해야 한다. CPU 를 태우는 것도 문제지만, 진짜
 //     문제는 "의존성 0 유지" 를 이유로 그 형태가 정당화돼 왔다는 것이다. `Atomics.wait` 는 **내장**이라
 //     의존성을 늘리지 않고 같은 일을 한다.
-//   · F-20 `git.mjs:328-334` — `tryGit` 이 **모든 예외를 `''` 로 흡수**한다. 그래서 고장난 git 이
+//   · `git.ts` 의 `tryGit` 이 **모든 예외를 `''` 로 흡수**하면 고장난 git 이
 //     "삭제된 적 없음" 으로 둔갑하고, 피드 사유가 `deleted` → `unresolved` 로 뒤집혀 **fail-closed
-//     드랍**이 된다(plan Task 7 GOTCHA). 산출물이 셋이 된 지금 그 오분류는 서빙 전체에 퍼진다.
+//     드랍**이 된다. 산출물의 오분류는 서빙 전체에 퍼진다.
 //
-// RED 사유:
-//   · AG1 — **RED**. 오늘 `atomic.mjs` 에 `while (Date.now() < until)` 이 있다. **CX 지목 = CX-Q**.
-//   · AG2b — **RED**. 오늘 대기는 `Atomics.wait` 가 아니다. **CX 지목 = CX-Q′**(sleep 을 통째로
+// 케이스별 검증 대상:
+//   · AG1 — `atomic.ts` 에 `while (Date.now() < until)` 형태의 busy-wait 가 없어야 한다.
+//   · AG2b — 대기는 `Atomics.wait` 로 관측한다(sleep 을 통째로
 //     제거한 구현을 AG1 은 못 잡는다 — 문자열은 여전히 0회라 green 이다).
-//   · AG3·AG4 — **RED**. 오늘 `tryGit` 이 임의 실패까지 흡수한다. **CX 지목 = CX-P**.
+//   · AG3·AG4 — `tryGit` 이 알려진 양성 실패 외의 실패를 전파해야 한다.
 //   · AG2 — **pair**(오늘도 green). 재시도 분류 자체는 이미 옳다 — 그것이 사라지지 않았음을 문다.
 //
-// 관측 층(tdd §7.5): 소스 텍스트(AG1) · 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG4).
-// 규범 A: 오류 코드·git argv·기대 문자열은 **리터럴**이다. 규범 B: 흡수/거부 양쪽 arm 을 함께 둔다.
+// 관측 층: 소스 텍스트(AG1) · 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG4).
+// 오류 코드·git argv·기대 문자열은 **리터럴**이다. 흡수/거부 양쪽 arm 을 함께 둔다.
 import fs, { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -85,7 +85,7 @@ function tmpTarget(name: string) {
   return path.join(dir, name)
 }
 
-describe('busy-wait 근치 — 소스 트립와이어 (AG1 · 🟢GREEN 회귀 고정 · CX-Q)', () => {
+describe('busy-wait 근치 — 소스 트립와이어 (AG1)', () => {
   it('AG1: `atomic.ts` 에 busy-wait 루프가 없고 `Atomics.wait` 를 쓰며 **의존성이 늘지 않았다**', () => {
     const source = readFileSync(ATOMIC_SOURCE, 'utf8')
 
@@ -137,8 +137,8 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     expect(existsSync(fatalTarget)).toBe(false)
   })
 
-  it('AG2b: 재시도 사이에 **실제로 대기한다**(`Atomics.wait` 관측 · 🔴RED · CX-Q′)', () => {
-    // 벽시계를 재지 않는다(규범 E) — **구조**를 관측한다. sleep 을 통째로 제거하면(즉시 재시도 스핀)
+  it('AG2b: 재시도 사이에 **실제로 대기한다**(`Atomics.wait` 관측)', () => {
+    // 벽시계를 재지 않는다 — **구조**를 관측한다. sleep 을 통째로 제거하면(즉시 재시도 스핀)
     //   AG1 은 여전히 green 인 채 이 케이스만 red 가 된다.
     const target = tmpTarget('waited.json')
     const real = fs.renameSync.bind(fs)
@@ -175,7 +175,7 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
   })
 })
 
-describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3 · 🔴RED 오늘 포괄 흡수 · CX-P)', () => {
+describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3)', () => {
   it('AG3: `config --get` 값 없음은 `""` · 임의 실패는 **rethrow**', () => {
     // MIRROR: `revListFeedCandidates` 가 이미 쓰는 "특정 메시지만 흡수" 패턴이다.
     // 앵커: 흡수 arm 이 **실제로 `''` 를 낸다**(전부 던지는 구현 배제).
@@ -185,9 +185,9 @@ describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3 · 🔴RED 오
   })
 })
 
-describe('F-20 의 서빙 귀결 (AG4 · 🔴RED 오늘 조용한 빈 결과 · CX-P)', () => {
+describe('git 실패의 서빙 귀결 (AG4)', () => {
   it('AG4: 고장난 러너에서 `collectEverDeletedDocPaths` 가 **에러**를 낸다(빈 Set 아님)', () => {
-    // plan Task 7 GOTCHA: 흡수된 실패가 "삭제된 적 없음" 으로 둔갑해 피드 사유가 `deleted` →
+    // 흡수된 실패가 "삭제된 적 없음" 으로 둔갑해 피드 사유가 `deleted` →
     //   `unresolved` 로 뒤집히고 **fail-closed 드랍**이 된다. 조용한 빈 결과가 서빙을 바꾼다.
     const vault = initVault()
     tmps.push(vault)

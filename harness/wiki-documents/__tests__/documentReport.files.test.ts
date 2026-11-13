@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.stubEnv('SOURCE_DATE_EPOCH', EPOCH)
   if (ctx.result !== null) return
 
-  // in-process 호출 — 신규 lib(payloads·invariants)이 v8 커버리지에 잡히게 한다(tdd §11).
+  // in-process 호출 — lib(payloads·invariants)이 v8 커버리지에 잡히게 한다.
   // 검사기는 reportDir를 지정하지 않으면 파일을 쓰지 않으므로 결정성은 in-memory payload 2회 조립으로 대조한다(구: out1·out2).
   ctx.result = inspectVault({ vault: ctx.vault })
 })

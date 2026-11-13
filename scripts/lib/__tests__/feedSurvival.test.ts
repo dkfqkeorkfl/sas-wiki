@@ -1,19 +1,19 @@
 // @vitest-environment node
 //
-// P2 · Task 1 — 피드 생존 판정 순수 함수 (`feed-survival.mjs`) — tdd §3.1 (SV1~SV12)
+// 피드 생존 판정 순수 함수 (`feedSurvival.ts`) (SV1~SV12)
 //
-// RED 사유(전 케이스 공통 · **미구현**): `scripts/lib/feed-survival.mjs` 가 **부재**하고
+// 모듈 로드가 실패하면
 //   `judgeFeedSurvival` export 도 없다. 정적 named import 로 적으면 ESM 링크가 파일을 통째로 죽여
-//   collection error 가 되고(= 테스트 0건), rtk 래퍼는 그것을 PASS 로 오보고한다(tdd §2.4).
+//   collection error 가 되고(= 테스트 0건), rtk 래퍼는 그것을 PASS 로 오보고한다.
 //   그래서 모듈 해석을 **런타임으로 미루고**(dynamic import + catch) 케이스마다 명시적으로 실패시킨다
 //   → SV1~SV12 가 **각각** red 가 되고 어느 축이 미구현인지 즉시 보인다.
-//   (webfront `news.payloads.schema.test.ts` 의 `schema()` 헬퍼와 P1 지연 import 관례의 결합.)
+//   (webfront `news.payloads.schema.test.ts` 의 `schema()` 헬퍼와 같은 지연 import 방식.)
 //
-// 이 파일이 확정하는 seam (tdd §3.0 — GREEN 은 이 형태로 구현한다):
+// 이 파일이 확정하는 seam:
 //   judgeFeedSurvival({ importance, refs })
 //     refs: { id: string|null, reason: null|'deleted'|'draft-excluded'|'unresolved' }[]
 //     →     { counters: { deleted, draftExcluded, unresolved }, docs: [{ id }], feedSurvives }
-//   **`env` 를 인자로 받지 않는다**(OQ-P2-3 확정 = 제거) — 사유가 env 를 이미 운반한다. SV12 가 못.
+//   **`env` 를 인자로 받지 않는다** — 사유가 env 를 이미 운반한다. SV12 가 못.
 //
 // 판정 규칙(우선순위 · 이 표가 전수한다):
 //   docs = refs 중 id !== null (등장 순 · 중복 id 제거)
@@ -24,10 +24,10 @@
 //      c) reason 에 'unresolved' 있음         → false  (기존 유지)
 //      d) 그 외(전부 'deleted' 또는 refs 0건) → true   (D9 — 기사 전용 피드)
 //
-// 자기참조 공허성 금지(tdd §2.3 규범 A): 사유 문자열·docId 는 **리터럴**이다 — `FEED_REF_REASONS`·
+// 자기참조 공허성 금지: 사유 문자열·docId 는 **리터럴**이다 — `FEED_REF_REASONS`·
 //   `IMPORTANCE` 를 import 해 입력을 만들지 않는다(선택자 드리프트를 따라가면 가드가 무력해진다).
 //
-// 비용(tdd §7.3): 순수 함수 + 리터럴 테이블. git·fs 접근 0 → 9p 마운트 spawn 비용을 여기서 전부 회피한다.
+// 비용: 순수 함수 + 리터럴 테이블. git·fs 접근 0 → 9p 마운트 spawn 비용을 여기서 전부 회피한다.
 import { describe, expect, it } from 'vitest'
 
 import { judgeFeedSurvival } from '../feedSurvival.ts'
@@ -57,7 +57,7 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const zero = { deleted: 0, draftExcluded: 0, invalidExcluded: 0, unresolved: 0 }
 
 // 각 행 = 개별 케이스(it.each). 반환 **객체 전체**를 toEqual 로 못박는다 — 부분 단언이면
-//   "docs 는 맞는데 counters 를 조용히 삼키는" 절반 구현이 통과한다(P1 CF5 형).
+//   "docs 는 맞는데 counters 를 조용히 삼키는" 절반 구현이 통과한다(CF5 형).
 const CASES: readonly SurvivalCase[] = [
   {
     expected: { counters: { ...zero }, docs: [{ id: ID_A }], feedSurvives: true },
@@ -155,15 +155,15 @@ const CASES: readonly SurvivalCase[] = [
   },
 ]
 
-describe('judgeFeedSurvival — 사유별 생존 판정 전수 테이블 (SV1~SV11 · 🔴RED 미구현)', () => {
+describe('judgeFeedSurvival — 사유별 생존 판정 전수 테이블 (SV1~SV11)', () => {
   it.each(CASES)('$id: $why', ({ expected, input }) => {
     expect(judge(input)).toEqual(expected)
   })
 })
 
 describe('judgeFeedSurvival — env 이중 인코딩 부재 (SV12 · pair)', () => {
-  it('SV12: 판정은 env 를 축으로 삼지 않는다 — 사유가 이미 env 를 운반한다(OQ-P2-3 = 제거)', () => {
-    // 같은 refs·importance 에 env 를 얹어도 판정이 흔들리면 진실원이 둘이 된다(P1 이 `env === 'prod'`
+  it('SV12: 판정은 env 를 축으로 삼지 않는다 — 사유가 이미 env 를 운반한다', () => {
+    // 같은 refs·importance 에 env 를 얹어도 판정이 흔들리면 진실원이 둘이 된다(`env === 'prod'`
     //   vs `env !== 'dev'` 로 겪은 극성 발산의 축소판). draft-excluded 는 **prod 에서만 발생 가능한
     //   사유**이므로, 그것을 'dev' 와 함께 넘겨도 판정이 사유를 따라야 한다.
     const refs: readonly FeedSurvivalRef[] = [{ id: null, reason: 'draft-excluded' }]

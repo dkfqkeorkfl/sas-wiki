@@ -1,9 +1,9 @@
 // @vitest-environment node
 //
-// P2 RED-1 · scripts/lib/schema-validator.mjs — `additionalProperties` 지원 (plan Task 1 / tdd §6.1)
+// `schemaValidator.ts` 의 `additionalProperties` 지원
 //
-// RED 사유: 현행 검증기는 JSON Schema **서브셋**이고 `additionalProperties` 를 **무시한다**
-//   (`schema-validator.mjs:44-95`). 그래서 산출물의 strict 검증(= 제거된 필드가 정말 없는가)이 불가능하다.
+// 검증기가 JSON Schema **서브셋**이더라도 `additionalProperties` 를 **무시하면 안 된다**.
+//   이를 무시하면 산출물의 strict 검증(= 제거된 필드가 정말 없는가)이 불가능하다.
 //   → `additionalProperties: false`(잉여 키 거부)와 `additionalProperties: <스키마>`(Record<K,V>)를
 //     지원해야 스키마 3종(summary·feeds·body)이 계약을 강제할 수 있다.
 //
@@ -11,7 +11,7 @@
 //   대체한다(피드 7필드). 죽은 계약을 두 벌 유지하지 않는다. "안 통과해서" 지우는 것이 아니다.
 //
 // 회귀 위험: `wiki-doc.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
-//   허용한다. Task 1 이 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
+//   허용한다. 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -138,7 +138,7 @@ describe('validateItem — additionalProperties: <스키마> (Record<K, V>)', ()
 
 describe('validateItem — additionalProperties 회귀 가드', () => {
   it('additionalProperties: true 인 wiki-doc 은 자유 키(meta 하위)를 계속 허용한다', () => {
-    // Task 1 이 이걸 깨면 **입력 frontmatter 검증이 전부 죽는다**.
+    // 이걸 깨면 **입력 frontmatter 검증이 전부 죽는다**.
     const errors = validateItem(
       {
         id: '0192a000-0000-7000-8000-0000000000aa',
@@ -157,7 +157,7 @@ describe('validateItem — additionalProperties 회귀 가드', () => {
 
 describe('validateItem — required·properties 는 own-property 만 인정한다(상속 프로퍼티 우회 봉쇄)', () => {
   // `in` 연산자는 프로토타입 체인의 상속 프로퍼티에도 true 를 반환한다(MDN `in` 연산자). 이 스위트가
-  // 부재를 확인하기 전까지(Task 0 재확인) 이 우회를 무는 케이스가 파일 전체에 0건이었다 — 아래는
+  // 이 우회를 잡는 전용 케이스를 둔다 — 아래는
   // 기존 단언 강화가 아니라 **신규 추가**다.
   const REQUIRE_A = { properties: { a: { type: 'number' } }, required: ['a'], type: 'object' }
 

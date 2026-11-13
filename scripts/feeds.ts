@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// feeds 엔드포인트 — **커서 기반 라이브 워크**(v3 P2 · D6~D17·D20·D22·D23·D45·D48).
+// feeds 엔드포인트 — **커서 기반 라이브 워크**.
 //
 // ★ "모드" 개념이 없다(설계 §3-3). 캐시 빌드(`--out`)든 라이브 조회(stdout)든 하는 일은 하나 —
 //   git 로그를 커서 위치에서 읽어 feed JSON 을 **계산**한다. 용도는 호출자가 인자로 구분한다:
@@ -7,7 +7,7 @@
 //     라이브   : `feeds.mjs --env prod --after <12hex> --count 40 --ignore <경로>`
 //   그래서 stdout 응답과 `--out` 파일이 **같은 형태**(6키)다.
 //
-// ★ v3 P2 이전에는 조회가 아티팩트를 **읽었다**. 그 경로는 남기지 않았다 — 호환 분기를 두면 옛
+// ★ 조회는 아티팩트를 읽지 않고 매번 계산한다 — 호환 분기를 두면 옛
 //   `{feedId,ts}` 커서와 새 12-hex 커서가 공존해 "어느 쪽이 계약인가" 가 사라진다(D8).
 //
 // ★ 억제는 **명시 인자로만** 걸린다(D20). 예전에는 이 파일이 vault 기준으로 `ignore-feeds.json` 을
@@ -195,7 +195,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     fail(error instanceof Error ? error.message : String(error))
     return
   }
-  // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2 · 규범 P). 사유는 stderr
+  // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2). 사유는 stderr
   //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
   //   문구 소유자만 다르다: env 는 `lib/cli-env.mjs`, 나머지는 여기다. **종료는 전부 여기서** 한다
   //   (아래 catch 는 exit 1 이라 던져서는 안 된다).
@@ -249,7 +249,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   process.stdout.write(`${JSON.stringify(result)}\n`)
 }
 
-/** 인자 계약 위반 = **exit 2** · stdout 침묵. 열거 오타·count·커서가 같은 코드를 공유한다(규범 P). */
+/** 인자 계약 위반 = **exit 2** · stdout 침묵. 열거 오타·count·커서가 같은 코드를 공유한다. */
 function fail(message: string) {
   console.error(message)
   process.exitCode = 2

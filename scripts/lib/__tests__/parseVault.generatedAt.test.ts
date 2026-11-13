@@ -1,30 +1,30 @@
 // @vitest-environment node
 //
-// P5 · Task 1 — `generatedAt` 재정의 (D-B) — tdd §3.1 (GA1~GA5)
+// `generatedAt` 은 문서의 updated 에서 유도한다 (GA1~GA5)
 //
 // 무엇이 바뀌는가: 아티팩트 `generatedAt` 의 원천이 `max(doc.updated ∪ item.ts)` 에서
 //   **`max(doc.updated)`** 로 좁아진다. item ts 를 먹는 현행은 두 가지를 동시에 망가뜨린다.
 //   ① **누출**: 억제된 항목의 ts 가 응답에 남는다(B14 실측 · CWE-204 클래스).
 //   ② **결합**: 생성기가 `generatedAt` 하나 때문에 커밋 워크를 지불한다(F-15).
 //   서빙 시점 재집계(억제 **후** item ts 와의 max)는 `feeds.mjs` 소관이고 **FC7** 이 문다 — 두 층을
-//   한 케이스에 섞지 않는다(tdd §7.5).
+//   한 케이스에 섞지 않는다.
 //
-// RED 사유:
-//   · GA2 — **RED(flip)**. 아래 픽스처에서 오늘은 item ts(2026)가 이긴다(실측).
-//   · GA4 — **RED(시그니처 미축소)**. `deriveGeneratedAt([])` 는 오늘 `items` 가 undefined 라
-//     `for (const item of items)` 에서 TypeError 다. tdd §3.1 은 이 행을 `pin` 으로 적었으나 실측상
-//     1인자 호출은 지금 성립하지 않는다 — **경계값 계약을 post-GREEN 형태로 적고 red 를 받는다**.
-//     (같은 단언의 2인자판은 `build.env-filter.test.mjs:250` 에 이미 있고 §4 원장 ⑤ 가 갱신한다.)
-//   · GA5 — **RED(억제된 항목의 ts 가 값에 남는다)**. tdd §3.1 은 "억제하면 값이 변한다" 로 적었으나
+// 케이스별 검증 대상:
+//   · GA2 — 아래 픽스처에서 item ts(2026)를 문서 updated 보다 우선하면 안 된다.
+//   · GA4 — `deriveGeneratedAt([])` 는 추가 인자 없이 동작해야 한다.
+//     `for (const item of items)` 처럼 전달하지 않은 입력을 순회하면 TypeError 가 된다.
+//     1인자 호출의 빈 집합 경계값을 명시적으로 검증한다.
+//     (`build.env-filter.test.mjs` 도 같은 빈 집합 경계값을 검증한다.)
+//   · GA5 — "억제하면 값이 변한다" 만 검증하면 누출을 놓칠 수 있다.
 //     실측상 `parseVault` 의 items 는 **억제 전**이라 값이 변하지 않는다 → 그 형태로 쓰면 오늘도
 //     green 인 **공허 케이스**가 된다. 그래서 D-B 가 실제로 요구하는 속성 둘로 바꿔 문다:
 //     (a) 억제 유무와 무관하게 같은 값 (b) 그 값이 **억제된 항목의 ts 가 아니다**. (b)가 오늘 red 다.
 //
 // 관측 층: 함수의 매개변수 수(GA1), 순수 함수 반환값(GA3·GA4), `parseVault` 반환 wire(GA2·GA5).
 //
-// 규범 A: 기대 시각 문자열·억제 엔트리·문서 id 는 전부 **리터럴**이거나 픽스처가 만든 값에서 유도한다.
+// 기대 시각 문자열·억제 엔트리·문서 id 는 전부 **리터럴**이거나 픽스처가 만든 값에서 유도한다.
 //   `SOURCE_DATE_EPOCH` 키 이름조차 프로덕션에서 import 하지 않는다.
-// 규범 F: 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
+// 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { feeds } from '#scripts/feeds'
@@ -35,7 +35,7 @@ import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
 import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
 
-/** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다(규범 A). */
+/** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다. */
 const ID_GAMMA = '0192f000-0000-7000-8000-0000000000f1'
 const REL_GAMMA = 'company/감마'
 const IGNORE_FILE = 'ignore-feeds.json'
@@ -75,7 +75,7 @@ function seedAsymmetricVault() {
   return { feedId: feedSha.slice(0, 12), vault }
 }
 
-// P5 D-I: deepDocGate 는 근절됐다(무시되는 인자였다).
+// parseVault 의 wire 결과를 직접 관측한다.
 const parseDeep = (vault: string) => parseVault(vault, 'dev').wire
 const maxOf = (values: readonly string[]) => {
   const value = values.toSorted().at(-1)
@@ -89,7 +89,7 @@ describe('deriveGeneratedAt 시그니처', () => {
   })
 })
 
-describe('generatedAt 원천 — 문서 updated 만 (GA2 · 🔴RED flip: 오늘 item ts 가 이긴다)', () => {
+describe('generatedAt 원천 — 문서 updated 만 (GA2)', () => {
   it('GA2: `wire.generatedAt` === max(doc.updated) 이고 max(item.ts) 와 **다르다**', () => {
     const { vault } = seedAsymmetricVault()
 
@@ -118,10 +118,10 @@ describe('generatedAt 원천 — 문서 updated 만 (GA2 · 🔴RED flip: 오늘
 
 describe('결정성 seam — SOURCE_DATE_EPOCH 가 이긴다 (GA3 · 🟢pin)', () => {
   it('GA3: `SOURCE_DATE_EPOCH` 가 있으면 그 값이 반환된다(벽시계 미사용)', () => {
-    // 규범 E 의 근거이기도 하다 — 이 seam 이 있어 재빌드가 흔들리지 않는다.
+    // 이 seam 이 있어 벽시계에 따른 재빌드 결과 변동을 막는다.
     vi.stubEnv('SOURCE_DATE_EPOCH', '1000000000')
 
-    // 인자 1개로 부른다(post-GREEN 형태). epoch 분기는 items 를 만지기 **전에** 반환하므로
+    // 인자 1개로 부른다. epoch 분기는 추가 입력을 참조하지 않으므로
     //   오늘의 2인자 시그니처에서도 성립한다 — 그래서 이 행만 진짜 pin 이다.
     expect(deriveGeneratedAt([{ updated: '2026-01-01T00:00:00Z' }])).toBe(
       '2001-09-09T01:46:40.000Z',
@@ -154,7 +154,7 @@ describe('SOURCE_DATE_EPOCH 과도값 — 불투명 RangeError 대신 값·허�
   })
 })
 
-describe('빈 집합 경계값 (GA4 · 🔴RED 시그니처 미축소)', () => {
+describe('빈 집합 경계값 (GA4)', () => {
   it('GA4: `deriveGeneratedAt([])` === epoch 0', () => {
     // epoch 오버라이드가 남아 있으면 이 경계값이 그 값으로 가려진다 — 명시적으로 걷어낸다.
     vi.stubEnv('SOURCE_DATE_EPOCH', undefined)
@@ -163,7 +163,7 @@ describe('빈 집합 경계값 (GA4 · 🔴RED 시그니처 미축소)', () => {
   })
 })
 
-describe('억제 독립 + 누출 폐쇄 (GA5 · 🔴RED 억제된 항목의 ts 가 값에 남는다)', () => {
+describe('억제 독립 + 누출 폐쇄 (GA5)', () => {
   it('GA5: 억제해도 값이 같고, 그 값은 **억제된 항목의 ts 가 아니다**', async () => {
     const { feedId, vault } = seedAsymmetricVault()
     const ignorePath = path.join(vault, IGNORE_FILE)

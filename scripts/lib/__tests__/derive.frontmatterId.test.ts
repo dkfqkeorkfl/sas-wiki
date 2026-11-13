@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// P1 · R2 — id 유도 반전 (git-hash → frontmatter) — tdd §3 Task 2
+// id 는 git 해시 대신 frontmatter 에서 가져온다.
 //
-// RED 사유: 현행 deriveForTest(derive.mjs:34-41)는 `id: dates.hash.slice(0, 12)` 로 **git 생성 해시**를
+// 피해야 하는 동작: `deriveForTest` 가 `id: dates.hash.slice(0, 12)` 로 **git 생성 해시**를
 //   id 로 쓴다. 문서 frontmatter 에 UUIDv7 id 가 있어도 무시된다. → id 출처를 `parsed.frontmatter.id`
 //   로 반전해야 green.
 //

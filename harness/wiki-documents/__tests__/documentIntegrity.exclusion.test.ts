@@ -74,7 +74,7 @@ describe('validate — 제외를 게이트로 소비한다', () => {
 
 describe('validate — 게이트 순서 보존', () => {
   it('VD6: 컨벤션 위반과 제외 문서가 동시에 있으면 **컨벤션 위반**이 먼저 보고된다', () => {
-    // ★ plan Task 7 GOTCHA. 순서(컨벤션 → 문서 → 데드링크 → 피드해석)가 진단 품질을 결정한다 —
+    // ★ 순서(컨벤션 → 문서 → 데드링크 → 피드해석)가 진단 품질을 결정한다 —
     //   커밋 규약을 어겨 문서 id 가 소실된 상황에서 "스키마 위반" 만 보여주면 원인이 가려진다.
     //   `inspectVault` 의 게이트 나열을 배열 루프로 리팩터할 때(§10.3-3) 이 못이 순서를 지킨다.
     const { brokenPath, vault } = seedConventionViolationVault()

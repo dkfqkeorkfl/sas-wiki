@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// v3 P2 · Task 4·5 — 커서 3단 검증 + 커서 기반 배치 워크 — tdd §3.1(CR1~CR6) · §3.2(WA1~WA3·WA9·WA11)
+// 커서 3단 검증 + 커서 기반 배치 워크 (CR1~CR6 · WA1~WA3·WA9·WA11)
 //
-// ── 이 파일이 확정하는 seam (GREEN 이 C3 에서 신설한다) ──────────────────────────────────────
+// ── 이 파일이 확정하는 seam ──────────────────────────────────────
 //   `scripts/lib/feed-cursor.mjs`
 //     export function isCursorFormat(value): boolean
 //         D10 ① — `/^[0-9a-f]{12}$/`. **git 을 부르기 전에** 판정한다(그래서 boolean 이다).
@@ -10,26 +10,26 @@
 //         D10 ②③ + D11 — `git rev-parse --verify --quiet --end-of-options "<hash>^{commit}"` 를
 //         주입 러너로 부르고, stdout 이 입력으로 `startsWith` 할 때만 **전체 객체명**을 돌려준다.
 //         거부는 **`null`** 이다(throw 아님 — 세 단계가 같은 거부 경로를 공유해야 CR4 가 성립한다).
-//         `cursor === undefined` 는 거부가 아니라 **`HEAD` 해석**이다(N4 · `prd.md:498`).
+//         `cursor === undefined` 는 거부가 아니라 **`HEAD` 해석**이다.
 //
-// ★ **워크 함수의 이름은 고정하지 않는다.** tdd §3.1 CR1 은 _"검증 함수·워크 함수가 함수다"_ 라
-//   적었지만, 워크는 **git 이 실제로 받은 argv**(프로세스층)로 관측하는 편이 강하고 GREEN 의 내부
-//   분해에 결속하지 않는다 — 규범 A 의 취지(구현에서 기대를 유도하지 않는다)에 더 맞는다. 그래서
+// ★ **워크 함수의 이름은 고정하지 않는다.** CR1 은 검증 함수가 함수임을 확인한다.
+//   워크는 **git 이 실제로 받은 argv**(프로세스층)로 관측하는 편이 강하고 구현의 내부
+//   분해에 결속하지 않는다 — 구현에서 기대를 유도하지 않기 위해서다. 그래서
 //   WA1~WA3·WA9 는 `helpers/runtime-load.mjs`(PATH shim)로 **argv 를 직접** 센다. 이 이탈은
 //   위임 패키지에 사유와 함께 기록돼 있다.
 //
-// ── RED 사유 ────────────────────────────────────────────────────────────────────────────────
-//   · CR1~CR6 — 🔴RED. `scripts/lib/feed-cursor.mjs` 가 **아직 없다**(C3 이 만든다).
-//   · WA1~WA3·WA9 — 🔴RED. 조회 경로가 아티팩트를 읽을 뿐 **git 을 한 번도 부르지 않는다**
-//     (`feeds.mjs:31-54` · PU4 가 그 사실을 계약으로 갖고 있다). `rev-list` 배치가 0회다.
-//   · WA11 — 🔴RED. 같은 이유로 **git spawn 자체가 없어** 타임아웃(D23)이 발동할 자리가 없다.
+// ── 케이스별 관측 대상 ──────────────────────────────────────────────────────────────────────
+//   · CR1~CR6 — `feedCursor.ts` 의 커서 형식과 git 객체 검증.
+//   · WA1~WA3·WA9 — 조회 경로가 **git 배치를 실제로 호출하는지** 확인한다.
+//     PU4 와 달리 아티팩트 조회만으로는 이 경로의 계약을 만족하지 못한다.
+//   · WA11 — **git spawn 자체**가 타임아웃으로 실패하는지 확인한다.
 //
-// 규범 A: 커서 리터럴·거부 입력 9종·오버샘플 하한/배수는 **전부 본문 리터럴**이다. 프로덕션 상수를
+// 커서 리터럴·거부 입력 9종·오버샘플 하한/배수는 **전부 본문 리터럴**이다. 프로덕션 상수를
 //   import 하면 구현이 어떤 배수를 쓰든 통과한다(CX6 이 그 자기참조를 검출한다).
-// 규범 B: 부재 단언(`--` 가 없다 · `--author-date-order` 가 없다) 앞에 **실재 축**을 짝으로 둔다.
+// 부재 단언(`--` 가 없다 · `--author-date-order` 가 없다) 앞에 **실재 축**을 짝으로 둔다.
 // 규범 C10: 신설 seam 은 `await import` 로 붙든다 — collection error 는 `rtk` 가 PASS 로 오보고한다.
-// 규범 E: 벽시계를 게이트로 걸지 않는다. WA11 은 타임아웃 **값**이 아니라 **동작**을 문다.
-// 규범 F: 실 vault 를 건드리지 않는다 — 전부 tmp git vault 다.
+// 벽시계를 게이트로 걸지 않는다. WA11 은 타임아웃 **값**이 아니라 **동작**을 문다.
+// 실 vault 를 건드리지 않는다 — 전부 tmp git vault 다.
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
@@ -86,7 +86,7 @@ function isCursorValue(value: unknown): value is string | null {
   return typeof value === 'string' || value === null
 }
 
-// ── 계약 리터럴 (규범 A) ─────────────────────────────────────────────────────────────────────
+// ── 계약 리터럴 ─────────────────────────────────────────────────────────────────────
 /** 정상 커서 — 12-hex 소문자. */
 const GOOD_CURSOR = '65fc53636938'
 /** 형식 검증이 **거부**해야 하는 9종. 본문에 그대로 보인다(DAMP). */
@@ -149,10 +149,10 @@ function failingRunner(status: number) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// CR — 커서 계약 + 3단 검증 (tdd §3.1)
+// CR — 커서 계약 + 3단 검증
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
+describe('커서 3단 검증 (CR1~CR6)', () => {
   it('CR1: `lib/feedCursor.ts` 가 resolve 하고 검증 함수가 **함수**다', async () => {
     // 앵커: 같은 방식으로 `git-walk.mjs` 는 **resolve 한다** — 동적 import 자체가 죽은 것을 배제한다
     //   (경로 오타·러너 설정 문제로 red 가 나는 것과 "모듈이 없다" 를 가른다).
@@ -257,7 +257,7 @@ describe('커서 3단 검증 (CR1~CR6 · 🔴RED 모듈 부재)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// CX — count 방어 (P5 FIX-NOW `feed-cursor.mjs:196` · S-prod · walkCursorPage 모듈 직접 호출)
+// CX — count 방어 (`walkCursorPage` 모듈 직접 호출)
 // ────────────────────────────────────────────────────────────────────────────
 //
 // ★ `feeds()`(`scripts/feeds.mjs`)는 이미 count 를 검증하지만, 그 검증은 **CLI/모듈 진입점 하나만**
@@ -308,10 +308,10 @@ describe('walkCursorPage — count 방어 (CX · walkCursorPage 모듈 직접 �
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// CY — HEAD 해석 실패 전파 (P5 FIX-NOW `feed-cursor.mjs:306` · D-8 PARTIAL → S-prod)
+// CY — HEAD 해석 실패 전파 (`revParseCommit`)
 // ────────────────────────────────────────────────────────────────────────────
 //
-// ★ 좁힌 대안(plan.md D-8 · tdd §3.5·§4.7) — 감사 원안(신규 fail-closed 기계장치)이 아니라 같은
+// ★ HEAD 해석 실패 판별은 같은
 //   파일의 `revListBatch`(위)가 이미 쓰는 `isEmptyHistory` 패턴을 `revParseCommit` 의 HEAD 해석
 //   갈래에도 그대로 복제했다. **`resolveCursorCommit` 의 커서 검증 갈래(CR2b~CR6)는 손대지 않는다**
 //   — "비0 종료는 전부 거부" 계약은 그대로다. 좁히는 것은 `after` 가 없어 HEAD 를 구할 때뿐이다.
@@ -352,7 +352,7 @@ describe('walkCursorPage — HEAD 해석 실패 전파 (CY · walkCursorPage 모
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// WA — 커서 기반 배치 워크의 **argv·프로세스 관측** (tdd §3.2)
+// WA — 커서 기반 배치 워크의 **argv·프로세스 관측**
 //   조회 CLI 를 자식으로 띄우고 git 이 실제로 받은 argv 를 센다(runtime-load 의 PATH shim).
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -396,7 +396,7 @@ function observeWalk({ count }: WalkObservationOptions) {
   return { ...run, batches: batchCalls(run.gitCalls), seeded }
 }
 
-describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 안 부른다)', () => {
+describe('커서 워크 argv (WA1~WA3·WA9)', () => {
   it(
     'WA1: 1차 배치가 `rev-list`·`--max-count=`·`--skip=1`·`--end-of-options`·커서를 이 순서로 담는다',
     { timeout: 300_000 },
@@ -433,8 +433,8 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
       expect(maxCountAt).toBeGreaterThan(-1)
       expect(maxCountAt, '옵션은 `--end-of-options` **앞**에 와야 한다').toBeLessThan(endOfOptions)
 
-      // ★ 정렬 권위 이전이 계약이다(D39 · OQ-P2-2 (a)) — D12 형태에 정렬 플래그가 없다.
-      //   선형에서는 무영향이지만 **병합 토폴로지에서는 페이지 집합 자체가 달라진다**(tdd §2.5-①).
+      // ★ 정렬은 JS 가 맡는다 — git 배치 argv 에 정렬 플래그가 없다.
+      //   선형에서는 무영향이지만 **병합 토폴로지에서는 페이지 집합 자체가 달라진다**.
       expect(argv, `배치 argv 에 --author-date-order 가 있다: ${JSON.stringify(argv)}`).not.toContain('--author-date-order') // prettier-ignore
 
       expectHealthyCliRun(run)
@@ -447,7 +447,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
     () => {
       // prettier-ignore
       // ★ 배수를 상수 import 로 만들지 않는다 — **리터럴 count 두 값**에 대해 비례를 관측한다.
-      //   상수를 import 하면 CX6(배수를 1 로 되돌리는 변이)이 red 를 못 낸다(규범 A 자기참조 검출).
+      //   상수를 import 하면 CX6(배수를 1 로 되돌리는 변이)이 실패하지 않는다(자기참조 공허성).
       const small = observeWalk({ count: 2 })
       expect(small.batches.length, `배치 0건 (exit=${String(small.exitCode)})\n${small.stderr}`).toBeGreaterThan(0) // prettier-ignore
       const [smallBatch] = small.batches
@@ -485,7 +485,7 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
 
   it('WA9: git 에 넘어간 `--max-count` 이 **항상 ≥ 1** 이다 (M8)', { timeout: 300_000 }, () => {
     // ★ `--max-count=0` 은 exit 0 + 0줄이라 D13(stdout 줄 수) 판정에서 **「히스토리 끝」과 구분
-    //   불가**하다(tdd §2.5-① 실측). CLI 층 검증(CQ2)만으로는 **내부 계산 경로**가 0 을 만드는 변이를
+    //   불가**하다. CLI 층 검증(CQ2)만으로는 **내부 계산 경로**가 0 을 만드는 변이를
     //   못 잡는다 — 하한 **1** 은 리터럴이다.
     const observed = observeWalk({ count: 1 })
 
@@ -497,13 +497,13 @@ describe('커서 워크 argv (WA1~WA3·WA9 · 🔴RED 조회 경로가 git 을 �
   })
 })
 
-describe('spawn 타임아웃 (WA11 · 🔴RED git spawn 자체가 없다)', () => {
+describe('spawn 타임아웃 (WA11)', () => {
   it(
     'WA11: 느린 git 에서 워크가 **스스로** 유한 시간에 실패하고 stdout 을 흘리지 않는다',
     { timeout: 180_000 },
     () => {
       // prettier-ignore
-      // ★ 규범 E — 벽시계를 게이트로 걸지 않는다. 재는 것은 "몇 초냐" 가 아니라 **누가 끝냈느냐**다:
+      // ★ 벽시계를 게이트로 걸지 않는다. 재는 것은 "몇 초냐" 가 아니라 **누가 끝냈느냐**다:
       //   자식이 스스로 끝나면 `error === undefined`, 하네스가 죽여야 했으면 `error.code==='ETIMEDOUT'`.
       //   D23 값은 `SCRIPT_TIMEOUT_MS`(30초) 미만이어야 하므로(§8-②) 하네스 상한 35초면 충분하다.
       const seeded = seedFeedVault({ feedCount: 3 })

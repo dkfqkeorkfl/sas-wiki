@@ -1,10 +1,10 @@
 // @vitest-environment node
 //
-// P2 dev/prod 분리 · Task 1 — wiki-doc 스키마 `draft` 필드 계약 RED (tdd §3 Task 1 · plan §Task 1)
+// dev/prod 분리를 위한 wiki-doc 스키마 `draft` 필드 계약
 //
-// RED 이력(P5 FIX-NOW 정정 — 예전 서술은 "지금도 additionalProperties:true 라 통과한다" 로 읽혀
+// `draft` 는 자유 키가 아니다(타입 제한이 없다는 설명은
 //   거짓이었다): 착수 시점엔 wiki-doc.schema.json 에 `additionalProperties: true` 뿐이고 `draft` 가
-//   properties 에 없어 **어떤 타입이든 통과**했다(`draft: "yes"` 가 위반 0건). GREEN(Task 1)이
+//   properties 에 없으면 **어떤 타입이든 통과**한다(`draft: "yes"` 도 허용). 이 스키마는
 //   properties 에 `draft: {type:"boolean", default:false}` 를 추가해 **지금은** `draft` 자신이
 //   boolean 타입으로 고정돼 있다 — `draft:"yes"` 는 (`additionalProperties` 가 아니라) 이 타입
 //   선언 때문에 거부되고, boolean/미지정은 계속 통과한다.

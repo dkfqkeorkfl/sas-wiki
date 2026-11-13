@@ -63,11 +63,11 @@ export interface CollectedFeedItems {
 
 export type FeedItemResolver = (shas: readonly string[]) => ReturnType<typeof resolveFeedItems>
 
-// ★ P5 Task 9(D-I) — 독립 실행형 피드 워크(수집+페이지 합성)는 `scripts/__tests__/helpers/`로
-//   옮겼다(테스트 전용 참조 구현이라는 그 성격 자체는 P1 부터 그대로다 — 자리만 프로덕션 스캔
+// 독립 실행형 피드 워크(수집+페이지 합성)는 테스트 전용 참조 구현이다(프로덕션 스캔
+//   대상이 아니므로 테스트 유틸리티에 두어 스캔
 //   범위 밖으로 이동했다).
 //
-// ★ v3 P2(D6·D12·D16·D39) — **페이지 합성(`pageFeeds`)도 같은 자리로 옮겼다.** 조회 경로가
+// **페이지 합성(`pageFeeds`)도 테스트 유틸리티에 둔다.** 조회 경로가
 //   커서 기반 라이브 워크(`lib/feed-cursor.mjs`)로 교체되면서 프로덕션 호출자가 0이 됐고, 그 함수가
 //   들고 있던 세 가지 — 페이지 크기 침묵 폴백(D16) · `from`/`to` ISO 경계(D6) · `{ts,feedId}`
 //   객체 커서(D8) — 는 **개념 자체가 소멸**한다. 정렬 권위도 JS 재정렬에서 git 워크 순서로 옮겨갔다
@@ -86,7 +86,7 @@ export function collectFeedItems(
   const collected = new Map<string, ReturnType<typeof resolveFeedItems>[number]>()
 
   // F1: **전량 워크(count 기반 조기 종료 금지)**.
-  //   ★ v3 P2(D39) — 이 사유가 「정렬 권위」에서 **「조회가 아니라 검증·생성이 전량을 요구한다」**로
+  //   전량 워크는 **검증·생성에 필요한 계약**이다. 조회와는 필요한 범위가
   //   바뀐다. 조회는 더 이상 이 함수를 타지 않는다(커서 워크가 필요한 만큼만 훑는다). 이 함수의
   //   호출자는 parseVault이고, 그 소비자는 생성기와 하네스의 inspectVault다.
   //   둘 다 **히스토리 전량**을 사용한다:
@@ -239,7 +239,7 @@ function resolveFeedItems(
       resolveDocRef(status, commit.hash, context),
     )
     const survival = judgeFeedSurvival({ importance: post.importance, refs: docs })
-    // ★ Task 10(F-17) 실측 수정 — `unresolved`(stray 문서 참조)를 이 합에서 빠뜨리면 그 사유로
+    // `unresolved`(stray 문서 참조)를 이 합에서 빠뜨리면 그 사유로
     //   드랍된 feed 가 `items` 에서는 사라지는데(아래 continue) `prunedFeeds`/`prunedDocRefs` 는 0인
     //   채로 남는다 — "버려졌다" 는 사실 자체가 리포트에서 조용히 유실된다(PL11 이 그 유실을 잡는다).
     //   `deleted`·`draft-excluded`·`invalid-excluded` 와 같은 자리에서 세야 진단이 실제 드랍과 일치한다.
@@ -282,7 +282,7 @@ function resolveFeedItems(
  *   `resolvePathIndex`/`resolveInvalidPathIndex` 는 지연·메모(호출자 쪽 `??=`)이므로, ①이 매 status
  *   마다 전부 풀리는 vault(피드 id 부여 이후로만 이뤄진 히스토리)에서는 이 폴백이 **한 번도** 구성
  *   비용(`buildPathIndex` 의 문서별 `git log --follow`)을 내지 않는다.
- *   ★ 오늘의 실 vault 는 정반대다 — 피드가 id 부여(P1 마이그레이션)보다 먼저라 ①이 매번 null 이고,
+ *   ★ 피드가 id 부여보다 먼저인 vault 는 ①이 매번 null 이고,
  *   그래서 ②가 어차피 매 status 마다 필요해 이 순서 교환의 성능 이득은 **오늘은 0**이다(①을 먼저
  *   시도하는 비용만 추가된다). 이득은 피드 id 부여 이후에 생긴 커밋이 실제로 쌓여야 나타난다.
  */

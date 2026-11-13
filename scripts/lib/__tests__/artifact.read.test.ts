@@ -1,12 +1,12 @@
 // @vitest-environment node
 //
-// P4 · Task 4 — 독자 전면 불신 `readArtifact() -> Fresh | Stale` (D-E · R4) — tdd §3.4 (RD0~RD11)
+// 독자 전면 불신 `readArtifact() -> Fresh | Stale` (RD0~RD11)
 //
-// RED 사유(전 케이스 · **미구현**): `scripts/lib/artifact.mjs` 와 `readArtifact` export 가 **없다**.
+// `readArtifact` 를 로드할 수 없는 경우도 케이스별 명시 실패로 드러낸다.
 //   지연 import + 케이스별 되던지기 + **seam 존재 선단언**(규범 C10)으로, 부재가 collection error 로
-//   접혀 rtk 에 PASS 로 오보고되는 것을 막는다(tdd §7.3).
+//   접혀 rtk 에 PASS 로 오보고되는 것을 막는다.
 //
-// ★ **이 절이 이 phase 에서 공허해지기 가장 쉽다**(tdd §2.3 규범 C). `env` 표지·
+// ★ `env` 표지·
 //   `schemaVersion` 검사는 **평소엔 항상 통과하는 방어층**이라, 정상 경로만 도는 테스트로는 그것이
 //   구현돼 있는지조차 알 수 없다. 그래서 각 층을 **커밋된 적대적 픽스처**로 개별 발동시키고,
 //   §6 CX2~CX6·CX9 가 각 층을 개별로 깨서 red 를 확인한다. **어느 층이 CX 에서 red 0 이면 그 층은 장식이다.**
@@ -16,7 +16,7 @@
 //   않는다** — 즉 안전은 쓰기 측이 아니라 **읽기 측 불신**에 걸려 있다. 나중에 누가 "최적화" 라며
 //   이 불신을 걷어내려 하면 이 파일이 그 방어 근거다(F-25).
 //
-// 규범 A: 픽스처의 `schemaVersion`·`env` 기대값은 전부 **리터럴**이다. 프로덕션
+// 픽스처의 `schemaVersion`·`env` 기대값은 전부 **리터럴**이다. 프로덕션
 //   상수에서 유도하면 상수와 픽스처가 함께 드리프트해 완전히 공허해진다. 그 대가는 **RD10** 이 갚는다
 //   (픽스처 ↔ 코드 상수 대조 — 픽스처를 장식이 아니게 만드는 유일한 고리).
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -111,7 +111,7 @@ const loaded = await loadArtifact()
  * **`throw 하지 않는다` 계열 전용 seam 가드**(규범 C10).
  *
  * `read()` 자신이 미구현 시 throw 하므로, 그것을 확인하지 않고 "throw 없음" 을 단언하면 「미구현
- * sentinel throw」가 「실패 경로 throw」로 위장해 RED 가 **공허하게 green** 이 된다(P3 에서 GN8·AT5 가
+ * sentinel throw」가 「실패 경로 throw」로 위장해 **공허하게 통과**할 수 있다(GN8·AT5 가
  * 실제로 그렇게 통과했다).
  */
 function expectSeamPresent() {
@@ -174,11 +174,11 @@ const SERVING_SOURCES = {
   'wiki.ts': path.resolve(HERE, '..', '..', 'wiki.ts'),
 }
 
-// ── 커밋 픽스처가 선언한 값 — 전부 **리터럴**이다(규범 A) ──────────────────────────────────────
-// v3 P1 · D29 — 내부 wire 계약 번호를 **1 로 리셋**한다(§4.3 ② · plan Task 2). 이 값은 발행물 3종 +
+// ── 커밋 픽스처가 선언한 값 — 전부 **리터럴**이다 ──────────────────────────────────────
+// 내부 wire 계약 번호는 **1**이다. 이 값은 발행물 3종 +
 //   wire 3 페이로드 공용이며, 리터럴 복제는 **복제로 유지한다**(import 로 바꾸면 구현이 어떤 값이든
-//   통과한다 — 규범 A). RD10 이 이 드리프트를 실제로 잡는다: 픽스처
-//   (`scripts/lib/__fixtures__/artifact/*.json`)를 함께 갱신하는 것은 GREEN(C3)의 몫이고,
+//   통과한다). RD10 이 이 드리프트를 실제로 잡는다: 픽스처
+//   (`scripts/lib/__fixtures__/artifact/` 의 JSON 파일)는 상수와 함께 갱신해야 하며,
 //   `schema-version-next.json` 은 **항상 "다음 버전"** 이어야 하므로 2로 내린다.
 const SCHEMA_VERSION = 1
 const ENV = 'dev'
@@ -222,7 +222,7 @@ function readFixture(name: string) {
 
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0
 
-describe('readArtifact — 대조군 (RD0 · 🔴RED 미구현)', () => {
+describe('readArtifact — 대조군 (RD0)', () => {
   it('RD0: 유효 아티팩트 + 맞는 기대치 → `fresh: true` 이고 **원본 payload** 를 그대로 준다', () => {
     // ★ 이 대조군이 없으면 **"무조건 stale"** 인 구현이 RD1~RD8 을 전부 통과한다 — 그리고 dev 는
     //   매 요청 18초 재생성을 돌면서도 테스트는 전부 green 인 상태가 된다.
@@ -239,7 +239,7 @@ describe('readArtifact — 대조군 (RD0 · 🔴RED 미구현)', () => {
   })
 })
 
-describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미구현)', () => {
+describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b)', () => {
   it('RD1: 존재하지 않는 경로 → stale(`missing`) · **throw 없음**', () => {
     expectSeamPresent() // 규범 C10 — 미구현 throw 가 "실패 경로 throw" 로 위장하는 것을 막는다
     const absent = path.join(makeTmp(), 'no-such-artifact.json')
@@ -280,7 +280,7 @@ describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미�
     // RD8b 의 **보너스**다(EACCES 특화). root 는 `chmod 000` 을 우회하므로 그 환경에서만 skip 되고,
     //   사유는 §8-11 에 기록한다(조용한 skip 금지). 층 자체의 커버리지는 RD8b 가 항상 보장한다.
     //
-    // ★ REFACTOR 분류(tdd §10.3-4 ③) = **Deprioritize**. Delete 가 아닌 이유: EACCES 는 EISDIR 과
+    // ★ EACCES 검증을 유지하는 이유: EACCES 는 EISDIR 과
     //   **다른 errno 경로**이고(권한 대 파일종류), 실제로 더 흔한 형태다 — 지우면 그 축이 사라진다.
     //   Archive 도 아니다(기능이 없어진 게 아니라 **환경에 따라 실행 여부가 갈릴 뿐**이다). 그래서
     //   비-root 에서는 항상 돌고, root CI 에서만 빠지며 그 사실이 §8-11 에 수치로 남는다.
@@ -302,10 +302,10 @@ describe('readArtifact — 부재·읽기 실패 (RD1·RD8·RD8b · 🔴RED 미�
   })
 })
 
-describe('readArtifact — 쓰레기·절단 (RD2 · 🔴RED 미구현)', () => {
+describe('readArtifact — 쓰레기·절단 (RD2)', () => {
   it('RD2: `JSON.parse` 가 깨지는 파일 → stale(`malformed`)', () => {
     // ★ 앵커(비공허성): 그 픽스처가 **실제로** 파싱을 깨뜨린다. 유효 JSON 을 "절단" 이라 부르면
-    //   이 케이스는 장식이다(plan Task 4 GOTCHA). rename 원자성이 문서 보장되지 않는 환경(R4)에서
+    //   이 케이스는 장식이다. rename 원자성이 문서 보장되지 않는 환경에서
     //   반쪽 파일은 **가정이 아니라 실제 조건**이다.
     expectSeamPresent()
     expect(() => {
@@ -349,16 +349,16 @@ describe('readArtifact — 버전·env (RD5·RD7)', () => {
   })
 })
 
-describe('readArtifact — 진단 채널 (RD9 · 🔴RED(flip) 7 → 5)', () => {
+describe('readArtifact — 진단 채널 (RD9)', () => {
   it('RD9: 서로 다른 실패 모드 **5종**이 서로 다른 `reason` 을 낸다 (전부 `stale` 로 뭉개지 않는다)', () => {
-    // ★ 사유를 뭉개면 "왜 재생성됐는지" 를 영원히 모른다 — P3 F5(제외 사유의 관측 채널)와 같은 축이고,
-    //   REFACTOR 때 `readArtifact` 를 평평한 early-return 사슬로 두라는 이유이기도 하다(§10.3-3).
+    // ★ 사유를 뭉개면 "왜 재생성됐는지" 를 영원히 모른다 — F5(제외 사유의 관측 채널)와 같은 축이고,
+    //   `readArtifact` 의 실패 경로마다 서로 다른 사유를 확인하는 이유이기도 하다.
     //
     // `unreadable` 은 **EISDIR**(RD8b)로 관측한다 — root 에서도 실행돼야 개수가 항상 같다.
     //
-    // 🔴 v3 P1(§4.3 ① · plan Task 4): 판별층 두 개가 사라지면서 실패 모드가 **7 → 5** 로 줄고,
+    // 실패 모드 **5종**에 서로 다른 입력을 준다. 판별층이 바뀌면
     //   입력도 함께 바뀐다 — 삭제되는 3픽스처 중 2개를 여기서 쓰고 있었다. 파일만 지우면
-    //   `missing` 3중복으로 집합 크기가 어긋난다. **개수만 내리지 않고 집합을 함께 못박는다**(규범 N).
+    //   `missing` 3중복으로 집합 크기가 어긋난다. **개수와 집합을 함께 못박는다**.
     expectSeamPresent()
     const dir = makeTmp()
 
@@ -377,7 +377,7 @@ describe('readArtifact — 진단 채널 (RD9 · 🔴RED(flip) 7 → 5)', () => 
     expect(reasons).not.toContain(undefined)
     expect(reasons).toHaveLength(5) // 실패 모드 5종이 환경과 무관하게 항상 관측된다
     expect(new Set(reasons).size).toBe(reasons.length)
-    // 규범 N — *어느* 5종인지까지 못박는다. 개수만 두면 엉뚱한 사유가 하나 들어오고 하나 빠져도 통과한다.
+    // *어느* 5종인지까지 못박는다. 개수만 두면 엉뚱한 사유가 하나 들어오고 하나 빠져도 통과한다.
     expect(reasons.toSorted()).toEqual([
       ENV_MISMATCH,
       MALFORMED,
@@ -389,17 +389,17 @@ describe('readArtifact — 진단 채널 (RD9 · 🔴RED(flip) 7 → 5)', () => 
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// NB — 비객체 JSON 승계 (v3 P1 Task 3 · tdd §3.3 · **CX3 의 선행 조건**)
+// NB — 비객체 JSON 에서도 throw 없이 stale 반환 (CX3 의 선행 조건)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('readArtifact — 비객체 JSON (NB1~NB4 · 🔴RED 픽스처·승계 미구현)', () => {
+describe('readArtifact — 비객체 JSON (NB1~NB4)', () => {
   // 🔴 왜 지금 red 인가: 현행 첫 검사가 발행자 표지 층이라 세 픽스처가 **그 사유**로 걸린다. 두 층이
   //   사라지면 `payload?.schemaVersion !== expected.schemaVersion` 이 **첫 검사**가 되고, `[]`·
   //   `"nope"`·`null` 이 전부 거기서 `undefined !== 1` 로 걸려야 한다.
   // ★ 이 세 케이스가 없으면 `artifact.mjs` 의 `?.` 승계를 빠뜨려도 아무도 모른다 — 현행 픽스처 7종이
   //   **전부 객체 JSON** 이라 `?.` 를 지워도 red 가 되지 않는다(다이제스트 §2-E 실측). 승계를 빠뜨리면
-  //   `null.schemaVersion` 이 **throw** 하는데, 그 함수의 계약은 _"throw 하지 않는다"_(`artifact.mjs:61`)다.
-  // ☞ webfront 쪽은 조치 불요다 — `plugin.ts:432-435` 가 payload 를 `{}` 폴백으로 캐스팅한다.
+  //   `null.schemaVersion` 이 **throw** 하는데, `readArtifact` 의 계약은 _"throw 하지 않는다"_ 다.
+  // ☞ webfront 의 `plugin.ts` 는 payload 를 `{}` 폴백으로 캐스팅한다.
   //   **두 리포의 방어 형태가 다르다**는 사실 자체를 여기 남긴다.
   it.each([
     ['NB1', 'non-object-array.json', '[]'],
@@ -422,7 +422,7 @@ describe('readArtifact — 비객체 JSON (NB1~NB4 · 🔴RED 픽스처·승계 
 
   it('NB4: 같은 독자가 **정상 입력에서는 fresh** 를 낸다 (전부 stale 로 접는 구현 배제)', () => {
     // ★ 짝 가드다. NB1~NB3 만 두면 "무조건 stale" 인 구현이 셋을 전부 통과한다.
-    // ☞ 이 케이스는 C2(RED 커밋) 시점에 **red** 다 — 같은 파일의 계약 버전 리터럴이 1 로 flip 됐고
+    // ☞ 정상 픽스처는 같은 파일의 계약 버전 리터럴 1 과 일치해야 한다.
     //   커밋 픽스처는 아직 옛 값을 담고 있기 때문이다(픽스처 갱신은 C3 · §4.3 ②). C3 이후 green 이
     //   되고, 그때부터는 회귀 못으로 산다.
     expectSeamPresent()
@@ -436,10 +436,10 @@ describe('readArtifact — 비객체 JSON (NB1~NB4 · 🔴RED 픽스처·승계 
   })
 })
 
-describe('픽스처 ↔ 코드 상수 대조 (RD10 · 🔴RED 미구현)', () => {
+describe('픽스처 ↔ 코드 상수 대조 (RD10)', () => {
   it('RD10: 커밋 픽스처의 `schemaVersion` 이 **코드가 발행하는 값**과 같다', () => {
     // ★ plan CX 9 를 케이스로 승격한 자리 — **픽스처를 장식이 아니게 만드는 유일한 고리**다.
-    //   규범 A 때문에 픽스처는 리터럴인데, 그러면 상수만 올리고 픽스처를 안 고쳐도 아무도 모른다.
+    //   픽스처는 리터럴이므로 상수만 올리고 픽스처를 안 고치는 드리프트를 따로 검증한다.
     //   여기가 그때 red 가 되어 "리터럴 픽스처를 함께 갱신하라" 고 말한다(PR5 트립와이어와 동형).
     expectSeamPresent()
 

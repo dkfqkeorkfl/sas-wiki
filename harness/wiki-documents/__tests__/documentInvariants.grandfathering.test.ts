@@ -5,7 +5,7 @@ import { checkCommitConventions } from '../documentInvariants.ts'
 
 const WIKI_PREFIX = 'wiki/'
 
-/** sha → `git show --name-status` stdout. 기존 `invariants.feed-only.test.mjs:36` 패턴 재사용. */
+/** sha → `git show --name-status` stdout. */
 function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
   return (args: readonly string[]) =>
     args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''

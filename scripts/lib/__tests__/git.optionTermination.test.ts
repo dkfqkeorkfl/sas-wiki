@@ -12,25 +12,25 @@
 //   그 문을 닫는 것이 `--end-of-options` 다. 같은 리포의 다른 rev 조회 3곳은 이미 이 토큰을 쓴다 —
 //   순수 신설이 아니라 **비대칭 해소**다.
 //
-// 결과 계약(GREEN 이 만족해야 할 것):
+// 결과 계약:
 //   ① 낸 argv 에서 **모든 옵션이 `--end-of-options` 앞**에 있고, 그 **바로 뒤가 `sha`** 다.
 //   ② `sha` 자리에 옵션 모양 문자열이 와도 **파일이 생기지 않는다**(거부 방식은 자유).
 //   ③ 정상 sha 의 결과는 종전과 동일하다.
 //
-// RED 사유(케이스별 · 본 세션 실측):
+// 케이스별 검증 대상:
 //   OT0 — 🟢 seam 선단언. 모듈·export 부재가 collection error 로 접혀 "테스트 0건 = PASS" 로
 //         오보고되는 것을 막는다.
-//   OT1 — 🔴RED. 오늘 argv 는
+//   OT1 — 다음과 같이 옵션 종료가 없는 argv 를 차단한다:
 //         `['-c','core.quotepath=false','show','--find-renames','--name-status','--format=',sha]`
 //         로 `--end-of-options` 가 **아예 없다**.
-//   OT2 — 🔴RED. 부재 단언(`--` 미사용)의 **존재 앵커**(`--end-of-options` 실재)가 오늘 red 다.
+//   OT2 — 부재 단언(`--` 미사용)에 **존재 앵커**(`--end-of-options` 실재)를 짝지어 둔다.
 //         앵커 없이 부재만 물면 "둘 다 없는" 오늘 상태가 공허하게 green 이 된다.
-//   OT3 — 🔴RED. 오늘 `sha = '--output=<tmp 표적>'` 호출은 throw 없이 exit 0 이고 **표적 파일이
+//   OT3 — `sha = '--output=<tmp 표적>'` 를 옵션으로 해석하면 **표적 파일이
 //         실제로 생성**된다(실측).
 //   OT4 — 🟢앵커. 정상 sha 판정은 오늘도 옳다. 부재 단언(OT3)이 "이 함수가 원래 아무 일도 안 한다"
 //         로 공허해지는 것을 막는다.
 //
-// ★ **주석 앵커 규약**(GREEN 이 프로덕션 주석을 쓸 때): `--end-of-options` 는 `gitcli(7)` 과
+// ★ **주석 앵커 규약**: `--end-of-options` 는 `gitcli(7)` 과
 //   `revision.c setup_revisions()` 로 근거를 단다. git-show(1)·git-rev-list(1) man page 는 이 옵션을
 //   **문서화하지 않으므로** 그 man page 인용은 거짓 인용이다. `gitcli.adoc` 축자:
 //   _"Because `--` disambiguates revisions and paths in some commands, it cannot be used for those
@@ -43,8 +43,8 @@
 //   다음 케이스가 그 잔재를 본다. 계약은 파일 **크기**가 아니라 **파일이 생기는가**다 — 크기는 argv
 //   모양에 따라 달라지므로 단언하지 않는다.
 //
-// 규범 A: argv 토큰·경로·기대 판정은 전부 **리터럴**이다. 규범 B/U: 부재 단언 앞에 존재 앵커를 둔다.
-// 규범 D: 시딩 헬퍼에는 `expect` 를 두지 않는다.
+// argv 토큰·경로·기대 판정은 전부 **리터럴**이다. 부재 단언 앞에 존재 앵커를 둔다.
+// 시딩 헬퍼에는 `expect` 를 두지 않는다.
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -63,7 +63,7 @@ async function loadGitModule() {
 }
 const gitModule = await loadGitModule()
 
-/** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
+/** 로드 실패·export 부재를 **명시적 실패**로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
 function seam<Name extends keyof typeof GitModule>(name: Name) {
   if ('__loadError' in gitModule) {
     throw new Error(`[RED] scripts/lib/git.ts 로드 실패: ${gitModule.__loadError}`)
@@ -139,8 +139,8 @@ describe('seam 선단언 (OT0 · 🟢)', () => {
   })
 })
 
-describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', () => {
-  it('OT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다 (🔴RED)', () => {
+describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1)', () => {
+  it('OT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다', () => {
     expectSeamPresent()
     const calls = collectArgv()
     const [argv] = calls
@@ -173,13 +173,13 @@ describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1 · 🔴RED)', (
   })
 })
 
-describe('`--` 는 대체재가 아니다 (OT2 · 🔴RED)', () => {
-  it('OT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다 (🔴RED)', () => {
+describe('`--` 는 대체재가 아니다 (OT2)', () => {
+  it('OT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다', () => {
     expectSeamPresent()
     const [argv] = collectArgv()
     if (argv === undefined) throw new Error('git 호출 인자가 없다')
 
-    // 존재 앵커(규범 B/U): 부재 단언 앞에 양성 대조를 둔다. 이 앵커가 없으면 "`--` 가 없다" 는
+    // 존재 앵커: 부재 단언 앞에 양성 대조를 둔다. 이 앵커가 없으면 "`--` 가 없다" 는
     //   **아무 방어도 없는 오늘** 상태에서 공허하게 green 이다.
     expect(argv, '옵션 종료 토큰 존재 앵커').toContain('--end-of-options')
 
@@ -188,8 +188,8 @@ describe('`--` 는 대체재가 아니다 (OT2 · 🔴RED)', () => {
   })
 })
 
-describe('옵션 모양 리비전은 파일을 쓰지 못한다 (OT3 · 🔴RED)', () => {
-  it('OT3: `sha` 자리에 `--output=<표적>` 이 와도 표적 파일이 생기지 않는다 (🔴RED)', () => {
+describe('옵션 모양 리비전은 파일을 쓰지 못한다 (OT3)', () => {
+  it('OT3: `sha` 자리에 `--output=<표적>` 이 와도 표적 파일이 생기지 않는다', () => {
     expectSeamPresent()
     const { sha, vault } = seedVault()
     const targetDir = mkdtempSync(path.join(tmpdir(), 'wiki-ot3-'))

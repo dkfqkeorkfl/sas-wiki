@@ -126,7 +126,7 @@ describe('parseFrontmatterYaml — `__proto__` 는 일반 데이터 키다', () 
   })
 })
 
-// P2 RED-3 (tdd §6.3) — breadcrumb 의미 반전: **문서 슬러그를 포함**한다.
+// breadcrumb 은 **문서 슬러그를 포함**한다.
 //   현행은 폴더만 낸다(`['company']`) → 신 계약은 `['company','삼성전자']`.
 //   경로는 `breadcrumb.join('/')` 로 **유도**한다 — 계약에 문자열 path 필드는 없다(README · 계층).
 describe('derivePathAndBreadcrumb (breadcrumb = 폴더들 + 문서 슬러그)', () => {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// P5 · Task 3·4·9 — 비용 프로파일 · **런타임 로드 관측** · 얕은 티어 근절 (D-I·D-J) — tdd §3.6 (TR1~TR6)
+// 비용 프로파일 · **런타임 로드 관측** · 얕은 티어 근절 (TR1~TR6)
 //
 // 조회 경로의 비용은 도구별로 관측한다. feeds 는 라이브 이력을 읽으므로 git 호출이 있어야 하고,
 // wiki 는 지정 파일 하나를 읽으므로 git 호출이 없어야 한다. 전체 조회 경로에 0건을 요구하지 않는다.
@@ -10,20 +10,20 @@
 //   파일 하나만 파싱하므로 git 호출 0건이 정답이다. 양성 계약은 PU4, 0건 계약과 관측기
 //   생존 대조는 PU5 케이스가 각각 지킨다.
 //
-// ★ 규범 G(이 phase 신설): "열지 않았다" 는 소스 구조가 아니라 **실행에서** 관측한다. 재생성 분기가
+// ★ "열지 않았다" 는 소스 구조가 아니라 **실행에서** 관측한다. 재생성 분기가
 //   `await import()` 라서 소스의 정적 import 만 따지면 툴체인이 실제로 로드되는 상태를 놓친다
 //   (CX-J′ 가 정확히 그 변이다). 정적 import 는 프로그램 시작 때 모두 로드되므로 실행 관측이 정적
 //   간선까지 포함하고, `import type` 은 지워져 세지 않는다. 계측은 `NODE_V8_COVERAGE` 다.
 //
-// RED 사유(작성 당시의 이력):
-//   · TR1·TR2 — **RED(flip)**. 당시 `feeds`·`wiki` 는 요청마다 vault 를 재파싱했다(실측: tmp vault
+// 비용·로드 관측이 필요한 실패 사례:
+//   · TR1·TR2 — `feeds`·`wiki` 가 요청마다 vault 를 재파싱하면 비용이 커진다(실측: tmp vault
 //     기준 git 9회 · 실 vault 20회 — M2·M3).
-//   · TR3·TR5 — **RED**. 당시 두 CLI 다 `node_modules` 185+ · `lib/render.mjs`·`derive.mjs`·
+//   · TR3·TR5 — 두 CLI 가 `node_modules` 185+ · `lib/render.mjs`·`derive.mjs`·
 //     `parse-vault.mjs` 를 **실행했다**(실측).
 //   · TR4 — **pair**. 생성 경로는 반대 방향이다 — "아예 생성하지 못하는 구현" 배제.
 //   · TR6 — 당시 프로덕션 소스에 남아 있던 세 심볼의 제거를 확인했다. 현재도 부재를 회귀로 지킨다.
 //
-// 관측 층(tdd §7.5): **자식 프로세스 계측**(git argv · V8 coverage url)과 **소스 텍스트**뿐이다.
+// 관측 층: **자식 프로세스 계측**(git argv · V8 coverage url)과 **소스 텍스트**뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
 // ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
@@ -46,12 +46,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
 
 /**
- * ★ **v3 P2 · PU4 계약 소멸의 새 리터럴**(tdd §4.2). 조회가 라이브 커서 워크가 되면서 **반드시 내는**
+ * ★ PU4 — 조회는 라이브 커서 워크로 페이지를 구하므로 다음은 **반드시 내는**
  * git 동사 집합이다 — `rev-parse`(커서 3단 검증 ② · D10)와 `rev-list`(배치 워크 · D12).
  *
- * 정렬 리터럴이다(규범 N — 개수 단독 금지 → **정렬 집합 단언을 동반**한다). 「전량 동등」이 아니라
+ * 정렬 리터럴이다(개수 단독 금지 → **정렬 집합 단언을 동반**한다). 「전량 동등」이 아니라
  * 「이 둘이 반드시 있다」인 이유: 워크는 문서 해석을 위해 `log`·`show` 도 내므로 전량을 리터럴로
- * 박으면 GREEN 의 내부 분해에 결속되어 깨지기 쉬운 가드가 된다(규범 A 의 취지).
+ * 박으면 내부 구현 분해에 결속되어 깨지기 쉬운 가드가 된다.
  *
  * `wiki.mjs` 는 이 집합의 소비처가 아니다. 같은 git shim 에서 `feeds.mjs` 호출을 양성 대조로
  * 삼아, `wiki.mjs` 의 0건이 관측기 사망이 아니라 실제 비용 계약임을 구분한다.
@@ -69,7 +69,7 @@ const CLI_ENV = '/lib/cliEnv.ts'
 const HEAD_STATE = '/lib/headState.ts'
 const NODE_MODULES = '/node_modules/'
 
-/** Task 9 가 근절하는 심볼 — 리터럴이다. `ctx.runGit`(티어 개념)은 **남는다**(§4.6 · TR6 경계). */
+/** 프로덕션에서 사용하지 않는 얕은 티어 심볼 — 리터럴이다. `ctx.runGit`(티어 개념)은 **남는다**(TR6 경계). */
 const SHALLOW_TIER_SYMBOLS = ['deepDocGate', 'walkFeeds', 'buildWirePayload']
 
 const tmps: string[] = []
@@ -87,7 +87,7 @@ let warmFeeds: CliObservation
 beforeAll(() => {
   // 워밍 vault — 드리프트 없는 대조 vault(문서 2건 + 피드 1건). 아티팩트를 먼저 발행해 둔다.
   //
-  // ★ v3 P1: 워밍을 `--status` 가 아니라 `--out` 으로 낸다. `--status` 는 Task 7 이 없애는 플래그라
+  // ★ 워밍은 `--out` 으로 낸다. `--status` 는 지원하지 않는 플래그라
   //   그대로 두면 착륙 즉시 **이 파일 전체가 준비 단계에서 죽는다**(exit 2). `--out` 은 오늘도 있고
   //   착륙 뒤에도 남는 **양 시대 공통 통로**다(D2).
   // ★ `feeds.mjs --out` 이 feeds 아티팩트 생산자다. summary 실행은 summary 파일만 만들고, 이 줄이
@@ -107,7 +107,7 @@ beforeAll(() => {
 
   // ★ §4.5-③ arm 갱신 — D15 로 `--count` 가 **필수**가 되므로 PU4 가 관측하는 이 arm 이 그것을 실어야
   //   한다. 안 실으면 C4 착륙 즉시 이 arm 이 exit 2(count 누락)가 되어 PU4 의 red 사유가 「조회가 git 을
-  //   안 부른다」에서 「인자가 모자란다」로 조용히 바뀐다 — 규범 P 가 막으려는 사유 뒤바뀜이다.
+  //   안 부른다」에서 「인자가 모자란다」로 조용히 바뀐다 — 종료코드뿐 아니라 실패 사유도 지켜야 한다.
   //   오늘은 `--count` 가 옵셔널이라 이 한 줄이 **현재 판정을 바꾸지 않는다**(피드 2건 < 5).
   hitFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: control.vault })
   // `wiki.mjs` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
@@ -207,13 +207,13 @@ function testSources() {
   return chunks.join('\n')
 }
 
-describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 **라이브 워크**가 된다)', () => {
+describe('조회 경로 git 프로파일 (PU4: 조회는 **라이브 워크**다)', () => {
   it('PU4(구 TR1): `feeds.ts` 조회 실행이 `rev-parse`·`rev-list` 를 **각각 1회 이상** 낸다', () => {
-    // ★★ **계약 소멸의 기록**(`prd.md:31-33` 이 요구하는 사유 · tdd §4.2):
-    //   _"P1 의 「조회는 git 을 안 부른다」는 그때 참이었고 v3 P2 가 조회를 라이브 워크로 바꾸면서
+    // ★★ 조회의 git 프로파일을 관측한다:
+    //   「조회는 git 을 안 부른다」는 기대는 라이브 워크와 맞지 않는다. 조회는
     //    거짓이 된다"_. 해석 A 의 직접 귀결이다 — `feeds.mjs` 의 조회 경로가 아티팩트 읽기에서
     //   커서 기반 git 워크로 **교체**된다(D10 3단 검증 + D12 배치 워크).
-    //   옛 기대(`hitFeeds.gitCalls === []`)는 "판정이 사라졌다" 는 P1 의 사실이었고, 지금은
+    //   빈 호출 목록(`hitFeeds.gitCalls === []`) 대신 git 동사의 집합과 횟수를 검사한다.
     //   **관측 대상 자체가 바뀐 것**이지 방어가 약해진 것이 아니다.
     //
     // ★ 앵커는 그대로 둔다(§4.1 변이 ⑤). 위험 실재 축 = `summary.mjs` 실행이 같은 shim 에서 실제로
@@ -230,7 +230,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
       `git 호출 0건 (exit=${String(hitFeeds.exitCode)})`,
     ).toBeGreaterThan(0)
 
-    // 규범 N — 개수 단독 금지: **정렬 verb 집합 동등**과 verb 별 개수 하한을 함께 문다.
+    // 개수 단독 금지: **정렬 verb 집합 동등**과 verb 별 개수 하한을 함께 문다.
     // ★ 이 단언이 **무는 방향과 안 무는 방향**을 정직하게 적어 둔다.
     //   · 문다(누락): 기대 동사 중 하나라도 verb 위치에서 나지 않으면 red 다. 위장에 속지 않는 것은
     //     `verbCount` 가 `argv.includes` 가 아니라 `gitVerb`(verb 위치)로 세기 때문이다 — 실측
@@ -264,7 +264,7 @@ describe('조회 경로 git 프로파일 (PU4 · 🔴RED(flip) v3 P2: 조회가 
   //    같은 PATH shim 에서 `feeds.mjs` 가 git 을 실제로 부른다는 양성 대조를 두어, 빈 배열이
   //    관측기 사망이 아니라 `wiki.mjs` 자체의 계약임을 구분한다.
   it('PU5(구 TR2): `wiki.ts` 히트 실행은 git 을 **한 번도 부르지 않는다** (🔴축 교체)', () => {
-    // 앵커 ⓐ: 인자 계약 위반(exit 2)으로 죽은 것이 아니다 — 사유 뒤바뀜 방지(규범 P).
+    // 앵커 ⓐ: 인자 계약 위반(exit 2)으로 죽은 것이 아니다 — 사유 뒤바뀜 방지.
     expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)
     // 앵커 ⓑ: 같은 하네스의 PATH shim 이 `feeds.mjs` 실행에서는 git 을 실제로 관측한다.
     expect(
@@ -302,9 +302,9 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
   })
 })
 
-describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)', () => {
-  // ★ v3 P1 에서 이 케이스가 **PU2**(§3.9)를 겸한다 — 계약도 관측 기법도 그대로이고, 달라지는 것은
-  //   "왜 로드하지 않는가" 의 사유뿐이다(오늘: 히트 스킵 / Task 6 이후: **생성기를 아예 안 부른다**).
+describe('런타임 로드 관측 (TR3′·TR5′)', () => {
+  // ★ 이 케이스는 **PU2** 를 겸한다 — 계약과 관측 기법은 같고, 검사하는 것은
+  //   조회 실행이 **생성기를 아예 안 부른다**는 것이다.
   //   짝(PU3)의 대상이 `coldFeeds` → `summary.mjs` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
   // ★★ **TR3′ 앵커 이전 — 「승계」가 아니라 「대체」다. 이 문단을 지우면 다음 독자가 «앵커를 왜
   //    옮겼는지» 를 모른 채 되돌린다.**
@@ -382,9 +382,9 @@ describe('런타임 로드 관측 — 규범 G (TR3′·TR5′ · CX-J′·CX-K)
 describe('짝 가드 — 생성 경로는 반대 방향이다 (PU3 · 🟩pair)', () => {
   it('PU3(구 TR4): `summary.ts` 실행은 `parseVault`·`render`·패키지를 **로드한다**', () => {
     // "아예 만들지 못하는 구현" 배제 + **동적 import 가 실제로 열린다는 증거**. PU2 와 정확히 반대
-    //   방향이다(P4 REFACTOR 가 찾은 구멍 ① — 되돌림 방향을 한쪽만 보는 CX 를 구조로 막는다).
+    //   방향이다 — 로드 부재만 검사하면 동적 import 자체가 고장 난 구현을 통과시킬 수 있다.
     //
-    // ★ 대상 교체(§3.9 · §4.6 ①): 옛 짝은 `coldFeeds`(아티팩트 부재 → 재생성)였는데 Task 6 이후
+    // ★ `coldFeeds` 의 아티팩트 부재 실행을 로드 관측의 짝으로 쓰면
     //   그 실행은 **throw** 해서 아무것도 로드하지 않는다 — 그러면 이 짝이 통째로 죽고, PU2 의
     //   "로드하지 않는다" 가 **관측기 사망과 구분 불가**가 된다. 항상 파싱하는 `summary.mjs` 로 옮긴다.
     expect(countUrls(warm, PARSE_VAULT)).toBeGreaterThan(0)
@@ -418,7 +418,7 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
   })
 })
 
-describe('얕은 티어 근절 게이트 (TR6 · 🔴RED 후행 · Task 9 · CX-L)', () => {
+describe('얕은 티어 근절 게이트 (TR6)', () => {
   it('TR6: 프로덕션 소스에 `deepDocGate`·`walkFeeds`·`buildWirePayload` 가 **각 0회**다', () => {
     // ★ "호출자 0" 을 grep 스냅샷이 아니라 **소스 전수 스캔 게이트**로 결속한다(R4-4 조건 ②).
     //   경계: 검사 대상은 위에서 열거한 세 심볼이다. `ctx.runGit` 같은 다른 이름의 생존 여부는

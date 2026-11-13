@@ -55,7 +55,7 @@ describe('문서 검사 계약 회귀', () => {
         subject: '메모장 소식',
       })
 
-      // 🔴 v3 P1(§4.10 「재작성」 · PL11 · plan Task 7 · D5): 리포트는 **생성기 발행물에서 빠지고**
+      // PL11: 리포트는 **생성기 발행물에 포함되지 않고**
       //   `validate.mjs --out <dir>` 로 이사한다. 그래서 생성 주체와 읽는 경로를 함께 옮긴다 —
       //   **prune 진단 3키 계약 자체는 그대로 유지한다**(그것이 이 케이스의 본체다).
       //   ★ 이 vault 는 unresolved feed 참조가 실재하므로 `validate.mjs` 의 게이트 ④
@@ -86,7 +86,7 @@ describe('문서 검사 계약 회귀', () => {
       expect(report.invalidExcludedRefs).toContainEqual({ path: STRAY_PATH, sha: strayFeedSha })
 
       // 스키마가 **같은 커밋에서** 따라왔는가 — `additionalProperties:false` 라 안 따라오면 산출물이
-      //   자기 스키마를 어긴다(P4 AR8 과 같은 형태).
+      //   자기 스키마를 어긴다(AR8 과 같은 형태).
       const schema = loadSchema(REPORT_SCHEMA)
       assertSchemaObject(schema)
       expect(Object.keys(readSchemaProperties(schema)).toSorted()).toEqual(REPORT_PROPERTY_KEYS)

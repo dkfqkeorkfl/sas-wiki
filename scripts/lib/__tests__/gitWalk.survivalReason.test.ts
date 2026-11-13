@@ -1,29 +1,29 @@
 // @vitest-environment node
 //
-// P2 · Task 2 — 서빙 경로가 참조 소실 **사유**를 안다 (`git-walk.mjs:walkFeeds`) — tdd §3.2 (RR1~RR6)
+// 서빙 경로가 참조 소실 **사유**를 안다 (`git-walk.mjs` 의 `walkFeeds`) (RR1~RR6)
 //
-// 무엇이 바뀌는가(★ 정정 — 이 문제는 이미 해결된 상태다): RED 당시엔 참조 소실 사유를 "못 찾음"
+// 방지하는 동작: 참조 소실 사유를 "못 찾음"
 //   하나로만 취급해 **삭제된 문서**를 가리킨 참조와 **prod 에서 draft 배제된** 문서를 가리킨 참조가
 //   구분되지 않았다. D-A 는 앞을 살리고(D9) 뒤를 막는다(D2 fail-closed). 사유를 값으로 만들지 않으면
 //   두 요구가 동시에 성립할 수 없었다 — 그래서 오늘의 `git-walk.mjs`(`resolveDocRef`)는 참조마다
 //   `{ id, reason }` 를 반환하고, `judgeFeedSurvival`(`feed-survival.mjs`)이 그 사유로 생존을 가른다
-//   (아래 함수 이름은 RED 당시 가명 `resolveDocId` 를 오늘의 실제 함수명으로 교체한 것 — 라인
+//   (아래 함수는 `resolveDocRef` 를 가리킨다 — 라인
 //   번호는 밀리므로 박지 않는다).
 //
-// RED 사유(라벨별):
-//   RR1·RR2  RED(flip) — 현행 `resolveDocRef`(git-walk.mjs)가 `docs.length === 0 → continue` 로
+// 케이스별 검증 대상:
+//   RR1·RR2 — 참조 사유를 잃고 `docs.length === 0 → continue` 로
 //                        드랍하고, prod 는 draft 를 pathIndex/headIds 에서 빼 두 사유를 뭉갠다.
 //                        뒤집히는 기존 단언: `git-walk.test.mjs`의 GW6("참조 문서가 HEAD 에서
 //                        삭제돼도 피드는 살고 연결만 끊긴다").
-//   RR3      pair       — GREEN 이후 항상 통과해야 하는 짝(같은 "빈 docs" 라도 하나는 살고 하나는 죽는다).
+//   RR3      pair       — 항상 통과해야 하는 짝(같은 "빈 docs" 라도 하나는 살고 하나는 죽는다).
 //   RR4      pin(실측)  — 현행도 통과한다(부분 resolve). 사유 도입이 과잉 차단으로 번지면 red.
-//   RR5      pin        — `env !== 'dev'` fail-closed 극성. **비교 형태**로 걸어 GREEN 전후 모두 통과한다.
+//   RR5      pin        — `env !== 'dev'` fail-closed 극성. **비교 형태**로 고정한다.
 //   RR6      pair       — `isDraft` SSOT 재사용(폴더 신호 ≡ frontmatter 플래그). 역시 비교 형태.
 //
-// 자기참조 공허성(tdd §2.3): 경로·prefix·사유는 전부 **리터럴**이다(`WIKI_PREFIX` import 금지).
-//   `writeDoc(..., { wikiRoot: 'wiki' })` 를 항상 명시한다(P1 §3.8(E) 규약 계승).
-// 위험 실재 앵커(규범 B): "prod 에 없다" 단언 앞에 **dev 에는 있다**가 먼저 온다 — 픽스처가 그 피드를
-//   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(P1 FP4 전례).
+// 자기참조 공허성 방지: 경로·prefix·사유는 전부 **리터럴**이다(`WIKI_PREFIX` import 금지).
+//   `writeDoc(..., { wikiRoot: 'wiki' })` 를 항상 명시한다.
+// 위험 실재 앵커: "prod 에 없다" 단언 앞에 **dev 에는 있다**가 먼저 온다 — 픽스처가 그 피드를
+//   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(FP4 전례).
 import { describe, expect, it } from 'vitest'
 
 import { ID_A, ID_B, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
@@ -35,7 +35,7 @@ const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 const docIdsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs.map((doc) => doc.id)
 
-describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (RR1 🔴RED(flip) · 원장 ①)', () => {
+describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (RR1)', () => {
   it('RR1: dev 는 3건이고 폐기 소식의 docs 가 []다(제목만 살고 연결이 전멸하는 것도 아니다)', () => {
     const vault = seedSurvivalVault()
     try {
@@ -54,11 +54,11 @@ describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (R
 })
 
 describe('walkFeeds — prod 는 삭제(생존)와 draft 배제(미노출)를 가른다 (RR2·RR3)', () => {
-  it('RR2: prod 는 2건 — 폐기 소식은 살고 실험 소식은 부재다 (🔴RED(flip))', () => {
+  it('RR2: prod 는 2건 — 폐기 소식은 살고 실험 소식은 부재다', () => {
     const vault = seedSurvivalVault()
     try {
-      // ★ 위험 실재 앵커(규범 B): 부재 단언 전에 **dev 에서는 그 피드가 나온다**를 먼저 증명한다.
-      //   이게 없으면 "픽스처가 애초에 실험 소식을 안 만들었다" 와 구분되지 않는다(P1 FP4 형).
+      // ★ 위험 실재 앵커: 부재 단언 전에 **dev 에서는 그 피드가 나온다**를 먼저 증명한다.
+      //   이게 없으면 "픽스처가 애초에 실험 소식을 안 만들었다" 와 구분되지 않는다(FP4 형).
       expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' }))).toContain('실험 소식')
 
       const items = walkFeeds(vault, { count: 50, env: 'prod' })
@@ -113,10 +113,10 @@ describe('walkFeeds — 남은 문서가 있으면 prod 에서도 산다 (RR4 ·
   })
 })
 
-describe('walkFeeds — fail-closed 극성 pin (RR5 · Task 2 GOTCHA)', () => {
+describe('walkFeeds — fail-closed 극성 pin (RR5)', () => {
   it("RR5: env 가 ''·'staging' 이어도 prod 와 **동일 결과**다(`env !== 'dev'` 유지)", () => {
     // `env === 'prod'` 로 뒤집으면 오타·빈 문자열이 노출로 샌다. 절대값이 아니라 **prod 와의 동치**로
-    //   거는 이유: 이 못은 GREEN 전후 모두 성립해야 하는 극성 가드다(값은 RR2 가 문다).
+    //   거는 이유: 이 못은 항상 성립해야 하는 극성 가드다(값은 RR2 가 문다).
     const vault = seedSurvivalVault()
     try {
       const prod = titlesOf(walkFeeds(vault, { count: 50, env: 'prod' }))

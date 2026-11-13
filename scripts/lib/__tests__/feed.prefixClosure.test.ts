@@ -31,7 +31,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..', '..')
  */
 const SUBJECTS = { chore: 'chore: 제목', feed: 'feed: 제목', legacy: 'cwiki: 제목' }
 
-/** 커밋 subject 접두사를 심사하는 **소스 형태 2종**. 리터럴이다(규범 A — 프로덕션에서 유도하지 않는다). */
+/** 커밋 subject 접두사를 심사하는 **소스 형태 2종**. 리터럴이다(프로덕션에서 유도하지 않는다). */
 const PREFIX_REGEX_RE = /\/\^\(?([A-Z|]+)\)?:/i
 
 const PREFIX_STARTSWITH_RE = /startsWith\('([A-Za-z|]+):'\)/
@@ -103,8 +103,8 @@ describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 �
     // ★ 이것이 픽스처 치환의 **1차 근거**다. 접두사를 읽는 곳이 하나뿐이고 그 하나가 `feed:` 만
     //   본다면, 옛 접두사를 다른 값으로 바꿔도 프로덕션의 판정이 달라질 표면이 없다.
     // ★ 실측(N8): 폐쇄 = 2 지점(정규식 1 + `startsWith` 1) · 둘 다 `scripts/lib/feed.mjs` · 둘 다 `feed`.
-    //   tdd §3.7 은 "정확히 1개" 라 적었는데 그것은 **정규식만 센 수치**다(§보고 참조) — 여기서는
-    //   `startsWith('feed:')`(feed.mjs:61, 미발행 feed 커밋 검출)까지 세어 폐쇄를 더 넓게 잡는다.
+    //   정규식만 세면 `startsWith` 판정이 빠진다 — 여기서는
+    //   `feed.ts` 의 `startsWith('feed:')`(미발행 feed 커밋 검출)까지 세어 폐쇄를 더 넓게 잡는다.
     const sites = subjectPrefixSites(productionSources())
 
     expect(sites.map(({ file, form, token }) => ({ file, form, token }))).toEqual([
@@ -119,7 +119,7 @@ describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 �
     expect(literal).toEqual({ flags: '', source: String.raw`^feed:\s+(.+)$` })
     if (literal === null) throw new Error('피드 제목 정규식이 없다')
 
-    // ★ 앵커 3개(규범 B) — 스캔이 0을 낸 것과 "정규식이 실제로 그렇게 동작한다" 를 가른다.
+    // ★ 앵커 3개 — 스캔이 0을 낸 것과 "정규식이 실제로 그렇게 동작한다" 를 가른다.
     const recovered = new RegExp(literal.source, literal.flags)
     expect(recovered.test(SUBJECTS.feed)).toBe(true)
     expect(recovered.test(SUBJECTS.chore)).toBe(false)
@@ -137,7 +137,7 @@ describe('행동 무해성 — 옛 접두사와 임의 접두사가 구분되지
     const legacyResult = parseCommitForFeed(commit(SUBJECTS.legacy), legacyStats)
     const choreResult = parseCommitForFeed(commit(SUBJECTS.chore), choreStats)
 
-    // 앵커 먼저(규범 B): `feed:` 는 **non-null** 을 낸다 — 함수가 늘 null 을 내는 것을 배제한다.
+    // 앵커 먼저: `feed:` 는 **non-null** 을 낸다 — 함수가 늘 null 을 내는 것을 배제한다.
     expect(parseCommitForFeed(commit(SUBJECTS.feed), statsSink())).not.toBeNull()
 
     expect(legacyResult).toBeNull()

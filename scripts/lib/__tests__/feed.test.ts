@@ -1,15 +1,15 @@
 // @vitest-environment node
 //
-// P2 RED-6 · scripts/lib/feed.mjs (신 커밋 컨벤션 · trailer · 정렬) — tdd §6.6
+// `feed.ts` 의 커밋 컨벤션 · trailer · 정렬 계약
 //
-// RED 사유: 현행 feed.mjs 는 구 컨벤션(`post(<해시>)`)만 안다.
+// 피해야 하는 동작: 구 컨벤션(`post(<해시>)`)만 처리하는 구현.
 //   - `parseCommitForFeed` 는 `post(` 로 시작하지 않으면 무조건 null → `feed:` 를 못 읽는다.
 //
-// 계약(GREEN 이 구현할 seam):
-//   parseCommitForFeed(commit, stats)   // 이름 유지 — build.entry-guard.test.mjs:26 이 의존한다
+// 계약:
+//   parseCommitForFeed(commit, stats)   // 이름 유지 — `build.entry-guard.test.mjs` 가 의존한다
 //     `feed: <헤드라인>` → { articleBody, authorDate, hash, headline, importance, keywords }
 //     그 외 subject → null (**warning 아님** — 정상 저작 커밋)
-//   extractTrailers(body)               // 그대로 재사용 — vault.contract.test.mjs:24 가 import 한다(삭제 금지)
+//   extractTrailers(body)               // 그대로 재사용 — `vault.contract.test.mjs` 가 import 한다(삭제 금지)
 import { describe, expect, it } from 'vitest'
 
 import { byRecencyThenId, extractTrailers, parseCommitForFeed } from '../feed.ts'
@@ -50,10 +50,10 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
     expect(stats.warnings).toEqual([])
   })
 
-  // P2(contract-simplify) 계약 반전 — tdd §4 원장 ③(입력 교체) / §3.6 PS1.
+  // 발행 컨벤션은 `feed:` 하나이며 다른 접두사는 조용히 무시한다(PS1).
   // **왜 바뀌었나(D6 · D-D)**: 컨벤션이 `feed:` 하나가 된다. 접두사는 더 이상 분기가 아니므로
   //   "`cwiki`/`uwiki` 는 정상이라 조용하다" 가 아니라 **`feed:` 가 아닌 전부가 조용하다**가 계약이다
-  //   (저작/발행 분리 = 정상 워크플로). 입력을 임의 비-`feed:` 접두사로 교체한다(LG1 · P6 grep 스윕).
+  //   (저작/발행 분리 = 정상 워크플로). 입력은 임의 비-`feed:` 접두사다(LG1).
   //   `offConventionCommits` 집계는 D-D 가 제거하므로 여기서 단언하지 않는다 — 그 키의 **부재**는
   //   `scripts/__tests__/build.feed-survival.test.mjs` 의 PS1 이 문다.
   it('`feed:` 가 아닌 subject 는 미발행(null)이며 warning 을 남기지 않는다', () => {
@@ -116,7 +116,7 @@ describe('extractTrailers (재사용 — 삭제 금지)', () => {
   })
 })
 
-describe('byRecencyThenId — epoch 비교(비-UTC offset 안전 · F2 🔴RED)', () => {
+describe('byRecencyThenId — epoch 비교(비-UTC offset 안전 · F2)', () => {
   it('offset 섞인 ts 를 사전순이 아니라 순간(epoch)으로 내림차순 정렬한다', () => {
     // KST 09:00+09:00 = UTC 00:00(이른 순간)인데 **사전순으론 크다**('09' > '02'). 사전순 비교면 이게
     //   먼저 와서 뒤집힌다. epoch 비교면 실제로 늦은 UTC 02:00 이 먼저다.

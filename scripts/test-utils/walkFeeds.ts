@@ -1,6 +1,6 @@
-// P5 Task 9(D-I) — 독립 실행형 피드 워크(수집(`collectFeedItems`) + 페이지(`pageFeeds`)의 합성).
+// 독립 실행형 피드 워크(수집(`collectFeedItems`) + 페이지(`pageFeeds`)의 합성).
 //
-// **프로덕션 경로는 이것을 부르지 않는다**(P1 부터 그랬다 — 이 파일은 그 성격을 그대로 옮긴 것뿐이다).
+// **프로덕션 경로는 이것을 부르지 않는다**(테스트 전용 참조 구현).
 // `deepDocGate` 가면이 사라지며 얕은 티어 프로덕션 호출자가 0이 됐고(D-I), 이 함수는 항상 이제
 // **깊은 티어**로만 판정한다(`collectFeedItems` → `loadHeadDocState` 가 항상 `runGit` 을 문다).
 // 전체 파싱 없이 피드만 훑고 싶은 테스트를 위한 참조 구현으로 남는다.
@@ -46,12 +46,12 @@ interface FeedMetadata {
 
 export interface WalkFeedItems extends Array<FeedItem>, FeedMetadata {}
 
-// ★ v3 P2 — **페이지 합성(`pageFeeds`)이 여기로 내려왔다.** 조회 경로가 커서 기반 라이브 워크
+// **페이지 합성(`pageFeeds`)은 테스트 전용 참조 구현이다.** 조회 경로가 커서 기반 라이브 워크
 //   (`lib/feed-cursor.mjs`)로 교체되면서 프로덕션 호출자가 0이 됐고, 이 함수가 들고 있던 세 개념이
 //   함께 소멸했다: `DEFAULT_FEED_LIMIT` 침묵 폴백(D16) · `from`/`to` ISO 경계(D6) · `{ts,feedId}`
 //   객체 커서(D8). 정렬 권위도 JS 재정렬 → git 워크 순서로 이전됐다(D39).
 //   `collectFeedItems`(전량 수집)를 그대로 쓰는 **테스트 전용 참조 구현**으로만 남는다 —
-//   `walkFeeds` 자신이 P5 에서 같은 이유로 여기 내려온 것과 동일한 조치다.
+//   `walkFeeds` 자신도 같은 이유로 테스트 유틸리티에 둔다.
 
 const DEFAULT_FEED_LIMIT = 50
 
@@ -65,7 +65,7 @@ const DEFAULT_FEED_LIMIT = 50
  * 946652400000, `Date.parse('2026')` → 1767225600000) — 그래서 형태부터 확인한 뒤에만 파싱한다.
  * 프로덕션 커서 형식(`lib/feed-cursor.mjs` 의 `isCursorFormat` — 12-hex 커밋 해시 축약)과는 **다른
  * 축**이다: 그건 라이브 워크의 불투명 커서고, 이건 이 참조 구현이 쓰는 `{ts,feedId}` 객체 커서의
- * `ts` 필드 — import 하지 않고 이 파일 안에 리터럴로 둔다(규범 A · 이 파일 자신이 이미 그렇게
+ * `ts` 필드 — import 하지 않고 이 파일 안에 리터럴로 둔다(이 파일 자신이 이미 그렇게
  * 설계돼 있다 — `writeDoc` 의 `wikiRoot` 리터럴 기본값과 같은 원칙).
  */
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u

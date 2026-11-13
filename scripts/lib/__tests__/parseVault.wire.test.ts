@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// P1 · Task 1 — build.mjs pre-wire 파싱 순수 export 추출 (생산측 seam) — tdd §Task 1
+// 생산측 파싱 결과 `parseVault(...).wire` 의 형태와 draft 필터를 검증한다.
 //
-// P5 Task 9(D-I) 재작성 사유: 이 파일은 원래 `buildWirePayload(vault, env)`(얕은 티어 wrapper)를
+// 이 파일은 `buildWirePayload(vault, env)`(얕은 티어 wrapper)를
 //   추출·검증했다. `deepDocGate` 스위치가 사라지며 그 wrapper 는 `parseVault(vault, env, schemaDir).wire`
 //   와 완전히 같은 값을 내는 1줄짜리 함수가 됐고(D-I), 심볼 자체가 삭제됐다(§4.5 ㉔ = 삭제). 아래는
 //   같은 계약(shape·draft 필터·build.mjs 산출 회귀 0)을 `parseVault(...).wire` 좌표로 옮긴 것이다 —

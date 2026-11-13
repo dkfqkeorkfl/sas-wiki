@@ -1,29 +1,29 @@
 // @vitest-environment node
 //
-// v3 P2 · Task 5·6 — 페이지 경계·집합 계약 (WA4~WA8·WA10) · 생존 판정 경로(JS1·JS2) ·
-//                    D48 등가 불변식(QX1·QX2) — tdd §3.2·§3.6·§3.7·§3.9
+// 페이지 경계·집합 계약 (WA4~WA8·WA10) · 생존 판정 경로(JS1·JS2) ·
+//                    캐시·라이브 조회의 등가 불변식(QX1·QX2)
 //
-// ★ **집합 계층**은 P2 가 신설하는 계층이다(규범 Q 표 밖). 개수 단독으로는 아무것도 못 문다 —
+// ★ **집합 계층**은 페이지 전체의 무유실을 검사한다. 개수 단독으로는 아무것도 못 문다 —
 //   "중복 0" 은 인접 두 페이지의 **국소** 단언이고 "합집합 == 전체" 는 **전역** 단언이라 3페이지
 //   이상에서 **중간이 통째로 빠지는** 형태는 후자만 잡는다. 그래서 WA4 와 WA10 을 합치지 않는다.
 //
 // ── 관측 층 ─────────────────────────────────────────────────────────────────────────────────
-//   `feeds.mjs` **stdout**(= 규범 Q 층 ①). 모듈 API `feeds(vault, env, window)` 를 쓰지 않는 이유는
-//   `helpers/cursor-vault.mjs` 헤더에 있다 — 억제·count 의 전달 계약을 PRD 가 **CLI 인자로** 못박았고
-//   모듈 window 키는 tdd 가 확정하지 않았다(이름을 발명하면 RED 가 "미구현" 이 아니라 "이름 불일치"로
+//   `feeds.ts` **stdout**. 모듈 API `feeds(vault, env, window)` 를 쓰지 않는 이유는
+//   억제·count 의 전달을 **CLI 인자로** 검증하기 위해서다(API 에 없는
+//   window 키를 발명하면 실제 CLI 계약 대신 이름 불일치 때문에
 //   실패한다).
 //
-// ── RED 사유 (전부 **미구현**) ──────────────────────────────────────────────────────────────
-//   · WA4~WA8·WA10 — 조회 경로가 아직 **아티팩트 읽기**다(`feeds.mjs:31-54`). 캐시가 없는 tmp vault
+// ── 막아야 할 오동작 ─────────────────────────────────────────────────────────────────────
+//   · WA4~WA8·WA10 — `feeds` 가 아티팩트만 읽는다면 캐시가 없는 tmp vault
 //     에서 exit 1 이고, 캐시가 있어도 `--after` 가 **JSON 커서**라 12-hex 문자열을 못 받는다.
 //   · JS1 — 워크 1회 실행 자체가 성립하지 않는다(같은 사유).
 //   · JS2 — 라이브 워크가 없으니 생존 판정이 조회 경로에서 돌지 않는다.
 //   · QX1·QX2 — `--ignore` 가 **Unknown option** 이고 아티팩트에 `nextCursor` 가 없다.
 //
-// 규범 A: 기대 id 집합은 **테스트가 시딩한 커밋 해시**다(구현이 계산한 `nextCursor` 와 독립한 축).
+// 기대 id 집합은 **테스트가 시딩한 커밋 해시**다(구현이 계산한 `nextCursor` 와 독립한 축).
 //   페이지 크기·상한 루프 횟수·억제 건수는 전부 본문 리터럴이다.
-// 규범 B: 부재·집합 단언 앞에 앵커 — 페이지 수 ≥ 2 · 각 arm 이 비어 있지 않다 · 대조 vault.
-// 규범 F: 실 vault 를 건드리지 않는다. `ignore-feeds.json` 은 tmp vault 안에서만 만든다.
+// 부재·집합 단언 앞에 앵커 — 페이지 수 ≥ 2 · 각 arm 이 비어 있지 않다 · 대조 vault.
+// 실 vault 를 건드리지 않는다. `ignore-feeds.json` 은 tmp vault 안에서만 만든다.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -44,9 +44,9 @@ import {
 const HEX12 = /^[0-9a-f]{12}$/u
 /** 순회 상한 — 리터럴. 초과하면 그 사실 자체가 실패다(무한 루프 방지 · §3.9 G1). */
 const MAX_PAGES = 20
-/** 실 git 을 훑는 케이스의 케이스별 상한. **전역 `testTimeout` 은 올리지 않는다**(P1 OQ-P1-2 (c)). */
+/** 실 git 을 훑는 케이스의 케이스별 상한. **전역 `testTimeout` 은 올리지 않는다**. */
 const WALK_TIMEOUT = 300_000
-/** 억제 엔트리의 감사 메타 — 리터럴(규범 A). */
+/** 억제 엔트리의 감사 메타 — 리터럴. */
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 
 const tmps: string[] = []
@@ -61,14 +61,14 @@ const sortedUnique = (values: readonly string[]) => [...new Set(values)].toSorte
 // WA4·WA5·WA6 — 인접 페이지 경계 (CJ2 · D45)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 라이브 워크 부재)', () => {
+describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2)', () => {
   it(
     'WA4: 연속 두 페이지가 서로소이고 합집합이 시딩 6건 전량이다',
     { timeout: WALK_TIMEOUT },
     () => {
       // ★ `--skip=1` 이 없으면 `git rev-list <hash>` 가 **그 커밋 자신을 포함**하므로 페이지마다
       //   정확히 1건 겹친다(C7 축자: _"`<rev>` and its ancestors"_). 중복이 1건뿐이라 "대충 맞아
-      //   보이는" 형태라서 **개수 단독**으로는 못 잡는다 — 집합 단언이 함께 있어야 한다(규범 N).
+      //   보이는" 형태라서 **개수 단독**으로는 못 잡는다 — 집합 단언이 함께 있어야 한다.
       const seeded = seedFeedVault({ feedCount: 6 })
       tmps.push(seeded.vault)
 
@@ -136,7 +136,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2 · 🔴RED 
 // WA7·WA8 — 0건 페이지에서 커서가 이어진다 (CJ3 · D45 · GW12 대체)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('0건 페이지 커서 (WA7·WA8 · CJ3 · 🔴RED `--ignore` 미구현)', () => {
+describe('0건 페이지 커서 (WA7·WA8 · CJ3)', () => {
   it(
     'WA7: 억제 밀집 구간에서 items 0건인데 커서가 **끊기지 않는다**',
     { timeout: WALK_TIMEOUT },
@@ -209,12 +209,12 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3 · 🔴RED `--ignore` 미구현
 // WA10 — 무유실 (G1 · GW16 대체 · §7 논거의 실행 형태)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워크 부재)', () => {
+describe('무유실 — 합집합 == 전체 (WA10 · G1)', () => {
   it(
     'WA10: 커서를 소진할 때까지 넘긴 페이지 합집합이 시딩 7건 전량이다',
     { timeout: WALK_TIMEOUT },
     () => {
-      // ★ `prd.md:513` 의 "경계 중복 0·누락 0" 은 **인접 두 페이지의 국소 단언**이라 3페이지 이상에서
+      // ★ "경계 중복 0·누락 0" 은 **인접 두 페이지의 국소 단언**이라 3페이지 이상에서
       //   **중간이 통째로 빠지는** 형태를 못 잡는다. 그래서 전역 축이 따로 필요하다.
       const seeded = seedFeedVault({ feedCount: 7 })
       tmps.push(seeded.vault)
@@ -234,7 +234,7 @@ describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워
       const flat = walked.pages.flat()
       // 합집합 == 전체 (기대는 시딩 리터럴)
       expect(sortedUnique(flat)).toEqual(seeded.feedIds.toSorted())
-      // 중복 0 — 집합과 **개수를 함께** 문다(규범 N)
+      // 중복 0 — 집합과 **개수를 함께** 문다
       expect(flat).toHaveLength(7)
       // 마지막만 null · 그 앞은 전부 non-null
       expect(walked.cursors.at(-1)).toBeNull()
@@ -245,7 +245,7 @@ describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// IW6 — 암묵 `loadIgnoreFeeds` 소멸 (Task 7 · D20)
+// IW6 — 암묵 `loadIgnoreFeeds` 없이 명시 인자로 억제를 적용한다
 //   ★ CX9(「`--ignore` 를 받고도 무시」)의 red 집합은 **C6 실측**으로 sas-wiki **IW1 · IW2 · IW6 ·
 //     IW7** + webfront **IW3 · IW4** 이고, **IW5(텍스트 겹)만 green** 이다. 행동 겹이 조회 층에도
 //     있어야 CX9 가 배선(IW5·텍스트 겹)과 구분된다.
@@ -253,13 +253,13 @@ describe('무유실 — 합집합 == 전체 (WA10 · G1 · 🔴RED 라이브 워
 //     0건 페이지를 못 만들어 앵커가 무너지기 때문이지 커서 계약이 깨져서가 아니다. 회귀로 읽지 마라.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('억제는 명시 인자로만 걸린다 (IW6 · 🔴RED `--ignore` 미구현)', () => {
+describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
   it(
     'IW6: `--ignore` 를 주면 억제되고, 주지 않으면 **적용되지 않는다**',
     { timeout: WALK_TIMEOUT },
     () => {
       // prettier-ignore
-      // 🔴 오늘은 정반대다 — `feeds.mjs:46-48` 이 vault 기준으로 **암묵 로드**해서 인자와 무관하게 건다.
+      // 🔴 `feeds` 가 vault 기준으로 억제를 **암묵 로드**하면 명시 인자 없이도 억제가 걸린다.
       //   D20 이후 억제 배선은 **호출부의 책임**이며(캐시 빌드·서버 라이브 폴백 둘 다 붙인다) 그래야
       //   "두 번째 필터 경로" 가 생기지 않는다. ★ `lib/ignore.mjs` 자체는 무변경 pin 이다(단일 구현).
       const seeded = seedFeedVault({ feedCount: 4, suppressLatest: 1 })
@@ -318,7 +318,7 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
     { timeout: WALK_TIMEOUT },
     () => {
       // prettier-ignore
-      // 규범 G — "무엇을 열었는가" 의 유일한 결정적 채널은 실행 계측(`NODE_V8_COVERAGE`)이다.
+      // "무엇을 열었는가" 의 유일한 결정적 채널은 실행 계측(`NODE_V8_COVERAGE`)이다.
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
 
@@ -349,12 +349,12 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       // prettier-ignore
       // ★★ 로드 관측(JS1)만으로는 부족하다 — **import 만 하고 안 부르는** 구현을 이 케이스가 잡는다.
       //
-      // ★ 원장 정정(메인 세션 보고 대상): tdd §3.6 은 이 케이스를 _"삭제된 문서를 가리키는 feed 가
+      // ★ 삭제된 문서를 가리키는 feed 를 페이지에서 제외하는 것은 생존 판정의 계약과 다르다. 이를
       //   페이지에서 **제외**된다"_ 로 적었으나 **그것은 `judgeFeedSurvival` 의 계약이 아니다** —
-      //   `lib/feed-survival.mjs:22-27` 은 `deleted` 만 남은 ref 집합을 **생존**으로 판정하고 docs 만
+      //   `judgeFeedSurvival` 은 `deleted` 만 남은 ref 집합을 **생존**으로 판정하고 docs 만
       //   비운다(_"피드는 살고 연결만 끊긴다"_ · `git-walk.test.mjs` GW6 · `serving.exclusion` SR4 ·
-      //   `feed-survival.test.mjs` 가 전부 그 극성을 pin 한다). 그 파일은 **무변경 pin**(tdd §4.6)이라
-      //   P2 가 극성을 바꿀 수 없으므로, 축을 **실제 계약**으로 재조준한다 — 관측 가능성은 오히려
+      //   `feed-survival.test.mjs` 가 전부 그 극성을 pin 한다). 이 계약을
+      //   그대로 검사한다 — 관측 가능성은 오히려
       //   강해진다: 「살아남되 docs 가 비었다」는 `judgeFeedSurvival` 을 **부르지 않으면** 재현할 수
       //   없는 상태이고(안 부르면 `survival.docs` 자체가 없다), draft 축이 제외 방향을 계속 문다.
       const seeded = seedSurvivalVault()
@@ -409,7 +409,7 @@ function bakeCache() {
   return { cache, seeded }
 }
 
-describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)', () => {
+describe('캐시·라이브 조회의 등가 불변식 (QX1·QX2 · N1)', () => {
   it(
     'QX1: 같은 구간을 캐시 슬라이스와 라이브 워크로 얻으면 **id 배열이 정확히 같다**',
     { timeout: WALK_TIMEOUT },
@@ -418,7 +418,7 @@ describe('D48 등가 불변식 (QX1·QX2 · N1 · 🔴RED `--ignore` 미구현)'
       // ★★ 비교축은 **`items` 의 id 배열 + `nextCursor`** 다. 봉투를 통째로 `toEqual` 하면 **정상 동작이
       //   red 로 뒤집힌다** — D50(경계 함정 ⑦): 캐시는 **빌드 시점 HEAD**, 라이브는 **요청 시점 HEAD** 를
       //   `sourceCommit` 에 싣고 그 차이는 무해하다. `generatedAt` 도 같은 이유로 비교축이 아니다.
-      // ★ 인계: (a) 의 참조 슬라이스는 **파이프라인 P3 착륙 시 서버 슬라이스 구현으로 교체**한다.
+      // ★ 이 케이스의 참조 슬라이스는 캐시 id 배열에서 직접 구한다.
       const { cache, seeded } = bakeCache()
       const cacheIds = cache.items.map((item) => item.id)
       expect(cacheIds.length, '캐시 윈도우 6건').toBe(6)

@@ -72,7 +72,7 @@ describe('grandfathering — 이관 이전 커밋은 현행 계약의 심사 대
       // 컨벤션 위반으로 판정되면 여기서 throw 한다 — 그것이 CN1 의 실패 모드다.
       const result = inspectVault({ env: 'dev', vault })
 
-      // 규범 B: "위반 없음"이 **문서를 실제로 보고 난 결론**이어야 한다(0건 대 0건의 공허한 통과 배제).
+      // "위반 없음"이 **문서를 실제로 보고 난 결론**이어야 한다(0건 대 0건의 공허한 통과 배제).
       expect(result.summary.docs).toHaveLength(2)
     } finally {
       cleanup(vault)
@@ -126,7 +126,7 @@ describe('grandfathering — 이관 이전 커밋은 현행 계약의 심사 대
 
 describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', () => {
   it('FP1: 접두어 없는 커밋의 위키 **밖** 문서 재작성(A+D)은 위반이 아니다', () => {
-    // 실물 사례: P1 Task 1 베이스라인 착륙 커밋이 정확히 `A README.md` + `D docs/data-contract.md` 다.
+    // 위키 밖 문서의 추가·삭제도 함께 검사하면 정상적인 문서 정리를 위반으로 오인한다.
     // 계약 검사가 `.md` 전량을 봤다면 **자기 자신이 위반**이 된다.
     const vault = initVault()
     try {
@@ -221,7 +221,7 @@ describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', 
         GIT_COMMITTER_DATE: '2026-01-06T00:00:00Z',
       })
 
-      // **위험 실재 앵커(규범 B)** — "throw 하지 않는다"는 부재 단언이라, 픽스처가 실제로 A+D 를
+      // **위험 실재 앵커** — "throw 하지 않는다"는 부재 단언이라, 픽스처가 실제로 A+D 를
       //   만들지 못하면 조용히 공허해진다. git 수준에서 first-parent diff 가 A 와 D 를 **둘 다**
       //   내는지 먼저 확인한다. rename 이 둘을 합치면 여기서 시끄럽게 죽는다.
       const mergeDiff = git(vault, ['show', '--find-renames', '--diff-merges=first-parent', '--name-status', '--format=', 'HEAD']) // prettier-ignore

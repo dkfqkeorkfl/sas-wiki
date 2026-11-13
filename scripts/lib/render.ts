@@ -18,7 +18,7 @@ import type { ResolveWikiLink } from './wikilinkPlugin.ts'
  *
  * `resolve(target, anchor) => { path, exists }` 는 위키링크 대상 해석기(derive.mjs 주입)다.
  * footnote-ref(`[^x]`)·block-id(`^id`) 는 렌더하지 않는다(commonmark 리터럴로 남김) — 추출
- * 경로(extractFootnoteDefs·extractBlockIds)는 별도로 존치한다(tdd §2 확정).
+ * 경로(extractFootnoteDefs·extractBlockIds)는 별도로 존치한다.
  */
 export function renderMarkdownToHtml(body: string, resolve: ResolveWikiLink): string {
   const file = unified()

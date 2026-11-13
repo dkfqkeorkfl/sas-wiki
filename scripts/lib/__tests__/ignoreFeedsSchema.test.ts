@@ -1,23 +1,23 @@
 // @vitest-environment node
 //
-// P1 · Task 1 — ignore-feeds tombstone 스키마 계약 (파이프라인 무의존) — tdd §3 Task 1
+// ignore-feeds tombstone 스키마 계약 (파이프라인 무의존)
 //
-// RED 사유: `scripts/schema/ignore-feeds.schema.json` 부재 → 이 파일 최상위의 readFileSync 가
-//   ENOENT 로 throw → 모듈 수집 실패(전 케이스 RED). 스키마는 **코드가 아니라 데이터**이므로 정적
+// `scripts/schema/ignore-feeds.schema.json` 이 없으면 이 파일 최상위의 readFileSync 가
+//   ENOENT 로 throw → 모듈 수집 실패. 스키마는 **코드가 아니라 데이터**이므로 정적
 //   readFileSync 로 로드한다 — 존재하지 않는 *모듈* 이 아니라 존재하지 않는 *데이터 파일* 이라서
-//   지연 import 규약(import-x/no-unresolved) 대상이 아니다. 파일 부재 자체가 RED 신호다.
+//   지연 import 규약(import-x/no-unresolved) 대상이 아니다. 파일 부재 자체가 실패 신호다.
 //   (형식 계약 고립: schema.docid-format.test.mjs 미러 — 산출물 착지 불필요.)
 //
-// 계약(GREEN 이 만든다): top-level array. items = { id(^[0-9a-f]{12}$, required),
+// 계약: top-level array. items = { id(^[0-9a-f]{12}$, required),
 //   when(RFC3339, required), reason?(string), by?(string), additionalProperties:false }.
 //   validateItem(entries, schema) 가 유효 tombstone 은 [](무오류), 위반은 length>0 을 낸다.
-//   (id 폭 12hex = 피드 정체성 = 커밋해시 slice(0,12) · feed.mjs:123 정합.)
+//   (id 폭 12hex = 피드 정체성 = 커밋해시 slice(0,12) · feed.ts 의 피드 id 와 정합.)
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { loadSchema, validateItem } from '../schemaValidator.ts'
 
-// 스키마 파일을 그대로 싣는다(형식 계약 고립). RED 시점엔 파일이 없어 여기서 ENOENT 로 죽는다.
+// 스키마 파일을 그대로 싣는다(형식 계약 고립). 파일이 없으면 여기서 ENOENT 로 실패한다.
 const schema = loadSchema(
   fileURLToPath(new URL('../../schema/ignore-feeds.schema.json', import.meta.url)),
 )
@@ -81,7 +81,7 @@ describe('ignore-feeds 스키마 — when RFC3339 거부', () => {
     expect(errorsFor([{ id: ID_12HEX, when: '2026-07-23' }]).length).toBeGreaterThan(0)
   })
 
-  // Task 0 재확인: 이 describe 헤더까지는 **형태(pattern)** 만 검증한다 — 자릿수·구분자가 맞으면
+  // 이 describe 헤더까지는 **형태(pattern)** 만 검증한다 — 자릿수·구분자가 맞으면
   // 통과한다. 아래는 **의미(값 범위)** 위반을 무는 신규 케이스다(기존 단언 강화가 아니라 신규 추가).
   it('자릿수는 맞지만 의미가 없는 when(월 99·일 99)을 거부한다(재현)', () => {
     expect(errorsFor([{ id: ID_12HEX, when: '2026-99-99T00:00:00Z' }]).length).toBeGreaterThan(0)

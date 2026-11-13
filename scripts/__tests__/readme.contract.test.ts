@@ -175,8 +175,8 @@ const EN_ENUM_CONTRACTS = [
 ]
 describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   it('PT0: README 에 `contract:artifacts` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    // 🔴 왜 지금 red 인가: 마커가 **아직 없다**(Task 3 이 넣는다). 이 케이스가 없으면 이하 결속이
-    //   전부 "빈 구간 vs 빈 집합" 으로 **조용히 통과**한다 — 규범 I 부속 규칙의 심장이다.
+    // 🔴 마커가 없으면 구간을 추출할 수 없다. 이 케이스가 없으면 이하 결속이
+    //   전부 "빈 구간 vs 빈 집합" 으로 **조용히 통과**한다 — 마커의 존재와 비공허성을 먼저 검사한다.
     const { extractMarkerBlock } = markdownHelpers()
     const block = extractMarkerBlock(README, 'artifacts')
 
@@ -188,12 +188,12 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   it('PT1: 문서화된 산출물 경로 == 경로 헬퍼 3종 + summary 리터럴 == 리터럴 (양방향)', () => {
     // 🔴 왜 지금 red 인가: README 는 env 분리 **이전** 경로를 말한다 — `cache/summary.json`(5회) ·
     //   `logs/summary.report.*`. 실제 계약은 `cache/summary.<env>.json` · **`cache/feeds.<env>.json`**
-    //   (신규) · `logs/summary.report.<env>.{json,txt}` 다. GREEN: 원장 ⑭ 의 7지점을 마커 구간으로.
+    //   · `logs/summary.report.<env>.{json,txt}` 다. 이 경로들을 마커 구간에서 대조한다.
     //
-    // ★ v3 P4 · D27(tdd §4.3) — **축 교체**. summary 원소는 `artifact.mjs` 의 `artifactPath()` 에서
+    // ★ summary 원소는 `artifact.mjs` 의 `artifactPath()` 에서
     //   왔었으나 그 함수가 **사라졌다**(경로를 파생하던 유일한 프로덕션 호출자 `wiki.mjs` 가
     //   `--summary` 명시 인자로 바뀌었다). 「코드가 그 경로를 소유한다」는 축은 여기서 사라지고
-    //   **리터럴 조립**(규범 A)으로 대체된다 — 그 자리는 **실행 층**(`PL10` · `summary.artifact.test.mjs`)
+    //   **리터럴 조립**으로 대체된다 — 그 자리는 **실행 층**(`PL10` · `summary.artifact.test.mjs`)
     //   이 진다. ★ README 표(`:62-70`)는 **무변경**이다: 그 경로는 여전히 발행되며
     //   `package.json` 의 `build`·`build-dev` 가 `--out` 으로 넘긴다.
     const fromCode = [
@@ -215,15 +215,15 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     )
   })
 
-  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **6종** (양방향 · 🔴RED(flip) v3 P2)', () => {
-    // 🔴 왜 지금 red 인가(v3 P2 · OQ-P2-5 (a)): `feeds-artifact.schema.json` 이 **아직 디스크에 있다**.
+  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **6종** (양방향)', () => {
+    // 🔴 `feeds-artifact.schema.json` 이 디스크에 남아 있으면 불필요한 중복 스키마를 유지하게 된다.
     //   그 파일은 `feeds.schema.json` 과 동형이 되는 순간 「합치지 않은 이유」를 설명할 수 없어 폐지된다.
     const onDisk = readdirSync(path.join(REPO_ROOT, 'scripts/schema'))
       .filter((name) => name.endsWith('.json'))
       .toSorted()
 
     // 앵커: 디스크 목록이 비어 있지 않고, 살아남는 2종이 **둘 다** 있다(리터럴 대조).
-    expect(onDisk).toHaveLength(EXPECTED_SCHEMA_FILES.length) // 규범 N
+    expect(onDisk).toHaveLength(EXPECTED_SCHEMA_FILES.length) // 개수와 정확한 목록을 함께 검사한다
     expect(onDisk).toEqual(EXPECTED_SCHEMA_FILES)
     expect(onDisk).toContain('feeds.schema.json')
     expect(onDisk).toContain('report.schema.json')
@@ -239,9 +239,9 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('PT4(=CV1·CV2): 문서화된 `schemaVersion` == 소스 == 리터럴 1 (3중 대조)', () => {
-    // 🔴 왜 지금 red 인가(v3 P1 · D29 · §4.3 ②·④): 내부 wire 계약 번호를 **1 로 리셋**한다. 소스는
+    // 🔴 소스와 README 가 서로 같은 값이어도 **리터럴 1** 과 다르면 실패한다. 예를 들어 소스가
     //   아직 3이고 README 서술도 3이다 — 둘이 **함께** 내려와야 이 케이스가 green 이 된다.
-    // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다(규범 A).
+    // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다.
     const fromSource = captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/g)
     // 앵커: 추출 결과가 **정확히 1건**이다(정규식이 죽어 빈 배열이 된 채 통과하는 것을 배제).
     expect(fromSource).toHaveLength(1)
@@ -255,7 +255,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   it('CV3: README 「계약 버전의 의미」 절에 **뒤집힌 발동 조건 문장이 없다**', () => {
     // 🔴 왜 지금 red 인가: README 가 _"첫 소비자가 붙는 시점에"_ 리셋한다고 적는다 — **D29 는 그
     //   전에, 지금** 리셋한다. 발동 조건이 정반대라 그대로 두면 문서가 결정을 거스른다(D42 대상).
-    // ★ 규범 I — 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은
+    // ★ 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은
     //   §4 원장과 리뷰가 진다.
     const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/.test(line))
     const rest = README_LINES.slice(start + 1)
@@ -271,7 +271,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
 
   it('PT5: README 전문에 env 분리 **이전** 경로가 0회다 (팬텀 방향)', () => {
     // 🔴 왜 지금 red 인가: `cache/summary.json` **5회**(:5·:44·:50·:153·:163) + `logs/summary.report.*`
-    //   계열 **2회**(:51·:153). 이것들은 P3·P5 가 env 로 갈라놓은 뒤로 **존재하지 않는 경로**다.
+    //   계열 **2회**(:51·:153). 이것들은 env 로 구분되지 않은 **존재하지 않는 경로**다.
     // ★ 앵커가 먼저다: 새 형이 **실재해야** 한다 — 문서에서 경로 서술을 통째로 지워 통과하는 길을 막는다.
     const newForm = README.match(/cache\/summary\.(?:<env>|dev|prod)\.json/g) ?? []
     expect(newForm.length, 'env 분리 이후 경로가 README 에 한 번도 안 나온다').toBeGreaterThanOrEqual(1) // prettier-ignore

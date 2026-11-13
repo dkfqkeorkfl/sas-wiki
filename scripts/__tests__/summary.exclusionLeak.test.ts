@@ -1,27 +1,27 @@
 // @vitest-environment node
 //
-// ⚠️ **hidden — RED 커밋에서 제외됐던 이력이 있다(과거형).** P2 에서 메인 세션이 RED 커밋에서 이
-//   파일을 빼 두었다가 GREEN 자기신고 이후 복원해 실행하는 전략을 썼고, 이 파일도 같은 절차로
+// ⚠️ **이 파일은 전 스위트에서 함께 실행하는 누출 가드다.** 별도 관리로 이
+//   파일을 빼 두었던 상태에서
 //   복원돼 지금은 다른 케이스들과 함께 추적되며 전 스위트에서 돈다 — 더 이상 숨어 있지 않다.
 //   리포에 이미 `*.verify.test.mjs` = "가드의 가드" 관례가 있다(`feeds.verify` · `fail-closed.verify` ·
-//   `immutability.verify` · `feeds.env-leak.verify`). 다른 케이스를 전부 통과시키면서도 OQ-P3-1 을
+//   `immutability.verify` · `feeds.env-leak.verify`). 다른 케이스를 전부 통과시키면서도 판정 범위를
 //   **A 로 오독해 prod 를 여는** 구현을 여기서 잡는다.
 //
-// P3 · (전역) 제외 누출 가드 — tdd §3.12 (LX1~LX3)
+// (전역) 제외 누출 가드 (LX1~LX3)
 //
 // 왜 두 겹인가: **헤르메틱(LX1)은 *규칙*의 성질을, 실 vault(LX2·LX3)는 *예제 데이터*의 성질을 잡는다.**
 //   둘 다 필요하다 — 규칙이 맞아도 예제가 새면 상용에 뉴스가 뜨고, 예제가 안 새도 규칙이 틀리면
-//   미래 데이터가 샌다. 그리고 **현 vault 는 제외 0건**이라 LX2·LX3 는 OQ-P3-1 오독을 **탐지하지
-//   못한다**(tdd §6 CX6) — LX1 이 유일한 탐지기다.
+//   미래 데이터가 샌다. 그리고 **현 vault 는 제외 0건**이라 LX2·LX3 는 draft 까지 판정하는 오류를 **탐지하지
+//   못한다** — LX1 이 유일한 탐지기다.
 //
-// 라벨(RED/green 지도 · 저작 시점 실측):
-//   LX1 — **지금도 green** 이다(전량 draft → prod 0건). 값어치는 GREEN 이후·반증(CX6·CX9)에서 드러난다.
-//         OQ-P3-1 을 A(전 문서 판정)로 구현하면 스키마 위반 draft 문서가 `allHeadIds` 에서 빠지고
+// 케이스별 검증 대상:
+//   LX1 — 전량 draft → prod 0건이다. draft 를 잘못 분류해도 이 기대는 바뀌지 않는다.
+//         전 문서를 판정하면 스키마 위반 draft 문서가 `allHeadIds` 에서 빠지고
 //         그 피드 사유가 `draft-excluded`(prod 미노출) → **`invalid-excluded`(env 무관 생존)** 로
 //         뒤집혀 prod 가 **1건**이 된다 = 예제 뉴스가 상용으로 새는 상태.
-//   LX2·LX3 — pin. P2 가 세운 누출 방어선(dev 6 · prod 1)을 이 phase 가 흔들지 않는지 본다.
+//   LX2·LX3 — 누출 방어선(dev 6 · prod 1)이 유지되는지 본다.
 //
-// 개수만 세지 않는다: **신원**을 본다(P2 OQ-P2-1 확정 형태). "1건이긴 한데 엉뚱한 1건" 을 잡으려면
+// 개수만 세지 않는다: **신원**을 본다. "1건이긴 한데 엉뚱한 1건" 을 잡으려면
 //   title 을 봐야 한다.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -58,7 +58,7 @@ afterAll(() => {
 
 describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
   it('LX1: 전량 draft vault 에서 1건이 스키마 위반이어도 dev 3건 · **prod 0건**이다', () => {
-    // ★ OQ-P3-1 의 최소 재현. 세 문서가 전부 `wiki/dev/`(draft)이고 그중 하나는 id 가 UUIDv7 이 아니다.
+    // ★ draft 판정 오류의 최소 재현. 세 문서가 전부 `wiki/dev/`(draft)이고 그중 하나는 id 가 UUIDv7 이 아니다.
     //   B(확정) = prod 는 draft 를 **판정하지 않는다** → 깨진 문서도 `allHeadIds` 에 남아
     //   `draft-excluded` 유지 → prod 0건.
     //   A(오독) = prod 도 전 문서를 판정한다 → 깨진 문서가 `invalidIds` 로 가고 사유가
@@ -78,7 +78,7 @@ describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
     writeDoc(vault, 'dev/실험3', { body: '## 정의\n\n갱신3.\n', id: BAD_ID, wikiRoot: 'wiki' })
     feedCommit(vault, { date: T3, subject: '실험3 소식' })
 
-    // ★ 위험 실재 앵커(규범 B): dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
+    // ★ 위험 실재 앵커: dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
     //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다.
     expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' })).toSorted()).toEqual(
       ['실험1 소식', '실험2 소식', '실험3 소식'].toSorted(),

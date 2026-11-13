@@ -1,20 +1,20 @@
 // @vitest-environment node
 //
-// P1 · Task 2 — feeds 바운디드 keyset git-walk (`git-walk.mjs`) — tdd §Task 2 (주력 RED)
+// feeds 바운디드 keyset git-walk (`gitWalk.ts`)
 //
-// RED 사유: `scripts/lib/git-walk.mjs` **부재** → 아래 지연 import 가 "Cannot find module" 로 throw →
-//   이 파일 전체가 로드 실패로 RED 다(유효 RED · 의도한 미구현). 정적 import 로 적으면 ESM 링크가
+// 모듈 로드 실패는 아래 지연 import 와 케이스별 검사로 드러낸다.
+//   정적 import 로 적으면 ESM 링크가
 //   커밋 단계에서 파일을 죽이므로 해석을 런타임으로 미룬다.
 //
-// 계약(GREEN 이 구현 — **순서가 계약**): walkFeeds(vault, { from, to, count, after }) 파이프라인
+// 계약(**순서가 계약**): walkFeeds(vault, { from, to, count, after }) 파이프라인
 //   ① git rev-list --author-date-order <tip> -- wiki --max-count=count*K 청크
 //   ② parseCommitForFeed 필터(`feed:` 만) → ③ `<sha>:<당시경로>` blob frontmatter UUIDv7 id resolve
-//   (현재 summary id 대조·미스 prune) → ④ applyIgnoreFeeds 억제(P4 SSOT **재사용**) → ⑤ docs[] id dedupe
+//   (현재 summary id 대조·미스 prune) → ④ applyIgnoreFeeds 억제(SSOT **재사용**) → ⑤ docs[] id dedupe
 //   → ⑥ JS byRecencyThenId 재정렬(**권위** — git 워크순서 ≠ author-date) → ⑦ from/to = author-date 값
 //   경계(inclusive) → ⑧ after=(ts, feedId) strict `<` 연속 → ⑨ count 상한. 미달=continuation.
 //
 // 정직 범례: GW3(재정렬)·GW4(tie-break)·GW11(after)·GW12(continuation) 는 트리비얼 wrap(상위 N 슬라이스)
-//   후에도 실패해야 진짜(🔴RED). GW9/GW10 은 🟡CARRIED(초판 payload-슬라이서 의미 이식). GW13 은 🟢GFS.
+//   후에도 실패해야 한다. GW9/GW10 은 payload 슬라이싱 의미를 검증한다. GW13 은 정상 경로 대조군이다.
 //
 // 실 git 시딩(tmp-git-vault + feedCommit) — 순수 함수라 mock 대신 결정적 실 실행(순수함수 over-mock 금지).
 import { writeFileSync } from 'node:fs'
@@ -44,7 +44,7 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 
-// 서로 다른 author-date(ISO UTC → %aI 는 UTC 를 `Z` 로 렌더 = 이 상수와 동일 문자열). T1 최과거 … T6 최신.
+// 서로 다른 author-date(ISO UTC → %aI 는 UTC 를 `Z` 로 렌더 = 이 상수와 동일 문자열). 가장 이른 시각부터 가장 늦은 시각까지.
 const T1 = '2026-01-01T00:00:00Z'
 const T2 = '2026-01-02T00:00:00Z'
 const T3 = '2026-01-03T00:00:00Z'
@@ -78,7 +78,7 @@ function writeIgnore(vault: string, feedIds: readonly string[]) {
   writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(entries), 'utf8')
 }
 
-describe('walkFeeds — 모듈·subject 필터 (GW1·GW2 🔴RED)', () => {
+describe('walkFeeds — 모듈·subject 필터 (GW1·GW2)', () => {
   it('GW1: walkFeeds export 가 존재한다', () => {
     expect(typeof walkFeeds).toBe('function')
   })
@@ -118,7 +118,7 @@ describe('walkFeeds — 모듈·subject 필터 (GW1·GW2 🔴RED)', () => {
 //   epoch 비교·tie-break 자체(`byRecencyThenId`)의 실제 프로덕션 단위 테스트는 이 배치 안
 //   `feed.test.mjs`(byRecencyThenId 직접 호출, F2 케이스)가 이미 갖고 있다.
 
-describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RED)', () => {
+describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () => {
   it('GW5: 이동한 문서의 과거 피드가 현재 id 로 resolve 된다(rename 내성 · 소실 0)', () => {
     const vault = initVault()
     try {
@@ -139,7 +139,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RE
     }
   })
 
-  // P2(contract-simplify) 계약 반전 — tdd §4 원장 ① / §3.2 RR1·RR3.
+  // 삭제된 문서를 참조해도 피드는 남기고 연결만 끊는다(RR1·RR3).
   // **왜 바뀌었나(D9)**: 뉴스는 문서의 부속물이 아니라 그 자체로 기록이다. 문서가 지워지면 **그 연결만**
   //   끊고 피드는 남긴다. 사유가 `deleted` 인 참조는 **env 와 무관하게** 이 판정을 받는다(D-A 표 2행).
   //   `draft-excluded`(prod 미노출)와 헷갈리면 안 된다 — 그쪽은 D2 fail-closed 로 계속 막는다.
@@ -189,7 +189,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8 🔴RE
   })
 })
 
-describe('walkFeeds — 억제 직교(P4 SSOT 재사용) (GW7 🔴RED)', () => {
+describe('walkFeeds — 억제 직교(SSOT 재사용) (GW7)', () => {
   it('GW7: 억제 tombstone 을 가진 feedId 는 결과 부재(applyIgnoreFeeds 경유 · 재구현 금지)', () => {
     const vault = initVault()
     try {
@@ -241,7 +241,7 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
     }
   })
 
-  it('GW14: 다수 피드 커밋을 결정적으로 전부 resolve 한다(blob-id resolve 정확성 경계 · 🔴RED)', () => {
+  it('GW14: 다수 피드 커밋을 결정적으로 전부 resolve 한다(blob-id resolve 정확성 경계)', () => {
     // ★ 이름 정정: resolve 는 cat-file **배치**(N+1 회피)가 아니다 — 확인(pathIndex 캐시 hit)이면
     //   git 호출 0회, 미스면 후보 ref 마다 `git show <sha>:<path>` 를 **개별 호출**한다(오히려 N+1
     //   그 자체). 여기서 관측하는 것은 그 순차 개별-resolve 가 대량 시딩에서도 누락·중복 없이
@@ -267,9 +267,9 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
   })
 })
 
-describe('walkFeeds — pre-D1 blob(id 부재) 폴백 resolve (GW15 🔴RED)', () => {
+describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', () => {
   it('GW15: id 부여 이전에 만들어진 피드도 buildPathIndex 폴백으로 현재 id 로 resolve 된다(소실 0)', () => {
-    // 실 vault 회귀 재현: feed 커밋들이 **문서 id 부여(P1 마이그레이션)보다 먼저** 만들어져 그 시점
+    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점
     //   blob frontmatter 에 id 가 없다(pre-D1). readBlobId(고속경로)는 그 blob 에서 null →
     //   buildPathIndex(경로→현재 id · rename 추적) 폴백이 없으면 이 피드가 통째로 prune 돼 실 vault 에서
     //   feeds 가 빈다(build.mjs 는 buildPathIndex 로 resolve 해 5건이 나오는데 walkFeeds 만 0건이던 결함).
@@ -299,12 +299,12 @@ describe('walkFeeds — pre-D1 blob(id 부재) 폴백 resolve (GW15 🔴RED)', (
   })
 })
 
-describe('walkFeeds — 뒤섞인 author-date 조기종료 방지 (GW16 🔴RED · F1)', () => {
+describe('walkFeeds — 뒤섞인 author-date 조기종료 방지 (GW16 · F1)', () => {
   it('GW16: 뒤 청크의 더 최신 author-date 피드를 count 작아도 놓치지 않는다(walk순서 ≠ author-date)', () => {
     const vault = initVault()
     try {
       seedDoc(vault, 'company/삼성', ID_A)
-      // A: author-date 최신(T6)이지만 **가장 먼저 커밋** → 역-커밋 워크순서에서 맨 뒤 청크로 밀린다.
+      // A: author-date 가 가장 최신이지만 **가장 먼저 커밋** → 역-커밋 워크순서에서 맨 뒤 청크로 밀린다.
       seedFeed(vault, 'company/삼성', ID_A, { date: T6, subject: '뒤늦게 걸리는 최신' })
       // b1..b5: 더 과거 author-date 를 나중에 커밋 → over-walk(count*3) 첫 청크를 채운다.
       seedFeed(vault, 'company/삼성', ID_A, { date: T1, subject: 'b1' })
@@ -313,8 +313,8 @@ describe('walkFeeds — 뒤섞인 author-date 조기종료 방지 (GW16 🔴RED 
       seedFeed(vault, 'company/삼성', ID_A, { date: T4, subject: 'b4' })
       seedFeed(vault, 'company/삼성', ID_A, { date: T5, subject: 'b5' })
 
-      // count=1 → 첫 청크는 최신-커밋 3건(b5·b4·b3)뿐 → 조기 종료하면 T6(맨 뒤 청크)을 놓쳐 b5 를 낸다.
-      //   전량 워크 + JS 재정렬이면 T6 이 1위다(조기종료의 정렬-비안전성이 여기서 드러난다).
+      // count=1 → 첫 청크는 최신-커밋 3건(b5·b4·b3)뿐 → 조기 종료하면 최신 author-date(맨 뒤 청크)를 놓쳐 b5 를 낸다.
+      //   전량 워크 + JS 재정렬이면 최신 author-date 가 1위다(조기종료의 정렬-비안전성이 여기서 드러난다).
       expect(titlesOf(walkFeeds(vault, { count: 1 }))).toEqual(['뒤늦게 걸리는 최신'])
       expect(titlesOf(walkFeeds(vault, { count: 2 }))).toEqual(['뒤늦게 걸리는 최신', 'b5'])
     } finally {
@@ -323,7 +323,7 @@ describe('walkFeeds — 뒤섞인 author-date 조기종료 방지 (GW16 🔴RED 
   })
 })
 
-describe('walkFeeds — prod draft 참조 피드 제외 (GW17 🔴RED · F4)', () => {
+describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
   it('GW17: draft(dev/) 문서만 가리키는 피드는 dev 만 포함하고 prod·미지정은 제외한다', () => {
     const vault = initVault()
     try {
@@ -337,8 +337,8 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 🔴RED · F4)', (
       // prod: draft 문서만 가리키는 피드 제외 → 공개 소식만(summary/wiki 와 같은 은닉 방향)
       expect(titlesOf(walkFeeds(vault, { count: 10, env: 'prod' }))).toEqual(['공개 소식'])
       // env 미지정: **숨김**(fail-closed). 과거엔 "전량 — 기존 호출 계약 보존"으로 단언했으나 그것은
-      //   PRD D2("미지정·오류 = prod = dev 숨김")와 정면으로 어긋났고, summary/wiki(parse-vault 는
-      //   `env === 'dev'` 기준)와 극성이 반대여서 feeds 만 draft 를 노출했다. 판정을 PRD 로 되돌린다.
+      //   "미지정·오류 = prod = dev 숨김" 계약과 어긋난다. summary/wiki(parse-vault 는
+      //   `env === 'dev'` 기준)와 같은 극성으로 feeds 의 draft 노출도 막아야 한다.
       //   비-dev 값 전반의 회귀 가드는 lib/__tests__/fail-closed.verify.test.mjs(H3) 가 담당한다.
       expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['공개 소식'])
     } finally {
@@ -347,7 +347,7 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 🔴RED · F4)', (
   })
 })
 
-describe('walkFeeds — 비-UTC offset 시간 비교 (GW18 🔴RED · F2·F3)', () => {
+describe('walkFeeds — 비-UTC offset 시간 비교 (GW18 · F2·F3)', () => {
   it('GW18: author-date offset(+09:00)이 섞여도 epoch 기준 정렬·from 경계다(사전순 아님)', () => {
     const vault = initVault()
     try {

@@ -1,4 +1,4 @@
-// P5 — CLI **자식 프로세스 계측** 드라이버 (규범 G · D-J). **`expect` 금지**(규범 D).
+// CLI **자식 프로세스 계측** 드라이버. **`expect` 금지**.
 //
 // 왜 소스가 아니라 실행을 보는가: `runSummaryGenerator` 의 재생성 분기가 `await import()` 라서
 //   소스의 정적 import 만 따지면 **렌더 툴체인이 실제로 로드되는 상태**를 놓친다. 이 리포에서 "새 가드
@@ -6,11 +6,11 @@
 //   는 프로그램 시작 때 모두 로드되므로 이 관측이 정적 간선까지 포함하고, `import type` 은 지워져
 //   세지 않는다.
 //
-// 계측 수단(tdd §2.4 가 실측으로 확정 · Node v24.16.0):
+// 계측 수단(Node v24.16.0 에서 실측):
 //   · 주(主) `NODE_V8_COVERAGE=<케이스별 새 디렉토리>` → 산출 JSON 의 `result[].url` = **실행된** 스크립트
 //     표준 Node 기능이라 훅 모듈이 필요 없고, "해석됐다" 보다 "실행됐다" 가 강한 주장이다.
 //   · 보조 `module.register` resolve 훅(해석 지정자) — §8 측정 기록용이며 **게이트로 쓰지 않는다**.
-//   · 기각 벽시계 임계값(규범 E — flaky · 9p·부하 의존) · `strace`/`lsof`(컨테이너 권한·이식성).
+//   · 기각 벽시계 임계값(flaky · 9p·부하 의존) · `strace`/`lsof`(컨테이너 권한·이식성).
 //
 // ★ 부모가 `vitest --coverage`(v8 provider)로 `NODE_V8_COVERAGE` 를 이미 갖고 있을 수 있다 → 자식 env 에
 //   **명시 override** 한다. ★ 케이스마다 **새 mkdtemp** 다 — 재사용하면 앞 케이스의 url 이 섞여 TR3 이
@@ -113,7 +113,7 @@ export function runCliWithLoadLog(
           // ★ 강제 변수는 항상 `extraEnv` **뒤**(=이긴다)에 둔다. 위 사전 검사가 이미 충돌을 막지만,
           //   스프레드 순서 자체도 방어선으로 유지한다(이중 방어 — 검사 로직만 믿지 않는다).
           ...extraEnv,
-          // 9p 소유자 불일치 방어 — 실 리포를 spawn 하는 케이스의 관례(cli-contract.test.mjs:56-62).
+          // 9p 소유자 불일치 방어 — 실 리포를 spawn 할 때 safe.directory 를 명시한다.
           GIT_CONFIG_COUNT: '1',
           GIT_CONFIG_KEY_0: 'safe.directory',
           GIT_CONFIG_VALUE_0: '*',

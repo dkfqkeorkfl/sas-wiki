@@ -1,4 +1,4 @@
-// git plumbing 사실 수집기 — RED-A(임시 클론)·RED-B(실 서브모듈) 공용.
+// git plumbing 사실 수집기 — 임시 클론·실 서브모듈 공용.
 //
 // DAMP 경계: 이 파일은 **사실(fact)만 캔다. expect 를 절대 넣지 않는다.**
 // 단언을 헬퍼에 숨기면 어느 계약이 깨졌는지 스펙 본문만 보고 알 수 없다.
@@ -53,7 +53,7 @@ const RECORD = String.fromCodePoint(30) // record separator — 커밋 구분
  * 슈퍼프로젝트는 항상 non-shallow 이므로 `--is-shallow-repository` 가 늘 'false' 가 되어
  * shallow 가드가 통째로 무력화된다 — 이 phase 의 최대 단일 실패점이다.
  * `core.quotepath=false` 는 한글 경로(`wiki/company/삼성전자.md`)를 octal escape 없이 그대로 낸다
- * (`lib/git.mjs:45` 선례). 빠뜨리면 경로 비교가 전부 빗나가고 단언이 조용히 거짓이 된다.
+ * — 빠뜨리면 경로 비교가 전부 빗나가고 단언이 조용히 거짓이 된다.
  */
 export function git(repoDir: string, args: readonly string[]): string {
   return gitRaw(repoDir, args).trim()

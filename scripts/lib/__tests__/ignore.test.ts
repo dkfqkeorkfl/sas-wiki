@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// P1 · Task 2 — 단일 choke-point 필터 + hygiene (순수 함수) — tdd §3 Task 2
+// 단일 choke-point 필터 + hygiene (순수 함수)
 //
-// RED 사유: `scripts/lib/ignore.mjs` 부재 → 아래 지연 import 가 "Cannot find module" 로 throw →
-//   모듈 수집 실패(전 케이스 RED). 정적 import 로 적으면 eslint import-x/no-unresolved 가
-//   pre-commit(lint-staged)에서 **RED 커밋 자체를 막는다** → 해석을 런타임으로 미룬다.
-//   (전례: build.vault.test.mjs:44 · invariants.test.mjs:33 — in-process 라 coverage 계측 유지.)
+// `scripts/lib/ignore.ts` 로드 실패는 아래 지연 import 로 케이스별로 드러낸다.
+//   정적 import 로 적으면 eslint import-x/no-unresolved 가
+//   pre-commit(lint-staged)에서 **커밋을 막는다** → 해석을 런타임으로 미룬다.
+//   (전례: build.vault.test.mjs · invariants.test.mjs — in-process 라 coverage 계측 유지.)
 //
-// 계약(GREEN 이 구현):
+// 계약:
 //   applyIgnoreFeeds(items, entries) — `new Set(entries.map(e=>e.id))` 로 items 필터. **순수 함수**
 //     (입력 items·entries 불변, 신규 배열 반환), 순서 보존(입력의 subsequence).
 //   reportIgnoreHygiene(entries, allFeedIds) — allFeedIds(Set)에 없는 entry 목록 **반환만**

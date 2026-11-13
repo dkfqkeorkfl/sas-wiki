@@ -1,4 +1,4 @@
-// v3 P1 · Task 7·10 — 산출물 키 추출 + `package.json` 스크립트 실행 드라이버. **`expect` 금지**(규범 D).
+// 산출물 키 추출 + `package.json` 스크립트 실행 드라이버. **`expect` 금지**.
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — 키 집합이 옳은지, exit code 가 옳은지는 판정하지 않는다.
 //   "7키여야 한다"·"체인이 exit≠0 이어야 한다" 는 전부 스펙 본문(`dead-values.guard.test.mjs` KY ·
@@ -7,7 +7,7 @@
 //
 // ★ `runPackageScript` 는 **체인을 재구현하지 않는다.** `package.json` 의 스크립트 문자열을 읽어
 //   그대로 셸에 넘기고, vault 만 tmp 로 재조준한다 — 재구현하면 "우리가 만든 체인으로는 되더라" 가
-//   되어 BD2(순서·`&&`)·BD3(실패 전파)이 증명하는 것이 사라진다(tdd §3.11 GOTCHA).
+//   되어 BD2(순서·`&&`)·BD3(실패 전파)이 증명하는 것이 사라진다.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -59,8 +59,8 @@ export function readArtifactKeys(filePath: string): string[] | null {
  * 재조준 규칙(문서화된 유일한 변형): `&&` 로 나눈 각 스텝 중 **`scripts/*.mjs` 를 부르는 것**에만
  * `--vault <tmp>` 를 덧붙인다. 그 외 스텝(예: 인라인 `node -e`)은 **문자열 그대로** 넘어간다 —
  * 즉 체인의 순서·연결자·게이트는 전혀 손대지 않는다.
- *   ☞ GREEN 계약: 체인의 모든 스텝은 `--vault` 를 받아들여야 한다. 받지 못하는 스텝이 있으면 그
- *     스텝은 실 리포를 보게 되고, 그 사실 자체가 BD3 의 tmp 격리(규범 F)를 깬다.
+ *   ☞ 체인의 모든 스텝은 `--vault` 를 받아들여야 한다. 받지 못하는 스텝이 있으면 그
+ *     스텝은 실 리포를 보게 되고, 그 사실 자체가 BD3 의 tmp 격리를 깬다.
  *
  * 판정하지 않는다 — exit code 를 해석하지 않고 그대로 돌려준다.
  *

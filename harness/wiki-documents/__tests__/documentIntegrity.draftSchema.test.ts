@@ -81,7 +81,7 @@ describe('완전 배제 앵커 — 필터 = validate 이전 (부분 누출 방�
 
   beforeAll(() => {
     // keep: 유효 공개 문서. badDraft: draft:true + **비유효 id**(UUIDv7 pattern 위반).
-    //   type 은 유효(concept)라 build.mjs:65 의 early type-throw 는 타지 않는다 — 위반은 오직
+    //   type 은 유효(concept)라 타입 누락 검사는 통과한다 — 위반은 오직
     //   validateParsedDocs(:72) 의 id pattern 이며, 그 지점은 필터보다 뒤다.
     ctx.vault = seedVault([
       { rel: 'concept/keep' },

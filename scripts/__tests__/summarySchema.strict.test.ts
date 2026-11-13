@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// P4 · Task 3 — 배관(발행 아티팩트 스키마) — tdd §3.11 (PL8)
+// 발행 아티팩트 스키마 계약 (PL8)
 //
-// RED 사유:
+// `env` 가 스키마에 빠졌을 때의 실패 형태:
 //   PL8 — `summary.schema.json` 은 지금 strict + required **6키**이고 `env` 가 없다.
 //
 // 왜 스키마를 따로 무는가: 이 스키마는 `additionalProperties: false` 다. 즉 생성기가 페이로드에
@@ -10,7 +10,7 @@
 //   required 를 빠뜨리면 반대로 헤더 없는 파일이 통과한다). 두 방향 모두 `.mjs` 라 타입 체커가
 //   못 잡고 런타임까지 드러나지 않는다. AR4(발행 파일 7키)·AR8 과 3자로 맞댄다.
 //
-// 규범 A: 기대값은 **리터럴**이다 — `payloads.mjs` 의 상수를 import 하면 스키마와 코드가 함께
+// 기대값은 **리터럴**이다 — `payloads.mjs` 의 상수를 import 하면 스키마와 코드가 함께
 //   틀려도 통과하는 자기참조가 된다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -30,7 +30,7 @@ const readJson = (file: string) => {
   return parsed
 }
 
-describe('P4 배관 — 발행 아티팩트 스키마', () => {
+describe('배관 — 발행 아티팩트 스키마', () => {
   it('PL8: 스키마가 strict 이고 `env` 가 required 이며 값 domain 이 선언돼 있다', () => {
     const schema = readJson(path.join(SCHEMA_DIR, 'summary.schema.json'))
 
@@ -57,7 +57,7 @@ describe('P4 배관 — 발행 아티팩트 스키마', () => {
   //   **검증기가 실제로 거부하는가**를 물으면 그 실패 양식이 원천적으로 불가능해진다.
   it('PL8b: 검증기가 선언되지 않은 키와 알 수 없는 `env` 를 **실제로 거부한다**', () => {
     const schema = loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
-    // 리터럴 봉투 — 프로덕션 상수에서 만들지 않는다(규범 A).
+    // 리터럴 봉투 — 프로덕션 상수에서 만들지 않는다.
     const valid = {
       docs: [],
       env: 'dev',

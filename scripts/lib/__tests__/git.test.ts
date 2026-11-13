@@ -1,10 +1,10 @@
 // @vitest-environment node
 //
-// P2 RED-2 · scripts/wiki/lib/git.mjs (rename 역인덱스 · 삭제 집합 · shallow 판정) — tdd §6.2
+// `git.ts` 의 rename 역인덱스 · 삭제 집합 · shallow 판정 계약
 //
-// RED 사유:
+// 방지하는 실패 형태:
 //   ① `getFileHistory`·`buildPathIndex`·`checkHistoryIntegrity` 미구현
-//      (export 부재) → import 링크 실패(파일 전체 RED).
+//      (export 부재) → import 링크 실패(파일 전체 로드 실패).
 //   ② `getFileCommitDates` 는 현행이 `%H%x09%aI` 만 뽑아 **당시 경로를 내지 않고**,
 //      hash 를 "가장 오래된 커밋"으로 잡는다 → 삭제 후 재생성 문서의 **죽은 id 를 부활**시킨다.
 //      신 계약은 **가장 최근 `A`(생성) 커밋**이다(README · 문서 id).
@@ -12,7 +12,7 @@
 // DI 계약(기존 유지): 파싱 래퍼는 runGit(args)=>string 러너를 주입받는다.
 //   stub 러너로 (1) 파싱 정확성 (2) 기대 args 를 고정한다.
 //
-// 계약(GREEN 이 구현할 seam):
+// 계약:
 //   getFileHistory(runGit, relFilePath)  → [{ oldPath?, pathAtCommit, sha, status, ts }] (최신순)
 //   getFileCommitDates(runGit, relPath)  → { created, hash, updated }  (getFileHistory 위의 얇은 래퍼)
 //   buildPathIndex(docs, runGit)         → Map<`${sha}:${당시경로}`, docId>   docs: [{ filePath, id }]
@@ -243,7 +243,7 @@ describe('getFileHistory (신설 — 당시 경로)', () => {
   })
 
   it('copy(C100)는 새 문서의 생성 커밋이다 — 원본 문서의 이전 히스토리를 물려받지 않는다(문서 정체성)', () => {
-    // copy 원본은 지금도 살아 있는 **다른 문서**다(git.mjs:47-48). 원본을 자신의 과거로 이어 붙이면
+    // copy 원본은 지금도 살아 있는 **다른 문서**다(`git.ts` 의 `getFileHistory`). 원본을 자신의 과거로 이어 붙이면
     //   복사본 문서가 원본의 커밋까지 자기 히스토리로 흡수해 문서 정체성이 섞인다.
     const TEMPLATE = 'wiki/company/템플릿.md'
     const COPY_NEW = 'wiki/company/신규.md'
@@ -295,7 +295,7 @@ describe('getFileCommitDates — id 는 가장 최근 A(생성) 커밋', () => {
 
 describe('buildPathIndex — (커밋, 당시경로) → 현재 문서 id', () => {
   it('이동한 문서는 **양쪽 경로** 모두 현재 id 로 해석된다', () => {
-    // 이것이 없으면 이동 전 경로를 가진 과거 피드가 조용히 사라진다(feed.mjs:108-109).
+    // 이것이 없으면 이동 전 경로를 가진 과거 피드가 문서 참조 해석에서 조용히 사라진다(`feed.ts`).
     const index = buildPathIndex([{ filePath: HBM_NOW, id: 'cccccccccccc' }], () => HBM_LOG)
 
     expect(index.get(`sha11:${HBM_THEN}`)).toBe('cccccccccccc')

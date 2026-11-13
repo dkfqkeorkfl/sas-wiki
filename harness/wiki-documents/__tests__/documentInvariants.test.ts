@@ -237,7 +237,7 @@ describe('불변식 8 — summary.docs[].id 가 유일 (문서 id 유일성의 �
 
 describe('checkCommitConventions — 접두어 없는 커밋의 vault A+D 동시 발생', () => {
   it('[R-T4a 양성] 접두어 없는 커밋이 vault 문서 A 1개 + D 1개면 throw 한다', () => {
-    // git 이 rename 으로 못 붙인 이동 = 문서 id 소실. 현행은 `!match continue` 로 통과 → RED.
+    // git 이 rename 으로 못 붙인 이동 = 문서 id 소실. 접두어와 무관하게 위반으로 잡아야 한다.
     const commits = [{ hash: 'c0ffee000001', subject: '문서 대개편' }]
     const runGit = stubGitStatuses({
       c0ffee000001: ['A\twiki/tech/온디바이스AI.md', 'D\twiki/company/삼성전자.md'].join('\n'), // prettier-ignore
@@ -249,7 +249,7 @@ describe('checkCommitConventions — 접두어 없는 커밋의 vault A+D 동시
   })
 
   it('[R-T4a 음성] 접두어 없는 커밋이 기존 문서만 수정(M)하면 throw 하지 않는다', () => {
-    // 과잉검출 가드: 일상 수정 커밋(A=0·D=0)이 빌드를 죽이면 계약이 틀린 것이다. GREEN 전후 모두 통과.
+    // 과잉검출 가드: 일상 수정 커밋(A=0·D=0)이 빌드를 죽이면 계약이 틀린 것이다.
     const commits = [{ hash: 'c0ffee000002', subject: '오타 수정' }]
     const runGit = stubGitStatuses({ c0ffee000002: 'M\twiki/company/삼성전자.md' })
 
@@ -259,7 +259,7 @@ describe('checkCommitConventions — 접두어 없는 커밋의 vault A+D 동시
   })
 
   it('[R-T4a 음성] 접두어 없는 커밋의 정당한 이동(R)은 throw 하지 않는다', () => {
-    // --find-renames 가 R 로 흡수한 이동은 A/D 가 남지 않는다(id 유지). GREEN 전후 모두 통과.
+    // --find-renames 가 R 로 흡수한 이동은 A/D 가 남지 않는다(id 유지).
     const commits = [{ hash: 'c0ffee000003', subject: '폴더 재배치' }]
     const runGit = stubGitStatuses({
       c0ffee000003: 'R100\twiki/company/삼성전자.md\twiki/tech/삼성전자.md',

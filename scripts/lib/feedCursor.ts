@@ -1,4 +1,4 @@
-// v3 P2 — 커서 계약(D7·D8) · 3단 검증(D10) · `--end-of-options`(D11) · 배치 워크(D12·D13·D23·D45).
+// 커서 계약 · 3단 검증 · `--end-of-options` · 배치 워크.
 //
 // ── ★ 3단 검증은 우리 발명이 아니다 — git 문서가 그대로 권고하고 예제로 싣는다 ────────────────
 //   `git-rev-parse.adoc`(git v2.51.1):
@@ -25,12 +25,12 @@
 //   없이 바꿀 수 있다)이다. 임계에 닿으면 길이를 늘리면 되고, 불투명 계약이 정확히 그 변경을
 //   가능하게 한다. 6층에 12 를 pin 하는 것은 그 뜻이다.
 //
-// ── ★ 정렬 권위가 이 파일로 옮겨온다 (D39 · OQ-P2-2 (a)) ────────────────────────────────────
+// ── ★ 정렬 권위는 git 워크 순서다 ─────────────────────────────────────────────────────
 //   D12 워크 형태에는 **정렬 플래그가 없다** = git 기본 역시간순이 계약이다. 구 워크
-//   (`git-walk.mjs:132`)는 `--author-date-order` 였다 — 즉 **정렬 권위의 실체가 바뀐다.**
+//   (`gitWalk.ts`)의 `--author-date-order` 와는 **정렬 순서가 다르다.**
 //   선형 히스토리에서는 무영향이지만 **병합 토폴로지에서는 페이지 「집합」 자체가 달라진다.**
 //   ★ 실측 — 아래 4줄은 **이 파일 착륙 시 컨테이너 git 2.51.1 에서 직접 잰 값**이다(side 브랜치의
-//     author-date 가 main 을 추월하는 tmp 병합 리포 · ADO = `--author-date-order`). tdd §2.5-① 이
+//     author-date 가 main 을 추월하는 tmp 병합 리포 · ADO = `--author-date-order`). 별도 측정이
 //     **다른 시딩으로** 같은 판정 3건을 먼저 기록했다 — 두 표의 커밋 이름이 다른 것은 시딩 차이다:
 //       rev-list 전량                    기본: merge,m2,m1,s2,s1,base / ADO: merge,s2,s1,m2,m1,base
 //       rev-list --max-count=3 --skip=1  기본: m2,m1,s2               / ADO: s2,s1,m2
@@ -126,11 +126,11 @@ const MAX_BATCHES = 2
  *   최악 단일 git 호출: **`/tmp`(컨테이너 로컬) 13.5ms vs 실 vault(9p 공유 마운트) 216.1ms** —
  *   같은 형태의 호출이 **15배** 차이다. 커밋 수는 오히려 9p 쪽이 적다(83 vs 121) — 즉 차이를 만드는
  *   것은 **규모가 아니라 파일시스템 계층**이다. 5000ms 는 그 최악값 대비 **≈23배 마진**이며,
- *   흡수 대상은 ① vault 규모 증가 ② 부하 의존 지연(P1 에서 spawn 계열이 30초를 넘긴 전력) ③
+ *   흡수 대상은 ① vault 규모 증가 ② 부하 의존 지연(spawn 계열이 30초를 넘긴 전력) ③
  *   호스트(WSL/drvfs) 실행이다.
  *
  * ── 상한 ────────────────────────────────────────────────────────────────────────────────────
- *   `SCRIPT_TIMEOUT_MS`(webfront `dev/wiki-backend/plugin.ts:22`) = **30초의 1/6**. 서버가 자식을
+ *   `SCRIPT_TIMEOUT_MS`(webfront `dev/wiki-backend/plugin.ts`) = **30초의 1/6**. 서버가 자식을
  *   죽이기 전에 자식이 **스스로** 죽어야 사유가 「타임아웃」으로 남는다 — 부모가 죽이면 exit 사유가
  *   사라진다. D51 이 기각한 대안 ③(서버 타임아웃 상향)에 기대지 않는다.
  *
@@ -177,7 +177,7 @@ export function isCursorFormat(value: unknown): boolean {
  *   exit 0 이라 조용하다).
  * - **거부는 `null` 이지 throw 가 아니다.** 세 단계가 **같은 거부 경로**를 공유해야 호출부가 사유를
  *   한 자리에서 문구로 만든다(層을 섞지 않는다).
- * - **`cursor === undefined` 는 거부가 아니라 `HEAD` 해석이다**(`prd.md:498` _"미지정이면 HEAD 부터"_).
+ * - **`cursor === undefined` 는 거부가 아니라 `HEAD` 해석이다**(미지정이면 HEAD 부터).
  *   ★ 이 갈래(HEAD 해석)만 실패 원인을 가른다(`revParseCommit` 의 `narrowCatch` 참조) — **빈 저장소가
  *   아닌** 실패(권한·손상 등)를 `walkCursorPage` 가 "커밋 0건" 으로 오번역하지 않기 위해서다. 커서
  *   갈래(`cursor` 가 값을 가짐)는 「비0 종료는 전부 거부」 계약을 그대로 유지한다(CR2b~CR6).
@@ -222,7 +222,7 @@ export function resolveCursorCommit(
  *   아니다 — 기본 개수를 몰래 채워 넣으면 그것이 D16 이 없앤 침묵 폴백이다. CLI 층은 `--count` 를
  *   **필수**로 강제하므로(D15) 상한 없는 호출은 모듈 호출자(생성기·테스트)에서만 성립한다.
  *   **지정하면 1 이상의 안전정수여야 한다** — `count: 0` 을 그대로 흘리면 배치가 슬라이스 없이
- *   비고, 그 빈 배열 위에서 `nextCursorFor` 가 마지막 항목에 접근해 `TypeError` 로 죽는다(P5
+ *   비고, 그 빈 배열 위에서 `nextCursorFor` 가 마지막 항목에 접근해 `TypeError` 로 죽는다(
  *   FIX-NOW 재현됨). 이 함수는 CLI 를 거치지 않는 모듈 직접 호출자(`generator.mjs` 등)도 있어
  *   호출부마다 검증을 반복하는 대신 여기서 한 번 막는다.
  * @returns
@@ -242,7 +242,7 @@ export function walkCursorPage(
       throw new Error(`after 커서를 해석할 수 없습니다(cursor=${JSON.stringify(after)}).`)
     }
     // 커서가 없는데 HEAD 가 안 잡히는 정상 상태는 **커밋 0건 리포** 하나다(EMPTY_REPO_TOLERANCE).
-    // git 자체의 가용성은 호출부의 `checkGitAvailable`(`git.mjs:43`)이 이미 가른다.
+    // git 자체의 가용성은 호출부의 `checkGitAvailable`(`git.ts`)이 이미 가른다.
     return { items: [], nextCursor: null }
   }
 
@@ -371,7 +371,7 @@ const PEEL_COMMIT = '^{commit}'
  *
  * `narrowCatch`(기본 false) — 켜면 `isEmptyHistory` 가 아닌 실패(권한·손상 등)를 **전파**한다.
  * `revListBatch`(위)가 이미 쓰는 것과 같은 패턴을 그대로 복제한 것이다 — 새 판정 기계를 만들지
- * 않는다(P5 FIX-NOW `feed-cursor.mjs:306` D-8 PARTIAL). **기본값은 그대로 blanket catch** —
+ * 않는다. **기본값은 그대로 blanket catch** —
  * 커서 문자열 검증 갈래(`resolveCursorCommit` 의 `cursor` 분기, CR2b~CR6)는 "비0 종료는 전부
  * 거부"가 여전히 계약이라 좁히지 않는다. 좁히는 것은 `HEAD` 해석 갈래(빈 저장소 허용, 그 밖의
  * 실패는 "커밋 0건" 으로 오번역하면 안 된다) 하나뿐이다.

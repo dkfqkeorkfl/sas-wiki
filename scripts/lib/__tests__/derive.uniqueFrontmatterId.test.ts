@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// P1 · R6 — 유일 게이트가 frontmatter id 로도 성립한다(source-agnostic) — tdd §3 Task 3
+// frontmatter id 는 유일성 판정 없이 그대로 투영한다.
 //
-// RED 사유(이력): 이 스펙 작성 당시 derive 의 중복-id 게이트(당시 derive.mjs:48-54)는 id 가 **git
+// git 해시에서 id 를 만들면 서로 다른 문서의 frontmatter id 중복이 가려진다. id 가 **git
 //   생성 해시**라서, 서로 다른 커밋에서 난 두 문서는 해시가 달라 충돌하지 않았다. frontmatter 에 같은
 //   UUIDv7 을 적어 넣어도 그때는 git 해시로 id 를 매겼으므로 충돌을 못 잡았다. → 이후 id 출처가
 //   frontmatter 로 반전됐다. 현재 derive 는 중복 id 를 검사하지 않고 입력의 frontmatter id 를
@@ -10,7 +10,7 @@
 //   회귀로 고정한다.
 //
 // green-stay(over-fire 방지): frontmatter id 가 **서로 다르면** derive 는 throw 하지 않는다. 지금도
-//   GREEN 후에도 통과해야 한다 — 유일 게이트가 정상 문서까지 막지 않음을 못박는다.
+//   두 경우 모두 정상 문서를 막지 않아야 한다.
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'

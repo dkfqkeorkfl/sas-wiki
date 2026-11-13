@@ -82,7 +82,7 @@ describe('toolchain: runner preconditions', () => {
 
 describe('toolchain: git hermeticity invariant', () => {
   // S4a — proves Vitest's `test.env` actually reached the worker. Environment-independent:
-  // this flips red -> green on any machine, which is what makes the RED deterministic.
+  // 실행 환경과 무관하게 주입한 값을 확인해 워커의 환경 설정 전달을 검증한다.
   it('injects the git config overrides into process.env', () => {
     expect(process.env.GIT_CONFIG_GLOBAL).toBe('/dev/null')
     expect(process.env.GIT_CONFIG_SYSTEM).toBe('/dev/null')

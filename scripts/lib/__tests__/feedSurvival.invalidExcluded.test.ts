@@ -1,17 +1,17 @@
 // @vitest-environment node
 //
-// P3 · Task 2 — 생존 판정에 `invalid-excluded` 사유 추가 (`feed-survival.mjs`) — tdd §3.4 (SVX1~SVX6)
+// 생존 판정의 `invalid-excluded` 사유 (`feedSurvival.ts`) (SVX1~SVX6)
 //
-// RED 사유(SVX1·SVX2·SVX5·SVX6 · **미구현**): `judgeFeedSurvival` 의 counters 가 3키
+// SVX1·SVX2·SVX5·SVX6 은 counters 누락을 잡는다. counters 가 3키
 //   (`deleted`·`draftExcluded`·`unresolved`)뿐이라 `invalidExcluded` 가 **없다**. 새 사유를 넘기면
 //   지금은 어느 카운터도 늘지 않고 조용히 무시된다 → 반환 객체 전체 `toEqual` 이 red 다.
 //   SVX3·SVX4 는 **혼합 우선순위**를 못박는 짝 가드로, 지금도 우연히 통과할 수 있다(§5.1 참조).
 //
-// **P2 의 `feed-survival.test.mjs` 는 건드리지 않는다.** 그 파일의 12 CASES 행은 무수정 pin 이고,
+// `feed-survival.test.mjs` 는 기본 사유를 검증한다. 그 파일의 12 CASES 행은 무수정 pin 이고,
 //   §4 원장 ⑥(`zero` 1줄에 `invalidExcluded: 0` 추가)만이 허용된 변경이다. 이 파일은 **자기 `zero`(4키)**
 //   를 갖는다 — 새 축을 새 파일에서 문다.
 //
-// 생존 판정 규칙(P2 규칙에 `invalid-excluded` **행만** 추가 · 이 표가 전수한다):
+// 생존 판정 규칙(`invalid-excluded` 포함 · 이 표가 전수한다):
 //   docs = refs 중 id !== null (등장 순 · 중복 id 제거)
 //   1) docs.length > 0                                        → true
 //   2) docs.length === 0 이고
@@ -22,9 +22,9 @@
 //
 // 왜 `deleted` 와 결론이 같은데 카운터를 나누는가(D-B): 결론은 같아도 **원인이 다르다**. 합치면
 //   "예제 문서가 draft 라 숨은 것" 과 "문서가 깨져서 빠진 것" 과 "문서가 지워진 것" 이 한 숫자로
-//   뭉개져, 오분류가 관측되지 않는다(tdd §6 CX7 이 그 사실 자체를 증명한다).
+//   뭉개져, 오분류가 관측되지 않는다(CX7 이 그 사실 자체를 증명한다).
 //
-// 자기참조 공허성 금지(규범 A): 사유 문자열·docId 는 **리터럴**이다 — `FEED_REF_REASONS`·`IMPORTANCE`
+// 자기참조 공허성 금지: 사유 문자열·docId 는 **리터럴**이다 — `FEED_REF_REASONS`·`IMPORTANCE`
 //   를 import 하지 않는다. 상수 드리프트는 트립와이어 PG9 가 따로 잡는다.
 import { describe, expect, it } from 'vitest'
 
@@ -40,11 +40,11 @@ interface SurvivalCase {
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
-/** counters 기본값 — **4키**(P3 가 추가하는 `invalidExcluded` 포함). 각 행은 필요한 축만 덮어쓴다. */
+/** counters 기본값 — **4키**(`invalidExcluded` 포함). 각 행은 필요한 축만 덮어쓴다. */
 const zero = { deleted: 0, draftExcluded: 0, invalidExcluded: 0, unresolved: 0 }
 
 // 반환 **객체 전체**를 toEqual 로 못박는다 — 부분 단언이면 "docs 는 맞는데 counters 를 조용히
-//   삼키는" 절반 구현이 통과한다(P1 CF5 형).
+//   삼키는" 절반 구현이 통과한다(CF5 형).
 const CASES: readonly SurvivalCase[] = [
   {
     expected: { counters: { ...zero, invalidExcluded: 1 }, docs: [], feedSurvives: true },
@@ -124,7 +124,7 @@ const CASES: readonly SurvivalCase[] = [
   },
 ]
 
-describe('judgeFeedSurvival — invalid-excluded 사유 전수 (SVX1~SVX6 · 🔴RED 미구현)', () => {
+describe('judgeFeedSurvival — invalid-excluded 사유 전수 (SVX1~SVX6)', () => {
   it.each(CASES)('$id: $why', ({ expected, input }) => {
     expect(judgeFeedSurvival(input)).toEqual(expected)
   })

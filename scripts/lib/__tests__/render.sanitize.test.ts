@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// P1 단위(hidden verify) · Task 3 (plan/tdd §Task 3) · 급소③ sanitize allowlist 짝 단언
+// sanitize allowlist 의 위험 제거와 필요 속성 보존을 함께 단언한다.
 //
-// RED 사유: unified 파이프라인(remark-rehype allowDangerousHtml:false → rehype-sanitize)
+// 피해야 하는 구성: unified 파이프라인(remark-rehype allowDangerousHtml:false → rehype-sanitize)
 //   미교체 + sanitize-schema.mjs 부재.
 //   ① 위험 제거: 표준 링크 javascript: href 제거(현 렌더러는 [t](u) 미지원 → 텍스트로 새어나와
-//      `javascript:` 가 산출에 남는다 → RED).
+//      `javascript:` 가 산출에 남는다).
 //   ② 필요 속성 보존(짝): 위키링크 class·data-path·data-anchor 가 sanitize **후에도** 잔존
-//      (현 손수 렌더러는 신 규약 resolver 로 링크 자체를 못 만든다 → RED).
+//      (resolver 계약을 처리하지 못해 링크를 만들지 않는 구현도 이 단언이 잡는다).
 //   ①②를 한 파일에서 함께 단언해 "위험만 제거하고 필요 속성까지 날리는" over-narrow allowlist 를 잡는다
 //   (allowlist 를 과도하게 좁히면 ②에서 fail, 위험 제거만 맞추면 통과하는 게이밍 차단).
 import { describe, expect, it } from 'vitest'

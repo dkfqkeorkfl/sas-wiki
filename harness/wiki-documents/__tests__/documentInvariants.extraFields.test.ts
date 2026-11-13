@@ -16,7 +16,7 @@ import { checkInvariants } from '../documentInvariants.ts'
  *
  * 앵커 값은 그 문서 headings 에 **없는** 것(`'x'`)이고 라벨도 무관한 값(`'y'`)이다. 일부러 그렇게 둔다:
  *   · 현행 불변식 6(`checkAnchors`)은 이것을 "죽은 앵커" 로 보고 **throw** 한다 → AN3 이 지금 red 다.
- *   · P2 이후엔 그 불변식이 사라져 통과하고, 대신 **스키마 strict** 가 여분 필드로 잡는다(AN2).
+ *   · 앵커 불변식은 검사하지 않고, 대신 **스키마 strict** 가 여분 필드로 잡는다(AN2).
  * 유효한 앵커를 넣으면 현행에서도 통과해 AN3 의 flip 이 공허해진다(첫 초안의 실측 함정).
  */
 function anchoredFeeds() {

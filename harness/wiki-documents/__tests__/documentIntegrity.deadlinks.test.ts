@@ -45,7 +45,7 @@ describe('데드링크는 빌드를 죽이지 않는다', () => {
   it('DK1: 옵션 미지정이면 throw 하지 않고 데드링크 1건이 관측 가능하다 )', () => {
     const vault = seedDeadlinkVault()
     try {
-      // ★ 위험 실재 앵커(규범 B): 이 픽스처가 **정말** 데드링크를 만든다 — `error` 로 세우면 건수와
+      // ★ 위험 실재 앵커: 이 픽스처가 **정말** 데드링크를 만든다 — `error` 로 세우면 건수와
       //   함께 죽는다. 이 앵커가 없으면 링크가 아예 없는 픽스처로 "안 죽는다" 를 공허 통과시킨다.
       expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/데드링크/)
 
@@ -90,7 +90,7 @@ describe('동명 문서 충돌은 심각도 옵션에서 분리된다', () => {
     const ambiguousVault = seedAmbiguousVault()
     try {
       // ★ 앵커: 옵션이 실제로 게이트를 끈다 — 이게 없으면 "ignore 에서도 throw" 가 그저 옵션 미구현
-      //   때문인지(현행) 분리 결정 때문인지(P2) 구분되지 않는다.
+      //   때문인지 데드링크와 동명 문서 충돌을 별도로 검사하기 때문인지 구분되지 않는다.
       expect(() => inspectVault({ deadlinks: 'ignore', env: 'dev', vault: deadVault })).not.toThrow() // prettier-ignore
 
       expect(() => inspectVault({ env: 'dev', vault: ambiguousVault })).toThrow(/동명 문서 충돌/)

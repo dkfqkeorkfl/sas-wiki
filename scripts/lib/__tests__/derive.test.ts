@@ -1,20 +1,20 @@
 // @vitest-environment node
 //
-// P2 RED-4 · scripts/lib/derive.mjs (summary 파생 · excerpt · tree · tags) — tdd §6.4
+// `derive.ts` 의 summary 파생 · excerpt · tree · tags 계약
 //
-// RED 사유(재작성): 현행 derive 는 구 계약이다 —
+// 피해야 하는 출력 형태:
 //   docs 에 `md`·`html`·`backlinks`·`links`·`footnotes`·`path` 를 싣고(신 계약은 10키),
 //   disable 스텁이 `{id,path,title,status}`(신 계약은 breadcrumb), tree 는 루트 래퍼 + `name` 키,
 //   tags 는 `{docs:[], feed:[]}`(신 계약은 `Record<tag, docId[]>`), `excerpt` 가 아예 없다.
 //
-// 계약(GREEN 이 구현할 seam):
+// 계약:
 //   deriveForTest(parsedDocs, runGit) → { bodies, docs, pathToDoc, resolveTargetPath, tags, tree }
 //     docs   : active = 10키 / disable = **4키 스텁**(id·breadcrumb·title·status)
 //     bodies : buildBody 입력 — { breadcrumb, status, html, headings, meta, sources } (active 만)
 //     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
 //     tags   : Record<tag, docId[]> — active 만
 //     pathToDoc: **disable 포함**(위키링크 데드링크 방지)
-//   breadcrumb 은 **문서 슬러그를 포함**한다(Task 3 의미 반전) — path = breadcrumb.join('/')
+//   breadcrumb 은 **문서 슬러그를 포함**한다 — path = breadcrumb.join('/')
 import { describe, expect, it } from 'vitest'
 
 import { derive } from '../derive.ts'

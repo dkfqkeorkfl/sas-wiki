@@ -10,25 +10,25 @@
 //   그 값은 이후 `git show <hash>` 의 위치 인자로 흘러가고, `sourceCommit`·피드 item 의 제목/본문·
 //   위반 메시지로도 퍼진다. 즉 프레이밍은 표현 문제가 아니라 **신뢰 경계**다.
 //
-// 결과 계약(GREEN 이 만족해야 할 것 — 구현 방법은 강요하지 않는다):
+// 결과 계약(구현 방법은 강요하지 않는다):
 //   ① 두 호출 경로(`git log` · `git rev-list --format`)가 같은 프레이밍을 쓴다.
 //   ② body 에 어떤 제어문자를 심어도 레코드 수가 실제 커밋 수와 같고 모든 hash 가 40-hex 다.
 //   ③ 프레이밍이 깨지면 **조용한 오프셋이 아니라 throw** 다.
 //   ④ 정상 입력(빈 히스토리 포함)에서는 절대 throw 하지 않는다.
 //   ⑤ body 원문(탭·제어문자 포함)이 보존된다.
 //
-// RED 사유(케이스별 · 본 세션 실측):
+// 케이스별 검증 대상:
 //   RF0 — 🟢 seam 선단언. 모듈·export 부재가 collection error 로 접혀 "테스트 0건 = PASS" 로
 //         오보고되는 것을 막는다(이 리포에서 실제로 일어난 형태다).
-//   RF1 — 🔴RED(5/5 arm). 오늘 `collectGitLog` 은 3커밋 vault 를 **4레코드**로 늘리고 hash 자리에
+//   RF1 — `collectGitLog` 이 3커밋 vault 를 **4레코드**로 잘못 파싱하면 hash 자리에
 //         `--output=PWNED`·`위조레코드` 같은 문자열을 만든다(실측). `\x1f` 만 든 payload 는 레코드
 //         수를 흔들지 못하지만 **body 를 절단**하므로 그 arm 도 red 다.
-//   RF2 — 🔴RED(4/5 arm). git-walk wire 의 구분자는 `\t`·`\x1e` 라 **`\x1f` 단독 payload 는 이 경로에
+//   RF2 — git-walk wire 를 `\t`·`\x1e` 로 구분하면 **`\x1f` 단독 payload 는 이 경로에
 //         오늘도 무해**하다 — 그 arm 만 오늘 green 이고, 통합 이후에도 green 이어야 하는 pin 이다.
 //         나머지 4 arm 은 body 가 `\x1e` 에서 절단된다. 한 payload 표를 두 경로에 함께 먹이는 이유가
 //         이것이다: **한쪽 파서만 고친 구현**은 반대쪽 arm 에서 red 로 남는다.
-//   RF3 — 🔴RED. 토큰 수가 어긋난 stdout 에서 오늘은 throw 대신 조용히 필드가 undefined 가 된다.
-//   RF4 — 🔴RED. hash 자리가 40-hex 가 아니어도 오늘은 통과한다.
+//   RF3 — 토큰 수가 어긋난 stdout 은 throw 해야 한다. 조용히 필드를 undefined 로 두면 안 된다.
+//   RF4 — hash 자리가 40-hex 가 아니면 throw 해야 한다.
 //   RF5 — 🟢오탐 가드. 빈 stdout 은 `''.split('\x00') === ['']`(토큰 1개)이고 잉여 토큰이 `'\n'` 이
 //         **아니다**. "후행 `'\n'` 을 떼어낸 뒤 나머지를 4로 나눈다" 식 구현은 여기서 throw 한다.
 //   RF6 — 🟢pin. 커밋 0건 리포는 `git log` 가 fatal 이라 파서에 닿지 않고 catch 가 `[]` 를 낸다.
@@ -48,11 +48,11 @@
 //   편집기·포맷터·복붙에서 조용히 소실되어 적대적 입력이 평범한 문자열로 둔갑한다(본 세션에서
 //   실제로 겪었다).
 //
-// 규범 A: payload·기대 subject·기대 body 는 전부 **리터럴**이다(프로덕션 상수에서 유도하지 않는다).
+// payload·기대 subject·기대 body 는 전부 **리터럴**이다(프로덕션 상수에서 유도하지 않는다).
 //   실 커밋 해시만은 리터럴일 수 없으므로 **시딩 헬퍼가 `git rev-parse` 로 낸 값**을 쓴다 — 검증
 //   대상 파서와 독립한 경로다.
-// 규범 N: 개수 단독 단언 금지 — 집합을 리터럴 배열로 못박는다.
-// 규범 D: 시딩 헬퍼에는 `expect` 를 두지 않는다(값만 돌려준다).
+// 개수 단독 단언 금지 — 집합을 리터럴 배열로 못박는다.
+// 시딩 헬퍼에는 `expect` 를 두지 않는다(값만 돌려준다).
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
@@ -76,7 +76,7 @@ async function loadModule<Module>(load: () => Promise<Module>) {
 const gitModule = await loadModule(() => import('../git.ts'))
 const walkModule = await loadModule(() => import('../gitWalk.ts'))
 
-/** 로드 실패·export 부재를 **명시적 [RED]** 로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
+/** 로드 실패·export 부재를 **명시적 실패**로 바꾼다 — undefined 호출의 TypeError 로 위장되지 않게. */
 function seam<Module extends object, Name extends keyof Module & string>(
   module: Module | ModuleLoadState,
   name: Name,
@@ -187,9 +187,9 @@ describe('seam 선단언 (RF0 · 🟢)', () => {
   })
 })
 
-describe('collectGitLog — 적대적 body 가 레코드 경계를 흔들지 못한다 (RF1 · 🔴RED)', () => {
+describe('collectGitLog — 적대적 body 가 레코드 경계를 흔들지 못한다 (RF1)', () => {
   it.each(HOSTILE_BODIES)(
-    'RF1: %s payload 를 심어도 3레코드 · 40-hex hash · body 원문 보존이다 (🔴RED)',
+    'RF1: %s payload 를 심어도 3레코드 · 40-hex hash · body 원문 보존이다',
     (_label, payload) => {
       expectSeamPresent()
       const { shas, vault } = seedVault(payload)
@@ -203,7 +203,7 @@ describe('collectGitLog — 적대적 body 가 레코드 경계를 흔들지 못
         '정상 커밋 subject 앵커',
       ).toEqual(LOG_SUBJECTS)
 
-      // ② 레코드 수 = 실제 커밋 수 · ④ 위조 subject 부재 — 집합을 순서까지 리터럴로 못박는다(규범 N).
+      // ② 레코드 수 = 실제 커밋 수 · ④ 위조 subject 부재 — 집합을 순서까지 리터럴로 못박는다.
       expect(subjects, '레코드 subject 전체').toEqual(LOG_SUBJECTS)
       expect(subjects, '위조 subject 부재').not.toContain(FORGED_TITLE)
 
@@ -224,9 +224,9 @@ describe('collectGitLog — 적대적 body 가 레코드 경계를 흔들지 못
   )
 })
 
-describe('collectFeedItems — 같은 payload 가 gitWalk 경로도 흔들지 못한다 (RF2 · 🔴RED)', () => {
+describe('collectFeedItems — 같은 payload 가 gitWalk 경로도 흔들지 못한다 (RF2)', () => {
   it.each(HOSTILE_BODIES)(
-    'RF2: %s payload 를 심어도 feed 3건 · 실 sha prefix · body 원문 보존이다 (🔴RED · `US 단독` arm 은 오늘도 green)',
+    'RF2: %s payload 를 심어도 feed 3건 · 실 sha prefix · body 원문 보존이다 (`US 단독` arm 포함)',
     (_label, payload) => {
       expectSeamPresent()
       const { shas, vault } = seedVault(payload)
@@ -256,8 +256,8 @@ describe('collectFeedItems — 같은 payload 가 gitWalk 경로도 흔들지 �
   )
 })
 
-describe('프레이밍 파손은 조용한 오프셋이 아니라 throw 다 (RF3·RF4 · 🔴RED)', () => {
-  it('RF3: 토큰 수가 어긋난 stdout 은 throw 한다 (🔴RED)', () => {
+describe('프레이밍 파손은 조용한 오프셋이 아니라 throw 다 (RF3·RF4)', () => {
+  it('RF3: 토큰 수가 어긋난 stdout 은 throw 한다', () => {
     expectSeamPresent()
     // 토큰 3개 — NUL 프레이밍의 정상 토큰 수는 `4n+1` 이다. hash 자리는 **정상 40-hex** 라서
     //   형태 단언만으로는 이 파손을 가를 수 없다. arity 가 그 사각을 덮는지 묻는 케이스다.
@@ -266,7 +266,7 @@ describe('프레이밍 파손은 조용한 오프셋이 아니라 throw 다 (RF3
     expect(() => collectGitLog(() => BROKEN), '프레이밍 파손').toThrow()
   })
 
-  it('RF4: hash 자리가 40-hex 가 아니면 throw 한다 (🔴RED)', () => {
+  it('RF4: hash 자리가 40-hex 가 아니면 throw 한다', () => {
     expectSeamPresent()
     // 토큰 수는 5개(=`4n+1`)로 **맞다** — 형태 단언이 arity 의 사각을 덮는지 묻는 반대 방향 케이스다.
     const BAD_HASH = 'nothex\u{0}2026-01-01T00:00:00+00:00\u{0}제목\u{0}본문\u{0}\n'

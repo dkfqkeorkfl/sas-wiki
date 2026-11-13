@@ -1,15 +1,15 @@
-// v3 P2 · Task 5 — 커서 페이징 RED 공용 프리미티브. **`expect` 금지**(규범 D).
+// 커서 페이징 공용 프리미티브. **`expect` 금지**.
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — "6건이어야 한다"·"중복이 0이어야 한다"·"exit 2 여야
 //   한다" 는 전부 스펙 본문(`feeds.cursor-paging.test.mjs` WA·JS·QX · `cursor.cli-contract.test.mjs`
-//   CR·CQ)이 **리터럴로** 단언한다. 여기서 판정하면 그 리터럴이 헬퍼로 숨어 규범 A 가 무너진다.
+//   CR·CQ)이 **리터럴로** 단언한다. 여기서 판정하면 그 리터럴이 헬퍼로 숨어 독립적인 검증이 무너진다.
 //   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
 //
 // ★ 왜 CLI(프로세스층)를 구동하는가 — `feeds()` **모듈 API** 가 아니라:
-//   ① `--after`·`--count`·`--ignore` 의 계약은 `prd.md:498-503` 이 **CLI 인자로** 못박은 것이고,
+//   ① `--after`·`--count`·`--ignore` 의 계약은 **CLI 인자**에 관한 것이고,
 //      모듈 API 의 window 키(특히 억제 전달)는 tdd 가 확정하지 않았다. 여기서 window 키를 발명하면
-//      GREEN 이 다른 이름을 고르는 순간 RED 가 "미구현" 이 아니라 "이름 불일치" 로 실패한다.
-//   ② stdout 은 규범 Q 의 **층 ①(wire 실응답)** 그 자체다 — 페이지 계약을 관측할 가장 얇은 자리다.
+//      구현이 다른 이름을 고르면 계약 검증 대신 "이름 불일치" 로 실패한다.
+//   ② stdout 은 **wire 실응답** 그 자체다 — 페이지 계약을 관측할 가장 얇은 자리다.
 //
 // ★ `runFeedsCli` 는 판정하지 않는다(raw spawn 결과). `readFeedPage` 만 **throw** 로 진단을 남긴다 —
 //   exit≠0/파싱 불가를 조용한 `null` 로 접으면 "0건 = 끝" 과 구분되지 않는다(D13·D45 가 막는 형태).
@@ -123,7 +123,7 @@ function childEnv(extra: NodeJS.ProcessEnv = {}) {
  * 고속경로) — pre-D1 폴백 경로를 타면 시딩 비용이 커지고 이 파일의 주제가 흐려진다.
  *
  * @returns `feedIds` 는 **최신순**(0 번이 가장 최근 커밋)이며 **테스트가 시딩으로 얻은 축**이다 —
- *   구현이 계산한 `nextCursor`·`items[].id` 와 **독립**이라 대조축으로 쓸 수 있다(규범 A).
+ *   구현이 계산한 `nextCursor`·`items[].id` 와 **독립**이라 대조축으로 쓸 수 있다.
  */
 export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec): FeedVault {
   const vault = initVault()
@@ -161,7 +161,7 @@ const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
  *
  * `after`·`count` 는 **등호 결합**으로 넘긴다. 공백 분리는 `util.parseArgs` 가 값이 `-` 로 시작하는
  * 순간 `ERR_PARSE_ARGS_INVALID_OPTION_VALUE` 로 **먼저 throw** 해 우리 검증층에 도달하지 않는다
- * (tdd §2.5-③ 실측). 층을 일부러 가르는 케이스는 `extraArgs` 로 직접 형태를 준다.
+ * — 층을 일부러 가르는 케이스는 `extraArgs` 로 직접 형태를 준다.
  *
  */
 export function runFeedsCli(vault: string, options: FeedsCliOptions = {}): FeedsCliResult {
@@ -193,7 +193,7 @@ function redactForDiagnostics(options: FeedsCliOptions) {
 }
 
 /**
- * `runFeedsCli` 를 돌려 stdout 을 페이지 객체로 판다. **실패는 throw** 다(사실 보고 · 규범 D).
+ * `runFeedsCli` 를 돌려 stdout 을 페이지 객체로 판다. **실패는 throw** 다(사실 보고).
  *
  * @returns 그 밖의 봉투 키도 그대로 들어 있다
  */
@@ -312,7 +312,7 @@ export function collectPages(
  *   우회**해 타임아웃이 있든 없든 같은 결과가 나온다 — 즉 케이스가 공허해진다. 그래서 실제 spawn 이
  *   느려지도록 PATH 층에서 지연시킨다. `git-count-shim.mjs` 와 같은 기법(자기 재귀 회피 포함)이다.
  *
- * **벽시계를 게이트로 걸지 않는다**(규범 E) — 지연은 "느리다" 를 재려는 것이 아니라 타임아웃 동작을
+ * **벽시계를 게이트로 걸지 않는다** — 지연은 "느리다" 를 재려는 것이 아니라 타임아웃 동작을
  *   **결정적으로 발동**시키는 장치다. 판정은 호출부가 「자식이 스스로 끝났는가」로 한다.
  *
  */
@@ -349,7 +349,7 @@ export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
  * `execFileSync` 극성을 그대로 가진 **실 git 러너** — 비0 종료는 throw 다(`makeGitRunner` 와 같은 형태).
  *
  * 프로덕션 `makeGitRunner` 를 import 하지 않는다: 주입 seam 의 계약(“무엇을 넘기면 무엇이 오는가”)을
- * 프로덕션에서 유도하면 구현이 어떤 형태를 쓰든 통과한다(규범 A).
+ * 프로덕션에서 유도하면 구현이 어떤 형태를 쓰든 통과한다.
  */
 export function makeRealGitRunner(cwd: string): RealGitRunner {
   return (args) =>

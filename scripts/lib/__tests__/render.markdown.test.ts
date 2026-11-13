@@ -1,11 +1,11 @@
 // @vitest-environment node
 //
-// P1 단위 · Task 4 (plan/tdd §Task 4) · 표준 마크다운 네이티브 + block-id/footnote 드롭 RED (visible)
+// 표준 마크다운 렌더와 block-id/footnote 리터럴 보존 계약
 //
-// RED 사유: renderMarkdownToHtml 이 아직 unified 로 교체되지 않았다.
+// 피해야 하는 렌더 결과:
 //   현 손수 렌더러는 (a) 중첩 리스트·표준 링크 [t](u) 를 지원하지 않고(→ 텍스트로 새어나옴),
 //   (b) footnote [^x]·block-id ^id 를 비표준 HTML(<sup>·id 속성)로 낸다.
-//   교체 후 계약: 중첩/표준링크는 정상 렌더 + footnote/block-id 는 리터럴로 드롭(tdd §2 확정,
+//   계약: 중첩/표준링크는 정상 렌더 + footnote/block-id 는 리터럴로 둔다(
 //   vault 미사용·무테스트 → 침묵 드롭이 아니라 명시 단언된 드롭).
 //
 // 회귀 앵커(약화 금지): 강조/이탤릭/인라인코드·이스케이프는 교체 후에도 보존(현 렌더러도 지원).
@@ -17,14 +17,14 @@ import { renderMarkdownToHtml } from '../render.ts'
 const noWikilink = () => ({ exists: false, path: '' })
 
 describe('renderMarkdownToHtml — 표준 마크다운 (unified 네이티브)', () => {
-  it('중첩 리스트를 중첩 <ul> 로 렌더한다 (현 렌더러 평면화 → RED)', () => {
+  it('중첩 리스트를 중첩 <ul> 로 렌더한다', () => {
     const html = renderMarkdownToHtml('- a\n  - b', noWikilink)
 
     // 중첩이면 <ul> 이 2개 이상(바깥 + <li> 안쪽). 현 손수 렌더러는 평면 1개.
     expect((html.match(/<ul>/g) ?? []).length).toBeGreaterThanOrEqual(2)
   })
 
-  it('표준 링크 [텍스트](https://ex.com) 를 <a href> 로 렌더한다 (현 렌더러 미지원 → RED)', () => {
+  it('표준 링크 [텍스트](https://ex.com) 를 <a href> 로 렌더한다', () => {
     const html = renderMarkdownToHtml('[문서](https://ex.com)', noWikilink)
 
     expect(html).toContain('href="https://ex.com"')
@@ -47,8 +47,8 @@ describe('renderMarkdownToHtml — 표준 마크다운 (unified 네이티브)', 
   })
 })
 
-describe('renderMarkdownToHtml — block-id/footnote 드롭 (tdd §2: 렌더 제거, 추출 존치)', () => {
-  it('inline footnote [^1] 는 <sup> 없이 리터럴로 남는다 (현 렌더러는 <sup> 생성 → RED)', () => {
+describe('renderMarkdownToHtml — block-id/footnote 드롭 (렌더 제거, 추출 존치)', () => {
+  it('inline footnote [^1] 는 <sup> 없이 리터럴로 남는다', () => {
     // 정의 라인 없이 inline 만 — 교체 후 commonmark 리터럴 `[^1]` 로 남는다.
     const html = renderMarkdownToHtml('본문 [^1] 끝', noWikilink)
 
@@ -56,7 +56,7 @@ describe('renderMarkdownToHtml — block-id/footnote 드롭 (tdd §2: 렌더 제
     expect(html).toContain('[^1]') // 리터럴 보존(라벨 [1] 로 치환하지 않는다)
   })
 
-  it('block-id ^bid 는 id 속성 없이 리터럴로 남는다 (현 렌더러는 id="bid" 생성 → RED)', () => {
+  it('block-id ^bid 는 id 속성 없이 리터럴로 남는다', () => {
     const html = renderMarkdownToHtml('- 항목 ^bid', noWikilink)
 
     expect(html).not.toContain('id="bid"')

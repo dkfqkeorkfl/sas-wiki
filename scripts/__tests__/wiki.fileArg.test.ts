@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// **`wiki.mjs` 의 새 호출 계약 — `--file <절대경로>` 하나로 md 파일 1건을 파싱한다** (C-1~C-5 · 🔴RED)
+// **`wiki.mjs` 호출 계약 — `--file <절대경로>` 하나로 md 파일 1건을 파싱한다** (C-1~C-5)
 //
 // ── 무엇이 바뀌는가 ───────────────────────────────────────────────────────────────────────────
 // 오늘 `wiki.mjs` 는 발행 아티팩트를 읽어 명부 인덱스를 세우고(경로 집합 + 비활성 스텁), 요청 경로가
@@ -19,14 +19,14 @@
 // ── 관측 층 ──────────────────────────────────────────────────────────────────────────────────
 // **프로세스 경계만** 본다 — exit code · stdout · stderr. 실 spawn 이다.
 //
-// 규범 A: 기대 md 본문·meta·status·종료코드·경로 조각은 전부 **리터럴**이다.
+// 기대 md 본문·meta·status·종료코드·경로 조각은 전부 **리터럴**이다.
 //   🔴 특히 **`lib/parse.mjs` 를 import 해 그 반환값과 비교하지 않는다.** 새 `wiki.mjs` 는 사실상 그
 //   함수의 얇은 래퍼가 되므로, 그 함수로 기대값을 만들면 「CLI 가 파서의 결과를 낸다」는 자기참조
 //   동어반복이 되어 **파서가 통째로 틀려도 통과**한다. 픽스처를 이 파일이 리터럴로 쓰고, 기대값도
 //   이 파일이 리터럴로 소유한다.
-// 규범 B: 부재 단언(「그 인자를 더 이상 안 받는다」)마다 **같은 케이스 안에** 양성 대조를 둔다.
-// 규범 D: 헬퍼(`runCli`)는 사실만 캔다 — `expect` 를 담지 않는다.
-// 규범 P(사유 뒤바뀜 금지): 인자 계약 위반은 오늘도 exit 2 다 — **사유가 다를 뿐**이다. 그래서
+// 부재 단언(「그 인자를 더 이상 안 받는다」)마다 **같은 케이스 안에** 양성 대조를 둔다.
+// 헬퍼(`runCli`)는 사실만 캔다 — `expect` 를 담지 않는다.
+// 사유 뒤바뀜 금지: 인자 계약 위반은 exit 2 다 — **사유가 다를 뿐**이다. 그래서
 //   exit code 만 무는 케이스는 red 와 green 을 구분하지 못한다. **stderr 어휘를 함께** 문다.
 //
 // ★ exit code 분담(승계): 호출 계약 위반 = **2**(`main()` 이 종료를 소유) · 런타임 실패 = **1**
@@ -49,11 +49,11 @@ const WIKI = path.resolve(HERE, '..', 'wiki.ts')
 const EXIT_ARG_CONTRACT = 2
 const EXIT_RUNTIME = 1
 
-/** 새 계약의 stdout 키 — **정확 3키**를 정렬 배열로 문다(규범 N: 개수 단언 단독 금지). */
+/** stdout 키 — **정확 3키**를 정렬 배열로 문다(개수 단언 단독 금지). */
 const CHILD_KEYS = ['md', 'meta', 'status']
 
 /**
- * 픽스처 원문 — 이 파일이 **리터럴로 소유**한다(규범 A). 아래 기대값 3개가 이 원문의 짝이다.
+ * 픽스처 원문 — 이 파일이 **리터럴로 소유**한다. 아래 기대값 3개가 이 원문의 짝이다.
  * `type: company` 는 `meta` 를 실어 「meta 가 그대로 나온다」를 관측 가능하게 하려는 것이다.
  */
 const DOC_SOURCE = [
@@ -105,7 +105,7 @@ let NO_SUCH_FILE = ''
  * 이 계약은 git 을 전혀 타지 않으므로 git identity 주입이 필요 없다 — 필요해지면 그것 자체가
  * 「파일 하나를 파싱한다」를 넘어섰다는 신호다.
  *
- * 규범 D: `expect` 를 두지 않는다 — spawn 결과를 그대로 돌려준다.
+ * `expect` 를 두지 않는다 — spawn 결과를 그대로 돌려준다.
  */
 function runCli(args: readonly string[]) {
   return spawnSync(process.execPath, [WIKI, ...args], { encoding: 'utf8' })
@@ -126,7 +126,7 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 오늘 unknown option)', () => {
+describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1)', () => {
   it('C-1: exit 0 이고 stdout 이 정확 3키 `{md, meta, status}` 다', () => {
     // 🔴 오늘 `--file` 은 미선언 옵션이라 `parseArgs`(strict)가 던지고 **exit 2 · stdout 침묵**이다.
     // ★ exit code 만 물면 「exit 2 를 기대하는 케이스가 exit 2 로 통과」하는 자기충족이 된다 —
@@ -136,7 +136,7 @@ describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 
     expect(result.status).toBe(0)
 
     const payload = parseObjectJson(result.stdout)
-    // 규범 N: 개수가 아니라 **정렬 배열 정확 일치**다. `toHaveProperty` 류로 내리면 옛 5키가 남아
+    // 개수가 아니라 **정렬 배열 정확 일치**다. `toHaveProperty` 류로 내리면 옛 5키가 남아
     //   있어도 통과해 「호출자가 나머지 2키를 얹는다」는 분담이 관측되지 않는다.
     expect(Object.keys(payload).toSorted()).toEqual(CHILD_KEYS)
     expect(payload.md).toBe(EXPECTED_MD)
@@ -146,7 +146,7 @@ describe('`--file <절대경로>` 는 md 1건을 3키로 낸다 (C-1 · 🔴RED 
   })
 })
 
-describe('`--file` 미지정은 인자 계약 위반이다 (C-2 · 🔴RED 오늘은 다른 사유로 exit 2)', () => {
+describe('`--file` 미지정은 인자 계약 위반이다 (C-2)', () => {
   it('C-2: exit 2 · stdout 침묵 · stderr 가 `--file` 을 말한다', () => {
     // ★★ **exit code 단독으로 물면 안 된다.** 오늘도 인자 없이 부르면 exit 2 인데 **사유가 다르다** —
     //   오늘의 사유는 「`--summary` 가 필수인데 없다」이고, 착륙 후의 사유는 「`--file` 이 없다」다.
@@ -169,7 +169,7 @@ describe('`--file` 미지정은 인자 계약 위반이다 (C-2 · 🔴RED 오�
   })
 })
 
-describe('머리말이 깨진 파일은 `null` 이다 — 던지지 않는다 (C-3 · 🔴RED 오늘 unknown option)', () => {
+describe('머리말이 깨진 파일은 `null` 이다 — 던지지 않는다 (C-3)', () => {
   it('C-3: exit 0 이고 stdout 이 `null` 이다', () => {
     // ★ 「없는 문서」와 **같은 실패 형태**다. 이 갈래를 접지 않으면 본문 접근이 TypeError 로 던져
     //   exit 1 이 되고, 소비자에서는 404 여야 할 것이 500 으로 나간다.
@@ -188,7 +188,7 @@ describe('머리말이 깨진 파일은 `null` 이다 — 던지지 않는다 (C
   })
 })
 
-describe('소멸한 5인자는 미선언 옵션이다 (C-4 · 🔴RED 오늘은 전부 유효)', () => {
+describe('소멸한 5인자는 미선언 옵션이다 (C-4)', () => {
   it.each(RETIRED_OPTIONS)(
     'C-4: `%s` 는 exit 2 이고 stderr 가 그 인자를 지목한다',
     (flag, value) => {

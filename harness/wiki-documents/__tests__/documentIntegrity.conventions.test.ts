@@ -136,10 +136,10 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
     expect(() => inspectVault({ vault })).toThrow(/wiki\/tech\/삼성전자\.md/)
   })
 
-  // P2(contract-simplify) 계약 반전 — tdd §4 원장 ⑥·⑩ / §3.5 FO1·FO3.
+  // 커밋당 문서 수는 제한하지 않고, id 중복은 별도로 검사한다(FO1·FO3).
   // **왜 바뀌었나(D6)**: 컨벤션이 `feed:` 하나로 줄면서 "1커밋 1파일" 규칙 자체가 사라진다. 옛 접두어
   //   커밋은 **일반 커밋으로 자연 소화**된다(히스토리 재작성이 금지되므로 이것이 유일한 길이다).
-  // **⑩ 특기**: 이 스펙은 P1 tdd §9.1 이 「무수정 pin」(TP2)으로 지정했던 자리다. P2 가 **의도적으로
+  //   TP2 의 커밋당 파일 수 제한은 **
   //   해제**한다 — 계약 반전이지 pin 위반이 아니다. 다만 보호가 순감소하면 안 되므로,
   //   "한 커밋이 문서 2개를 만들 때의 진짜 위험 = **id 중복**" 은 그대로 빌드를 죽인다:
   //   `scripts/lib/__tests__/invariants.feed-only.test.mjs` 의 FO3 이 그 자리를 승계한다.
@@ -224,7 +224,7 @@ describe('inspectVault — 접두어 없는 커밋의 vault A+D 동시 발생', 
   })
 
   it('[R-T4b 음성] 접두어 없는 커밋이 기존 문서만 수정하면 build fail 하지 않는다', () => {
-    // 과잉검출 가드: 일상 수정 커밋(A=0·D=0)은 D26 이 잡으면 안 된다. GREEN 전후 모두 통과.
+    // 과잉검출 가드: 일상 수정 커밋(A=0·D=0)은 컨벤션 검사에서 잡으면 안 된다.
     const { vault } = makeVault()
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')
@@ -235,7 +235,7 @@ describe('inspectVault — 접두어 없는 커밋의 vault A+D 동시 발생', 
   })
 
   it('[R-T4b 음성] 접두어 없는 커밋의 정당한 이동(git 이 R 로 인식)은 build fail 하지 않는다', () => {
-    // --find-renames 가 R 로 흡수한 이동은 A/D 가 남지 않는다 → 문서 id 유지. GREEN 전후 모두 통과.
+    // --find-renames 가 R 로 흡수한 이동은 A/D 가 남지 않는다 → 문서 id 유지.
     const { vault } = makeVault()
     writeDoc(vault, 'company/삼성전자', '삼성전자')
     commit(vault, 'chore: 삼성전자 문서 생성')

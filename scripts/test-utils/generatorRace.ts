@@ -1,15 +1,15 @@
-// P5 — 동시 생성기 드라이버 (D-K · R3 반례 1). **`expect` 금지**(규범 D).
+// 동시 생성기 드라이버 (R3 반례 1). **`expect` 금지**.
 //
-// 왜 필요한가: `plugin.ts:442-448` 은 _"같은 산출물에 쓰는 writer 가 둘 이상인 상황은 지금 성립하지
+// 왜 필요한가: `plugin.ts` 은 _"같은 산출물에 쓰는 writer 가 둘 이상인 상황은 지금 성립하지
 //   않는다"_ 고 **주석으로** 적었다. 산출물이 3개가 되고 `feeds`·`wiki` 도 재생성을 트리거할 수 있게
 //   되면서 그 가정의 하중이 3배가 됐다 — **주석은 회귀를 못 막는다**. `atomic-stress.mjs`(AT6)의
 //   드라이버 형태를 계승해 자식 프로세스를 실제로 겹쳐 돌리고 **사실만** 돌려준다.
 //
 // 판정하지 않는다 — 하드 게이트(컨테이너 로컬 fs 는 찢어진 세트 0건)는 `generator.multi-writer.test.mjs`
-//   가, 9p 대조는 tdd §8-9 측정표가 각각 결론을 낸다.
+//   가 결론을 내고, 9p 결과와 대조한다.
 //   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
 //
-// 규범 A: 산출물 경로·버전은 **리터럴**이다. 프로덕션 상수를 import 해 기대값을 만들지 않는다
+// 산출물 경로·버전은 **리터럴**이다. 프로덕션 상수를 import 해 기대값을 만들지 않는다
 //   (읽기 자체는 프로덕션 `readArtifact` 를 쓴다 — 그것이 관측 대상 seam 이기 때문이다).
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -75,14 +75,14 @@ const PUBLICATIONS = [
   { kind: 'feeds', rel: ['cache', 'feeds.<env>.json'] },
 ]
 
-// v3 P1 · D29 — 내부 wire 계약 번호를 1 로 리셋한다(§4.3 ②). 소비자 자식 템플릿(`${SCHEMA_VERSION}`)이
-//   같은 값을 쓰므로 **한 곳만 고치면 두 자리가 함께 간다**. 리터럴 유지는 규범 A 다.
+// 내부 wire 계약 번호는 1 이다. 소비자 자식 템플릿(`${SCHEMA_VERSION}`)이
+//   같은 값을 쓰므로 **한 곳만 고치면 두 자리가 함께 간다**. 기대값은 독립적인 리터럴로 둔다.
 const SCHEMA_VERSION = 1
 
 /**
  * 소비자 자식 — 생산자들이 갈아끼우는 동안 두 산출물을 **프로덕션 독자**로 반복해 읽는다.
  *
- * ★ v3 P1(§4.10 MW2-b · flip): 세대 좌표를 **`sourceCommit`** 으로 둔다. 그 값이 실제로 굴러야
+ * ★ MW2-b: 세대 좌표를 **`sourceCommit`** 으로 둔다. 그 값이 실제로 굴러야
  *   하므로 호출부는 라운드마다 **커밋**한다(미커밋 저장은 HEAD 를 움직이지 않는다 — 그 계약은
  *   `generator.multi-writer` 소유).
  */
@@ -256,7 +256,7 @@ function runChild(scriptPath: string, args: readonly string[], timeoutMs: number
 /**
  * 발행물 1건의 **세대 좌표**를 캔다(판정하지 않는다).
  *
- * ★ v3 P1(§3.12 · §4.3 ⑥): 사라진 상관 토큰 축을 계속 쓰면 `new Set(...).size === 1` 이 값 전부
+ * ★ 값이 없는 상관 토큰 축을 쓰면 `new Set(...).size === 1` 이 값 전부
  *   `null` 로 **공허 통과**한다(`Set{null}.size === 1`). 그래서 이 하네스가 **`sourceCommit`·
  *   `generatedAt` 두 축을 함께** 실어 보낸다.
  *   두 축이 "판정" 이 아니라 **관측**이라는 점이 v3 D1 과 충돌하지 않는 이유다(§3.12 주석 계약).

@@ -118,7 +118,7 @@ interface SummaryInput {
 /**
  * 계약 버전(정수) — 발행 아티팩트와 wire 페이로드 전체를 덮는 공용 상수다.
  *
- * v3 P1 은 내부 R&D 단계의 계약 재구성이며, 소비자는 gitlink 원자 착륙으로 업데이트를 강제할 수 있다.
+ * 소비자는 gitlink 원자 업데이트로 계약 변경을 함께 반영할 수 있다.
  * `cache/`·`logs/` 산출물은 배포되지 않고 빌드 1회로 재생성되며, 옛 산출물은 `env` 부재나 버전 불일치로
  * 읽기 경로에서 거부된다. 실배포·외부 소비자가 생기면 버전 정책을 다시 연다(D30).
  */
@@ -174,7 +174,7 @@ export function buildBody({ docs, sourceCommit }: BodyInput): BodyPayload {
 /**
  * feeds 봉투 — **wire 응답과 `cache/feeds.<env>.json` 아티팩트가 같은 함수를 쓴다**(층 ②).
  *
- * ★ v3 P2 · U2 통합 — 예전에는 `buildFeedsArtifact`(내부 아티팩트)가 **별도 함수**였고 그 분리
+ * ★ wire 응답과 내부 아티팩트는 같은 봉투를 쓴다. 별도 함수로 나누는
  * 근거(FA3b)는 둘이었다:
  *   ① wire 는 `env` 를 싣지 않는다 → **소멸(D22)**. `SCHEMA_VERSION` 동결로 표지 대조의 구분력이
  *      "1 vs 1" 이 되면서 `env` 가 캐시 최소 검증의 **유일한 판별축**이 됐고, 그래서 wire 에도 남긴다.
@@ -203,7 +203,7 @@ export function buildFeeds({ env, generatedAt, items, sourceCommit }: FeedsInput
  * 쓰는 소비자 테스트가 실제 계약과 다른 모양을 단언하게 된다. 파일 = stdout = 응답이 같은 7키다.
  *
  * `buildBody` 는 `env` 를 스탬프하지 **않는다** — 본문은 발행 아티팩트가 아니라 파생 페이로드다.
- * `buildFeeds` 는 v3 P2(D22)에서 `env` 를 얻었다 — 캐시 최소 검증의 유일한 판별축이기 때문이다.
+ * `buildFeeds` 의 `env` 는 캐시 최소 검증의 유일한 판별축이다.
  */
 export function buildSummary({
   docs,

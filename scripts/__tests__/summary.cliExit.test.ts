@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// P3 · Task 5 — 생성기 CLI 의 종료코드·stdout 계약 (**실 spawn** · P2 tier) — tdd §3.8 (XC1~XC7 · PC1~PC4)
+// 생성기 CLI 의 종료코드·stdout 계약 (**실 spawn**) (XC1~XC7 · PC1~PC4)
 //
-// 이 파일만이 **프로세스 경계**를 넘는다(tdd §7.3 — CLI spawn 은 여기와 AT6 로 격리했다). 종료코드는
+// 이 파일은 **프로세스 경계**를 넘는다(CLI spawn 은 여기와 AT6 로 격리한다). 종료코드는
 //   함수 반환값으로 대체할 수 없고, "stdout 이 정확히 1줄 JSON 인가" 도 프로세스 밖에서만 관측된다.
 //
-// RED 사유:
+// 검증 대상:
 //   XC1·XC2·XC4·XC7 · PC1(flip) — 캐시/리포트/`--out`/`--max-excluded` 개념이 아직 없다.
-//   (PC3 은 v3 P1 Task 5 에서 소멸했다 — 계약이 반전돼 RG4 로 승계됐다. 아래 OT/RG 블록 참조.)
+//   (PC3 의 반복 실행 계약은 RG4 가 검사한다. 아래 OT/RG 블록 참조.)
 //   XC3(flip) — 현행도 exit 1 이지만 stdout 무오염과 stderr 에러 채널을 프로세스 경계에서 못박는다.
 //   XC5(flip) — 현행 `parseArgs` 는 알 수 없는 인자에 throw → **exit 1**. 호출 계약 위반은 2 로 가른다.
 //   XC6 — ★ 현행 `summary.mjs` 는 `--env` 를 **검증하지 않는다**(`{ default: 'prod', type: 'string' }`)
@@ -17,7 +17,7 @@
 //         exit 1(실측). 이 phase 의 존재 이유를 프로세스 경계에서 증명한다.
 //   PC2 — pin(현행도 통과). 봉투에 1키를 더해도 **문서 레코드는 안 건드린다**.
 //
-// 종료코드 계약(D-D · OQ-P3-4 확정):
+// 종료코드 계약:
 //   0 = 산출물 있음(제외 0건이든 부분이든) · 1 = 전역 실패(산출물 없음) · 2 = 호출 계약 위반
 //   3 = 제외가 문턱 초과(**산출물은 있다**) — 3 은 **생성기 전용**이고 `validate` 는 exit 1 을 쓴다.
 import { spawnSync } from 'node:child_process'
@@ -55,11 +55,11 @@ const ACTIVE_DOC_KEYS = [
 ]
 
 /**
- * `cli-contract.test.mjs:49 runCli` 를 mirror 한다.
+ * `cli-contract.test.mjs` 의 `runCli` 와 같은 방식으로 실행한다.
  *
  * `GIT_CONFIG_COUNT`/`_KEY_0`/`_VALUE_0` 주입 이유: vitest 가 `GIT_CONFIG_GLOBAL=/dev/null` 로 전역
  * safe.directory 예외를 지우므로, 9p/컨테이너에서 소유자 uid 가 다르면 자식 git 이 dubious-ownership
- * 로 죽는다 — **테스트가 겨냥한 실패가 아니다**(tdd §7.1).
+ * 로 죽는다 — **테스트가 겨냥한 실패가 아니다**.
  *
  * 서브프로세스 상한: `spawnSync` 는 완전히 동기라 vitest 의 it()-레벨 타임아웃(비동기 타이머)으로는
  * 끊을 수 없다. 자식이 행(hang)하면 워커 전체가 무한정 멈추므로 `timeout` 옵션이 유일한 안전장치다.
@@ -119,10 +119,10 @@ function freshPolluted() {
 }
 
 /**
- * 발행 아티팩트 경로 — **env 별로 갈린다**(P4 · D-G ② · §4 원장 신설행).
+ * 발행 아티팩트 경로 — **env 별로 갈린다**.
  *
- * `cache/summary.json`(env 무관 단일 슬롯)은 dev·prod 가 서로를 무효화하던 P3 까지의 형태다.
- * **리터럴 조립이다**(규범 A) — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
+ * `cache/summary.json` 처럼 env 무관 단일 슬롯을 쓰면 dev·prod 가 서로를 무효화한다.
+ * **리터럴 조립이다** — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
 const artifactFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.json')
@@ -130,7 +130,7 @@ const artifactFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.j
 // XC — 종료코드 6종
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('종료코드 — 성공 경로 (XC1·XC2 · 🔴RED 미구현)', () => {
+describe('종료코드 — 성공 경로 (XC1·XC2)', () => {
   it('XC1: 정상 vault → exit 0 · stdout payload', () => {
     // ★ **IG 의 짝 가드**다. `serving.costProfile.test.ts`(IG1′·IG6′)가 무는 것은 인자 오류 실행의
     //   로드뿐이라, 판정 경로에서 렌더 툴체인을 뗀 나머지로 **아무것도 계산하지 못하는** 구현도
@@ -163,7 +163,7 @@ describe('종료코드 — 성공 경로 (XC1·XC2 · 🔴RED 미구현)', () =>
   })
 })
 
-describe('종료코드 — 전역 실패 (XC3·XC4 · 🔴RED(flip)/RED)', () => {
+describe('종료코드 — 전역 실패 (XC3·XC4)', () => {
   it('XC3: git 리포가 아니면 exit 1 · stdout 은 비고 · stderr 에 에러가 있다', () => {
     // ★ 위험 실재 앵커는 OT5 가 `--out` 으로 승계했다. 기본 실행은 파일을 만들지 않으므로 여기서
     //   캐시 부재를 묻는 것은 공허하다. 이 케이스는 전역 실패의 exit code 와 stdout 무오염만 문다.
@@ -209,7 +209,7 @@ describe('종료코드 — 전역 실패 (XC3·XC4 · 🔴RED(flip)/RED)', () =>
   })
 })
 
-describe('종료코드 — 호출 계약 위반은 2 다 (XC5·XC6 · 🔴RED(flip)/RED)', () => {
+describe('종료코드 — 호출 계약 위반은 2 다 (XC5·XC6)', () => {
   it('XC5: 알 수 없는 인자 `--nope` → exit 2 (현행은 1)', () => {
     const vault = freshClean()
 
@@ -248,7 +248,7 @@ describe('감사 옵션은 생성 계약에서 제거된다', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// PC — stdout 프로세스 계약 (OQ-P3-2 = A: 기존 payload 를 그대로 유지한다)
+// PC — stdout 프로세스 계약 (기존 payload 를 그대로 유지한다)
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('stdout 계약 (PC1·PC2)', () => {
@@ -278,25 +278,25 @@ describe('stdout 계약 (PC1·PC2)', () => {
     expect(Object.keys(payload.docs[0]).toSorted()).toEqual(ACTIVE_DOC_KEYS)
   })
 
-  // ☞ **PC3 은 여기 없다 — 아래 RG4 가 승계했다**(tdd §3.8). PC3 은 _"2회차 stderr 가 hit 을 알린다"_
-  //   를 물었는데 Task 5 가 스킵 블록을 없애 그 어휘가 **거짓 서술**이 됐다 — 그대로 두면 영원히
-  //   red 다. 승계처 RG4 는 RED 커밋이 이미 저작해 두었고(규범 L: RED 커밋에 삭제 0건), **옛 케이스의
-  //   제거가 GREEN 원자 커밋의 몫**이라 여기서 지운다(아래 OT/RG 블록 머리말이 같은 말을 한다).
+  // ☞ **PC3 의 반복 실행 계약은 아래 RG4 가 검사한다**. _"2회차 stderr 가 hit 을 알린다"_
+  //   는 기대는 매번 생성하는 계약과 맞지 않아 그대로 두면 영원히
+  //   실패한다. RG4 는 두 실행의 출력이 같고 hit 을 알리지 않는지 검사한다.
+  //   반복 실행의 계약을 한 곳에서 검사해 서로 모순되는 기대를 두지 않는다.
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// OT · RG(프로세스 층) — v3 P1 Task 5·7 · tdd §3.8(RG4·RG5) · §3.10(OT1~OT6)
+// OT · RG(프로세스 층) — 출력 위치와 반복 생성 계약 (RG4·RG5 · OT1~OT6)
 //
-// D2(stdout 기본 + `--out` 명시) · D5(리포트 소유가 하네스로 이관) · Task 5(스킵 소멸)가
+// stdout 기본 + `--out` 명시 · 리포트는 하네스 소유 · 매번 생성한다는 계약이
 //   이 파일의 **프로세스 계약**을 바꾼다. XC1·XC2·XC3·XC7 의 「캐시 파일 존재」 앵커는 기본 실행이
 //   더 이상 파일을 만들지 않으므로 **공허해지고**(§4.6 ②), 그 자리를 아래 OT5 가 `--out` 기반으로
-//   승계한다. 옛 앵커의 제거 자체는 **GREEN 원자 커밋의 몫**이다(규범 L: RED 커밋에 삭제 0건).
+//   승계한다. 파일 존재 여부는 명시 출력 경로를 준 실행에서만 단언한다.
 //
 // ☞ 함수 층 대응물은 `summary.generator.test.mjs` 의 RG1~RG3 다. 두 층을 한 케이스에 섞지 않는다 —
 //   in-process 는 통과하는데 spawn 은 깨지는 형태가 이 리포에 실재했다(GN6 ↔ PC3 가 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 발행 아티팩트 봉투 — **정확 7키**(v3 P1 · D28·D29). 리터럴이며 정확 일치로 문다. */
+/** 발행 아티팩트 봉투 — **정확 7키**. 리터럴이며 정확 일치로 문다. */
 const OUT_ENVELOPE_KEYS = [
   'docs',
   'env',
@@ -313,7 +313,7 @@ function freshOut(name = 'out.json') {
   return path.join(dir, name)
 }
 
-describe('`--out` / stdout 계약 (OT1~OT4 · 🔴RED(flip) 미구현)', () => {
+describe('`--out` / stdout 계약 (OT1~OT4)', () => {
   it('OT1: `--out` 미지정 실행은 stdout 1줄 JSON 만 내고 **어떤 파일도 만들지 않는다**', () => {
     // ★ D2 「이중 출력 금지」. 기본 실행이 파일도 쓰고 stdout 도 내면 "저 경로가 갱신됐다" 는 사실이
     //   호출자 모르게 발생하고, 그것이 이 phase 가 끊는 lazy 부작용의 마지막 통로다.
@@ -368,7 +368,7 @@ describe('`--out` / stdout 계약 (OT1~OT4 · 🔴RED(flip) 미구현)', () => {
   })
 })
 
-describe('`--out=값` 의 값에 `=` 이 더 있어도 절단되지 않는다(v3 P5 · 이전엔 조용한 절단)', () => {
+describe('`--out=값` 의 값에 `=` 이 더 있어도 절단되지 않는다', () => {
   it('`--out=/tmp/.../a=b.json` 이 정확히 그 경로에 쓴다(현행은 `a` 까지만 쓴다)', () => {
     // ★ 결함 재현: `arg.split('=', 2)` 의 `limit` 은 "잘라 버릴 개수"라 `--out=a=b.json` 의 뒤쪽
     //   `=b.json` 이 조용히 사라진다 — 값을 쓰는 위치 자체가 절단돼, 파일이 엉뚱한(짧은) 경로에
@@ -440,7 +440,7 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
   })
 })
 
-describe('항상 생성한다 — 프로세스 층 (RG4·RG5 · 🔴RED(flip) 미구현)', () => {
+describe('항상 생성한다 — 프로세스 층 (RG4·RG5)', () => {
   it('RG4: 연속 2회 spawn 의 stdout 이 바이트 동일하고 2회차가 **hit 을 알리지 않는다**', () => {
     // ★ PC3 의 계약 반전이다. PC3 은 _"2회차 stderr 가 hit 을 알린다"_ 를 물었다 — 스킵 블록의
     //   직접 단언이다. 스킵이 사라지면 그 어휘는 **거짓 서술**이 되고, 남는 계약은 "두 독립 계산이
@@ -464,7 +464,7 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5 · 🔴RED(flip) �
 
   it('RG5: 제거된 강제 재생성 플래그는 **알 수 없는 인자**다 → exit 2', () => {
     // ⑥ — 스킵 블록이 사라지면 `force` 는 본문에서 한 번도 안 쓰이는 인자가 된다. 같은 파일이 정확히
-    //   그 형태를 **거짓 인상**으로 기록했다(`generator.mjs:42-45`). no-op 으로 남기지 않는다.
+    //   그 형태를 **거짓 인상**으로 기록한다(`generator.mjs` 의 생성기 인자). no-op 으로 남기지 않는다.
     const vault = freshClean()
     const out = freshOut('force-anchor.json')
 
@@ -478,7 +478,7 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5 · 🔴RED(flip) �
 })
 
 /**
- * 실 spawn + `prebuildArtifacts` 를 함께 지는 케이스의 상한 — **P1 OQ-P1-2 (c) 「케이스별
+ * 실 spawn + `prebuildArtifacts` 를 함께 지는 케이스의 상한 — **「케이스별
  * `{ timeout: N }`」의 적용**이다(전역 `testTimeout` 상향은 금지 · 모든 케이스의 hang 감지가 둔해진다).
  * `cli-contract.test.mjs` 의 `REAL_REPO_SPAWN_TIMEOUT` 과 같은 형태이고 대상은 **실측으로 확정**했다.
  *
@@ -487,13 +487,13 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5 · 🔴RED(flip) �
  *   | 전 스위트 동시  | 28,405ms    | 통과했으나 기본 30s 의 **95%**             |
  *   | 전 스위트 동시  | 35,170ms    | **초과** — `Test timed out in 30000ms`     |
  *   | 전 스위트 동시  | 38,019ms    | **초과**                                   |
- *   문턱을 느슨하게 한 것이 아니라 **워크로드가 커졌다**: v3 P2 에서 `prebuildArtifacts` 의 feeds 단계가
+ *   문턱을 느슨하게 한 것이 아니라 **워크로드가 크다**: `prebuildArtifacts` 의 feeds 단계가
  *   커서 워크(D48 등가 불변식)를 함께 지므로 Arrange 비용이 올라간다. 격리하면 green 인 것을 「환경
- *   경합」으로 결론짓지 않는다 — 부하를 얹으면 재현되는 **부하 의존 타임아웃**이다(tdd §7.3).
+ *   경합」으로 결론짓지 않는다 — 부하를 얹으면 재현되는 **부하 의존 타임아웃**이다.
  */
 const PREBUILD_SPAWN_TIMEOUT = 120_000
 
-describe('중복 id vault 가 서빙을 죽이지 않는다 (PC4 · 🔴RED(flip))', () => {
+describe('중복 id vault 가 서빙을 죽이지 않는다 (PC4)', () => {
   it(
     'PC4: `summary.ts`·`wiki.ts` 가 **둘 다 exit 0** 이다 (현행 실측은 둘 다 exit 1)',
     { timeout: PREBUILD_SPAWN_TIMEOUT },

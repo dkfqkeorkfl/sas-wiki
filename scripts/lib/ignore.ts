@@ -2,7 +2,7 @@
 //
 // 잘못 발행된 feed 를 **히스토리 재작성 없이** 억제한다(RFC 6721 Atom deleted-entry 관례). 억제도
 // 감사이력이라 `ignore-feeds.json` 으로 vault 에 커밋된다. 이 세 함수가 억제의 유일한 로직이며,
-// validate 의 단일 지점 배선과 P5 서버가 **같은 함수를 재사용**해야 우회가 없다(Complete Mediation —
+// validate 의 단일 지점 배선과 서버가 **같은 함수를 재사용**해야 우회가 없다(Complete Mediation —
 // Saltzer & Schroeder). 재구현은 두 번째 필터 경로 = 우회이므로 금지한다.
 //
 // **억제≠삭제**: 원본 커밋·문서·body·summary 는 그대로 살아 있다(item 제거만). 원본이 git 히스토리에
@@ -68,7 +68,7 @@ export function loadIgnoreFeeds(vaultDir: string, schemaDir = SCHEMA_DIR): Ignor
 }
 
 /**
- * **억제 목록 파일 자체의 경로**로 로드한다 — v3 P2 `--ignore <경로>`(D20)의 착지점이다.
+ * **억제 목록 파일 자체의 경로**로 로드한다 — `--ignore <경로>` 가 지정한 파일을 읽는다.
  *
  * 왜 이 함수가 필요한가: `loadIgnoreFeeds` 는 vault 루트에서 파일명을 **파생**하므로, 호출자가 준
  * 경로의 basename 을 쓸 방법이 없다. 그 상태에서 `--ignore <경로>` 를 지원하려면 디렉토리만 떼어

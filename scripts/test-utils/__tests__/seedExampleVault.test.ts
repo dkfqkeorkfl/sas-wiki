@@ -1,14 +1,14 @@
 // @vitest-environment node
 //
-// RED-A · 시드 스크립트 계약 — scripts/__tests__/helpers/seed-example-vault.mjs (plan Task 1 / tdd §4.1)
+// 시드 스크립트 계약 — scripts/test-utils/seedExampleVault.ts
 //
-// RED 사유: seed-example-vault.mjs 가 **아직 없다** → 아래 import 가 모듈 해석 단계에서 실패한다.
+//
 //   무관한 문법 오류·셋업 붕괴가 아니라 **의도한 미구현** 때문에 실패한다.
 //
-// GREEN 대상의 계약:
+// 시더의 계약:
 //   export function seedVault({ repo, branch = 'test' }) → { branch, head, commits: string[] }
 //   CLI: node scripts/__tests__/helpers/seed-example-vault.mjs --repo sas-wiki --branch test
-//   엔트리가드: import.meta.url === pathToFileURL(process.argv[1]).href  (build.mjs:268 선례)
+//   엔트리가드: import.meta.url === pathToFileURL(process.argv[1]).href
 //
 // 왜 함수를 export 하고 CLI 를 얇게 두는가:
 //   ① in-process 호출로 반환값과 예외를 직접 관측한다. 이 시딩 헬퍼는 테스트 자산이므로
@@ -29,20 +29,20 @@ import { isVaultDoc, readVaultFacts } from '../vaultFacts.ts'
 import type { VaultCommit, VaultFacts } from '../vaultFacts.ts'
 import { readFirst } from '../payloadBuilders.ts'
 
-const SEED_SCRIPT = fileURLToPath(new URL('../seedExampleVault.ts', import.meta.url)) // GREEN 대상
+const SEED_SCRIPT = fileURLToPath(new URL('../seedExampleVault.ts', import.meta.url)) // 검사 대상
 
-// RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
-// 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신
+// 시더를 테스트 프로세스 안에서 직접 불러온다.
+// 동적 import 로 모듈
 // 해석을 런타임으로 미룬다. 실패는 여기서 "Cannot find module …" 로 명확히 드러나고,
-// in-process 호출이므로 coverage 계측(vitest.config.ts:20)은 그대로 유지된다.
+// in-process 호출이므로 coverage 계측(vitest.config.ts)은 그대로 유지된다.
 const { seedVault } = await import('../seedExampleVault.ts')
 
 // 베이스 리포의 루트 커밋 — 실 sas-wiki 의 README 커밋에 대응한다(시딩은 이 위에 얹힌다).
 const BASE_SUBJECT = 'Initialize README with project title'
 
-// 시더가 실제로 문서를 쓰는 루트 — **리터럴**이다(규범 A: 헬퍼의 WIKI_DIR 을 import 하지 않는다.
+// 시더가 실제로 문서를 쓰는 루트 — **리터럴**이다(헬퍼의 WIKI_DIR 을 import 하지 않는다.
 //   자기참조 공허 금지 — 헬퍼가 스스로 잘못된 값을 내도 여기서 같은 값을 베끼면 못 잡는다).
-//   이 값이 헬퍼(`helpers/seed-example-vault.mjs:45` 의 `WIKI_DIR`)와 어긋나면, 아래 "결정성"
+//   이 값이 헬퍼(`seedExampleVault.ts` 의 `WIKI_DIR`)와 어긋나면, 아래 "결정성"
 //   테스트의 짝 앵커(거부되지 않은 시딩은 이 경로를 만든다)가 먼저 깨져 드러난다.
 const SEEDED_DOC_ROOT = 'wiki'
 
@@ -105,7 +105,7 @@ afterAll(() => {
 describe('seedVault — 결정성', () => {
   it('서로 다른 두 클론에 시딩하면 test 브랜치가 동일 SHA 다', () => {
     // 문서 id = frontmatter UUIDv7, 피드 id = 커밋 해시 12자. 시딩이 결정적이지 않으면
-    // 재현·재시딩이 불가능해진다(이 vault 를 참조하는 P2 기대값이 전부 무의미해진다).
+    // 재현·재시딩이 불가능해진다(이 vault 를 참조하는 기대값이 전부 무의미해진다).
     const first = freshClone('det-a')
     const second = freshClone('det-b')
 
@@ -167,7 +167,7 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
   it('허용 목록의 `test-*` 패턴도 실제로 통과한다(양성 케이스)', () => {
     // 위 it.each 는 **거부**만 확인한다 — 허용 목록이 정확히 `test` 하나가 아니라 `test-*` 패턴까지
     //   넓다는 위 주석의 주장은 어디서도 실행되지 않는다. `test-foo` 가 실제로 받아들여지는지
-    //   직접 확인한다(리터럴 — 시더의 정규식을 import 하지 않는다 · 규범 A).
+    //   직접 확인한다(리터럴 — 시더의 정규식을 import 하지 않는다).
     const repo = freshClone('guard-allow-test-star')
 
     expect(() => seedVault({ branch: 'test-foo', repo })).not.toThrow()
@@ -229,8 +229,8 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
   })
 
   it('origin 에 push 하지 않는다', () => {
-    // plan Task 1: "스크립트는 절대 push 하지 않는다". push 는 메인 에이전트의 명시적 행위여야 한다 —
-    // 스크립트가 push 하면 "계약 검증 후 push" 게이트(tdd §2.1 ⑦)가 통째로 무력화된다.
+    // "스크립트는 절대 push 하지 않는다". push 는 메인 에이전트의 명시적 행위여야 한다 —
+    // 스크립트가 push 하면 "계약 검증 후 push" 게이트가 통째로 무력화된다.
     //
     // `refs/heads/test` 하나만 보면 태그·다른 브랜치·`main` 변조(force-push)는 못 잡는다 — origin 의
     //   ref 전체(refname+objectname) 스냅샷을 시딩 전/후로 떠서 **무변화**를 묻는다. 개수 리터럴이
@@ -258,7 +258,7 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
 
 describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이런 게이트)', () => {
   // 실 서브모듈·원격을 더럽히기 **전에** 임시 클론에서 계약 위반을 먼저 잡는다.
-  // vault.contract.test.mjs(RED-B)와 같은 계약을 묻지만 대상 리포가 다르다 —
+  // vault.contract.test.mjs 와 같은 계약을 묻지만 대상 리포가 다르다 —
   // 스크립트가 맞아도 시딩·push·포인터 bump 를 안 했을 수 있으므로 둘 다 필요하다.
   interface SeededFixture {
     examples: VaultCommit[]
@@ -352,7 +352,7 @@ describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이�
   })
 
   it('feed 커밋의 Keywords·Importance 가 프로덕션 파서에 trailer 로 인식된다', () => {
-    // 문자열 포함이 아니라 extractTrailers(`lib/feed.mjs:26-55`)로 묻는다 —
+    // 문자열 포함이 아니라 `feed.ts` 의 `extractTrailers` 로 묻는다 —
     // "마지막 빈 줄 뒤 블록의 모든 줄"이 `Key: value` 여야 인정되고, 한 줄이라도 어기면
     // 블록 전체가 본문으로 흡수된다(= keywords·importance 가 조용히 사라진다).
     const feeds = seeded.examples.filter((commit) => commit.subject.startsWith('feed: '))

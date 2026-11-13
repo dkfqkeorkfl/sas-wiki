@@ -1,19 +1,19 @@
 // @vitest-environment node
 //
-// P1 · RED — 병합 내성 (tdd §3.2 MG1·MG3 — MG2 는 아래 사유로 제거됐다)
+// 병합 내성 (MG1·MG3 — MG2 는 아래 사유로 제거됐다)
 //
 // 이 파일이 무는 것: 병합 커밋이 있는 히스토리에서 `walkFeeds` 가 문서 연결(docs[])을 통째로
 //   잃는 결함(MG1). 현행 코드로 **직접 관측**됐다(재현: `docs.length === 0` 이면 항목 통째 드랍).
 //   추측이 아니다.
 //
-// RED 사유(MG1):
-//   · 라벨 **RED(root)**: 픽스처가 마지막에 `git mv vault/wiki wiki` 를 하므로, GREEN 이전에는
+// MG1 의 픽스처가 막는 실패 형태:
+//   · 픽스처가 마지막에 `git mv vault/wiki wiki` 를 하므로, 옛 루트를 계속 스캔하면
 //     `loadHeadDocs` 가 `<vault>/vault/wiki` 를 스캔해 **HEAD 문서 0건** → 전 피드 resolve 실패로
 //     빈 배열이 된다(모듈 레벨 사유).
-//   · 케이스 고유의 물림(병합 문서 연결)은 GREEN 이후 §5 반사실 **CF2** 가 증명한다.
+//   · 케이스 고유의 물림(병합 문서 연결)은 **CF2** 가 증명한다.
 //     CF2 = `{ diffMerges: 'first-parent' }` 만 제거 → MG1 만 red.
 //
-// 픽스처 규약(tdd §6.3):
+// 픽스처 규약:
 //   · 브랜치명을 **명시**한다 — vitest env 가 `GIT_CONFIG_GLOBAL=/dev/null` 이라 `init.defaultBranch`
 //     가 없어 기본 브랜치명이 환경에 따라 다르다(실측: `master`). `rev-parse --abbrev-ref` 로 받아 쓴다.
 //   · 병합 커밋의 author-date 도 **명시 주입**한다. 안 하면 `--author-date-order` 가 환경 시계에 좌우된다.
@@ -21,7 +21,7 @@
 //     한쪽만 건드리면 history simplification 이 병합을 지워 픽스처가 의도한 상황을 재현하지 못한다.
 //   · `execFileSync('git', …)` 를 직접 부르지 않는다 — 헬퍼 `git()` 이 identity 를 주입한다.
 //
-// 규범 A: 경로는 전부 리터럴이다(`'vault/wiki'` · `'wiki'`). 구현 상수에서 만들지 않는다.
+// 경로는 전부 리터럴이다(`'vault/wiki'` · `'wiki'`). 구현 상수에서 만들지 않는다.
 import { describe, expect, it } from 'vitest'
 
 import { cleanup, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
@@ -36,7 +36,7 @@ const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-/** 이관 **전** 루트에 문서를 쓴다 — 리터럴 `'vault/wiki'`(규범 A · 헬퍼 기본값에 기대지 않는다). */
+/** 이관 **전** 루트에 문서를 쓴다 — 리터럴 `'vault/wiki'`(헬퍼 기본값에 기대지 않는다). */
 function writeOldDoc(vault: string, rel: string, options: WriteDocOptions) {
   return writeDoc(vault, rel, { ...options, wikiRoot: 'vault/wiki' })
 }
@@ -95,14 +95,14 @@ function seedMergeVault(mergeSubject: string) {
 
 describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
   it('MG1: `feed:` 제목 병합 커밋이 항목으로 살아남고 **문서 연결까지** 보존된다', () => {
-    // 실측 결함(tdd §2.4): 현행은 `git show --name-status` 의 기본값(dense-combined)이 평범한 병합에서
+    // `git show --name-status` 의 기본값(dense-combined)은 평범한 병합에서
     // **0줄**이라 병합 항목의 docs 가 비고, `docs.length === 0` 이면 항목이 통째로 드랍된다(10→9건).
     const vault = seedMergeVault('feed: 병합 소식')
     try {
       const items = walkFeeds(vault, { count: 99, env: 'dev' })
       const merged = items.find((item) => item.title === '병합 소식')
 
-      // 규범 B: 카운트 하한을 **먼저** 통과시킨다(픽스처가 비면 아래 부재/존재 단언이 공허해진다).
+      // 카운트 하한을 **먼저** 통과시킨다(픽스처가 비면 아래 부재/존재 단언이 공허해진다).
       expect(items).toHaveLength(10)
       expect(merged).toBeDefined()
       if (merged === undefined) throw new Error('병합 피드가 없다')

@@ -1,11 +1,11 @@
 // @vitest-environment node
 //
-// P3 · Task 6 — 원자 발행 (`scripts/lib/atomic.mjs` 신설) — tdd §3.7 (AT1~AT5)
+// 원자 발행 (`scripts/lib/atomic.ts`) (AT1~AT5)
 //
-// RED 사유(전 케이스 공통 · **미구현**): `scripts/lib/atomic.mjs` 가 **부재**하고 `writeFileAtomic`·
-//   `classifyFsError` export 도 없다. 지연 import + 케이스별 되던지기(tdd §2.4).
+// 모듈 로드와 `writeFileAtomic`·
+//   `classifyFsError` export 존재를 지연 import + 케이스별 되던지기로 확인한다.
 //
-// 이 파일이 확정하는 seam (tdd §3.0):
+// 이 파일이 확정하는 seam:
 //   writeFileAtomic(finalPath, contents, { retryBudgetMs = 500, retries = 5 } = {})
 //   classifyFsError(code) → 'retry' | 'fatal'
 //
@@ -13,7 +13,7 @@
 //   디렉토리 생성·에러 분류·실패 시 정리)만 문다. "동시에 읽는 소비자가 무엇을 보는가" 는 단일
 //   프로세스로는 원리상 증명할 수 없으므로 `atomic.concurrency.test.mjs`(AT6)가 자식 2 프로세스로 문다.
 //
-// 자기참조 공허성 금지(규범 A): 에러 코드 문자열(`EXDEV`·`EPERM`…)과 분류 결과(`retry`·`fatal`)는
+// 자기참조 공허성 금지: 에러 코드 문자열(`EXDEV`·`EPERM`…)과 분류 결과(`retry`·`fatal`)는
 //   **리터럴**이다. 구현의 상수 배열을 import 해 대조하지 않는다.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,7 +67,7 @@ const classify = (...args: Parameters<typeof classifyFsError>) =>
 
 /**
  * **`toThrow` 케이스 전용 seam 가드.** `writeAtomic` 자신이 미구현 시 throw 하므로, `toThrow()` 만
- * 쓰면 "모듈이 없어서 throw" 가 "실패 경로가 throw" 로 위장돼 **RED 가 공허하게 green** 이 된다
+ * 쓰면 "모듈이 없어서 throw" 가 "실패 경로가 throw" 로 위장돼 **공허하게 통과**한다
  * (실측으로 잡았다). 그래서 그런 케이스는 seam 존재를 **먼저** 단언한다.
  */
 function expectSeamPresent() {
@@ -87,7 +87,7 @@ afterAll(() => {
 })
 
 function makeDir() {
-  // **컨테이너 로컬 fs** 에서만 하드 게이트를 건다(9p 는 tdd §8.2 측정). `os.tmpdir()` 는 로컬이다.
+  // **컨테이너 로컬 fs** 에서만 하드 게이트를 건다(9p 는 별도 측정). `os.tmpdir()` 는 로컬이다.
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-atomic-unit-'))
   tmps.push(dir)
   return dir
@@ -96,14 +96,14 @@ function makeDir() {
 /** 그 디렉토리에 남은 `.tmp-` 접두 항목들 — 원자 발행의 찌꺼기. */
 const tmpLeftovers = (dir: string) => readdirSync(dir).filter((name) => name.startsWith('.tmp-'))
 
-describe('writeFileAtomic — 정상 경로 (AT1~AT3 · 🔴RED 미구현)', () => {
+describe('writeFileAtomic — 정상 경로 (AT1~AT3)', () => {
   it('AT1: 파일이 내용대로 만들어지고 `.tmp-` 잔존이 0건이다', () => {
     const dir = makeDir()
     const target = path.join(dir, 'a.json')
 
     writeAtomic(target, '{"x":1}')
 
-    // ★ 앵커 먼저(규범 B): 최종 파일이 **실제로 생겼고 내용이 맞다**. 그러지 않으면 "아무것도 안 쓰는"
+    // ★ 앵커 먼저: 최종 파일이 **실제로 생겼고 내용이 맞다**. 그러지 않으면 "아무것도 안 쓰는"
     //   구현이 "tmp 잔존 0건" 을 자동으로 통과한다.
     expect(readFileSync(target, 'utf8')).toBe('{"x":1}')
     expect(tmpLeftovers(dir)).toEqual([])
@@ -157,7 +157,7 @@ describe('writeFileAtomic — 파일 이름·권한 (AT7·AT8)', () => {
   })
 })
 
-describe('classifyFsError — 재시도 대상과 즉시 실패의 경계 (AT4 · 🔴RED 미구현)', () => {
+describe('classifyFsError — 재시도 대상과 즉시 실패의 경계 (AT4)', () => {
   it('AT4: EPERM·EACCES·EBUSY → retry · **EXDEV** 와 ENOSPC → fatal', () => {
     // ★ EXDEV 를 재시도에 넣으면 **tmp 경로 버그가 0.5초 동안 조용히 숨는다**(D-E 7단계).
     //   EXDEV 는 "tmp 를 다른 파일시스템에 만들었다" 는 설계 오류 신호이지 일시적 경합이 아니다.
@@ -169,7 +169,7 @@ describe('classifyFsError — 재시도 대상과 즉시 실패의 경계 (AT4 �
   })
 })
 
-describe('writeFileAtomic — 실패 경로의 정리 (AT5 · 🔴RED 미구현)', () => {
+describe('writeFileAtomic — 실패 경로의 정리 (AT5)', () => {
   it('AT5a: 부모 경로가 **파일**이면 mkdir 단계에서 throw 한다 (tmp 는 애초에 생기지 않는다)', () => {
     expectSeamPresent() // 미구현 throw 가 "실패 경로 throw" 로 위장하는 것을 막는다
     // uid 에 의존하지 않는 **결정적** 실패 주입법이다(권한 조작은 root 컨테이너에서 무력하다).

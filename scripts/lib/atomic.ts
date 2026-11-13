@@ -26,7 +26,7 @@ export function classifyFsError(code: unknown): 'retry' | 'fatal' {
 }
 
 /**
- * 원자적 쓰기 — write → **fsync(fd)** → close → rename → **fsync(dir)**. P5 FIX-NOW `atomic.mjs:20`
+ * 원자적 쓰기 — write → **fsync(fd)** → close → rename → **fsync(dir)**.
  * (G-durability) — 이전 형태는 `fsyncSync` 가 한 번도 없어 write→close→rename 만 했다.
  *
  * ★ 이 두 fsync 가 없으면 왜 위험한가(POSIX `rename(2)` 요지 · Linux man-pages 프로젝트

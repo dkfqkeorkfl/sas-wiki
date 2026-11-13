@@ -1,4 +1,4 @@
-// P5 — **드리프트** vault 시딩 원자 (`ID_TAMPERED` · `DELETED_ID_REUSE`). **`expect` 금지**(규범 D).
+// **드리프트** vault 시딩 원자 (`ID_TAMPERED` · `DELETED_ID_REUSE`). **`expect` 금지**.
 //
 // 왜 신설인가(tdd M8 · §13): `polluted-vault.mjs`·`survival-vault.mjs` 어디에도 **id 사후 변조 시더가
 //   없다**. 그리고 실 vault 에는 드리프트 사례가 **0건**이라 얕은/깊은 두 티어의 결과가 완전히 같다
@@ -14,12 +14,12 @@
 //   "그래서 어떻게 되어야 하는가" 는 각 스펙 본문이 단언한다. 결함은 vault 당 **딱 한 곳만** 주입한다.
 //   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
 //
-// 자기참조 공허성 금지(규범 A): 아래 id·경로·제목·본문 마커는 **전부 리터럴**이다. `WIKI_PREFIX` ·
+// 자기참조 공허성 금지: 아래 id·경로·제목·본문 마커는 **전부 리터럴**이다. `WIKI_PREFIX` ·
 //   `REASON_CODES` · `IGNORE_FEEDS_FILE` 를 import 해 입력을 만들지 않는다.
 //
 // ★ 본문을 **충분히 다르게** 쓴다: `getCommitDocStatuses`·`collectDeletedDocEvents` 가 `--find-renames`
 //   를 못박으므로 내용이 비슷하면 git 이 A+D 를 R(rename) 한 건으로 접어 버리고, 그러면 픽스처가
-//   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(P1 FP4 사고 · polluted-vault.mjs:208).
+//   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(FP4 와 같은 함정).
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
 export interface TamperedVault {

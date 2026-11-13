@@ -1,16 +1,16 @@
 // @vitest-environment node
 //
-// P5 — multi-writer 가정을 **문서가 아니라 테스트로** (D-K · R3 반례 1) — tdd §3.7 (MW1~MW3)
+// multi-writer 가정을 **테스트로** 검증한다 (MW1~MW3 · R3 반례 1)
 //
-// 무엇을 무는가: `plugin.ts:442-448` 이 산문으로 적은 가정 —_"같은 산출물에 쓰는 writer 가 둘 이상인
+// 무엇을 무는가: `plugin.ts` 에 적힌 가정 —_"같은 산출물에 쓰는 writer 가 둘 이상인
 //   상황은 지금 성립하지 않는다"_ — 의 하중이 이 phase 에서 커진다. 생성기는 summary·feeds
 //   아티팩트를 함께 내고, `feeds`·`wiki` 는 이미 발행된 아티팩트를 읽기 때문이다. 락파일은 도입하지 않는다(plan NOT
 //   Building) — 대신 그 가정을 **관측 가능한 계약**으로 바꾼다.
 //
-// RED 사유(전부 **미구현**): feeds 아티팩트가 발행되지 않으므로 "두 산출물이 같은 세대" 라는 단언이
+// 실패 형태: feeds 아티팩트가 발행되지 않으면 "두 산출물이 같은 세대" 라는 단언이
 //   성립할 수 없다. 소비자 arm(MW2)도 feeds 를 영원히 `missing` 으로만 본다.
 //
-// 경계(tdd §7.2 · §8-9): 하드 게이트는 **컨테이너 로컬 fs**(`os.tmpdir()`)에서만 건다 — 그것이 우리
+// 경계: 하드 게이트는 **컨테이너 로컬 fs**(`os.tmpdir()`)에서만 건다 — 그것이 우리
 //   코드의 성질이다. 9p(`/workspace`) 결과는 통과/실패가 아니라 **측정**이며 §8 표에 기록한다.
 //   `initVault()` 가 이미 `os.tmpdir()` 를 쓴다(로컬 fs 보장).
 //
@@ -59,13 +59,13 @@ const REL_B = 'concept/온디바이스-AI'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 const FEED_TS = '2026-05-01T00:00:00Z'
 
-/** 생성기 자식 2종 = summary/feeds 를 각자 `--out` 으로 발행한다(Task 7 이후 3스텝 체인과 동일한 분리). */
+/** 생성기 자식 2종 = summary/feeds 를 각자 `--out` 으로 발행한다(산출물별로 프로세스 분리). */
 const SUMMARY_GENERATOR = {
   args: ['--env', 'dev', '--out', 'cache/summary.dev.json'],
   script: 'summary.ts',
 }
 const FEEDS_GENERATOR = {
-  // ★ v3 P2 · D15(§4.5-③) — `--count` 는 CLI 층 필수다. `--out` 모드도 예외가 아니라서, 안 실으면
+  // ★ `--count` 는 CLI 층 필수다. `--out` 모드도 예외가 아니라서, 안 실으면
   //   이 파일의 Arrange 가 exit 2 로 죽고 경쟁 자체가 관측되지 않는다.
   args: ['--env', 'dev', '--count', '200', '--out', 'cache/feeds.dev.json'],
   script: 'feeds.ts',
@@ -96,7 +96,7 @@ const parseStdout: (producer: GeneratorChildObservation) => unknown = (producer)
   }
 }
 
-describe('동시 생성기 — 찢어진 세트 0건 (MW1 · 🔴RED feeds 아티팩트 부재)', () => {
+describe('동시 생성기 — 찢어진 세트 0건 (MW1)', () => {
   it(
     'MW1: 자식 2개를 동시에 띄워도 두 아티팩트의 `sourceCommit` 이 서로 같다',
     { timeout: 300_000 },
@@ -122,7 +122,7 @@ describe('동시 생성기 — 찢어진 세트 0건 (MW1 · 🔴RED feeds 아�
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// SG — 「한 세대」의 새 정의 (v3 P1 Task 4 · tdd §3.12 · **가장 위험한 변이 #1**)
+// SG — 「한 세대」의 정의와 값 존재 앵커
 //
 // 문제: MW1·MW3 의 옛 상관 축 집합 비교는 그 축이 사라지면 값이
 //   전부 `null` 이 되어 **`Set{null}.size === 1` 로 공허 통과**한다 — 두 케이스가 **조용히 죽는데
@@ -133,7 +133,7 @@ describe('동시 생성기 — 찢어진 세트 0건 (MW1 · 🔴RED feeds 아�
 //   **동시 쓰기가 세대를 찢지 않았는지 관측**하는 것뿐이고, 판정 경로에는 넣지 않는다. 이 주석을
 //   지우면 다음 독자가 "결정 ① 을 어겼다" 고 읽는다.
 //
-// ☞ 옛 축 제거는 **GREEN 원자 커밋의 몫**이다.
+//
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
@@ -174,7 +174,7 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
       // ★ 리포트는 이 축에서 **제외한다**: 하네스 `document-report.mjs`의 `buildReport` 가 `generatedAt` 을
       //   `new Date().toISOString()`(**벽시계**)로 찍는다 — summary·feeds 아티팩트의
       //   `parse-vault` 파생값(`max(doc.updated)`, 결정적)과 좌표계가 다르다. 셋을 한 집합으로 묶으면
-      //   이 케이스는 **영원히 red** 이거나 조용히 완화된다(tdd §2.5 ④ 가 이 차이를 놓쳤다 — 보고 대상).
+      //   서로 다른 의미의 시각을 동등하다고 요구하므로 이 케이스가 실패하거나 검증이 완화된다.
       const artifactGeneratedAts = race.artifacts
         .filter((artifact) => artifact.kind !== 'report')
         .map((artifact) => artifact.generatedAt)
@@ -184,7 +184,7 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
   )
 })
 
-describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missing)', () => {
+describe('경합 중 소비자 관측 (MW2)', () => {
   it('MW2: `malformed` 0건 (초기 missing 은 허용)', { timeout: 420_000 }, async () => {
     // AT6(단일 파일 원자성)의 **3파일 확장**이다. 소비자는 프로덕션 독자(`readArtifact`)를 그대로
     //   쓴다 — 재구현하면 "우리가 만든 독자로는 멀쩡하더라" 가 되어 아무것도 증명하지 못한다.
@@ -196,7 +196,7 @@ describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missin
       env: 'dev',
       // 라운드마다 문서를 바꿔 **세대를 실제로 굴린다** — 세대가 안 움직이면 "2세대 이상" 이 성립하지 않는다.
       //
-      // 🔴 v3 P1(§4.10 MW2-b · flip): 하네스의 세대 좌표가 `sourceCommit` 으로 바뀌었다.
+      // 🔴 MW2-b: 하네스의 세대 좌표는 `sourceCommit` 이다.
       //   그 값은 HEAD 라 **커밋 없이는 움직이지 않는다** — 그래서 라운드가 저장에서 **커밋**으로
       //   강화된다. 미커밋 저장의 라이브 반영은 D43 이 명시 수용한 손실이므로, 착륙 후에도 관측
       //   가능한 세대 굴림은 커밋뿐이다. 비공허성 앵커는 **그대로 유지**된다.
@@ -235,7 +235,7 @@ describe('경합 중 소비자 관측 (MW2 · 🔴RED feeds 가 영원히 missin
   })
 })
 
-describe('세 엔드포인트 동시 트리거 (MW3 · 🔴RED feeds 아티팩트 부재)', () => {
+describe('세 엔드포인트 동시 트리거 (MW3)', () => {
   it(
     'MW3: summary/feeds 생성과 `feeds`·`wiki` 조회를 동시에 띄워도 두 아티팩트가 정합하다',
     { timeout: 300_000 },

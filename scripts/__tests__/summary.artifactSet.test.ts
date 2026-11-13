@@ -1,27 +1,27 @@
 // @vitest-environment node
 //
-// P5 · Task 2·5 — 발행 아티팩트와 항상 생성 계약 (D-C·D-D·D-G) — tdd §3.2 (FA5~FA12)
+// 발행 아티팩트와 항상 생성 계약 (FA5~FA12)
 //
 // 무엇이 바뀌는가: 빌드 체인이 `cache/summary.<env>.json` · `cache/feeds.<env>.json`(내부 · 억제
 //   **전** 전량) · `logs/summary.report.<env>.{json,txt}` 를 낸다. 발행 주체는 summary · feeds ·
 //   validate 로 갈렸고, 쓰기 순서는 체인의 `&&` 가 만든다.
 //
-// RED 사유(전부 **미구현**):
-//   · 공통 — `scripts/lib/generator.mjs` 가 없다(**OQ-P5-1 = A** 확정: `runSummaryGenerator` 를 CLI
+// 검증 대상:
+//   · 공통 — `runSummaryGenerator` 는 CLI
 //     밖으로 옮기고 **재export 는 두지 않는다**). 이 파일은 새 거처를 seam 으로 삼는다 — 옛 거처를
-//     물면 GREEN 이 끝나도 이 파일만 옛 결합을 살려두게 된다.
+//     물면 이 파일만 CLI 와의 결합을 살려두게 된다.
 //   · FA5·FA11·FA12 — feeds 아티팩트가 발행되지 않는다.
-//   · FA6 — 쓰기 순서 계약 자체가 없다(**OQ-P5-5 = exit 1** 확정 — 산출물 실패다).
+//   · FA6 — 쓰기 순서 계약을 지킨다(쓰기 실패는 exit 1인 산출물 실패다).
 //   · FA10 — `SCHEMA_VERSION` 이 2 이고 리포트만 1 이다.
 //
-// 관측 층(tdd §7.5): 생성기 반환 객체, 프로세스 exit code, 발행된 파일 중 케이스별 소유 축만 본다.
+// 관측 층: 생성기 반환 객체, 프로세스 exit code, 발행된 파일 중 케이스별 소유 축만 본다.
 //   stdout payload 계약은 기존 `summary.cli-exit.test.mjs` 가 문다.
 //
-// 규범 A: 경로 조각·버전·억제 엔트리는 **리터럴**이다. 정확 경로 형태의 고정은 **PL9**
+// 경로 조각·버전·억제 엔트리는 **리터럴**이다. 정확 경로 형태의 고정은 **PL9**
 //   한 곳이 맡고, 여기서는 그 경로를 좌표로 쓴다(둘이 같은 것을 두 번 물지 않는다).
-// 규범 B: 부재·불변 단언 앞에 앵커를 둔다 — 실행 전 파일이 없었다 · 막지 않으면 둘 다 갱신된다 ·
+// 부재·불변 단언 앞에 앵커를 둔다 — 실행 전 파일이 없었다 · 막지 않으면 둘 다 갱신된다 ·
 //   위조 전에는 스킵했다 · 값이 epoch 기본값이 아니다.
-// 규범 F: 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
+// 실 vault 를 건드리지 않는다 — 억제 엔트리는 tmp git vault 에서만 만든다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -40,7 +40,7 @@ import {
 import type { Env } from '../lib/cliEnv.ts'
 import type { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts'
 
-// 신설 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않도록 지연 import 로 붙든다(tdd §7.3).
+// 모듈 부재가 파일 전체를 죽이는 collection error 가 되지 않도록 지연 import 로 붙든다.
 //   `rtk` 는 collection error 를 PASS 로 오보고하므로 부재는 **케이스별 명시 실패**여야 한다.
 async function loadGeneratorModule() {
   try {
@@ -58,12 +58,12 @@ const SCRIPTS_DIR = path.resolve(HERE, '..')
 const SUMMARY_CLI = path.join(SCRIPTS_DIR, 'summary.ts')
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 
-/** 산출물 3종의 경로 — **리터럴 조립**이다(규범 A). 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
+/** 산출물 3종의 경로 — **리터럴 조립**이다. 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
 const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
 const reportFile = (vault: string) => path.join(vault, 'logs', 'summary.report.dev.json')
 
-/** 🔴 v3 P1 · D29(§4.3 ②) — 계약 번호 리셋. 리터럴 복제는 **복제로 유지**한다(규범 A). */
+/** 공용 계약 번호. 리터럴 복제는 **복제로 유지**한다(프로덕션 상수에 의존하지 않는다). */
 const SCHEMA_VERSION = 1
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -179,7 +179,7 @@ function touchDoc(vault: string, marker: string) {
 /**
  * 세대를 **실제로 굴린다** — 문서를 고치고 **커밋한다**. 새 HEAD 를 돌려준다.
  *
- * 🔴 v3 P1(§4.10 「재작성」 · FA6): 결정적 세대 좌표는 `sourceCommit`(= HEAD)뿐이고 **HEAD 는
+ * FA6 — 결정적 세대 좌표는 `sourceCommit`(= HEAD)뿐이고 **HEAD 는
  *   커밋 없이는 움직이지 않는다**. 게다가 feeds 아티팩트는 문서 본문에 의존하지 않아(items = feed
  *   커밋) 미커밋 저장으로는 **바이트도 안 바뀐다** — 즉 "둘 다 새 세대로 갔다" 를 관측할 수단이
  *   통째로 없어진다.
@@ -197,8 +197,8 @@ const readJson = (file: string) => {
   return parsed
 }
 
-describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED feeds 아티팩트 미발행)', () => {
-  // ★ 타임아웃 상향 사유(OQ-P1-2 = c · 전역 상향 금지): Task 7 이 발행 주체를 셋으로 가르면서 이
+describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5)', () => {
+  // ★ 케이스별 타임아웃 사유(전역 상향 금지): 발행 주체가 셋으로 나뉘어 이
   //   케이스의 Arrange 가 in-process 호출 1회에서 **CLI spawn 3회**가 됐다. spawn 마다 vault 를 다시
   //   파싱하므로 실측 15.3 s 로 기본 30 s 에 근접한다 — 9p 마운트 경합이 겹치면 넘는다.
   //   단언은 한 줄도 바뀌지 않았다(타임아웃은 계약이 아니다).
@@ -239,7 +239,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       expect(summaryRun.status, summaryRun.stderr).toBe(0)
       expect(feedsRun.status, feedsRun.stderr).toBe(0)
 
-      // 🔴 v3 P1(§4.1 「죽는 앵커」 · 규범 L 상 앵커 교체는 flip = RED 커밋 소관): 발행 주체가
+      // 🔴 발행 주체가
       //   summary · feeds · validate 셋으로 갈렸으므로, "한 생성기 실행이 셋을 썼다" 가 아니라
       //   **빌드가 두 생성 파일을 실제로 냈다**를 관측한다.
       expect(existsSync(summaryFile(vault, 'dev'))).toBe(true)
@@ -249,7 +249,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
       assertDocsPayload(published)
       expect(published.docs.length).toBeGreaterThan(0)
 
-      // 🔴 v3 P1(§4.10 「조용한 통과」 최상단 · §4.1 「가장 위험한 변이」의 이 phase 대표 실례):
+      // 🔴 사라진 상관 축을 비교하면 값이 전부 null 이어도 같은 세대로 오인할 수 있다:
       //   상관 축을 **`sourceCommit`** 으로 고정한다. 없어진 축으로 두면 착륙 후 값 3개가 전부
       //   `undefined` 가 되어 `new Set([undefined, undefined, undefined]).size === 1` 도
       //   `undefined === undefined` 도 **둘 다 참**이다 — **red 조차 뜨지 않고 세대 정합 계약이
@@ -270,18 +270,18 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5 · 🔴RED 
   )
 })
 
-describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6 · 🔴RED 순서·계약 부재)', () => {
-  // ★ 타임아웃 상향 사유(OQ-P1-2 = c): 관측을 프로세스 경계로 올리면서 **CLI spawn 7회** + 세대 굴림
+describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6)', () => {
+  // ★ 케이스별 타임아웃 사유: 관측을 프로세스 경계로 올리면서 **CLI spawn 7회** + 세대 굴림
   //   2회가 됐다. 실측 **35.5 s 로 기본 30 s 를 초과**해 red 였다(메시지 없는 `STACK_TRACE_ERROR` —
   //   이 리포의 타임아웃 서명이다). 단언은 그대로다.
   it(
     'FA6: feeds 자리를 막으면 실패하되 **summary 는 이미 새 세대**다',
     { timeout: 300_000 },
     () => {
-      // ★ mtime·벽시계를 쓰지 않는 순서 관측이다(규범 E). 순서가 반대였다면 아래 ②가 "구 세대" 로
+      // ★ mtime·벽시계를 쓰지 않는 순서 관측이다. 순서가 반대였다면 아래 ②가 "구 세대" 로
       //   관측된다 — 즉 이 단언 하나가 순서를 양방향으로 못박는다.
       //
-      // 🔴 v3 P1(§4.10 「재작성」 · 메인 세션 판정 4): 관측 축이 옛 상관 토큰이었고 그 축은
+      // 🔴 옛 상관 토큰을 관측 축으로 삼으면 그 축이
       //   착륙 후 사라진다. **그러나 계약은 살아 있다** — 쓰기 순서(summary → feeds)는 이제 생성기
       //   내부 `publishSet` 이 아니라 체인의 `&&` 가 만든다. 그래서 관측을 프로세스 경계로 올리고,
       //   축은 **`sourceCommit`** 으로 옮긴다(§4.10 이 지정한 셋 중 결정적인 것).
@@ -314,7 +314,7 @@ describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6 · 🔴RED 
       const blockedHead = rollGeneration(vault, '차단 갱신 B')
       expect(blockedHead).not.toBe(controlHead) // 앵커: 세대가 실제로 굴렀다
 
-      // ① 산출물 실패다(OQ-P5-5 = exit≠0). 리포트만 예외로 흡수한다 — feeds 는 **서빙 데이터**다.
+      // ① 산출물 실패이므로 exit≠0 이다. 리포트만 예외로 흡수한다 — feeds 는 **서빙 데이터**다.
       expect(publishSummary(vault).status).toBe(0)
       const blockedFeeds = publishFeeds(vault)
       expect(blockedFeeds.status, blockedFeeds.stderr).not.toBe(0)
@@ -332,14 +332,14 @@ describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6 · 🔴RED 
   )
 })
 
-describe('버전은 하나다 — 5 산출물 공용 (FA10 · 🔴RED(flip) v3 P1 · D29 리셋)', () => {
-  // ★ 타임아웃 상향 사유(OQ-P1-2 = c): 위와 같다 — Arrange 가 spawn 2회가 되며 실측 12.9 s.
+describe('버전은 하나다 — 5 산출물 공용 (FA10)', () => {
+  // ★ 케이스별 타임아웃 사유: 위와 같다 — Arrange 가 spawn 2회가 되며 실측 12.9 s.
   it(
     'FA10: `SCHEMA_VERSION === 1` 이고 네 기능 산출물의 버전이 서로 같다',
     { timeout: 300_000 },
     async () => {
       // ★ 분리 금지 pin 의 확장. 페이로드별로 쪼개면 소비자 `WikiDataProvider` 부팅 게이트가
-      //   **영구 false** 가 된다(P2 확정 · 재론 금지). §4 원장 ⑭~⑱ 이 뒤집히는 리터럴을 지목한다.
+      //   **영구 false** 가 된다. 각 산출물을 공용 버전과 독립적으로 대조한다.
       const { vault } = seedVault()
       await generate({ env: 'dev', vault })
       await generateFeeds({ env: 'dev', vault })
@@ -362,12 +362,12 @@ describe('버전은 하나다 — 5 산출물 공용 (FA10 · 🔴RED(flip) v3 P
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// v3 P2 · Task 7 — **FA11 축 교체**(§4.3). 삭제가 아니라 **대체**다.
+// **FA11 — 빌드 시점 억제 계약**
 //
 // 옛 축(FA11): _"억제 id 가 **파일에는 있고** 응답에는 없다"_ — 아티팩트가 **억제 전** 전량이라는
 //   전제 위에 섰다. **D20 이후 그 전제가 사라진다**: 빌드가 `--ignore` 를 붙여 아티팩트를 **억제 후**로
 //   만들므로 FA11 의 앵커(_"파일에는 있다"_)가 공허해지고, 앵커만 지우면 남은 부재 단언이 **영구 자동
-//   참**이 된다(M7 · P1 tdd `:693` 이 경고한 형태).
+//   참**이 된다(M7 — 앵커가 없는 부재 단언은 검증이 공허해진다).
 //
 // ★ 「승계」가 아니라 「대체」다 — CS8·HV5·FA11 의 원래 방어는 _"내부 아티팩트를 raw 로 흘리면 억제가
 //   통째로 무효"_ 였고, 아티팩트가 억제 후가 되면 **그 위험 자체가 소멸**한다(raw 서빙해도 억제는
@@ -379,7 +379,7 @@ describe('버전은 하나다 — 5 산출물 공용 (FA10 · 🔴RED(flip) v3 P
 //   승계처는 아래 IW1 이며 새 앵커는 **`--ignore` 없는 대조 arm** 이다.
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `--ignore` 미배선)', () => {
+describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
   it(
     'IW1: `build-dev` 산출 파일에 억제 id 가 **없다** — `--ignore` 를 빼면 나타난다',
     { timeout: 900_000 },
@@ -457,7 +457,7 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11 축 교체 · 🔴RED `-
   })
 })
 
-describe('두 아티팩트가 같은 커밋에서 나온다 (FA12 · 🔴RED 파일 부재)', () => {
+describe('두 아티팩트가 같은 커밋에서 나온다 (FA12)', () => {
   it('FA12: feeds 아티팩트의 `generatedAt`·`sourceCommit` 이 summary 와 같다', async () => {
     const { vault } = seedVault()
     await generate({ env: 'dev', vault })
