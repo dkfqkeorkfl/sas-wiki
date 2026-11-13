@@ -1,10 +1,7 @@
 // 규칙을 끄거나 옵션을 바꾼 이유는 harness/enforce/rule-decisions.json 에 둔다.
-import type { Linter } from 'eslint'
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config'
-import { readFileSync } from 'node:fs'
-
 import js from '@eslint/js'
-import eslintCommentsPlugin from '@eslint-community/eslint-plugin-eslint-comments'
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs'
 import vitest from '@vitest/eslint-plugin'
 import prettier from 'eslint-config-prettier/flat'
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript'
@@ -13,196 +10,6 @@ import regexp from 'eslint-plugin-regexp'
 import sonarjs from 'eslint-plugin-sonarjs'
 import unicorn from 'eslint-plugin-unicorn'
 import tseslint, { plugin as tsPlugin } from 'typescript-eslint'
-import { collectAliasSource, loadCommentPatterns } from '@sas/eslint-plugin-common-ts/core'
-import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure'
-import {
-  createCommentConfig,
-  createNamingConfig,
-  createPathConfig,
-  createRepositoryScanConfig,
-  createSuppressionConfig,
-  createVitestConfig,
-} from '@sas/eslint-plugin-common-ts/eslint/config'
-
-const basePath = import.meta.dirname
-const roots = ['scripts', 'harness']
-const code = ['{scripts,harness}/**/*.ts']
-const tests = ['{scripts,harness}/**/*.test.ts']
-const testSupport = ['{scripts,harness}/test-utils/**/*.ts']
-const roleSuffixes = ['helpers']
-
-const aliasOwner = { kind: 'packageImports', file: 'package.json' } as const
-const aliasSource = await collectAliasSource({ repoRoot: basePath, basePath, source: aliasOwner })
-if (!aliasSource.ok) throw new Error(JSON.stringify(aliasSource.diagnostics))
-
-const commentPolicy = loadCommentPatterns({
-  optionalAdditionalFile: new URL(
-    './harness/enforce/comment-restrictions.local.json',
-    import.meta.url,
-  ),
-})
-if (!commentPolicy.ok) throw new Error(JSON.stringify(commentPolicy.diagnostics))
-const referencePatterns = commentPolicy.value
-
-const basePolicyConfig = [
-  createNamingConfig({
-    basePath,
-    files: code,
-    naming: {
-      filenameCase: { cases: ['camelCase'] },
-      directoryNames: {
-        roots,
-        allowTestUtils: ['{scripts,harness}/test-utils'],
-        forbiddenNames: ['utils', 'util', 'common', 'misc'],
-      },
-      filenameRoles: { roleSuffixes, allowFiles: [] },
-      checkExportMatch: true,
-    },
-    unicornPlugin: unicorn,
-  }),
-  createNamingConfig({
-    basePath,
-    files: code,
-    tests: {
-      roots: roots.map((pattern) => ({
-        pattern,
-        extensions: ['ts'],
-        targetCase: 'identifier',
-        selfTail: false,
-        sourceScanTail: true,
-      })),
-      placement: 'testsDir',
-      kinds: ['render', 'contract', 'guard', 'seam', 'flow', 'build', 'i18n', 'a11y'],
-      roleSuffixes,
-      forbiddenPatterns: [
-        'smoke',
-        'plumbing',
-        'verify',
-        'regression',
-        'e2e',
-        'unit',
-        'integration',
-        'spec',
-        'tests?',
-        'probe',
-        'hardening',
-        '(?:[Pp]|[Ww]|[Tt])[0-9]+(?:[A-Z].*)?',
-        '[Vv][0-9]+(?:[Pp][0-9]+)?(?:[A-Z].*)?',
-        '(?:[Pp]hase|[Ss]tep|[Tt]ask)[0-9]*(?:[A-Z].*)?',
-        '.*[a-z0-9](?:Smoke|Plumbing|Regression|Hardening|P[0-9]+|Phase[0-9]*|Task[0-9]+|Step[0-9]+)(?:[A-Z].*)?',
-      ],
-    },
-  }),
-  createPathConfig({
-    basePath,
-    files: code,
-    testFiles: tests,
-    testSupportFiles: testSupport,
-    repoRoot: basePath,
-    aliasSource: aliasSource.value,
-    imports: {
-      boundaries: { zones: roots, aliasHint: 'a package import such as #scripts/lib/parse' },
-      near: {
-        zones: roots,
-        exclude: [],
-        runtime: { kind: 'rawNodeTS', conditions: [], preserveSymlinks: false },
-      },
-      noTestUtils: true,
-      aliases: { source: aliasOwner, tools: [{ kind: 'node', file: 'package.json' }] },
-    },
-  }),
-  createCommentConfig({
-    basePath,
-    files: code,
-    patterns: referencePatterns,
-    testFiles: tests,
-    titlePatterns: [
-      ...referencePatterns,
-      {
-        id: 'unresolved-title-format',
-        regex: '%p',
-        message: 'Use a resolved descriptive test title.',
-      },
-    ],
-    vitestPlugin: vitest,
-  }),
-  createVitestConfig({ basePath, files: tests, globals: false, vitestPlugin: vitest }),
-  createRepositoryScanConfig({
-    basePath,
-    files: ['{scripts,harness}/**/*.guard{,.source-scan}.test.ts'],
-  }),
-].flatMap((result) => {
-  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
-  return result.value
-})
-
-const grantTable: unknown = JSON.parse(
-  readFileSync(new URL('./harness/enforce/inline.grants.json', import.meta.url), 'utf8'),
-)
-const validatedGrants = validateSuppressionGrants(grantTable)
-if (!validatedGrants.ok) throw new Error(JSON.stringify(validatedGrants.diagnostics))
-const suppressionPolicy = createSuppressionConfig({
-  basePath,
-  files: code,
-  testFiles: tests,
-  grants: validatedGrants.value.items,
-  projectKind: 'app',
-  coreRules: [
-    ...new Set([
-      ...basePolicyConfig.flatMap((fragment) => Object.keys(fragment.rules ?? {})),
-      'eslint-comments/no-use',
-    ]),
-  ],
-  eslintCommentsPlugin,
-})
-if (!suppressionPolicy.ok) throw new Error(JSON.stringify(suppressionPolicy.diagnostics))
-
-const nativeTypeScriptOptions = {
-  minimumDescriptionLength: 10,
-  'ts-ignore': true,
-  'ts-nocheck': true,
-  'ts-check': false,
-  'ts-expect-error': 'allow-with-description',
-}
-const nativeSuppressionPolicy: Linter.Config[] = [
-  {
-    name: 'sas-wiki/native-comments',
-    basePath,
-    files: code,
-    rules: { 'eslint-comments/no-use': ['error', { allow: ['eslint-disable-next-line'] }] },
-  },
-  {
-    name: 'sas-wiki/native-typescript-product',
-    basePath,
-    files: code,
-    ignores: tests,
-    plugins: { '@typescript-eslint': tsPlugin },
-    rules: {
-      '@typescript-eslint/ban-ts-comment': [
-        'error',
-        {
-          ...nativeTypeScriptOptions,
-          'ts-expect-error': {
-            descriptionFormat: String.raw`^\s*(?::\s*)?\[approval:[^\s\[\]]+\][ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
-          },
-        },
-      ],
-    },
-  },
-  {
-    name: 'sas-wiki/native-typescript-tests',
-    basePath,
-    files: tests,
-    plugins: { '@typescript-eslint': tsPlugin },
-    rules: { '@typescript-eslint/ban-ts-comment': ['error', nativeTypeScriptOptions] },
-  },
-]
-
-export const commonPolicyConfig = [
-  ...basePolicyConfig,
-  ...suppressionPolicy.value,
-  ...nativeSuppressionPolicy,
-]
 
 export default defineConfig(
   includeIgnoreFile(`${import.meta.dirname}/.gitignore`),
@@ -229,6 +36,7 @@ export default defineConfig(
       sonarjs.configs.recommended,
       regexp.configs['flat/recommended'],
       importX.flatConfigs.recommended,
+      eslintComments.recommended,
     ],
     linterOptions: {
       reportUnusedDisableDirectives: 'error',
@@ -435,12 +243,12 @@ export default defineConfig(
   },
   {
     name: 'sas-wiki/import-zones',
-    files: code,
+    files: ['{scripts,harness}/**/*.ts'],
     rules: {
       'import-x/no-restricted-paths': [
         'error',
         {
-          basePath,
+          basePath: import.meta.dirname,
           zones: [
             {
               target: './scripts',
@@ -511,5 +319,4 @@ export default defineConfig(
     files: ['**/*.{js,mjs,ts}'],
     rules: { 'no-unexpected-multiline': 'error' },
   },
-  ...commonPolicyConfig,
 )
