@@ -266,14 +266,14 @@ export function main(argv?: readonly string[]): Promise<void> {
 function runCli(argv: readonly string[] = process.argv.slice(2)) {
   let values
   try {
-    ;({ values } = parseArgs({
+    values = parseArgs({
       allowPositionals: false,
       args: argv,
       options: {
         help: { short: 'h', type: 'boolean' },
         vault: { type: 'string' },
       },
-    }))
+    }).values
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 2

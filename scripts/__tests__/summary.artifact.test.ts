@@ -31,7 +31,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { seedCleanVault } from '../test-utils/pollutedVault.ts'
-import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
+import { parseObjectJson } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { runSummaryGenerator } from '../lib/generator.ts'
 
@@ -96,11 +96,7 @@ function freshClean() {
   return vault
 }
 
-const readJson = (file: string) => {
-  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-  assertObjectRecord(parsed)
-  return parsed
-}
+const readJson = (file: string) => parseObjectJson(readFileSync(file, 'utf8'))
 
 describe('발행 아티팩트 — env 격리 (AR3)', () => {
   it('AR3: dev·prod 가 **서로 다른 파일**에 공존하고 각자 자기 `env` 를 선언한다', async () => {

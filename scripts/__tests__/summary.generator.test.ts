@@ -42,7 +42,7 @@ import { objectParameterKeys } from '../test-utils/sourceSyntax.ts'
 import {
   assertDocsPayload,
   assertObjectArray,
-  assertObjectRecord,
+  parseObjectJson,
   trackGitCalls,
 } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
@@ -122,11 +122,7 @@ function freshPolluted() {
  */
 const artifactFile = (vault: string, env: Env = 'dev') =>
   path.join(vault, 'cache', `summary.${env}.json`)
-const readJson = (file: string) => {
-  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-  assertObjectRecord(parsed)
-  return parsed
-}
+const readJson = (file: string) => parseObjectJson(readFileSync(file, 'utf8'))
 
 // ────────────────────────────────────────────────────────────────────────────
 // GN — 생성기 본체

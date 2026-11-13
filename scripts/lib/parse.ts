@@ -107,11 +107,11 @@ function setFrontmatterBlock(result: Frontmatter, key: string, blockLines: reado
     return
   }
 
-  if (blockLines.every((l) => l.trim().startsWith('- '))) {
+  if (blockLines.every((line) => line.trim().startsWith('- '))) {
     setOwnField(
       result,
       key,
-      blockLines.map((l) => parseScalar(l.trim().slice(2))),
+      blockLines.map((line) => parseScalar(line.trim().slice(2))),
     )
     return
   }
@@ -386,25 +386,28 @@ function indentOf(line: string) {
 }
 
 function parseScalar(raw: string): unknown {
-  const v = raw.trim()
-  if (['', 'null', '~'].includes(v)) return null
-  if (v === 'true') return true
-  if (v === 'false') return false
-  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-    return v.slice(1, -1)
+  const value = raw.trim()
+  if (['', 'null', '~'].includes(value)) return null
+  if (value === 'true') return true
+  if (value === 'false') return false
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1)
   }
-  if (v.startsWith('[') && v.endsWith(']')) {
-    const inner = v.slice(1, -1).trim()
-    return inner === '' ? [] : inner.split(',').map((s) => parseScalar(s.trim()))
+  if (value.startsWith('[') && value.endsWith(']')) {
+    const inner = value.slice(1, -1).trim()
+    return inner === '' ? [] : inner.split(',').map((entry) => parseScalar(entry.trim()))
   }
-  if (v.startsWith('{') && v.endsWith('}')) {
-    return parseInlineObject(v)
+  if (value.startsWith('{') && value.endsWith('}')) {
+    return parseInlineObject(value)
   }
-  return /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v
+  return /^-?\d+(?:\.\d+)?$/.test(value) ? Number(value) : value
 }
 
-function parseInlineObject(v: string) {
-  const inner = v.slice(1, -1).trim()
+function parseInlineObject(value: string) {
+  const inner = value.slice(1, -1).trim()
   if (inner === '') return {}
   const object = {}
   for (const pair of inner.split(',')) {

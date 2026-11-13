@@ -44,13 +44,13 @@ function runCli(argv: readonly string[] = process.argv.slice(2)) {
     // `node:util` 의 `parseArgs`(strict 기본값)는 알 수 없는 인자·형식이 어긋난 인자에 대해
     // 던진다. 호출 계약 위반은 여기서 exit 2 로 가르고, 파일 읽기 같은 런타임 실패는 아래 최상위
     // catch 로 흘려 exit 1 로 유지한다.
-    ;({ values } = parseArgs({
+    values = parseArgs({
       allowPositionals: false,
       args: argv,
       options: {
         file: { type: 'string' },
       },
-    }))
+    }).values
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 2

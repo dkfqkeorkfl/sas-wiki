@@ -36,6 +36,7 @@ import {
   assertItemsPayload,
   assertObjectArray,
   assertObjectRecord,
+  parseObjectJson,
 } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { runFeedsGenerator, runSummaryGenerator } from '../lib/generator.ts'
@@ -191,11 +192,7 @@ function rollGeneration(vault: string, marker: string) {
   return commit(vault, `chore: ${marker}`)
 }
 
-const readJson = (file: string) => {
-  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-  assertObjectRecord(parsed)
-  return parsed
-}
+const readJson = (file: string) => parseObjectJson(readFileSync(file, 'utf8'))
 
 describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5)', () => {
   // ★ 케이스별 타임아웃 사유(전역 상향 금지): 발행 주체가 셋으로 나뉘어 이

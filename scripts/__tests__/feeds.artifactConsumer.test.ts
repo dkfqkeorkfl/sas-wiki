@@ -42,7 +42,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { stripCodeComments } from '../test-utils/trackedScan.ts'
-import { assertFeedIdsPayload, assertObjectRecord } from '../test-utils/payloadBuilders.ts'
+import { assertFeedIdsPayload, parseObjectJson } from '../test-utils/payloadBuilders.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
 import type * as CursorModule from '../lib/feedCursor.ts'
 
@@ -114,11 +114,7 @@ function suppress(vault: string, feedId: string) {
   )
 }
 
-const readJson = (file: string) => {
-  const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
-  assertObjectRecord(value)
-  return value
-}
+const readJson = (file: string) => parseObjectJson(readFileSync(file, 'utf8'))
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
 const count = (text: string, token: string) => text.split(token).length - 1
