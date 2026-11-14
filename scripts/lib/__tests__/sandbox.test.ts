@@ -21,6 +21,10 @@
 //     살아 있는 pid(신호 권한 없음 포함)면 "다른 실행" 오류, 죽은 pid 면 회수해 자기 pid 로 잡는다. 내용이
 //     pid 가 아니면 한 번 다시 본 뒤 사용 중으로 실패한다. 해제는 잠금이 자기 pid 일 때만 지운다.
 //     게시용 임시 파일과 회수 때 옮긴 잠금은 남기지 않는다.
+//   validateSandbox(repo, dir, source, git) — 이미 있는 임시 경로를 재사용하기 전에, 심볼릭 링크가 아닌
+//     디렉터리이고 원본과 같지도 원본 안에도 있지 않으며, 그 경로가 자기 저장소의 최상위이고 git
+//     디렉터리와 공통 git 디렉터리(linked worktree 면 원본과 같다)가 원본과 다른지 확인한다. 어긋나면
+//     아무것도 바꾸지 않고 던진다.
 import { spawnSync } from 'node:child_process'
 import {
   existsSync,
@@ -31,6 +35,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  statfsSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -38,7 +43,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, git, initVault } from '#scripts/test-utils/tmpGitVault'
+import { cleanup, commit, git, initVault } from '#scripts/test-utils/tmpGitVault'
 
 import {
   commandStatus,
@@ -48,6 +53,7 @@ import {
   safeDirectoryArgs,
   sandboxEnv,
   sandboxPath,
+  validateSandbox,
 } from '../sandbox.ts'
 
 const V9FS_MAGIC = 0x01_02_19_97
@@ -86,8 +92,11 @@ describe('isSlowMount — 느린 마운트 판정', () => {
     expect(isSlowMount('/repo', failingStatfs)).toBe(false)
   })
 
-  it('실제 os.tmpdir() 는 느린 마운트가 아니다', () => {
-    expect(isSlowMount(tmpdir())).toBe(false)
+  it('실제 os.tmpdir() 판정은 그 경로의 statfs 종류와 일치한다', () => {
+    // TMPDIR 이 v9fs 인 환경도 있으므로 기대값을 고정하지 않고 실제 statfs 결과에서 정한다.
+    const expected = statfsSync(tmpdir()).type === V9FS_MAGIC
+
+    expect(isSlowMount(tmpdir())).toBe(expected)
   })
 
   it('실제로 없는 경로는 던지지 않고 false 다', () => {
@@ -458,6 +467,130 @@ describe('lockSandbox — 같은 임시 위치의 동시 사용 방지', () => {
 
       expect(lockOwner(lock)).toBe(other)
       expect(entriesOf(root)).toEqual(['sandbox.lock'])
+    } finally {
+      cleanup(root)
+    }
+  })
+})
+
+/** 원본 저장소(커밋 1개)와 그 독립 클론, 그리고 둘을 담는 임시 부모. */
+function makeRepoPair() {
+  const root = mkdtempSync(path.join(tmpdir(), 'wiki-sandbox-validate-'))
+  const repo = path.join(root, 'repo')
+  mkdirSync(repo)
+  git(repo, ['init', '-q'])
+  writeFileSync(path.join(repo, 'tracked.txt'), 'tracked\n')
+  commit(repo, 'chore: 원본')
+  const clone = path.join(root, 'clone')
+  git(root, ['clone', '-q', '--no-checkout', repo, clone])
+  return { root, repo, clone }
+}
+
+/** 원본·사본 후보에 대고 도는 git 러너로 검증한다. */
+const validate = (repo: string, dir: string) => {
+  validateSandbox(
+    repo,
+    dir,
+    (args) => git(repo, args),
+    (args) => git(dir, args),
+  )
+}
+
+describe('validateSandbox — 재사용할 임시 경로 확인', () => {
+  it('원본과 git 디렉터리가 다른 독립 클론은 통과한다', () => {
+    const { root, repo, clone } = makeRepoPair()
+    try {
+      expect(() => {
+        validate(repo, clone)
+      }).not.toThrow()
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('원본을 가리키는 심볼릭 링크는 거부한다', () => {
+    const { root, repo } = makeRepoPair()
+    try {
+      const link = path.join(root, 'link')
+      symlinkSync(repo, link, 'dir')
+
+      expect(() => {
+        validate(repo, link)
+      }).toThrow(/심볼릭 링크가 아닌 디렉터리/u)
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it.each([
+    ['원본 자신', ''],
+    ['원본 안의 폴더', 'inner'],
+  ])('%s 는 거부한다', (_label, inner) => {
+    const { root, repo } = makeRepoPair()
+    try {
+      const dir = path.join(repo, inner)
+      mkdirSync(dir, { recursive: true })
+
+      expect(() => {
+        validate(repo, dir)
+      }).toThrow(/원본과 같거나 원본 안/u)
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('git 저장소가 아닌 폴더는 거부한다', () => {
+    const { root, repo } = makeRepoPair()
+    try {
+      const plain = path.join(root, 'plain')
+      mkdirSync(plain)
+
+      expect(() => {
+        validate(repo, plain)
+      }).toThrow(Error)
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('다른 저장소의 하위 폴더(최상위가 자신이 아님)는 거부한다', () => {
+    const { root, repo, clone } = makeRepoPair()
+    try {
+      const nested = path.join(clone, 'nested')
+      mkdirSync(nested)
+
+      expect(() => {
+        validate(repo, nested)
+      }).toThrow(/최상위 경로와 다릅니다/u)
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('원본의 linked worktree(다른 브랜치)는 공통 git 디렉터리를 공유하므로 거부한다', () => {
+    const { root, repo } = makeRepoPair()
+    try {
+      const worktreeDir = path.join(root, 'worktree')
+      git(repo, ['worktree', 'add', '-q', '-b', 'sandbox-branch', worktreeDir])
+
+      expect(() => {
+        validate(repo, worktreeDir)
+      }).toThrow(/Git 공통 디렉터리를 공유/u)
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('원본 .git 을 가리키는 gitfile 로 git 디렉터리를 공유하는 폴더는 거부한다', () => {
+    const { root, repo } = makeRepoPair()
+    try {
+      const shared = path.join(root, 'shared')
+      mkdirSync(shared)
+      writeFileSync(path.join(shared, '.git'), `gitdir: ${path.join(repo, '.git')}\n`)
+
+      expect(() => {
+        validate(repo, shared)
+      }).toThrow(/Git 디렉터리를 공유/u)
     } finally {
       cleanup(root)
     }

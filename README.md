@@ -889,7 +889,7 @@ ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 �
 | pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·실제 문서)                        |
 | CI         | PR · main push | 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                 |
 
-**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 그 뒤 `git commit` 마다 `.husky/pre-commit` 이 `scripts/checkDocIds.ts` 다음에 `pnpm exec lint-staged --concurrent false` 를 부른다. `git push` 마다 `.husky/pre-push` 가 타입·린트·포맷·테스트를 검사한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
+**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
 pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한다. 서브모듈에서 전달된 `GIT_DIR` 등이 임시 Git 저장소를 만드는 테스트에 영향을 주지 않도록 격리하며, 검사 실패 시에는 그대로 push를 차단한다.
 
@@ -909,7 +909,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 **하네스 회귀 테스트** — 같은 `harness/wiki-documents/__tests__/`의 가드 외 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약도 포함한다. `pnpm run test:harness`로 하네스 설정·개발·변경 시 수동 실행한다. 임시 입력으로 시험하므로 실제 wiki 전량 검사를 반복하지 않으며, 일반 기능 테스트나 제품 coverage에는 포함하지 않는다. 같은 분야의 테스트는 한 `__tests__/`에 모으며, 문서 분야의 `.guard` 종류(예: `.guard.source-scan`)는 자동 집행, 나머지 동작·계약 테스트는 수동 회귀로 수집한다. `scripts`의 기능 테스트는 `.contract`도 자동 대상이다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 자동 명령과 수동 명령 모두 수집할 테스트가 없으면 실패한다.
 
-**push 직전 훅** — `pnpm run typecheck` → `pnpm run lint` → `pnpm run format:check` → `pnpm run test` 순으로 검사한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
+**push 직전 훅** — 위 표의 네 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
 
 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 파일 I/O 가 느려 테스트가 시간 초과로 실패할 수 있다. 이때 `scripts/prePushSandbox.ts` 가 push 대상 커밋을 Linux 임시 클론에 받아 같은 게이트를 실행한다. 원본 작업 트리의 미커밋 변경은 검사하지 않는다. 서브모듈(`sas-devc` 등)은 커밋의 gitlink 만 받고 작업 트리는 채우지 않는다. 클론은 `os.tmpdir()` 아래 `sas-wiki-push-<슬러그>` 에 둔다. 슬러그는 개발 중 테스트 사본과 같은 경로 변환 규칙을 쓴다. 처음은 전체 이력을 받아 오래 걸리고, 다음부터는 같은 클론에 바뀐 커밋만 받는다. `node_modules` 는 원본을 가리키는 링크로 공유한다.
 

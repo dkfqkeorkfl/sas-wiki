@@ -18,12 +18,15 @@
 //   · `env` 는 필수다. 원본을 가리키는 GIT_DIR 같은 저장소 지정 변수는 클론 작업과 훅에 넘기지 않는다.
 //   · 같은 클론은 한 번에 한 실행만 쓴다(살아 있는 실행의 잠금이면 즉시 실패, 끝나면 잠금을 푼다).
 //   · 훅이 신호로 끝나면 0 이 아닌 값과 신호를 알린다.
+//   · 이미 있는 클론 위치가 원본 안이거나 자기 저장소의 최상위가 아니면, 원본과 그 경로를 건드리지 않고
+//     훅 없이 실패한다.
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   writeFileSync,
 } from 'node:fs'
@@ -132,13 +135,18 @@ function hookRuns(trace: string) {
   return runs
 }
 
-function runSandbox(source: Source, stdin: string) {
+function runSandbox(
+  source: Source,
+  stdin: string,
+  options: Partial<Pick<Parameters<typeof main>[0], 'env' | 'isSlow'>> = {},
+) {
   const logs: string[] = []
   const exitCode = main({
     env: { ...process.env },
     repo: source.repo,
     stdin,
     tmpRoot: source.tmpRoot,
+    ...options,
     log: (line: string) => {
       logs.push(line)
     },
@@ -280,25 +288,102 @@ describe('main — 임시 클론에서 push 대상 커밋 검사', () => {
   })
 })
 
+/** 원본의 HEAD·인덱스·미커밋·미추적·무시 파일·node_modules 상태. */
+function snapshotSource(repo: string) {
+  return {
+    head: git(repo, ['rev-parse', 'HEAD']),
+    index: git(repo, ['ls-files', '-s']),
+    status: git(repo, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored']),
+    content: readFileSync(path.join(repo, 'content.txt'), 'utf8'),
+    untracked: readFileSync(path.join(repo, 'untracked.txt'), 'utf8'),
+    nodeModules: readFileSync(path.join(repo, 'node_modules', 'marker'), 'utf8'),
+  }
+}
+
+/** 커밋 하나 위에 스테이징·미스테이징·미추적 변경을 둔 원본과 그 push 줄. */
+function makeDirtySource() {
+  const fixture = makeSource()
+  const sha = commitState(fixture.repo, 'committed\n')
+  writeFileSync(path.join(fixture.repo, 'content.txt'), 'staged edit\n')
+  git(fixture.repo, ['add', 'content.txt'])
+  writeFileSync(path.join(fixture.repo, 'content.txt'), 'unstaged edit\n')
+  writeFileSync(path.join(fixture.repo, 'untracked.txt'), 'untracked\n')
+  return { fixture, stdin: pushLine(sha) }
+}
+
+/** 문제 경로를 클론 위치로 두고 main 을 돌린다. */
+function runAt(fixture: Source, stdin: string, tmpRoot: string) {
+  const logs: string[] = []
+  const exitCode = main({
+    env: { ...process.env },
+    repo: fixture.repo,
+    stdin,
+    tmpRoot,
+    log: (line: string) => {
+      logs.push(line)
+    },
+  })
+  return { exitCode, logs }
+}
+
+describe('main — 재사용 전 클론 경로 확인', () => {
+  it('클론 위치가 원본 안이면 원본과 그 경로를 건드리지 않고 훅 없이 실패한다', () => {
+    const { fixture, stdin } = makeDirtySource()
+    try {
+      // tmpRoot 를 원본으로 주면 클론 위치가 원본 안의 경로가 된다.
+      const dir = sandboxDir(fixture.repo, fixture.repo)
+      mkdirSync(dir)
+      writeFileSync(path.join(dir, 'keep.txt'), 'keep\n')
+      const before = snapshotSource(fixture.repo)
+
+      const { exitCode, logs } = runAt(fixture, stdin, fixture.repo)
+
+      expect(exitCode).not.toBe(0)
+      expect(hookRuns(fixture.trace)).toEqual([])
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] pre-push: /u)
+      expect(logs.some((line) => line.includes('원본 안'))).toBe(true)
+      expect(snapshotSource(fixture.repo)).toEqual(before)
+      expect(readdirSync(dir)).toEqual(['keep.txt'])
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot)
+    }
+  }, 60_000)
+
+  it('클론 위치가 다른 저장소의 하위 폴더(최상위가 자신이 아님)면 원본과 그 경로를 건드리지 않고 실패한다', () => {
+    const { fixture, stdin } = makeDirtySource()
+    const other = initVault()
+    try {
+      const dir = sandboxDir(fixture.repo, other)
+      mkdirSync(dir)
+      writeFileSync(path.join(dir, 'keep.txt'), 'keep\n')
+      const before = snapshotSource(fixture.repo)
+
+      const { exitCode, logs } = runAt(fixture, stdin, other)
+
+      expect(exitCode).not.toBe(0)
+      expect(hookRuns(fixture.trace)).toEqual([])
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] pre-push: /u)
+      expect(logs.some((line) => line.includes('최상위'))).toBe(true)
+      expect(snapshotSource(fixture.repo)).toEqual(before)
+      expect(readdirSync(dir)).toEqual(['keep.txt'])
+      expect(readdirSync(other).toSorted()).toEqual(['.git', path.basename(dir)].toSorted())
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot, other)
+    }
+  }, 60_000)
+})
+
 describe('main — 재진입 방지', () => {
   it('임시 위치가 느린 마운트로 판정되면 클론을 만들지 않고 훅도 돌리지 않으며 실패를 알린다', () => {
     const source = makeSource()
     try {
       const sha = commitState(source.repo, 'committed\n')
       const asked: string[] = []
-      const logs: string[] = []
 
-      const exitCode = main({
-        env: { ...process.env },
-        repo: source.repo,
-        stdin: pushLine(sha),
-        tmpRoot: source.tmpRoot,
+      const { exitCode, logs } = runSandbox(source, pushLine(sha), {
         isSlow: (dir: string) => {
           asked.push(dir)
           return true
-        },
-        log: (line: string) => {
-          logs.push(line)
         },
       })
 
@@ -327,21 +412,14 @@ describe('main — 원본 Git 환경 격리·잠금·신호', () => {
       writeFileSync(path.join(source.repo, 'content.txt'), 'unstaged edit\n')
       const status = git(source.repo, ['status', '--porcelain=v1', '--untracked-files=all'])
       const gitDir = path.join(source.repo, '.git')
-      const logs: string[] = []
 
-      const exitCode = main({
-        repo: source.repo,
-        stdin: pushLine(sha),
-        tmpRoot: source.tmpRoot,
+      const { exitCode, logs } = runSandbox(source, pushLine(sha), {
         env: {
           ...process.env,
           GIT_DIR: gitDir,
           GIT_WORK_TREE: source.repo,
           GIT_INDEX_FILE: path.join(gitDir, 'index'),
           WIKI_PASS_THROUGH: 'kept',
-        },
-        log: (line: string) => {
-          logs.push(line)
         },
       })
 

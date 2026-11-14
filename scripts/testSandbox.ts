@@ -12,9 +12,9 @@ import {
   isSlowMount,
   linkNodeModules,
   lockSandbox,
-  safeDirectoryArgs,
-  sandboxEnv,
+  prepareSandbox,
   sandboxPath,
+  sandboxReporter,
 } from './lib/sandbox.ts'
 import { isPlainObject } from './lib/schemaValidator.ts'
 
@@ -87,6 +87,7 @@ function readPatch(runGit: RunGitText, cached: boolean): string {
       'diff',
       ...(cached ? ['--cached'] : []),
       '--binary',
+      '--unified=3',
       '--submodule=short',
       '--ignore-submodules=none',
       '--no-color',
@@ -106,6 +107,30 @@ function readPatch(runGit: RunGitText, cached: boolean): string {
   }
 }
 
+/** 사본을 FETCH_HEAD 로 초기화한 뒤 스테이징·미스테이징·미추적 변경을 차례로 반영한다. */
+function syncWorkingTree(
+  repo: string,
+  dir: string,
+  source: RunGitText,
+  git: RunGitText,
+  patchSource: RunGitText,
+): void {
+  git(['reset', '--hard', 'FETCH_HEAD'])
+  git(['clean', '-fdxq', '-e', 'node_modules'])
+  const staged = readPatch(patchSource, true)
+  if (staged !== '') git(['apply', '--index', '--whitespace=nowarn'], { input: staged })
+  const unstaged = readPatch(patchSource, false)
+  if (unstaged !== '') git(['apply', '--whitespace=nowarn'], { input: unstaged })
+  const untracked = source(['ls-files', '-o', '--exclude-standard', '-z'])
+  for (const file of untracked.split('\0')) {
+    if (file === '') continue
+    const target = path.join(dir, file)
+    mkdirSync(path.dirname(target), { recursive: true })
+    cpSync(path.join(repo, file), target, { verbatimSymlinks: true })
+  }
+  linkNodeModules(repo, dir)
+}
+
 /** isSlow 로 임시 위치가 느리다고 판정되면 사본을 만들지 않고 실패한다. */
 export function main({
   env,
@@ -117,9 +142,7 @@ export function main({
   log = (line) => process.stderr.write(`${line}\n`),
   run,
 }: Options): number {
-  const report = (message: string) => {
-    for (const line of message.split(/\r?\n/u)) log(`[wiki] test: ${line}`)
-  }
+  const report = sandboxReporter('[wiki] test: ', log)
   const [command, ...args] = argv
   if (command === undefined) {
     report('실행할 명령이 필요합니다.')
@@ -137,36 +160,14 @@ export function main({
     const release = lockSandbox(dir)
     try {
       report(`임시 사본 ${dir}`)
-      const sourceGit = makeGitRunner(repo, { env })
-      const safeDirectory = safeDirectoryArgs(repo, sourceGit)
-      const source: RunGitText = (gitArgs) => sourceGit([...safeDirectory, ...gitArgs])
-      const copyEnv = sandboxEnv(source, env)
-      if (!existsSync(dir)) {
-        makeGitRunner(repo, { env: copyEnv })([
-          ...safeDirectory,
-          'clone',
-          '--quiet',
-          '--no-checkout',
-          repo,
-          dir,
-        ])
-      }
-      const git = makeGitRunner(dir, { env: copyEnv })
+      const { source, git, safeDirectory, env: copyEnv } = prepareSandbox(repo, dir, env)
       git([...safeDirectory, 'fetch', '--quiet', repo, 'HEAD'])
-      git(['reset', '--hard', 'FETCH_HEAD'])
-      git(['clean', '-fdxq', '-e', 'node_modules'])
-      const staged = readPatch(source, true)
-      if (staged !== '') git(['apply', '--index'], { input: staged })
-      const unstaged = readPatch(source, false)
-      if (unstaged !== '') git(['apply'], { input: unstaged })
-      const untracked = source(['ls-files', '-o', '--exclude-standard', '-z'])
-      for (const file of untracked.split('\0')) {
-        if (file === '') continue
-        const target = path.join(dir, file)
-        mkdirSync(path.dirname(target), { recursive: true })
-        cpSync(path.join(repo, file), target, { verbatimSymlinks: true })
-      }
-      linkNodeModules(repo, dir)
+      // GIT_DIFF_OPTS 는 명령행보다 우선하므로 패치 생성 환경에서만 뺀다.
+      const diffEnv = Object.fromEntries(
+        Object.entries(env).filter(([name]) => name !== 'GIT_DIFF_OPTS'),
+      )
+      const diffGit = makeGitRunner(repo, { env: diffEnv })
+      syncWorkingTree(repo, dir, source, git, (args) => diffGit([...safeDirectory, ...args]))
       report(`동기화 ${String(Date.now() - started)}ms`)
       return execute(dir, copyEnv)
     } finally {

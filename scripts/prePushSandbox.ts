@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 // 느린 9p 마운트에서는 push 대상 커밋만 임시 클론에서 검사한다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 
-import { makeGitRunner } from './lib/git.ts'
 import {
   commandStatus,
   isSlowMount,
   linkNodeModules,
   lockSandbox,
-  safeDirectoryArgs,
-  sandboxEnv,
+  prepareSandbox,
   sandboxPath,
+  sandboxReporter,
 } from './lib/sandbox.ts'
 
 export function parsePushRefs(text: string): string[] {
@@ -58,9 +57,7 @@ export function main({
   isSlow = isSlowMount,
   log = (line) => process.stderr.write(`${line}\n`),
 }: Options): number {
-  const report = (message: string) => {
-    for (const line of message.split(/\r?\n/u)) log(`[wiki] pre-push: ${line}`)
-  }
+  const report = sandboxReporter('[wiki] pre-push: ', log)
   try {
     const commits = parsePushRefs(stdin ?? readFileSync(0, 'utf8'))
     if (commits.length === 0) return 0
@@ -71,20 +68,7 @@ export function main({
     const release = lockSandbox(dir)
     try {
       report(`임시 클론 ${dir}`)
-      const sourceGit = makeGitRunner(repo, { env })
-      const safeDirectory = safeDirectoryArgs(repo, sourceGit)
-      const copyEnv = sandboxEnv((args) => sourceGit([...safeDirectory, ...args]), env)
-      if (!existsSync(dir)) {
-        makeGitRunner(repo, { env: copyEnv })([
-          ...safeDirectory,
-          'clone',
-          '--quiet',
-          '--no-checkout',
-          repo,
-          dir,
-        ])
-      }
-      const git = makeGitRunner(dir, { env: copyEnv })
+      const { git, safeDirectory, env: copyEnv } = prepareSandbox(repo, dir, env)
       for (const sha of commits) {
         report(`검사 커밋 ${sha}`)
         git([...safeDirectory, 'fetch', '--quiet', repo, sha])

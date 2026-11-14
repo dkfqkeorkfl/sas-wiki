@@ -14,13 +14,16 @@
 //     상태까지 그대로 나타나고, gitignore 대상은 옮기지 않는다. `node_modules` 는 원본의 것을 가리키는
 //     심볼릭 링크다. 같은 원본은 같은 사본을 재사용하되(`.git` 유지) 지난 실행의 잔여물은 지운다.
 //   · 로그 줄은 모두 `[wiki] test: ` 로 시작한다(사본 위치 등).
+//   · 이미 있는 사본 위치가 원본을 가리키는 링크이거나 원본과 git 디렉터리·공통 git 디렉터리(linked
+//     worktree)를 공유하면, 원본과 그 경로를 건드리지 않고 실패한다.
 //   · `env` 는 필수다. 원본 Git 은 그 환경으로 읽되, 원본을 가리키는 GIT_DIR 같은 저장소 지정 변수는
 //     사본 작업과 자식 명령에 넘기지 않는다.
 //   · 같은 사본은 한 번에 한 실행만 쓴다. 살아 있는 실행의 잠금이면 즉시 실패하고, 죽은 실행의 잠금은
 //     회수한다. 명령이 실패하거나 예외가 나도 잠금을 푼다.
 //   · 명령 이름이 의존성 패키지면 그 package.json bin 을 Node(process.execPath)로 직접 실행한다
 //     (Windows 의 .cmd 셸 래퍼에 기대지 않는다). 선언했는데 없거나 bin 이 없으면 실패한다.
-//   · 사본에 옮기는 패치는 사용자의 diff 설정(접두어·외부 diff·textconv)과 무관하다.
+//   · 사본에 옮기는 패치는 사용자의 diff·apply 설정(접두어·외부 diff·textconv·서브모듈 형식·문맥 줄 수·
+//     GIT_DIFF_OPTS·apply.whitespace)과 무관하다. 입력 env 객체는 바꾸지 않는다.
 //   · 실행 실패(없는 명령)·신호 종료는 0 이 아닌 값과 이유를 알린다. 정상 종료 코드는 그대로다.
 import { spawnSync } from 'node:child_process'
 import {
@@ -29,8 +32,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
+  readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -96,14 +102,18 @@ const recordingCommand = (trace: string, code: number, ...args: string[]) => [
 ]
 const traceOf = (trace: string) => readFileSync(trace, 'utf8').trim().split('\n')
 
-function runWrapper(source: Source, argv: string[], slowMount?: boolean) {
+type WrapperOptions = Partial<
+  Pick<Parameters<typeof main>[0], 'env' | 'isSlow' | 'run' | 'slowMount'>
+>
+
+function runWrapper(source: Source, argv: string[], options: WrapperOptions = {}) {
   const logs: string[] = []
   const exitCode = main({
     env: { ...process.env },
     repo: source.repo,
     argv,
     tmpRoot: source.tmpRoot,
-    ...(slowMount !== undefined && { slowMount }),
+    ...options,
     log: (line: string) => {
       logs.push(line)
     },
@@ -134,22 +144,18 @@ describe('느린 마운트가 아닐 때 — 제자리 실행', () => {
     const source = makeSource()
     try {
       const calls: { command: string; args: readonly string[]; cwd: string }[] = []
-      const logs: string[] = []
 
-      const exitCode = main({
-        env: { ...process.env },
-        repo: source.repo,
-        argv: ['vitest', 'run', '--config', 'vitest.harness.config.ts'],
-        tmpRoot: source.tmpRoot,
-        slowMount: false,
-        log: (line: string) => {
-          logs.push(line)
+      const { exitCode, logs } = runWrapper(
+        source,
+        ['vitest', 'run', '--config', 'vitest.harness.config.ts'],
+        {
+          slowMount: false,
+          run: (command: string, args: readonly string[], cwd: string) => {
+            calls.push({ command, args, cwd })
+            return 9
+          },
         },
-        run: (command: string, args: readonly string[], cwd: string) => {
-          calls.push({ command, args, cwd })
-          return 9
-        },
-      })
+      )
 
       expect(exitCode).toBe(9)
       expect(calls).toEqual([
@@ -172,7 +178,7 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
     try {
       const argv = recordingCommand(source.trace, 3, 'a b', '--flag=x', '*')
 
-      const { exitCode, logs } = runWrapper(source, argv, true)
+      const { exitCode, logs } = runWrapper(source, argv, { slowMount: true })
 
       expect(exitCode).toBe(3)
       expect(traceOf(source.trace)).toEqual([
@@ -196,7 +202,7 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
       const head = git(source.repo, ['rev-parse', 'HEAD'])
       const dir = sandboxOf(source)
 
-      expect(runWrapper(source, ['true'], true).exitCode).toBe(0)
+      expect(runWrapper(source, ['true'], { slowMount: true }).exitCode).toBe(0)
 
       expect(git(dir, ['rev-parse', 'HEAD'])).toBe(head)
       expect(statusOf(dir)).toEqual(statusOf(source.repo))
@@ -223,7 +229,7 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
     try {
       const link = path.join(sandboxOf(source), 'node_modules')
 
-      expect(runWrapper(source, ['true'], true).exitCode).toBe(0)
+      expect(runWrapper(source, ['true'], { slowMount: true }).exitCode).toBe(0)
 
       expect(lstatSync(link).isSymbolicLink()).toBe(true)
       expect(realpathSync(link)).toBe(realpathSync(path.join(source.repo, 'node_modules')))
@@ -237,7 +243,7 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
     try {
       makeUncommittedChanges(source.repo)
       const dir = sandboxOf(source)
-      expect(runWrapper(source, ['true'], true).exitCode).toBe(0)
+      expect(runWrapper(source, ['true'], { slowMount: true }).exitCode).toBe(0)
       // 다시 클론하면 사라지는 표식과, 지난 실행이 남긴 잔여물.
       writeFileSync(path.join(dir, '.git', 'sandbox-probe'), 'kept if reused\n')
       writeFileSync(path.join(dir, 'leftover.txt'), 'leftover\n')
@@ -247,7 +253,7 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
       const head = commit(source.repo, 'chore: 변경 커밋')
       writeFileSync(path.join(source.repo, 'staged.txt'), 'second round\n')
 
-      expect(runWrapper(source, ['true'], true).exitCode).toBe(0)
+      expect(runWrapper(source, ['true'], { slowMount: true }).exitCode).toBe(0)
 
       expect(existsSync(path.join(dir, '.git', 'sandbox-probe'))).toBe(true)
       expect(git(dir, ['rev-parse', 'HEAD'])).toBe(head)
@@ -278,12 +284,8 @@ describe('원본 Git 환경 격리', () => {
       const before = statusOf(source.repo)
       const gitDir = path.join(source.repo, '.git')
       const envFile = path.join(source.tmpRoot, 'child-env')
-      const logs: string[] = []
 
-      const exitCode = main({
-        repo: source.repo,
-        argv: envRecordingCommand(envFile),
-        tmpRoot: source.tmpRoot,
+      const { exitCode, logs } = runWrapper(source, envRecordingCommand(envFile), {
         slowMount: true,
         env: {
           ...process.env,
@@ -291,9 +293,6 @@ describe('원본 Git 환경 격리', () => {
           GIT_WORK_TREE: source.repo,
           GIT_INDEX_FILE: path.join(gitDir, 'index'),
           WIKI_PASS_THROUGH: 'kept',
-        },
-        log: (line: string) => {
-          logs.push(line)
         },
       })
 
@@ -320,11 +319,9 @@ describe('사본 잠금', () => {
     // 이 테스트 프로세스가 살아 있는 소유자다.
     const release = lockSandbox(sandboxOf(source))
     try {
-      const { exitCode, logs } = runWrapper(
-        source,
-        recordingCommand(source.trace, 0, 'unused'),
-        true,
-      )
+      const { exitCode, logs } = runWrapper(source, recordingCommand(source.trace, 0, 'unused'), {
+        slowMount: true,
+      })
 
       expect(exitCode).not.toBe(0)
       expect(existsSync(source.trace)).toBe(false)
@@ -345,7 +342,9 @@ describe('사본 잠금', () => {
       const lock = `${sandboxOf(source)}.lock`
       writeFileSync(lock, `${String(deadPid)}\n`)
 
-      const { exitCode, logs } = runWrapper(source, recordingCommand(source.trace, 0), true)
+      const { exitCode, logs } = runWrapper(source, recordingCommand(source.trace, 0), {
+        slowMount: true,
+      })
 
       expect(exitCode, logs.join('\n')).toBe(0)
       expect(traceOf(source.trace)).toEqual([realpathSync(sandboxOf(source))])
@@ -370,15 +369,8 @@ describe('사본 잠금', () => {
     (_label, run) => {
       const source = makeSource()
       try {
-        const exitCode = main({
-          env: { ...process.env },
-          repo: source.repo,
-          argv: ['vitest', 'run'],
-          tmpRoot: source.tmpRoot,
+        const { exitCode } = runWrapper(source, ['vitest', 'run'], {
           slowMount: true,
-          log: () => {
-            // 이 케이스는 잠금 해제만 본다.
-          },
           run,
         })
 
@@ -434,7 +426,9 @@ describe('의존성 패키지 bin 해석', () => {
         installFakePackage(source.repo, name, bin, entry)
         const record = path.join(source.tmpRoot, 'bin-record')
 
-        const { exitCode, logs } = runWrapper(source, [name, record, 'a b', '*', '--flag=x'], false)
+        const { exitCode, logs } = runWrapper(source, [name, record, 'a b', '*', '--flag=x'], {
+          slowMount: false,
+        })
 
         expect(exitCode, logs.join('\n')).toBe(4)
         expect(binRecord(record)).toEqual({
@@ -455,7 +449,9 @@ describe('의존성 패키지 bin 해석', () => {
       installFakePackage(source.repo, 'fake-string-bin', 'cli.cjs', 'cli.cjs')
       const record = path.join(source.tmpRoot, 'bin-record')
 
-      const { exitCode, logs } = runWrapper(source, ['fake-string-bin', record, 'a b'], true)
+      const { exitCode, logs } = runWrapper(source, ['fake-string-bin', record, 'a b'], {
+        slowMount: true,
+      })
 
       expect(exitCode, logs.join('\n')).toBe(4)
       expect(binRecord(record)).toEqual({
@@ -476,7 +472,7 @@ describe('의존성 패키지 bin 해석', () => {
         JSON.stringify({ devDependencies: { 'missing-tool': '1.0.0' } }),
       )
 
-      const { exitCode, logs } = runWrapper(source, ['missing-tool', 'run'], false)
+      const { exitCode, logs } = runWrapper(source, ['missing-tool', 'run'], { slowMount: false })
 
       expect(exitCode).not.toBe(0)
       for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
@@ -493,7 +489,7 @@ describe('의존성 패키지 bin 해석', () => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'no-bin-tool' }))
 
-      const { exitCode, logs } = runWrapper(source, ['no-bin-tool'], false)
+      const { exitCode, logs } = runWrapper(source, ['no-bin-tool'], { slowMount: false })
 
       expect(exitCode).not.toBe(0)
       expect(logs.some((line) => line.includes('no-bin-tool') && line.includes('bin'))).toBe(true)
@@ -530,7 +526,7 @@ describe('사용자 diff 설정과 무관한 패치', () => {
       writeFileSync(path.join(source.repo, 'unstaged.txt'), 'unstaged lower case\n')
       const dir = sandboxOf(source)
 
-      const { exitCode, logs } = runWrapper(source, ['true'], true)
+      const { exitCode, logs } = runWrapper(source, ['true'], { slowMount: true })
 
       expect(exitCode, logs.join('\n')).toBe(0)
       expect(statusOf(dir)).toEqual(statusOf(source.repo))
@@ -589,7 +585,7 @@ describe('서브모듈 gitlink 와 diff.submodule 설정', () => {
       git(source.repo, ['config', 'diff.submodule', 'log'])
       const dir = sandboxOf(source)
 
-      const { exitCode, logs } = runWrapper(source, ['true'], true)
+      const { exitCode, logs } = runWrapper(source, ['true'], { slowMount: true })
 
       expect(exitCode, logs.join('\n')).toBe(0)
       expect(git(dir, ['rev-parse', 'HEAD'])).toBe(git(source.repo, ['rev-parse', 'HEAD']))
@@ -610,25 +606,233 @@ describe('서브모듈 gitlink 와 diff.submodule 설정', () => {
   }, 60_000)
 })
 
+/** 원본의 HEAD·인덱스·미커밋·미추적·무시 파일·node_modules 상태. */
+function snapshotSource(repo: string) {
+  return {
+    head: git(repo, ['rev-parse', 'HEAD']),
+    index: git(repo, ['ls-files', '-s']),
+    status: git(repo, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored']),
+    files: Object.fromEntries(
+      [
+        'partial.txt',
+        'unstaged.txt',
+        'nested/untracked.txt',
+        'ignored.log',
+        'node_modules/marker',
+      ].map((file) => [file, readFileSync(path.join(repo, file), 'utf8')]),
+    ),
+  }
+}
+
+describe('재사용 전 임시 경로 확인', () => {
+  it('사본 위치가 원본을 가리키는 심볼릭 링크면 원본과 링크를 건드리지 않고 실패한다', () => {
+    const fixture = makeSource()
+    try {
+      makeUncommittedChanges(fixture.repo)
+      const dir = sandboxOf(fixture)
+      symlinkSync(fixture.repo, dir, 'dir')
+      const before = snapshotSource(fixture.repo)
+
+      const { exitCode, logs } = runWrapper(fixture, recordingCommand(fixture.trace, 0), {
+        slowMount: true,
+      })
+
+      expect(exitCode).not.toBe(0)
+      expect(existsSync(fixture.trace)).toBe(false)
+      expect(logs.length).toBeGreaterThan(0)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(snapshotSource(fixture.repo)).toEqual(before)
+      expect(lstatSync(dir).isSymbolicLink()).toBe(true)
+      expect(readlinkSync(dir)).toBe(fixture.repo)
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot)
+    }
+  }, 60_000)
+
+  it('사본 위치가 원본 .git 을 가리키는 gitfile 로 git 디렉터리를 공유하면 원본과 그 경로를 건드리지 않고 실패한다', () => {
+    const fixture = makeSource()
+    try {
+      makeUncommittedChanges(fixture.repo)
+      const dir = sandboxOf(fixture)
+      mkdirSync(dir)
+      const gitfile = `gitdir: ${path.join(fixture.repo, '.git')}\n`
+      writeFileSync(path.join(dir, '.git'), gitfile)
+      writeFileSync(path.join(dir, 'keep.txt'), 'keep\n')
+      const before = snapshotSource(fixture.repo)
+
+      const { exitCode, logs } = runWrapper(fixture, recordingCommand(fixture.trace, 0), {
+        slowMount: true,
+      })
+
+      expect(exitCode).not.toBe(0)
+      expect(existsSync(fixture.trace)).toBe(false)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(logs.some((line) => line.includes('Git 디렉터리를 공유'))).toBe(true)
+      expect(snapshotSource(fixture.repo)).toEqual(before)
+      expect(readdirSync(dir).toSorted()).toEqual(['.git', 'keep.txt'])
+      expect(readFileSync(path.join(dir, '.git'), 'utf8')).toBe(gitfile)
+      expect(readFileSync(path.join(dir, 'keep.txt'), 'utf8')).toBe('keep\n')
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot)
+    }
+  }, 60_000)
+
+  it('사본 위치가 원본의 linked worktree 면 원본·그 브랜치·worktree 를 건드리지 않고 실패한다', () => {
+    const fixture = makeSource()
+    try {
+      makeUncommittedChanges(fixture.repo)
+      const dir = sandboxOf(fixture)
+      git(fixture.repo, ['worktree', 'add', '-q', '-b', 'sandbox-branch', dir])
+      writeFileSync(path.join(dir, 'staged.txt'), 'worktree branch commit\n')
+      const branchSha = commit(dir, 'chore: worktree 브랜치')
+      writeFileSync(path.join(dir, 'unstaged.txt'), 'worktree edit\n')
+      const before = snapshotSource(fixture.repo)
+      const worktreeStatus = statusOf(dir)
+
+      const { exitCode, logs } = runWrapper(fixture, recordingCommand(fixture.trace, 0), {
+        slowMount: true,
+      })
+
+      expect(exitCode).not.toBe(0)
+      expect(existsSync(fixture.trace)).toBe(false)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(logs.some((line) => line.includes('Git 공통 디렉터리를 공유'))).toBe(true)
+      expect(snapshotSource(fixture.repo)).toEqual(before)
+      expect(git(fixture.repo, ['rev-parse', 'refs/heads/sandbox-branch'])).toBe(branchSha)
+      expect(git(dir, ['rev-parse', 'HEAD'])).toBe(branchSha)
+      expect(statusOf(dir)).toEqual(worktreeStatus)
+      expect(worktree(dir, 'unstaged.txt')).toBe('worktree edit\n')
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot)
+    }
+  }, 60_000)
+})
+
+/** 인덱스에 든 blob id(내용 바이트가 같으면 같다). */
+const indexBlob = (dir: string, file: string) => git(dir, ['ls-files', '-s', file])
+
+describe('사용자 apply·diff 설정과 무관한 패치', () => {
+  it.each([
+    // error 는 적용을 거부해 원래 내용이 남고, fix 는 줄 끝 공백을 떼고 적용해 역시 원래 내용이 된다.
+    ['error', { applied: false, content: 'one\ntwo\nthree\n' }],
+    ['fix', { applied: true, content: 'one\ntwo\nthree\n' }],
+  ])(
+    '사본 git 이 읽는 전역 설정에 apply.whitespace=%s 가 있어도 줄 끝 공백 변경이 바이트 그대로 옮겨진다',
+    (mode, control) => {
+      const fixture = makeSource()
+      try {
+        writeFileSync(path.join(fixture.repo, 'ws.txt'), 'one\ntwo\nthree\n')
+        commit(fixture.repo, 'chore: 공백 파일')
+        writeFileSync(path.join(fixture.repo, 'ws.txt'), 'one\ntwo   \nthree\n')
+        git(fixture.repo, ['add', 'ws.txt'])
+        writeFileSync(path.join(fixture.repo, 'ws.txt'), 'one\ntwo   \nthree\t\n')
+        // 원본 로컬 config 가 아니라 전역 설정 파일로 넣어야 사본에서 도는 git apply 도 이 설정을 읽는다.
+        const globalConfig = path.join(fixture.tmpRoot, 'global.gitconfig')
+        writeFileSync(globalConfig, `[apply]\n\twhitespace = ${mode}\n`)
+        const env = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig }
+        const dir = sandboxOf(fixture)
+
+        const { exitCode, logs } = runWrapper(fixture, ['true'], { slowMount: true, env })
+
+        expect(exitCode, logs.join('\n')).toBe(0)
+        expect(indexBlob(dir, 'ws.txt')).toBe(indexBlob(fixture.repo, 'ws.txt'))
+        expect(readFileSync(path.join(dir, 'ws.txt'))).toEqual(
+          readFileSync(path.join(fixture.repo, 'ws.txt')),
+        )
+        expect(statusOf(dir)).toEqual(statusOf(fixture.repo))
+
+        // 대조: 같은 스테이징 패치를 같은 설정으로 옵션 없이 적용하면 실패(error)하거나 공백이 고쳐져
+        // 바이트가 달라진다(fix). 위의 같음이 설정이 꺼져 있어서가 아님을 보인다.
+        // 대조 패치도 문맥을 고정한다. 호출자의 GIT_DIFF_OPTS 가 명령행보다 우선해 문맥 없는 패치를
+        // 만들면 공백 설정과 무관하게 적용이 실패한다.
+        const diffEnv = Object.fromEntries(
+          Object.entries(process.env).filter(([key]) => key !== 'GIT_DIFF_OPTS'),
+        )
+        const patch = spawnSync('git', ['diff', '--cached', '--binary', '--unified=3', 'ws.txt'], {
+          cwd: fixture.repo,
+          encoding: 'utf8',
+          env: diffEnv,
+        }).stdout
+        const controlDir = path.join(fixture.tmpRoot, 'control')
+        git(fixture.tmpRoot, ['clone', '-q', fixture.repo, controlDir])
+        const plain = spawnSync('git', ['apply', '--index'], {
+          cwd: controlDir,
+          encoding: 'utf8',
+          input: patch,
+          env,
+        })
+        const applied = {
+          applied: plain.status === 0,
+          content: readFileSync(path.join(controlDir, 'ws.txt'), 'utf8'),
+        }
+        expect(applied, plain.stderr).toEqual(control)
+        expect(applied.content).not.toBe('one\ntwo   \nthree\n')
+      } finally {
+        cleanup(fixture.repo, fixture.tmpRoot)
+      }
+    },
+    60_000,
+  )
+
+  it('env 의 GIT_DIFF_OPTS=--unified=0 과 원본의 diff.context=0 에도 중간 줄 변경이 옮겨지고 입력 env 는 그대로다', () => {
+    const fixture = makeSource()
+    try {
+      const lines = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7']
+      writeFileSync(path.join(fixture.repo, 'mid.txt'), `${lines.join('\n')}\n`)
+      commit(fixture.repo, 'chore: 중간 줄 파일')
+      git(fixture.repo, ['config', 'diff.context', '0'])
+      writeFileSync(
+        path.join(fixture.repo, 'mid.txt'),
+        `${lines.map((line) => (line === 'l3' ? 'staged l3' : line)).join('\n')}\n`,
+      )
+      git(fixture.repo, ['add', 'mid.txt'])
+      writeFileSync(
+        path.join(fixture.repo, 'mid.txt'),
+        `${lines
+          .map((line) => {
+            if (line === 'l3') return 'staged l3'
+            return line === 'l5' ? 'unstaged l5' : line
+          })
+          .join('\n')}\n`,
+      )
+      const env = { ...process.env, GIT_DIFF_OPTS: '--unified=0' }
+      const envBefore = { ...env }
+      const logs: string[] = []
+      const dir = sandboxOf(fixture)
+
+      const exitCode = main({
+        env,
+        repo: fixture.repo,
+        argv: ['true'],
+        tmpRoot: fixture.tmpRoot,
+        slowMount: true,
+        log: (line: string) => {
+          logs.push(line)
+        },
+      })
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(indexBlob(dir, 'mid.txt')).toBe(indexBlob(fixture.repo, 'mid.txt'))
+      expect(worktree(dir, 'mid.txt')).toBe(worktree(fixture.repo, 'mid.txt'))
+      expect(statusOf(dir)).toEqual(statusOf(fixture.repo))
+      expect(env).toEqual(envBefore)
+    } finally {
+      cleanup(fixture.repo, fixture.tmpRoot)
+    }
+  }, 60_000)
+})
+
 describe('재진입 방지', () => {
   it('임시 위치도 느린 마운트로 판정되면 사본을 만들지 않고 명령도 돌리지 않으며 실패를 알린다', () => {
     const source = makeSource()
     try {
       const asked: string[] = []
-      const logs: string[] = []
 
       // 원본과 임시 위치가 모두 느리다고 판정한다 — 원본 판정으로 사본 경로에 들어간 뒤 막혀야 한다.
-      const exitCode = main({
-        env: { ...process.env },
-        repo: source.repo,
-        argv: recordingCommand(source.trace, 0, 'unused'),
-        tmpRoot: source.tmpRoot,
+      const { exitCode, logs } = runWrapper(source, recordingCommand(source.trace, 0, 'unused'), {
         isSlow: (dir: string) => {
           asked.push(dir)
           return true
-        },
-        log: (line: string) => {
-          logs.push(line)
         },
       })
 
@@ -649,7 +853,9 @@ describe('자식 프로세스 오류', () => {
   it('없는 명령은 실패하고 명령 이름과 원인을 알린다', () => {
     const source = makeSource()
     try {
-      const { exitCode, logs } = runWrapper(source, ['wiki-no-such-command', 'arg'], false)
+      const { exitCode, logs } = runWrapper(source, ['wiki-no-such-command', 'arg'], {
+        slowMount: false,
+      })
 
       expect(exitCode).not.toBe(0)
       for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
@@ -666,7 +872,9 @@ describe('자식 프로세스 오류', () => {
     (slow) => {
       const source = makeSource()
       try {
-        const { exitCode, logs } = runWrapper(source, ['sh', '-c', 'kill -TERM $$'], slow)
+        const { exitCode, logs } = runWrapper(source, ['sh', '-c', 'kill -TERM $$'], {
+          slowMount: slow,
+        })
 
         expect(exitCode).not.toBe(0)
         expect(logs.some((line) => line.includes('SIGTERM'))).toBe(true)
@@ -680,7 +888,9 @@ describe('자식 프로세스 오류', () => {
   it.each([0, 1, 42])('정상 종료 코드 %s 는 그대로 돌려준다', (code) => {
     const source = makeSource()
     try {
-      expect(runWrapper(source, ['sh', '-c', `exit ${String(code)}`], false).exitCode).toBe(code)
+      expect(
+        runWrapper(source, ['sh', '-c', `exit ${String(code)}`], { slowMount: false }).exitCode,
+      ).toBe(code)
     } finally {
       cleanup(source.repo, source.tmpRoot)
     }

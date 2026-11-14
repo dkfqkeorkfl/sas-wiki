@@ -3,6 +3,7 @@ import {
   lstatSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
   statfsSync,
@@ -12,7 +13,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
-import { isGitFailure } from './git.ts'
+import { isGitFailure, makeGitRunner } from './git.ts'
 
 import type { RunGitText } from './git.ts'
 import type { SpawnSyncReturns } from 'node:child_process'
@@ -69,6 +70,74 @@ export function safeDirectoryArgs(repo: string, runGit: RunGitText): string[] {
     gitDirectory = fallback
   }
   return [...repository, '-c', `safe.directory=${gitDirectory}`]
+}
+
+/** 기존 임시 경로를 재사용하기 전에 원본과 분리된 저장소인지 읽기 전용으로 확인한다. */
+export function validateSandbox(
+  repo: string,
+  dir: string,
+  source: RunGitText,
+  git: RunGitText,
+): void {
+  if (!lstatSync(dir).isDirectory()) {
+    throw new Error(`임시 경로 ${dir} 는 심볼릭 링크가 아닌 디렉터리여야 합니다.`)
+  }
+  const original = realpathSync(repo)
+  const copy = realpathSync(dir)
+  const relative = path.relative(original, copy)
+  if (
+    relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  ) {
+    throw new Error(`임시 경로 ${dir} 가 원본과 같거나 원본 안에 있습니다.`)
+  }
+  const topLevel = realpathSync(git(['rev-parse', '--show-toplevel']).trim())
+  if (topLevel !== copy) {
+    throw new Error(`임시 경로 ${dir} 가 저장소 최상위 경로와 다릅니다.`)
+  }
+  const originalGit = realpathSync(source(['rev-parse', '--absolute-git-dir']).trim())
+  const copyGit = realpathSync(git(['rev-parse', '--absolute-git-dir']).trim())
+  if (copyGit === originalGit) {
+    throw new Error(`임시 경로 ${dir} 가 원본의 Git 디렉터리를 공유합니다.`)
+  }
+  // linked worktree 는 브랜치 참조를 공유하므로 독립 사본으로 쓸 수 없다.
+  // https://git-scm.com/docs/git-worktree
+  const originalCommon = realpathSync(
+    path.resolve(original, source(['rev-parse', '--git-common-dir']).trim()),
+  )
+  const copyCommon = realpathSync(path.resolve(copy, git(['rev-parse', '--git-common-dir']).trim()))
+  if (copyCommon === originalCommon) {
+    throw new Error(`임시 경로 ${dir} 가 원본의 Git 공통 디렉터리를 공유합니다.`)
+  }
+}
+
+/** 잠금을 잡은 뒤 호출한다. 원본은 주입 환경으로 읽고 사본은 저장소 지정 변수를 뺀 환경으로 다룬다. */
+export function prepareSandbox(repo: string, dir: string, env: NodeJS.ProcessEnv) {
+  const sourceGit = makeGitRunner(repo, { env })
+  const safeDirectory = safeDirectoryArgs(repo, sourceGit)
+  const source: RunGitText = (args) => sourceGit([...safeDirectory, ...args])
+  const copyEnv = sandboxEnv(source, env)
+  const git = makeGitRunner(dir, { env: copyEnv })
+  if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) {
+    makeGitRunner(repo, { env: copyEnv })([
+      ...safeDirectory,
+      'clone',
+      '--quiet',
+      '--no-checkout',
+      repo,
+      dir,
+    ])
+  } else {
+    validateSandbox(repo, dir, source, git)
+  }
+  return { source, git, safeDirectory, env: copyEnv }
+}
+
+/** 여러 줄의 오류도 각 줄에 같은 접두사를 붙인다. */
+export function sandboxReporter(prefix: string, log: (line: string) => void) {
+  return (message: string) => {
+    for (const line of message.split(/\r?\n/u)) log(`${prefix}${line}`)
+  }
 }
 
 function uniqueLockPath(lock: string): string {

@@ -41,6 +41,12 @@ function collected(name: string) {
   return parseCollectedFiles(result.stdout, repoRoot)
 }
 
+function configuredArgs(name: string): string[] {
+  const args = commandArgs(name)
+  if (!args.includes('--config')) args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
+  return args
+}
+
 const references = (source: string) =>
   source
     .matchAll(/\b(?:pnpm(?:\s+run)?|npm\s+run|yarn(?:\s+run)?)\s+([\w:-]+)/gu)
@@ -121,9 +127,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
         write(file, "import { it } from 'vitest'; it('fixture', () => {})\n")
       }
       const collect = (name: string) => {
-        const args = commandArgs(name)
-        if (!args.includes('--config'))
-          args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
+        const args = configuredArgs(name)
         const result = runVitest(['list', ...args, '--root', root, '--filesOnly', '--json'], root)
         expect(result.status, result.output).toBe(0)
         return parseCollectedFiles(result.stdout, root)
@@ -136,8 +140,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
 
   it.each(['test', 'test:coverage', 'test:harness'])('%s는 빈 수집을 실패로 전달한다', (name) => {
     withProbe(({ root }) => {
-      const args = commandArgs(name)
-      if (!args.includes('--config')) args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
+      const args = configuredArgs(name)
       const result = runVitest(['run', ...args, '--root', root], root)
       expect(result.status, result.output).not.toBe(0)
       expect(result.output).toContain('No test files found')
