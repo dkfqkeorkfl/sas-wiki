@@ -138,7 +138,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6)', () => {
       //   케이스가 red 로 잡는다.
       // ★ 이 파일의 헤더(§ :7)는 "여기서는 CLI 프로세스만 관측한다" 고 선언한다 — 아래 IW2·SU8 은
       //   이미 CLI spawn(`runGeneratorOnce`)으로 관측하는데 이 케이스만 in-process(`prebuildArtifacts`
-      //   경유 `buildStatus`)로 남아 있었다. CLI 배선이 깨져도(예: `summary.mjs` 가 `--out` 을
+      //   경유 `buildStatus`)로 남아 있었다. CLI 배선이 깨져도(예: `scripts/summary.ts` 가 `--out` 을
       //   무시하게 되어도) in-process 경로만 보면 못 잡는다 — 관측 층을 헤더 주장과 맞춘다.
       //   (공유 `beforeAll`/`independence`/`buildStatus` 는 그대로 둔다 — SU8 이 "in-process 조회
       //   경로는 malformed 억제에도 관용적이다" 를 바로 그 in-process 층으로 검증해야 하고, 아래
@@ -187,7 +187,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6)', () => {
 // **SU7 — feeds 아티팩트는 억제를 반영한다.**
 //
 // 옛 축(SU7): _"두 실행의 feeds 아티팩트가 **바이트 동일**"_ — FA11(억제 **전** 전량)의 논리적
-//   귀결이었다. **D20 이 그 전제를 뒤집는다**: `feeds.mjs --ignore <경로>` 가 억제의 유일한 배선이 되고
+//   귀결이었다. **D20 이 그 전제를 뒤집는다**: `scripts/feeds.ts --ignore <경로>` 가 억제의 유일한 배선이 되고
 //   빌드가 그것을 붙이므로, 억제 유/무 두 실행의 아티팩트는 **달라야 한다**.
 //
 // ★ 이 파일의 **원래 주제는 산다** — 「억제는 summary 산출물에 영향을 주지 않는다」(SU6)는 그대로이고,

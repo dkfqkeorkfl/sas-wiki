@@ -22,7 +22,15 @@ export interface ProbeContext {
 
 export const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const require = createRequire(import.meta.url)
-const vitest = path.join(path.dirname(require.resolve('vitest/package.json')), 'vitest.mjs')
+const vitestPackage = require.resolve('vitest/package.json')
+const vitestManifest: unknown = JSON.parse(readFileSync(vitestPackage, 'utf8'))
+// package.json 의 bin 은 문자열(실행 파일 하나)이거나 이름별 객체다.
+const vitestBinField = isPlainObject(vitestManifest) ? vitestManifest.bin : undefined
+const vitestBin = isPlainObject(vitestBinField) ? vitestBinField.vitest : vitestBinField
+if (typeof vitestBin !== 'string' || vitestBin === '') {
+  throw new TypeError('vitest: package.json 의 bin.vitest 진입점이 없습니다.')
+}
+const vitest = path.resolve(path.dirname(vitestPackage), vitestBin)
 
 /** 테스트 위반과 실행 오류·시간 초과를 구분한다. 모든 자식 실행은 유한하다. */
 export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult {
@@ -85,7 +93,7 @@ export function withProbe<T>(callback: (context: ProbeContext) => T): T {
     symlinkSync(path.join(repoRoot, 'node_modules'), path.join(root, 'node_modules'), 'dir')
     write('package.json', probeManifest())
     write(
-      'vitest.config.mjs',
+      'vitest.config.ts',
       `export default { test: {
         include: ['harness/**/*.test.ts'], passWithNoTests: false,
         env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }

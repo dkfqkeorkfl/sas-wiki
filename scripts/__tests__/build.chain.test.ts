@@ -2,8 +2,8 @@
 //
 // v3 P1 · Task 1·7 — 배관 (리네임 결속 · `build`/`build-dev` 체인) — tdd §3.1(RN1~RN4) · §3.11(BD1~BD5)
 //
-// `build.p{3,4,5,6}-plumbing.test.mjs` 관례 계승 — 이 phase 가 만드는 **배선**(모듈 이름 · 스크립트
-//   체인)을 한 자리에 모은다. 기능 단언은 각 소유 스펙이 지고, 여기서는 "배선이 실재하는가" 만 문다.
+// 빌드 배관 검증 관례를 계승해 **배선**(모듈 이름 · 스크립트 체인)을 한 자리에 모은다.
+//   기능 단언은 각 소유 스펙이 지고, 여기서는 "배선이 실재하는가" 만 문다.
 //
 // 규범 A: 스크립트 이름·순서·경로 조각은 **리터럴**이다.
 // 규범 B: 부재 단언(옛 경로 0건) 앞에 **살아 있는 참조**를 앵커로 둔다.
@@ -32,7 +32,7 @@ interface ErrnoError {
 
 /** 체인 스텝 순서 — **계약이다**(D3). summary 뒤에 feeds를 생성한다. */
 const CHAIN_ORDER = ['summary', 'feeds']
-/** 리네임 이후에도 남아야 하는 기존 엔트리 — 소비자가 `<wikiRoot>/scripts/<name>.mjs` 를 spawn 한다. */
+/** 기존 `package.json` 스크립트 키 — CLI 엔트리와 테스트 명령을 유지한다. */
 const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
 
 /**
@@ -40,7 +40,7 @@ const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
  *
  * RN2 는 옛 경로를 실제로 import 해 봐야 하고 RN3 은 그 경로가 리포에서 0건임을 훑는다. 리터럴로
  * 적으면 RN3 의 `scripts/**` 스코프가 **이 파일 자신**을 물어 영원히 red 가 되고, 그 red 의 "수리" 가
- * 자기 제외다(규범 H · `dead-values.guard.test.mjs` 의 TOKEN_PARTS 와 같은 이유).
+ * 자기 제외다(규범 H · `scripts/__tests__/deadValues.guard.test.ts` 의 TOKEN_PARTS 와 같은 이유).
  */
 const OLD_MODULE = ['valid', 'ate'].join('')
 
@@ -62,12 +62,12 @@ function isErrnoError(error: unknown): error is ErrnoError {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// RN — `lib/validate.mjs` → `lib/schema-validator.mjs` (Task 1 · C1 착륙분의 회귀 못)
+// RN — 스키마 검증 모듈의 이름과 export 계약을 고정한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('리네임 결속 (RN1~RN4 · pin)', () => {
   it('RN1: 새 이름이 resolve 하고 두 export 가 함수다', async () => {
-    // 앵커: 같은 방식으로 `payloads.mjs` 도 resolve 한다 — 동적 import 자체가 죽은 상태를 배제한다.
+    // 앵커: 같은 방식으로 `scripts/lib/payloads.ts` 도 resolve 한다 — 동적 import 자체가 죽은 상태를 배제한다.
     const anchor = await import('../lib/payloads.ts')
     expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
@@ -129,7 +129,7 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
 
       expect(raw, `${name} 이 '||' 로 실패를 삼킨다`).not.toContain('||')
       const steps = raw.split('&&').map((step) => step.trim())
-      const ordered = steps.map((step) => /scripts\/([\w.-]+)\.(?:mjs|ts)/u.exec(step)?.[1])
+      const ordered = steps.map((step) => /scripts\/([\w.-]+)\.ts/u.exec(step)?.[1])
 
       expect(ordered, `${name} 에 인식할 수 없는 셸 스텝이 있다`).toEqual(CHAIN_ORDER)
       expect(raw, `${name} 은 && 로 잇는다`).toContain('&&')

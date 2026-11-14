@@ -4,8 +4,8 @@
 //
 // 배경(자기완결): 오늘 두 개의 **별개** 파서가 커밋 body(`%b` — 저자가 자유롭게 쓰는 텍스트)를
 //   마지막 필드로 두고 제어문자로 레코드를 가른다.
-//     · `git.mjs collectGitLog`           — 필드 `\x1f`(US) · 레코드 `\x1e`(RS)
-//     · `git-walk.mjs parseCommitRecords` — 필드 `\t`(TAB)  · 레코드 `\x1e`(RS)
+//     · `scripts/lib/git.ts collectGitLog`           — 필드 `\x1f`(US) · 레코드 `\x1e`(RS)
+//     · `scripts/lib/gitWalk.ts parseCommitRecords` — 필드 `\t`(TAB)  · 레코드 `\x1e`(RS)
 //   body 에 같은 바이트를 심으면 레코드 경계가 밀려 `hash` 자리에 **저자가 고른 문자열**이 들어간다.
 //   그 값은 이후 `git show <hash>` 의 위치 인자로 흘러가고, `sourceCommit`·피드 item 의 제목/본문·
 //   위반 메시지로도 퍼진다. 즉 프레이밍은 표현 문제가 아니라 **신뢰 경계**다.

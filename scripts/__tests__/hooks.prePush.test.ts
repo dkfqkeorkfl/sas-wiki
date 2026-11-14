@@ -11,14 +11,26 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { isPlainObject } from '../lib/schemaValidator.ts'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
+const require = createRequire(import.meta.url)
+const vitestPackage = require.resolve('vitest/package.json')
+const vitestManifest: unknown = JSON.parse(readFileSync(vitestPackage, 'utf8'))
+// package.json 의 bin 은 문자열(실행 파일 하나)이거나 이름별 객체다.
+const vitestBinField = isPlainObject(vitestManifest) ? vitestManifest.bin : undefined
+const vitestBin = isPlainObject(vitestBinField) ? vitestBinField.vitest : vitestBinField
+if (typeof vitestBin !== 'string' || vitestBin === '') {
+  throw new TypeError('vitest: package.json 의 bin.vitest 진입점이 없습니다.')
+}
+const vitest = path.resolve(path.dirname(vitestPackage), vitestBin)
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 
 function installFixtureHook(vault: string, bin: string) {
@@ -43,7 +55,7 @@ function installFixtureHook(vault: string, bin: string) {
   copyFileSync(path.join(repo, 'package.json'), path.join(vault, 'package.json'))
   symlinkSync(path.join(repo, 'node_modules'), path.join(vault, 'node_modules'), 'dir')
   writeFileSync(path.join(vault, '.gitignore'), 'node_modules\nlogs\n')
-  const config = path.join(vault, 'fixture.config.mjs')
+  const config = path.join(vault, 'fixture.config.ts')
   writeFileSync(
     config,
     `export default { test: { include: ['harness/wiki-documents/__tests__/*.guard.test.ts'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
@@ -55,7 +67,7 @@ function installFixtureHook(vault: string, bin: string) {
   const trace = path.join(bin, 'trace')
   writeFileSync(
     pnpm,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\ncase "$*" in\n  'run typecheck' | 'run lint' | 'run format:check') exit 0 ;;\n  'run test') exec ${quote(process.execPath)} ${quote(path.join(repo, 'node_modules/vitest/vitest.mjs'))} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\ncase "$*" in\n  'run typecheck' | 'run lint' | 'run format:check') exit 0 ;;\n  'run test') exec ${quote(process.execPath)} ${quote(vitest)} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
   )
   chmodSync(pnpm, 0o755)
   const hooks = path.join(vault, 'fixture-hooks')

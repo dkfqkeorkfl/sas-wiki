@@ -142,7 +142,7 @@ describe('inspectVault — vault 커밋 컨벤션 강제', () => {
   //   TP2 의 커밋당 파일 수 제한은 **
   //   해제**한다 — 계약 반전이지 pin 위반이 아니다. 다만 보호가 순감소하면 안 되므로,
   //   "한 커밋이 문서 2개를 만들 때의 진짜 위험 = **id 중복**" 은 그대로 빌드를 죽인다:
-  //   `scripts/lib/__tests__/invariants.feed-only.test.mjs` 의 FO3 이 그 자리를 승계한다.
+  //   `harness/wiki-documents/__tests__/documentInvariants.commits.test.ts` 의 FO3 이 그 자리를 승계한다.
   //   TP1(A+D 동시 발생)은 **여전히 무수정 pin** 이다(바로 위 스펙 · 아래 :135 스펙).
   it('옛 접두어 커밋이 문서 2개를 추가해도 build fail 하지 않는다(1파일 규칙 소멸)', () => {
     const { vault } = makeVault()

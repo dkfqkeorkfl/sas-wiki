@@ -2,7 +2,7 @@
 //
 // DAMP 경계: 이 파일은 **정상 시딩 원자만** 제공한다(`expect` 없음). 결함(id 부재·사후 변조·중복)은
 //   각 스펙 본문에서 **딱 한 곳만** 주입한다 → 무엇이 틀렸는지가 스펙에 보인다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // 결정성: git t/test-lib.sh test_tick 관례(고정 시각·identity). ~/.gitconfig 누출은 vitest.config.ts 의
 //   GIT_CONFIG_GLOBAL=/dev/null 이 막지만, identity 는 여기서 명시 주입한다(CI 무-identity 환경 재현).
@@ -105,13 +105,13 @@ export function commit(cwd: string, message: string): string {
  * feeds 바운디드 워크 시딩용이다. 기존 `commit` 은 generic subject 만 지원하고
  * author-date 를 통제하지 못해(tick +60 자동) 워크순서=author-date 로 강제된다 — 그러면 "git
  * 워크순서 ≠ author-date → JS 재정렬 권위"(GW3) 를 시딩으로 재현할 수 없다. 이 원자는:
- *   · subject → `feed: <subject>` (feed.mjs FEED_SUBJECT_RE 매칭)
- *   · keywords/importance → 커밋 body 하단 trailer(`Keywords: …`·`Importance: …`, feed.mjs extractTrailers)
+ *   · subject → `feed: <subject>` (scripts/lib/feed.ts FEED_SUBJECT_RE 매칭)
+ *   · keywords/importance → 커밋 body 하단 trailer(`Keywords: …`·`Importance: …`, scripts/lib/feed.ts extractTrailers)
  *   · **date 를 GIT_AUTHOR_DATE/COMMITTER_DATE 로 그대로 주입**(피드 ts = author-date = `%aI`).
  *     date 미지정이면 결정적 `nextDate()` (commit 과 동일 tick 계열).
  *
  * 스테이징 전량을 커밋하므로, 호출 **전에** `writeDoc`/`git mv`/`git rm` 등으로 vault 문서를 건드려
- * 두면 그 문서를 가리키는 피드가 된다(feed.mjs 의 diff→docs 해석 계약). HEAD 해시를 돌려준다
+ * 두면 그 문서를 가리키는 피드가 된다(scripts/lib/feed.ts 의 diff→docs 해석 계약). HEAD 해시를 돌려준다
  * (feedId = `hash.slice(0, 12)`).
  *
  * @param cwd vault 루트
@@ -184,9 +184,9 @@ export function cleanup(...dirs: readonly (string | null | undefined | false)[])
  * `id` 를 주면 frontmatter 에 `id: "<id>"`(따옴표 스칼라)로 넣는다.
  * `id` 를 생략하면 id 줄이 없는 문서(id 등록 전 문서)가 된다. type/status/body 는 기본 유효.
  *
- * `wikiRoot` 는 **리터럴 기본값**이다 — `parse-vault.mjs` 의 `WIKI_PREFIX` 를 import 하지 않는다
+ * `wikiRoot` 는 **리터럴 기본값**이다 — `scripts/lib/parseVault.ts` 의 `WIKI_PREFIX` 를 import 하지 않는다
  * (자기참조 공허성 금지). 드리프트 감지는 트립와이어 스펙
- * `scripts/lib/__tests__/git.doc-predicates.test.mjs` 의 PR5 가 담당한다.
+ * `scripts/lib/__tests__/git.docPredicates.test.ts` 의 PR5 가 담당한다.
  *
  * **기본값은 현행 루트(`'wiki'`)** 다.
  * 루트 이관을 다루는 신규 스펙은 새 루트든 옛 루트든 `wikiRoot` 를 항상 명시한다.

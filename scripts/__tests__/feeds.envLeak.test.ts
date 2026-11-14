@@ -3,7 +3,7 @@
 // (전역) prod 누출 가드 + 레거시 토큰 가드 (LK1·LK2·LG1)
 //
 // **hidden — spec gaming 방지.** 독립된 검증을 위해 별도
-//   세션이 실행**한다(§3.0). 리포에 이미 `*.verify.test.mjs` = "가드의 가드" 관례가 있다
+//   세션이 실행**한다(§3.0). 리포에 이미 `*.verify.test.ts` = "가드의 가드" 관례가 있다
 //   (`feeds.verify` · `fail-closed.verify` · `immutability.verify`). 다른 케이스를 전부 통과시키면서도
 //   D9 오독으로 prod 를 열어버리는 구현을 여기서 잡는다.
 //
@@ -119,7 +119,7 @@ function withSafeDirectory<T>(run: () => T) {
  * 실 vault 를 **전량 훑는** 케이스 전용 타임아웃 — 「케이스별 `{ timeout: N }`」.
  * 전역 상향은 금지다(모든 케이스의 hang 감지가 둔해진다) — 대상은 §8-② 실측으로 확정했다.
  *
- * ★ 원인은 `cli-contract.test.mjs` 의 전량 재계산과 **같다**: skip 블록 없이 매 실행이
+ * ★ 원인은 `scripts/__tests__/cli.contract.test.ts` 의 전량 재계산과 **같다**: skip 블록 없이 매 실행이
  *   vault 를 전량 재계산한다. 다른 점은 층뿐이다 — 저쪽은 spawn, 이쪽은 `walkFeeds` **in-process
  *   2회**(dev·prod). 이 컨테이너(9p 마운트)의 전체 스위트 부하에서 케이스가 기본 `testTimeout: 30000`
  *   을 넘는다. 단독 실행은 훨씬 빠르므로 **문턱이 아니라 워크로드가 늘어난 것**이다.

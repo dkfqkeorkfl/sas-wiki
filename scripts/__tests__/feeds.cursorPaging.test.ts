@@ -261,7 +261,7 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
       // prettier-ignore
       // 🔴 `feeds` 가 vault 기준으로 억제를 **암묵 로드**하면 명시 인자 없이도 억제가 걸린다.
       //   D20 이후 억제 배선은 **호출부의 책임**이며(캐시 빌드·서버 라이브 폴백 둘 다 붙인다) 그래야
-      //   "두 번째 필터 경로" 가 생기지 않는다. ★ `lib/ignore.mjs` 자체는 무변경 pin 이다(단일 구현).
+      //   "두 번째 필터 경로" 가 생기지 않는다. ★ `scripts/lib/ignore.ts` 자체는 무변경 pin 이다(단일 구현).
       const seeded = seedFeedVault({ feedCount: 4, suppressLatest: 1 })
       tmps.push(seeded.vault)
       const suppressed = seeded.suppressed[0]
@@ -352,8 +352,8 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       // ★ 삭제된 문서를 가리키는 feed 를 페이지에서 제외하는 것은 생존 판정의 계약과 다르다. 이를
       //   페이지에서 **제외**된다"_ 로 적었으나 **그것은 `judgeFeedSurvival` 의 계약이 아니다** —
       //   `judgeFeedSurvival` 은 `deleted` 만 남은 ref 집합을 **생존**으로 판정하고 docs 만
-      //   비운다(_"피드는 살고 연결만 끊긴다"_ · `git-walk.test.mjs` GW6 · `serving.exclusion` SR4 ·
-      //   `feed-survival.test.mjs` 가 전부 그 극성을 pin 한다). 이 계약을
+      //   비운다(_"피드는 살고 연결만 끊긴다"_ · `scripts/lib/__tests__/gitWalk.test.ts` GW6 · `serving.exclusion` SR4 ·
+      //   `scripts/lib/__tests__/feedSurvival.test.ts` 가 전부 그 극성을 pin 한다). 이 계약을
       //   그대로 검사한다 — 관측 가능성은 오히려
       //   강해진다: 「살아남되 docs 가 비었다」는 `judgeFeedSurvival` 을 **부르지 않으면** 재현할 수
       //   없는 상태이고(안 부르면 `survival.docs` 자체가 없다), draft 축이 제외 방향을 계속 문다.
@@ -486,7 +486,7 @@ const ID_DRAFT = '0192c000-0000-7000-8000-0000000000cc'
 
 /**
  * 정상·삭제·draft 문서를 각각 가리키는 `feed:` 커밋 3건. **판정하지 않는다**(사실만 돌려준다).
- * draft 는 `wiki/dev/**` 경로로 만든다 — `lib/draft.mjs` 의 OR 결합 중 **폴더 축**이다.
+ * draft 는 `wiki/dev/**` 경로로 만든다 — `scripts/lib/draft.ts` 의 OR 결합 중 **폴더 축**이다.
  */
 function seedSurvivalVault() {
   const vault = initVault()

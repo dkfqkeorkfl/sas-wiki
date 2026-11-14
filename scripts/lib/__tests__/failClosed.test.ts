@@ -62,7 +62,7 @@ function draftDoc({ draftValue, id, title }: DraftDocInput) {
 // H4 isDraft — 불리언이 아닌 draft 값은 draft 로 본다(숨김이 안전한 방향)
 // ───────────────────────────────────────────────────────────────────────────────
 describe('H4 isDraft — 오탈자 draft 플래그는 공개가 아니다', () => {
-  // parse.mjs:parseScalar 는 리터럴 'true'/'false' 만 불리언으로 강제한다. `draft: yes` 는 문자열
+  // scripts/lib/parse.ts:parseScalar 는 리터럴 'true'/'false' 만 불리언으로 강제한다. `draft: yes` 는 문자열
   //   'yes' 로 남아 `=== true` 를 통과하지 못하고 **공개**가 됐다. 스키마(type: boolean)가 잡아야
   //   하지만 parseVault 는 문서 스키마 검증을 부르지 않는다(작성 규칙 검사는 하네스가 소유).
   it.each(['yes', 'y', 'on', '1', 'TRUE', 'True'])(
@@ -102,9 +102,9 @@ function seedDraftOnlyFeed() {
 }
 
 describe('H3 walkFeeds — dev 가 아닌 env 는 전부 draft 를 숨긴다', () => {
-  // git-walk.mjs 는 `loadHeadDocs(dir, env === 'prod')` 로 판정했다 — 'staging'·''·'production'
+  // scripts/lib/gitWalk.ts 는 `loadHeadDocs(dir, env === 'prod')` 로 판정했다 — 'staging'·''·'production'
   //   같은 값이면 excludeDrafts=false 가 되어 draft 참조 피드가 그대로 나갔다. summary/wiki 쪽
-  //   parse-vault.mjs 는 `env === 'dev'` 기준이라 **두 경로의 극성이 반대**였다.
+  //   scripts/lib/parseVault.ts 는 `env === 'dev'` 기준이라 **두 경로의 극성이 반대**였다.
   it.each(['prod', 'production', 'staging', 'PROD', '', 'Dev'])(
     'env=%s 는 draft 참조 피드를 노출하지 않는다',
     (env) => {

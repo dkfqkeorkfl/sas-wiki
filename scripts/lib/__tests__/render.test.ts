@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// scripts/lib/render.mjs (md→HTML 렌더러) — 계약 불변(포팅 회귀 고정)
+// scripts/lib/render.ts (md→HTML 렌더러) — 계약 불변(포팅 회귀 고정)
 //
 // `escapeForEmbed` 는 테스트 대상이 아니다.
 //   `prototype.html` 을 생성하는 writeBundle 이 없어 임베드 이스케이프의

@@ -134,7 +134,7 @@ describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
   })
 
   it('IM3: 코드 IMPORTANCE 와 스키마 enum 이 **같은 4값**이다(두 SSOT 드리프트 트립와이어)', () => {
-    // 계약 enum 이 두 곳(`feed.mjs` · `feeds.schema.json`)에 있다. 한쪽만 넓히면 산출은 통과하는데
+    // 계약 enum 이 두 곳(`scripts/lib/feed.ts` · `feeds.schema.json`)에 있다. 한쪽만 넓히면 산출은 통과하는데
     //   스키마가 죽거나(또는 그 반대) — 조용히 갈린다. 기대값을 **리터럴**로 둬 제3의 기준점을 만든다.
     const expected = ['breaking', 'fix', 'highlight', 'normal']
     const schemaJson: unknown = JSON.parse(readFileSync(FEEDS_SCHEMA_PATH, 'utf8'))

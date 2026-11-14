@@ -1,9 +1,9 @@
 // @vitest-environment node
 //
-// scripts/lib/parse.mjs (순수 파싱 함수)
+// scripts/lib/parse.ts (순수 파싱 함수)
 // 대상: parseFrontmatterYaml · slugifyHeading
-// 무변경 포팅 회귀 고정: 알고리즘 개선이 아니라 docs/sas-wiki-package/scripts/build.mjs
-//   의 순수 함수를 export 가능한 형태로 옮긴 뒤에도 동일 동작을 보장하는 계약.
+// 무변경 포팅 회귀 고정: 알고리즘 개선이 아니라 기존 빌드 파서의 순수 함수를
+//   export 가능한 형태로 옮긴 뒤에도 동일 동작을 보장하는 계약.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

@@ -102,17 +102,17 @@ describe('walkFeeds — 모듈·subject 필터 (GW1·GW2)', () => {
 })
 
 // GW3·GW4(JS 재정렬 권위 · tie-break) 제거됨 — 대상은 이 파일이 import 하는 `walkFeeds`
-//   (`__tests__/helpers/walk-feeds.mjs`)가 내부에서 자체 재구현한 `pageFeeds`의 `.toSorted(byRecencyThenId)`
-//   였다. 그 재정렬은 이제 어떤 프로덕션 파일도 쓰지 않는다 — 조회 경로는 `lib/feed-cursor.mjs`의
+//   (`scripts/test-utils/walkFeeds.ts`)가 내부에서 자체 재구현한 `pageFeeds`의 `.toSorted(byRecencyThenId)`
+//   였다. 그 재정렬은 이제 어떤 프로덕션 파일도 쓰지 않는다 — 조회 경로는 `scripts/lib/feedCursor.ts`의
 //   `walkCursorPage`로 교체됐고, 그 함수는 git 의 **기본 rev-list 워크 순서**를 정렬 권위로 쓴다
 //   (`--author-date-order`를 의도적으로 붙이지 않는다 — 붙이면 병합 토폴로지에서 페이지 「집합」
-//   자체가 달라진다는 것이 `feed-cursor.mjs` 자신의 실측 주석이다). 즉 GW3/GW4 의 주장("JS 재정렬이
+//   자체가 달라진다는 것이 `scripts/lib/feedCursor.ts` 자신의 실측 주석이다). 즉 GW3/GW4 의 주장("JS 재정렬이
 //   권위") 자체가 지금의 프로덕션에는 성립하지 않는다 — 대상을 실 함수로 재배선해도 같은 단언을
 //   유지할 수 없다. 실측(무력화 프로브, 원복 완료): `walkCursorPage` 를 통째로 비워도 이 배치의
 //   git-walk·feed 계열 8파일 79케이스가 전부 green 을 유지했다 — 애초에 이 두 케이스가 무엇을
 //   실패시킬 수 있는 대상도 아니다.
 //   epoch 비교·tie-break 자체(`byRecencyThenId`)의 실제 프로덕션 단위 테스트는 이 배치 안
-//   `feed.test.mjs`(byRecencyThenId 직접 호출, F2 케이스)가 이미 갖고 있다.
+//   `scripts/lib/__tests__/feed.test.ts`(byRecencyThenId 직접 호출, F2 케이스)가 이미 갖고 있다.
 
 describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () => {
   it('GW5: 이동한 문서의 과거 피드가 현재 id 로 resolve 된다(rename 내성 · 소실 0)', () => {
@@ -207,20 +207,20 @@ describe('walkFeeds — 억제 직교(SSOT 재사용) (GW7)', () => {
 // GW9·GW10(값 경계·상한) · GW11(after 커서 연속) · GW12(over-walk continuation) 제거됨 — 넷 다
 //   `walkFeeds`의 로컬 `pageFeeds`/`pageItems`가 자체 재구현한 from/to 경계·count 슬라이스·
 //   `{ts,feedId}` 객체 커서·continuation(nextCursor 계산)을 겨눴다. 이 넷은 이 파일이 겨눈 것 중
-//   프로덕션 커플링이 가장 약한 부분이다 — `lib/git-walk.mjs`(collectFeedItems)나
-//   `lib/feed-cursor.mjs`(walkCursorPage) 어느 쪽에도 대응 코드가 없다(전자는 개념 자체가 없고,
+//   프로덕션 커플링이 가장 약한 부분이다 — `scripts/lib/gitWalk.ts`(collectFeedItems)나
+//   `scripts/lib/feedCursor.ts`(walkCursorPage) 어느 쪽에도 대응 코드가 없다(전자는 개념 자체가 없고,
 //   후자는 완전히 다른 매커니즘 — 불투명 12-hex 커서·배치 2회·git 워크 순서). 실측(무력화 프로브
 //   1건, 원복 완료): `walkCursorPage` 를 통째로 비워도 이 배치의 git-walk·feed 계열 8파일 79케이스
 //   전부 green 유지.
 //   실 프로덕션 경로에 대한 동등 보장은 이제 다른 파일이 직접 진다:
-//     · count 상한·1↔2페이지 연속(누락·중복 0)·명시 억제 — `scripts/__tests__/feeds.test.mjs`
+//     · count 상한·1↔2페이지 연속(누락·중복 0)·명시 억제 — `scripts/__tests__/feeds.test.ts`
 //       (E-F1·E-F2·E-F3, `feeds()` → `walkCursorPage` 를 직접 호출)
-//     · 커서 3단 검증(형식·해석·startsWith)·배치 argv·spawn 타임아웃 — `feed-cursor.test.mjs`
+//     · 커서 3단 검증(형식·해석·startsWith)·배치 argv·spawn 타임아웃 — `scripts/lib/__tests__/feedCursor.test.ts`
 //       (CR1~CR6·WA1~WA3·WA9·WA11)
 //   over-walk continuation(GW12)을 실 프로덕션 경로(`feeds()`)로 재현하려 시도한 결과(병합 커밋
-//   +`count`가 작은 반복 페이징 — `git-walk.merge-tolerance.test.mjs`의 舊 MG2 참조), 그 경로가
+//   +`count`가 작은 반복 페이징 — `scripts/lib/__tests__/gitWalk.mergeTolerance.test.ts`의 舊 MG2 참조), 그 경로가
 //   실제로 페이지 도중 `nextCursor: null`(히스토리 끝)을 조기에 신고하며 나머지 항목을 소실하는
-//   현상을 발견했다 — `lib/feed-cursor.mjs`(walkCursorPage)의 실제 결함으로 보이나, 그 파일은 이
+//   현상을 발견했다 — `scripts/lib/feedCursor.ts`(walkCursorPage)의 실제 결함으로 보이나, 그 파일은 이
 //   배치의 편집 대상이 아니라서 여기서 고치지 않는다(별도 처리로 넘긴다). GW9~GW12 를 그 경로로
 //   재배선해 "고쳐서 통과시키는" 것은 이 배치 밖 프로덕션 수정을 전제하므로 하지 않았다 — 대신
 //   대상이 죽어 있다는 사실만 남기고 제거한다(무언가를 검증한다고 주장하며 아무것도 검증하지
@@ -268,8 +268,8 @@ describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', ()
     // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점
     //   blob frontmatter 에 id 가 없다(pre-D1). readBlobId(고속경로)는 그 blob 에서 null →
     //   buildPathIndex(경로→현재 id · rename 추적) 폴백이 없으면 이 피드가 통째로 prune 돼 실 vault 에서
-    //   feeds 가 빈다(build.mjs 는 buildPathIndex 로 resolve 해 5건이 나오는데 walkFeeds 만 0건이던 결함).
-    //   폴백이 build.mjs 와 동치로 살려야 한다.
+    //   feeds 가 빈다(빌드 경로는 buildPathIndex 로 resolve 해 5건이 나오는데 walkFeeds 만 0건이던 결함).
+    //   폴백이 빌드 경로와 동치로 살려야 한다.
     const vault = initVault()
     try {
       // id 없이 생성(pre-id 생성 blob) — tmp-git-vault writeDoc 은 id 생략 시 pre-id 문서를 만든다.
@@ -311,7 +311,7 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
       // env 미지정: **숨김**(fail-closed). 과거엔 "전량 — 기존 호출 계약 보존"으로 단언했으나 그것은
       //   "미지정·오류 = prod = dev 숨김" 계약과 어긋난다. summary/wiki(parse-vault 는
       //   `env === 'dev'` 기준)와 같은 극성으로 feeds 의 draft 노출도 막아야 한다.
-      //   비-dev 값 전반의 회귀 가드는 lib/__tests__/fail-closed.verify.test.mjs(H3) 가 담당한다.
+      //   비-dev 값 전반의 회귀 가드는 scripts/lib/__tests__/failClosed.test.ts(H3) 가 담당한다.
       expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['공개 소식'])
     } finally {
       cleanup(vault)

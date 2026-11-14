@@ -3,7 +3,7 @@
 // v3 P2 · Task 2·4 — 옵션 주입 차단(CR7~CR9) + `--count` 계약(CQ1~CQ6) — tdd §3.1·§3.3
 //
 // 관측 층은 **프로세스**다: exit code · stdout · **stderr 어휘** · 파일 부재. 규범 P 가 지배한다 —
-//   이 phase 이후 `feeds.mjs` 는 **세 사유로** 비정상 종료하고 그중 둘이 exit 2 를 공유하므로,
+//   이 phase 이후 `scripts/feeds.ts` 는 **세 사유로** 비정상 종료하고 그중 둘이 exit 2 를 공유하므로,
 //   종료 코드만 단언하는 케이스는 **엉뚱한 사유로 green** 이 된다. 모든 종료 단언에 어휘 축을 붙인다.
 //
 // ── ★ 인자 형태가 층을 가른다 (tdd §2.5-③ 실측 · 이 phase 최대의 공허 함정) ──────────────────
@@ -13,12 +13,12 @@
 //     **exit 2 를 요구하지 않는다**. 같은 갈림이 `--count -5`(exit 1) ↔ `--count=-5`(exit 2)에도 있다.
 //
 // ── RED 사유 ────────────────────────────────────────────────────────────────────────────────
-//   · CR7·CR8 — 🔴RED. 오늘 exit≠0 은 나지만 사유가 **`JSON.parse` 실패**다(`feeds.mjs:115`) —
+//   · CR7·CR8 — 🔴RED. 오늘 exit≠0 은 나지만 사유가 **`JSON.parse` 실패**다(`scripts/feeds.ts:115`) —
 //     stderr 가 커서 어휘를 한 글자도 담지 않는다(실측: _"No number after minus sign in JSON…"_).
 //     pair 앵커(정상 12-hex 커서 → exit 0)도 red 다 — 오늘은 12-hex 가 유효 JSON 이 아니다.
-//   · CR9 — 🔴RED. `lib/feed-cursor.mjs` 가 없다(C3 신설).
+//   · CR9 — 🔴RED. `scripts/lib/feedCursor.ts` 가 없다(C3 신설).
 //   · CQ1·CQ2 — 🔴RED. 오늘 누락·`abc`·`0`·`-5`·`1.9`·`5e2`·`" 7"`·`0x10`·`""`·`Infinity` 가
-//     **전부 exit 0** 이고 조용히 50건으로 흡수된다(`git-walk.mjs:80`).
+//     **전부 exit 0** 이고 조용히 50건으로 흡수된다(`scripts/lib/gitWalk.ts:80`).
 //   · CQ3 — 🔴RED. `DEFAULT_FEED_LIMIT` 이 아직 프로덕션에 산다.
 //   · CQ4 — 🔴RED(flip). `package.json` 의 `"feeds"` 가 아직 `--count` 를 안 싣는다.
 //   · CQ5 — 🔴RED. `--from`/`--to` 가 프로덕션 argv 층에 그대로 있다.
@@ -70,7 +70,7 @@ const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
 const CURSOR_VOCAB = /--after|cursor|커서/iu
 /** count 사유 축 — 위와 **서로 다른 어휘**여야 규범 P 가 성립한다. */
 const COUNT_VOCAB = /count/iu
-/** env 열거 사유 축 — 현행 `lib/cli-env.mjs` 가 제시하는 두 값. */
+/** env 열거 사유 축 — 현행 `scripts/lib/cliEnv.ts` 가 제시하는 두 값. */
 const ENV_VOCAB = /dev\|prod|dev\b.+prod/iu
 /** 12-hex 커서 정규식 — 리터럴. */
 const HEX12 = /^[0-9a-f]{12}$/u
@@ -79,7 +79,7 @@ const COMMIT_PEEL_SUFFIX = '^{commit}'
 /**
  * `runFeedsCli` 의 `spawnSync` 상한(ms) — 이 파일의 모든 호출에 일괄 적용한다.
  *
- * `runFeedsCli`(`helpers/cursor-vault.mjs`)는 `timeoutMs` 를 받으면 `spawnSync` 의 `timeout` 옵션으로
+ * `runFeedsCli`(`scripts/test-utils/cursorVault.ts`)는 `timeoutMs` 를 받으면 `spawnSync` 의 `timeout` 옵션으로
  * 그대로 넘긴다. 이 값을 안 주면 이 파일의 `it()` 케이스 상한(300초·CQ2 는 600초)이 있어도 자식이
  * 행(hang)하는 것을 못 끊는다 — `spawnSync` 는 완전히 동기라 vitest 의 비동기 타이머로는 끼어들
  * 수 없기 때문이다. 이 파일의 케이스 상한(300_000)과 같은 값을 재사용한다(새 매직넘버를 만들지
@@ -116,7 +116,7 @@ function productionSources() {
   return files.filter(
     (rel) =>
       rel.startsWith('scripts/') &&
-      /\.(?:mjs|ts)$/u.test(rel) &&
+      rel.endsWith('.ts') &&
       !rel.includes('__tests__/') &&
       !rel.startsWith('scripts/test-utils/'),
   )
@@ -144,7 +144,7 @@ beforeAll(() => {
   // ★ 캐시를 미리 굽는다 — **오늘의 baseline 을 살려 두기 위해서다**. 없으면 이 파일의 모든 arm 이
   //   "아티팩트를 읽을 수 없다(exit 1)" 라는 **한 가지 사유**로 red 가 되어, D15·D16·D10 의 구멍이
   //   관측되지 않는다(공허한 red 는 공허한 green 만큼 나쁘다). C4 이후 조회는 이 파일을 읽지 않으므로
-  //   이 Arrange 는 무해한 잔재가 된다 — 라이브 워크 계약 자체는 `feed-cursor.test.mjs` WA11-전제가 문다.
+  //   이 Arrange 는 무해한 잔재가 된다 — 라이브 워크 계약 자체는 `scripts/lib/__tests__/feedCursor.test.ts` WA11-전제가 문다.
   const prebuilt = runFeedsCli(base.vault, { count: 200, out: 'cache/feeds.dev.json', timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
   if (prebuilt.status !== 0) {
     throw new Error(
@@ -241,7 +241,7 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
         cwd: base.vault,
         encoding: 'utf8',
         // `'*'`(전 경로 허용) 대신 이 호출이 실제로 향하는 대상(base.vault)으로 좁힌다 —
-        //   `helpers/tracked-scan.mjs` 의 `gitEnv(root)` 와 같은 형태(git-config(1): 값은 실재
+        //   `scripts/test-utils/trackedScan.ts` 의 `gitEnv(root)` 와 같은 형태(git-config(1): 값은 실재
         //   경로로 정규화되므로 존재하지 않는 경로는 신뢰되지 않는다).
         env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: base.vault }, // prettier-ignore
       })
@@ -443,7 +443,7 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   })
 
   it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다 (flip)', () => {
-    // ★ §4.5-⑤ 인계: `cli-contract.test.mjs:330`·`build.p5-plumbing.test.mjs:166` 이 이 문자열을
+    // ★ §4.5-⑤ 인계: `scripts/__tests__/cli.contract.test.ts:330`·`scripts/__tests__/build.artifactPaths.test.ts:166` 이 이 문자열을
     //   **정확 pin** 한다. 이 케이스가 green 이 되는 순간 그 둘이 red 가 되며 그것은 **의도된 부수
     //   효과**다(C4 가 함께 flip 한다). 회귀로 읽지 마라.
     const manifest: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))

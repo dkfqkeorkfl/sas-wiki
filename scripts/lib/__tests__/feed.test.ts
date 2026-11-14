@@ -6,10 +6,10 @@
 //   - `parseCommitForFeed` 는 `post(` 로 시작하지 않으면 무조건 null → `feed:` 를 못 읽는다.
 //
 // 계약:
-//   parseCommitForFeed(commit, stats)   // 이름 유지 — `build.entry-guard.test.mjs` 가 의존한다
+//   parseCommitForFeed(commit, stats)   // 피드 커밋 파서의 공개 export 이름 유지
 //     `feed: <헤드라인>` → { articleBody, authorDate, hash, headline, importance, keywords }
 //     그 외 subject → null (**warning 아님** — 정상 저작 커밋)
-//   extractTrailers(body)               // 그대로 재사용 — `vault.contract.test.mjs` 가 import 한다(삭제 금지)
+//   extractTrailers(body)               // 커밋 trailer 파서를 그대로 재사용한다
 import { describe, expect, it } from 'vitest'
 
 import { byRecencyThenId, extractTrailers, parseCommitForFeed } from '../feed.ts'
@@ -55,7 +55,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
   //   "`cwiki`/`uwiki` 는 정상이라 조용하다" 가 아니라 **`feed:` 가 아닌 전부가 조용하다**가 계약이다
   //   (저작/발행 분리 = 정상 워크플로). 입력은 임의 비-`feed:` 접두사다(LG1).
   //   `offConventionCommits` 집계는 D-D 가 제거하므로 여기서 단언하지 않는다 — 그 키의 **부재**는
-  //   `scripts/__tests__/build.feed-survival.test.mjs` 의 PS1 이 문다.
+  //   `scripts/__tests__/build.feedSurvival.test.ts` 의 PS1 이 문다.
   it('`feed:` 가 아닌 subject 는 미발행(null)이며 warning 을 남기지 않는다', () => {
     // 정상 저작을 warning 으로 오염시키면 진짜 신호(발행 실패)가 묻힌다.
     const stats = emptyStats()

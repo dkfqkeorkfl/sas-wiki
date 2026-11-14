@@ -145,7 +145,7 @@ const CASES: readonly SurvivalCase[] = [
         { id: ID_A, reason: null },
       ],
     },
-    why: 'dedupe — 서빙 경로가 이미 갖는 성질(git-walk.mjs:165)을 순수 함수로 이관할 때 잃지 않게 한다',
+    why: 'dedupe — 서빙 경로가 이미 갖는 성질(scripts/lib/gitWalk.ts:165)을 순수 함수로 이관할 때 잃지 않게 한다',
   },
   {
     expected: { counters: { ...zero }, docs: [], feedSurvives: true },

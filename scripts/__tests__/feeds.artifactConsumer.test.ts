@@ -11,8 +11,8 @@
 //     · FC4·FC7·FC10 — 억제 축. D20 이후 억제는 **명시 인자**로만 걸리므로(암묵 로드 소멸 · IW6)
 //       각 arm 이 `{ ignore }` 를 넘긴다. 무는 계약(응답에 없다 · generatedAt 은 억제 후 · malformed
 //       는 fail-loud)은 **한 글자도 약해지지 않는다**.
-//     · FC5 — 재구현 금지 트립와이어. 소유자가 `git-walk.mjs`(`pageFeeds`)에서
-//       `lib/feed-cursor.mjs`(`walkCursorPage`)로 옮겨간다.
+//     · FC5 — 재구현 금지 트립와이어. 소유자가 `scripts/lib/gitWalk.ts`(`pageFeeds`)에서
+//       `scripts/lib/feedCursor.ts`(`walkCursorPage`)로 옮겨간다.
 //     · FC6 — `from`/`to` 축은 **개념 소멸**(D6)이라 삭제하고 `count`·`after` 만 남긴다.
 //
 // 렌더 툴체인을 로드하지 않는 축과 git 프로파일은 `serving.costProfile.test.ts` 의 **TR3′·PU4** 가
@@ -22,7 +22,7 @@
 //   · FC2 — `feeds` 가 Promise 대신 동기 값을 반환한다.
 //   · FC3·FC7·FC8 — 캐시 경로와 다른 자체 파싱이 item 을 만든다 · 서빙 시점
 //     `generatedAt` 재집계가 없다 · 응답 세대가 아티팩트와 어긋난다.
-//   · FC5 — `buildWirePayload` 를 정적으로 물고 `parse-vault.mjs` 가
+//   · FC5 — `buildWirePayload` 를 정적으로 물고 `scripts/lib/parseVault.ts` 가
 //     정적 폐쇄에 있다. **CX 지목 = CX-E**.
 //   · FC9 — 재생성 백스톱이 없어 누락된 아티팩트를 복구하지 못한다.
 //   · FC4 — 억제된 항목은 응답에 없어야 하므로 이 파일에서는
@@ -154,7 +154,7 @@ describe('두 경로가 같은 item 을 낸다 (FC3 · D48 등가의 item 층)',
     for (const item of page.items) expect(item).toEqual(byId.get(item.id))
 
     // ★ parity 만으로는 부족하다 — 두 경로(생성기의 `collectFeedItems` · 라이브의
-    //   `makeFeedItemResolver`)는 커밋 → item 해석을 **같은 함수**(`git-walk.mjs` 의
+    //   `makeFeedItemResolver`)는 커밋 → item 해석을 **같은 함수**(`scripts/lib/gitWalk.ts` 의
     //   `resolveFeedItems`)에 위임한다. 그 함수가 공유 결함으로 두 경로 모두에 똑같이 틀린 값을
     //   내면 위 deep-equal 비교는 **양쪽이 똑같이 틀려서** 여전히 통과한다. 그래서 여기서는 seed
     //   시점에 이미 알고 있는 **리터럴 값**(TITLE_NEW·TITLE_OLD)과 독립적으로 대조한다 — 아티팩트
@@ -187,13 +187,13 @@ describe('억제는 서빙 시점에 걸린다 (FC4 · 🟢오늘도 성립 — 
 
 describe('재구현 금지 트립와이어 (FC5 · 소스 형태)', () => {
   it('FC5: `feeds.ts` 가 억제·페이지 계산을 **재구현하지 않고** `walkCursorPage` 만 문다', () => {
-    // `ignore.mjs` 헤더가 금지하는 "두 번째 필터 경로" 의 물질화다. 토큰이 `feeds.mjs` 로 넘어오면
+    // `scripts/lib/ignore.ts` 헤더가 금지하는 "두 번째 필터 경로" 의 물질화다. 토큰이 `scripts/feeds.ts` 로 넘어오면
     //   우회가 시작된 것이다. 페이지 계산은 `walkCursorPage` 를 제공하는 `lib/feedCursor.ts`
-    //   (`walkCursorPage`)가, 억제 필터는 여전히 `lib/ignore.mjs`(`applyIgnoreFeeds`)가 소유한다.
+    //   (`walkCursorPage`)가, 억제 필터는 여전히 `scripts/lib/ignore.ts`(`applyIgnoreFeeds`)가 소유한다.
     //   `pageFeeds` 는 프로덕션에서 사라졌으므로(호출자 0) 그 토큰은 이제 **부재 축**이다.
     const source = readFileSync(FEEDS_SOURCE, 'utf8')
     const owner = readFileSync(FEED_CURSOR_SOURCE, 'utf8')
-    // ★ 주석을 걷어낸 텍스트만 센다 — `feed-cursor.mjs` 는 git 문서 인용·설계 근거 주석에서
+    // ★ 주석을 걷어낸 텍스트만 센다 — `scripts/lib/feedCursor.ts` 는 git 문서 인용·설계 근거 주석에서
     //   `rev-list`·`--skip=1` 을 반복 언급한다(원시 카운트로는 11건 중 10건이 주석). 주석을 안
     //   걷으면 실제 코드가 그 토큰을 더는 안 써도(재구현·삭제) 카운트가 조용히 그대로 남는다.
     const ownerCode = stripCodeComments(owner, FEED_CURSOR_SOURCE.pathname)

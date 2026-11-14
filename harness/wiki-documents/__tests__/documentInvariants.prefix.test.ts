@@ -5,7 +5,7 @@ import type { GitCommitRecord, RunGitText } from '#scripts/lib/git'
 
 /**
  * ★★ **이 파일에서 원시 레거시 토큰을 담는 유일한 줄이 바로 아래다** — 예외 E8 의 표적
- * (`scripts/__tests__/legacy-sweep.test.mjs` 의 레지스트리).
+ * (`scripts/__tests__/legacySweep.test.ts` 의 레지스트리).
  *
  * 접두사 **무관성**을 증명하려면 옛 접두사를 **입력으로** 쓸 수밖에 없다 — 그것이 이 파일의 주제다.
  * E1 과 같은 형태로 한 줄에 가두고 나머지는 전부 여기서 파생시킨다.

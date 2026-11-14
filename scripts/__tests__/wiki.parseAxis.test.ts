@@ -5,8 +5,8 @@
 // 부모 dev 서버로 이동했고 자식은 요청 시점의 마크다운 파일을 파싱하는 동기 함수가 됐다.
 //
 // 옛 선언의 행선지:
-//   · WK1 — 삭제된 `single-doc.mjs` export·비동기 계약은 소멸했다. 새 프로세스 호출 계약은
-//     `wiki.file-arg.test.mjs`가 소유한다.
+//   · WK1 — 삭제된 단일 문서 파서의 export·비동기 계약은 소멸했다. 새 프로세스 호출 계약은
+//     `scripts/__tests__/wiki.fileArg.test.ts`가 소유한다.
 //   · WK2′ — active 정확 5키는 부모 `wiki.doc-serving.contract.test.ts` P-3가 소유한다.
 //   · WK3 — disable 스텁 4키는 부모 P-2가 소유한다.
 //   · WK4 — 명부 미스 404는 부모 P-1이 소유한다.

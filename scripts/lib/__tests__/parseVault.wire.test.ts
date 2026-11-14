@@ -5,7 +5,7 @@
 // 이 파일은 `buildWirePayload(vault, env)`(얕은 티어 wrapper)를
 //   추출·검증했다. `deepDocGate` 스위치가 사라지며 그 wrapper 는 `parseVault(vault, env, schemaDir).wire`
 //   와 완전히 같은 값을 내는 1줄짜리 함수가 됐고(D-I), 심볼 자체가 삭제됐다(§4.5 ㉔ = 삭제). 아래는
-//   같은 계약(shape·draft 필터·build.mjs 산출 회귀 0)을 `parseVault(...).wire` 좌표로 옮긴 것이다 —
+//   같은 계약(shape·draft 필터·빌드 산출 회귀 0)을 `parseVault(...).wire` 좌표로 옮긴 것이다 —
 //   단언 **내용은 무변경**이다.
 import { describe, expect, it } from 'vitest'
 
@@ -145,7 +145,7 @@ describe('parseVault(...).wire — draft 필터 상속 (WP4 🟢회귀 · 좌표
   })
 })
 
-describe('parseVault(...).wire — build.mjs 산출 회귀 0 (WP3 🟡CARRIED · 좌표 이동)', () => {
+describe('parseVault(...).wire — 빌드 산출 회귀 0 (WP3 🟡CARRIED · 좌표 이동)', () => {
   it('WP3: 파싱과 실제 summary 생성의 문서 필드가 동일하다', async () => {
     const vault = initVault()
     try {
@@ -153,7 +153,7 @@ describe('parseVault(...).wire — build.mjs 산출 회귀 0 (WP3 🟡CARRIED ·
 
       // ★ id 집합만 비교하면 본문 파생물(excerpt)·tags 등이 두 경로 사이에서 갈려도(예: 한쪽만
       //   조용히 truncate·drop) 잡히지 않는다(SILENT_PASS) — id 로 정렬한 **전체 문서 객체**를
-      //   비교한다. `wire.docs` 는 derive.mjs 가 이미 summary 계약 키(ACTIVE_DOC_KEYS)와 동일한
+      //   비교한다. `wire.docs` 는 scripts/lib/derive.ts 가 이미 summary 계약 키(ACTIVE_DOC_KEYS)와 동일한
       //   10키로 낸다(disable 스텁은 4키로 동일) — 두 경로가 같은 파싱 엔진을 공유하면 완전히
       //   같아야 한다.
       const byId = (a: Pick<Partial<SummaryDoc>, 'id'>, b: Pick<Partial<SummaryDoc>, 'id'>) => {

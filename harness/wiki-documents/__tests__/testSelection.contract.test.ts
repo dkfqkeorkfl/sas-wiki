@@ -30,7 +30,7 @@ function testFiles(dir: string): string[] {
       files.push(...testFiles(file))
       continue
     }
-    if (/\.test\.(?:mjs|ts)$/u.test(file)) files.push(file)
+    if (file.endsWith('.test.ts')) files.push(file)
   }
   return files
 }

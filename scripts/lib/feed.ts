@@ -99,7 +99,7 @@ export function extractTrailers(body: string): ExtractedTrailers {
  * `feed:` 가 아닌 subject 는 전부 조용히 null 을 낸다. 그 외 subject 의 규약 위반 집계는 diff 를 보는 호출자가 한다
  * — vault 를 건드렸는지는 diff 를 봐야 알 수 있고, 커밋 객체엔 그 정보가 없다.
  *
- * 이름 유지: `build.entry-guard.test.mjs` 가 이 export 를 단언한다.
+ * 피드 커밋 파서의 공개 export 이름을 유지한다.
  */
 export function parseCommitForFeed(
   commit: FeedCommitInput,

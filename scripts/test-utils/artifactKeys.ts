@@ -1,9 +1,9 @@
 // 산출물 키 추출 + `package.json` 스크립트 실행 드라이버. **`expect` 금지**.
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — 키 집합이 옳은지, exit code 가 옳은지는 판정하지 않는다.
-//   "7키여야 한다"·"체인이 exit≠0 이어야 한다" 는 전부 스펙 본문(`dead-values.guard.test.mjs` KY ·
-//   `build.v3p1-plumbing.test.mjs` BD)이 리터럴로 단언한다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+//   "7키여야 한다"·"체인이 exit≠0 이어야 한다" 는 전부 스펙 본문(`scripts/__tests__/deadValues.guard.test.ts` KY ·
+//   `scripts/__tests__/build.chain.test.ts` BD)이 리터럴로 단언한다.
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // ★ `runPackageScript` 는 **체인을 재구현하지 않는다.** `package.json` 의 스크립트 문자열을 읽어
 //   그대로 셸에 넘기고, vault 만 tmp 로 재조준한다 — 재구현하면 "우리가 만든 체인으로는 되더라" 가
@@ -56,7 +56,7 @@ export function readArtifactKeys(filePath: string): string[] | null {
 /**
  * `package.json` 의 `scripts[name]` **문자열을 읽어** vault 만 tmp 로 재조준해 실행한다.
  *
- * 재조준 규칙(문서화된 유일한 변형): `&&` 로 나눈 각 스텝 중 **`scripts/*.mjs` 를 부르는 것**에만
+ * 재조준 규칙(문서화된 유일한 변형): `&&` 로 나눈 각 스텝 중 **`scripts/*.ts` 를 부르는 것**에만
  * `--vault <tmp>` 를 덧붙인다. 그 외 스텝(예: 인라인 `node -e`)은 **문자열 그대로** 넘어간다 —
  * 즉 체인의 순서·연결자·게이트는 전혀 손대지 않는다.
  *   ☞ 체인의 모든 스텝은 `--vault` 를 받아들여야 한다. 받지 못하는 스텝이 있으면 그
@@ -153,13 +153,11 @@ function splitStepsOutsideQuotes(command: string) {
   return steps
 }
 
-/** `&&` 스텝 중 `scripts/*.mjs` 를 부르는 것에만 `--vault <tmp>` 를 덧붙인다(그 외는 원문 그대로). */
+/** `&&` 스텝 중 `scripts/*.ts` 를 부르는 것에만 `--vault <tmp>` 를 덧붙인다(그 외는 원문 그대로). */
 function retargetVault(rawCommand: string, vault: string) {
   return splitStepsOutsideQuotes(rawCommand)
     .map((step) =>
-      /scripts\/[\w.-]+\.(?:mjs|ts)\b/u.test(step)
-        ? `${step.trim()} --vault ${quote(vault)}`
-        : step.trim(),
+      /scripts\/[\w.-]+\.ts\b/u.test(step) ? `${step.trim()} --vault ${quote(vault)}` : step.trim(),
     ) // prettier-ignore
     .join(' && ')
 }

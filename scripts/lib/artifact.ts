@@ -36,7 +36,7 @@ export type ArtifactReadResult = FreshArtifact | StaleArtifact
  * — `env`/`ext` 가 `feeds.${env}.json` 처럼 **한 세그먼트 문자열에 보간**되므로, `../../etc/passwd`
  * 같은 값을 주면 `path.join` 의 정규화가 실제로 `cache/`·`logs/` 밖으로 나간다(재현됨). triage 는
  * "현재 호출자는 안전/없음" 을 명시했으므로 결함을 반증하는 red 관측은 요구되지 않는다(G) — 그러나
- * 신규 적대적 테스트(`artifact.feeds.test.mjs`)는 호출자를 우회해 이 함수를 직접 겨냥하므로 그
+ * 신규 적대적 테스트(`scripts/lib/__tests__/artifact.feeds.test.ts`)는 호출자를 우회해 이 함수를 직접 겨냥하므로 그
  * 테스트의 red→green 관측이 이 가드의 존재에 의존한다.
  *
  * @param target `path.resolve`/`path.join` 을 거친 후보 절대경로

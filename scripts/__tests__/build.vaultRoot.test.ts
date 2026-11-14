@@ -218,7 +218,7 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
   })
 
   it('DL2: 살아 있는 문서의 피드는 prune 되지 않는다(경로 단위 시간-무관 집합의 고전적 오류)', () => {
-    // "삭제 이력이 있으면 무조건 prune" 하는 과잉 구현을 red 로 만든다(feed.mjs:87-99 주석 참조).
+    // "삭제 이력이 있으면 무조건 prune" 하는 과잉 구현을 red 로 만든다(scripts/lib/feed.ts:87-99 주석 참조).
     const vault = seedDeletionVault()
     try {
       const result = parsePayloads({ env: 'dev', vault })

@@ -1,19 +1,19 @@
 // @vitest-environment node
 //
-// 서빙 경로가 참조 소실 **사유**를 안다 (`git-walk.mjs` 의 `walkFeeds`) (RR1~RR6)
+// 서빙 경로가 참조 소실 **사유**를 안다 (`scripts/lib/gitWalk.ts` 의 `walkFeeds`) (RR1~RR6)
 //
 // 방지하는 동작: 참조 소실 사유를 "못 찾음"
 //   하나로만 취급해 **삭제된 문서**를 가리킨 참조와 **prod 에서 draft 배제된** 문서를 가리킨 참조가
 //   구분되지 않았다. D-A 는 앞을 살리고(D9) 뒤를 막는다(D2 fail-closed). 사유를 값으로 만들지 않으면
-//   두 요구가 동시에 성립할 수 없었다 — 그래서 오늘의 `git-walk.mjs`(`resolveDocRef`)는 참조마다
-//   `{ id, reason }` 를 반환하고, `judgeFeedSurvival`(`feed-survival.mjs`)이 그 사유로 생존을 가른다
+//   두 요구가 동시에 성립할 수 없었다 — 그래서 오늘의 `scripts/lib/gitWalk.ts`(`resolveDocRef`)는 참조마다
+//   `{ id, reason }` 를 반환하고, `judgeFeedSurvival`(`scripts/lib/feedSurvival.ts`)이 그 사유로 생존을 가른다
 //   (아래 함수는 `resolveDocRef` 를 가리킨다 — 라인
 //   번호는 밀리므로 박지 않는다).
 //
 // 케이스별 검증 대상:
 //   RR1·RR2 — 참조 사유를 잃고 `docs.length === 0 → continue` 로
 //                        드랍하고, prod 는 draft 를 pathIndex/headIds 에서 빼 두 사유를 뭉갠다.
-//                        뒤집히는 기존 단언: `git-walk.test.mjs`의 GW6("참조 문서가 HEAD 에서
+//                        뒤집히는 기존 단언: `scripts/lib/__tests__/gitWalk.test.ts`의 GW6("참조 문서가 HEAD 에서
 //                        삭제돼도 피드는 살고 연결만 끊긴다").
 //   RR3      pair       — 항상 통과해야 하는 짝(같은 "빈 docs" 라도 하나는 살고 하나는 죽는다).
 //   RR4      pin(실측)  — 현행도 통과한다(부분 resolve). 사유 도입이 과잉 차단으로 번지면 red.
@@ -135,7 +135,7 @@ describe('walkFeeds — fail-closed 극성 pin (RR5)', () => {
 
 describe('walkFeeds — isDraft SSOT 재사용 (RR6 · pair)', () => {
   it('RR6: frontmatter `draft: true` 문서는 `dev/` 폴더 문서와 동일하게 취급된다(재구현 금지)', () => {
-    // 폴더 신호만 보는 구현이면 여기서 red 다 — `draft.mjs` 를 그대로 쓰는지 묻는 못.
+    // 폴더 신호만 보는 구현이면 여기서 red 다 — `scripts/lib/draft.ts` 를 그대로 쓰는지 묻는 못.
     const folderVault = seedSurvivalVault({ draftBy: 'folder' })
     const flagVault = seedSurvivalVault({ draftBy: 'frontmatter' })
     try {

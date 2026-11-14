@@ -10,7 +10,7 @@
 //   (PC3 의 반복 실행 계약은 RG4 가 검사한다. 아래 OT/RG 블록 참조.)
 //   XC3(flip) — 현행도 exit 1 이지만 stdout 무오염과 stderr 에러 채널을 프로세스 경계에서 못박는다.
 //   XC5(flip) — 현행 `parseArgs` 는 알 수 없는 인자에 throw → **exit 1**. 호출 계약 위반은 2 로 가른다.
-//   XC6 — ★ 현행 `summary.mjs` 는 `--env` 를 **검증하지 않는다**(`{ default: 'prod', type: 'string' }`)
+//   XC6 — ★ 현행 `scripts/summary.ts` 는 `--env` 를 **검증하지 않는다**(`{ default: 'prod', type: 'string' }`)
 //         → `--env staging` 이 조용히 `env !== 'dev'` 극성에 흡수돼 **prod 로 동작**한다. fail-closed
 //         방향이라 사고는 안 나지만, 오타가 조용히 삼켜지는 것은 fail-loud 계약 위반이다.
 //   PC4(flip) — ★ **plan 결함 프로브의 직접 반전**: 중복 id vault 에서 현행은 `summary`·`wiki` 둘 다
@@ -55,7 +55,7 @@ const ACTIVE_DOC_KEYS = [
 ]
 
 /**
- * `cli-contract.test.mjs` 의 `runCli` 와 같은 방식으로 실행한다.
+ * `scripts/__tests__/cli.contract.test.ts` 의 `runCli` 와 같은 방식으로 실행한다.
  *
  * `GIT_CONFIG_COUNT`/`_KEY_0`/`_VALUE_0` 주입 이유: vitest 가 `GIT_CONFIG_GLOBAL=/dev/null` 로 전역
  * safe.directory 예외를 지우므로, 9p/컨테이너에서 소유자 uid 가 다르면 자식 git 이 dubious-ownership
@@ -63,7 +63,7 @@ const ACTIVE_DOC_KEYS = [
  *
  * 서브프로세스 상한: `spawnSync` 는 완전히 동기라 vitest 의 it()-레벨 타임아웃(비동기 타이머)으로는
  * 끊을 수 없다. 자식이 행(hang)하면 워커 전체가 무한정 멈추므로 `timeout` 옵션이 유일한 안전장치다.
- * 이 리포의 기존 자식 spawn 상한(`helpers/runtime-load.mjs`·`helpers/cursor-vault.mjs` 의
+ * 이 리포의 기존 자식 spawn 상한(`scripts/test-utils/runtimeLoad.ts`·`scripts/test-utils/cursorVault.ts` 의
  * `timeoutMs = 120_000`)과 같은 값을 재사용한다(새 매직넘버를 만들지 않는다).
  */
 const CLI_SPAWN_TIMEOUT_MS = 120_000
@@ -122,7 +122,7 @@ function freshPolluted() {
  * 발행 아티팩트 경로 — **env 별로 갈린다**.
  *
  * `cache/summary.json` 처럼 env 무관 단일 슬롯을 쓰면 dev·prod 가 서로를 무효화한다.
- * **리터럴 조립이다** — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
+ * **리터럴 조립이다** — `scripts/lib/artifact.ts` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
 const artifactFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.json')
@@ -292,7 +292,7 @@ describe('stdout 계약 (PC1·PC2)', () => {
 //   더 이상 파일을 만들지 않으므로 **공허해지고**(§4.6 ②), 그 자리를 아래 OT5 가 `--out` 기반으로
 //   승계한다. 파일 존재 여부는 명시 출력 경로를 준 실행에서만 단언한다.
 //
-// ☞ 함수 층 대응물은 `summary.generator.test.mjs` 의 RG1~RG3 다. 두 층을 한 케이스에 섞지 않는다 —
+// ☞ 함수 층 대응물은 `scripts/__tests__/summary.generator.test.ts` 의 RG1~RG3 다. 두 층을 한 케이스에 섞지 않는다 —
 //   in-process 는 통과하는데 spawn 은 깨지는 형태가 이 리포에 실재했다(GN6 ↔ PC3 가 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -420,9 +420,9 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
   })
 
   it('OT6: `--out` 경로가 원자 쓰기(`lib/atomic.ts`)에 결속돼 있다 (D47 — 존치가 계약)', async () => {
-    // ★ D47: `lib/atomic.mjs` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
+    // ★ D47: `scripts/lib/atomic.ts` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
     //   소비자에게 보이지 않는다. 여기서는 `--out` 실행의 로드 관측 + export 실재로 결속만 확인한다 —
-    //   경쟁 자체의 관측은 `atomic.concurrency.test.mjs`(pin)가 이미 소유한다.
+    //   경쟁 자체의 관측은 `scripts/lib/__tests__/atomic.concurrency.test.ts`(pin)가 이미 소유한다.
     const atomicModule = await import('../lib/atomic.ts')
 
     expect(typeof atomicModule.writeFileAtomic, 'writeFileAtomic export').toBe('function')
@@ -464,7 +464,7 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5)', () => {
 
   it('RG5: 제거된 강제 재생성 플래그는 **알 수 없는 인자**다 → exit 2', () => {
     // ⑥ — 스킵 블록이 사라지면 `force` 는 본문에서 한 번도 안 쓰이는 인자가 된다. 같은 파일이 정확히
-    //   그 형태를 **거짓 인상**으로 기록한다(`generator.mjs` 의 생성기 인자). no-op 으로 남기지 않는다.
+    //   그 형태를 **거짓 인상**으로 기록한다(`scripts/lib/generator.ts` 의 생성기 인자). no-op 으로 남기지 않는다.
     const vault = freshClean()
     const out = freshOut('force-anchor.json')
 
@@ -480,7 +480,7 @@ describe('항상 생성한다 — 프로세스 층 (RG4·RG5)', () => {
 /**
  * 실 spawn + `prebuildArtifacts` 를 함께 지는 케이스의 상한 — **「케이스별
  * `{ timeout: N }`」의 적용**이다(전역 `testTimeout` 상향은 금지 · 모든 케이스의 hang 감지가 둔해진다).
- * `cli-contract.test.mjs` 의 `REAL_REPO_SPAWN_TIMEOUT` 과 같은 형태이고 대상은 **실측으로 확정**했다.
+ * `scripts/__tests__/cli.contract.test.ts` 의 `REAL_REPO_SPAWN_TIMEOUT` 과 같은 형태이고 대상은 **실측으로 확정**했다.
  *
  * ★ 실측(2026-08-04 · 전 스위트 동시 실행 3회):
  *   | 격리 실행       | < 20,000ms  | 통과                                       |

@@ -3,8 +3,8 @@
 //
 // ★ "모드" 개념이 없다(설계 §3-3). 캐시 빌드(`--out`)든 라이브 조회(stdout)든 하는 일은 하나 —
 //   git 로그를 커서 위치에서 읽어 feed JSON 을 **계산**한다. 용도는 호출자가 인자로 구분한다:
-//     캐시 빌드: `feeds.mjs --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json`
-//     라이브   : `feeds.mjs --env prod --after <12hex> --count 40 --ignore <경로>`
+//     캐시 빌드: `scripts/feeds.ts --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json`
+//     라이브   : `scripts/feeds.ts --env prod --after <12hex> --count 40 --ignore <경로>`
 //   그래서 stdout 응답과 `--out` 파일이 **같은 형태**(6키)다.
 //
 // ★ 조회는 아티팩트를 읽지 않고 매번 계산한다 — 호환 분기를 두면 옛
@@ -12,7 +12,7 @@
 //
 // ★ 억제는 **명시 인자로만** 걸린다(D20). 예전에는 이 파일이 vault 기준으로 `ignore-feeds.json` 을
 //   암묵 로드했는데, 그러면 배선이 두 곳(빌드 체인과 이 파일)이 되어 한쪽만 고쳐도 조용히 어긋난다.
-//   필터의 단일 구현은 여전히 `lib/ignore.mjs` 이고, 이 파일은 **호출부**일 뿐이다.
+//   필터의 단일 구현은 여전히 `scripts/lib/ignore.ts` 이고, 이 파일은 **호출부**일 뿐이다.
 //
 // ★ 파싱·렌더·파생 툴체인을 정적으로도 런타임으로도 물지 않는다(PU2 로드 관측) — 커서 워크는
 //   `parseVault` 를 경유하지 않는다. `--out` 만 생성기를 **동적으로** 연다.
@@ -70,7 +70,7 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  * ★ CLI(`main`)를 거치지 않는 **모듈 직접 호출자**도 있다(테스트·서빙 코드가 이 함수를 바로 부른다).
  * `main` 의 인자 검증(`envEnumError`·`countValueError`)은 CLI 층에서만 돌기 때문에, 이 함수 자신도
  * `env`·`window.count` 를 검증한다 — 그러지 않으면 `count: 0` 이 vault 상태에 따라 갈리는 방식으로
- * 새 나간다: 커밋이 있는 vault 는 `walkCursorPage`(`lib/feed-cursor.mjs`)가 빈 `items` 위에서 마지막
+ * 새 나간다: 커밋이 있는 vault 는 `walkCursorPage`(`scripts/lib/feedCursor.ts`)가 빈 `items` 위에서 마지막
  * 항목에 접근해 TypeError 로 죽고, 0-커밋 vault 는 아무 사유도 없이 빈 페이지를 조용히 낸다 — 어느
  * 쪽도 "count 인자가 잘못됐다"는 사유를 호출자에게 말하지 않는다.
  *
@@ -96,7 +96,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
     )
   }
   const vaultDir = path.resolve(vault)
-  // 러너가 둘인 것이 계약이다(`lib/feed-cursor.mjs` 의 `LIVE_WALK_TIMEOUT_MS` 「적용 범위」 참조):
+  // 러너가 둘인 것이 계약이다(`scripts/lib/feedCursor.ts` 의 `LIVE_WALK_TIMEOUT_MS` 「적용 범위」 참조):
   //   · `walkGit`    — 워크 자신의 호출(가용성 확인·커서 검증·배치 워크). D23 spawn 타임아웃이 붙는다.
   //   · `resolveGit` — 문서 해석 계층. 비용 분포가 자릿수로 달라 `walkGit` 과 **같은 값의** 촘촘한
   //     상한은 걸지 않는다 — 그 계층은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑어 정상 범위에서도
@@ -144,7 +144,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
  * 상대 경로는 `--vault` 기준으로 해석하고 **그 경로를 그대로** 로더에 넘긴다 — basename 을 버리고
  * 디렉토리만 넘기면 `--ignore <dir>/my-ignore.json` 이 조용히 `<dir>/ignore-feeds.json` 을 읽는
  * **관측되지 않는 오동작**이 된다(사용자가 지정한 파일이 아닌 것을 읽고도 exit 0).
- * 읽기·스키마 검증·문구는 `lib/ignore.mjs` 한 곳이 소유한다(FC10 이 fail-loud 를 문다).
+ * 읽기·스키마 검증·문구는 `scripts/lib/ignore.ts` 한 곳이 소유한다(FC10 이 fail-loud 를 문다).
  */
 function loadIgnoreEntries(vaultDir: string, ignoreArg: string | undefined) {
   return ignoreArg === undefined ? [] : loadIgnoreFeedsAt(resolveFromVault(vaultDir, ignoreArg))
@@ -163,7 +163,7 @@ function latestItemTimestamp(items: readonly FeedItem[]) {
 }
 
 /**
- * argv → `values`. **호출을 감싸기 좋게 함수로 분리해 둔다**(`summary.mjs` 의 `parseCliArgs` 와 같은
+ * argv → `values`. **호출을 감싸기 좋게 함수로 분리해 둔다**(`scripts/summary.ts` 의 `parseCliArgs` 와 같은
  * 형태) — `node:util` 의 `parseArgs`(strict 기본)는 알 수 없는 인자·형식이 어긋난 인자에 던지고, 그
  * throw 를 그대로 흘려보내면 이 파일 맨 아래 최상위 catch 가 **무조건 exit 1** 로 만든다.
  * 그러면 아래 `fail` 이 exit 2 로 내는 다른 인자 위반들과 **같은 종류의 위반이 서로 다른 코드**로
@@ -197,7 +197,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2). 사유는 stderr
   //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
-  //   문구 소유자만 다르다: env 는 `lib/cli-env.mjs`, 나머지는 여기다. **종료는 전부 여기서** 한다
+  //   문구 소유자만 다르다: env 는 `scripts/lib/cliEnv.ts`, 나머지는 여기다. **종료는 전부 여기서** 한다
   //   (아래 catch 는 exit 1 이라 던져서는 안 된다).
   if (!isEnv(values.env)) {
     fail(String(envEnumError(values.env)))

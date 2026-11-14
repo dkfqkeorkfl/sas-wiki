@@ -14,12 +14,12 @@
 //     커밋에서** 움직였는가를 무는 자리다(AR4 와 짝).
 //
 // 관측 층: 여기서는 **생성기 반환 객체**와 **발행된 파일**만 본다. exit code·stdout 은
-//   `summary.cli-exit.test.mjs`(XC·PC)와 `cli.env-enum.test.mjs`(EV)가 별도로 문다.
+//   `scripts/__tests__/summary.cliExit.test.ts`(XC·PC)와 `scripts/__tests__/cli.envEnum.test.ts`(EV)가 별도로 문다.
 //
 // ★ `artifactPathOf` 는 **좌표를 얻는 seam** 으로만 쓴다(기대값이 아니다). 이 파일이 무는 것은
 //   **파일 내용**(env 표지·키 집합·버전·스키마)이고 전부 리터럴 단언이다.
-//   ★ 그 seam 은 `artifact.mjs` 의 `artifactPath()` 호출 대신 **리터럴 조립**으로 구한다
-//   (프로덕션 경로 함수에 의존하지 않는다). 정확 형태의 계약은 **PL9**(`build.p5-plumbing.test.mjs`)가 한 번만 고정한다.
+//   ★ 그 seam 은 `scripts/lib/artifact.ts` 의 `artifactPath()` 호출 대신 **리터럴 조립**으로 구한다
+//   (프로덕션 경로 함수에 의존하지 않는다). 정확 형태의 계약은 **PL9**(`scripts/__tests__/build.artifactPaths.test.ts`)가 한 번만 고정한다.
 //
 // ★ 실 vault 를 건드리지 않는다. 억제 엔트리는 tmp git vault 에서만 만든다.
 import { existsSync, readFileSync } from 'node:fs'
@@ -56,7 +56,7 @@ async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
  * ★ 경로는 프로덕션의 `artifactPath()` 를 호출하지 않고 조립한다. 경로를 파생하던
  * 함수가 사라졌다(summary 좌표는 이제 `--summary`/`--out` 을 넘기는 **호출자**가 소유한다).
  * **리터럴 조립은 프로덕션 경로 계산과의 순환 대조를 막는다** — `summary.cliExit.test.ts` ·
- * `summary.generator.test.ts` 도 _"리터럴 조립이다 — `artifact.mjs` 의
+ * `summary.generator.test.ts` 도 _"리터럴 조립이다 — `scripts/lib/artifact.ts` 의
  * `artifactPath` 를 import 하면 …"_ 라 적고 있다. 약화가 아니라 **관례 복귀**다.
  */
 function artifactPathOf(vaultDir: string, env: Env) {

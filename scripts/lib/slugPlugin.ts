@@ -7,7 +7,7 @@ import type { Transformer } from 'unified'
 import { slugifyHeading, withDedupSuffix } from './parse.ts'
 
 /**
- * rehype 단계에서 heading(h1~h6)에 `id` 를 부여한다. slug SSOT 는 `parse.mjs` 의
+ * rehype 단계에서 heading(h1~h6)에 `id` 를 부여한다. slug SSOT 는 `scripts/lib/parse.ts` 의
  * `slugifyHeading`/`withDedupSuffix` 를 **재사용**한다 — `extractHeadings`(TOC 앵커)와 같은
  * 함수를 쓰므로 렌더 heading id 와 TOC 앵커가 lockstep 으로 일치한다(github-slugger 미도입).
  *

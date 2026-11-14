@@ -2,7 +2,7 @@
 //
 // DAMP 경계: 이 파일은 **사실(fact)만 캔다. expect 를 절대 넣지 않는다.**
 // 단언을 헬퍼에 숨기면 어느 계약이 깨졌는지 스펙 본문만 보고 알 수 없다.
-// (vitest include 패턴 `scripts/**/*.test.mjs` 에 안 걸리므로 스위트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 import { execFileSync } from 'node:child_process'
 
 import { isGitFailure } from '../lib/git.ts'
@@ -143,7 +143,7 @@ function parseFrontmatter(content: string) {
  * 파일명이 아니라 이 quote 문자열 그대로(`"wiki/tab\tfile.md"` 같은 리터럴) 남아 `isVaultDoc` 의
  * `wiki/` 접두 매칭이 깨지고, 그 문서가 조용히 해석에서 빠진다.
  *
- * `-z`(NUL 구분자 — `tracked-scan.mjs` 의 `lsFiles` 가 쓰는 관례)를 여기도 쓸 수는 있다(실측: RECORD
+ * `-z`(NUL 구분자 — `scripts/test-utils/trackedScan.ts` 의 `lsFiles` 가 쓰는 관례)를 여기도 쓸 수는 있다(실측: RECORD
  * 경계 자체는 안 깨진다). 그러나 이 리포는 `readCommits` 가 **여러 커밋을 한 스트림에 묶는 커스텀
  * RECORD/FIELD 포맷**을 쓰고, `-z` 를 켜면 그 포맷의 커밋 헤더 종료가 NUL 로 바뀌면서(실측:
  * `%H`…필드 뒤에 NUL **과** 커밋/diff 사이 전통적 개행이 **함께** 남는다) `--name-status` 항목도

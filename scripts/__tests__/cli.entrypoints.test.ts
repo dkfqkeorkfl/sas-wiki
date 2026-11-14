@@ -123,7 +123,7 @@ describe('feeds.ts CLI smoke', () => {
 
 describe('wiki.ts CLI smoke', () => {
   // 옛 「없는 path → null」 명부 조회와 「`--vault` 누락 → 기본값」은 그 개념이 사라졌고,
-  // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `wiki.file-arg.test.mjs` C-2가 이어받았다.
+  // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가 이어받았다.
   it('wiki --file → 정확한 3키 JSON과 문서 본문', async () => {
     const file = path.join(vault, 'wiki', 'company', '삼성.md')
     const json: unknown = JSON.parse(await run(wikiMain, ['--file', file]))

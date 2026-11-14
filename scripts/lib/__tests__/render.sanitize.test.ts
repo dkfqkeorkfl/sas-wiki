@@ -3,7 +3,7 @@
 // sanitize allowlist 의 위험 제거와 필요 속성 보존을 함께 단언한다.
 //
 // 피해야 하는 구성: unified 파이프라인(remark-rehype allowDangerousHtml:false → rehype-sanitize)
-//   미교체 + sanitize-schema.mjs 부재.
+//   미교체 + scripts/lib/sanitizeSchema.ts 부재.
 //   ① 위험 제거: 표준 링크 javascript: href 제거(현 렌더러는 [t](u) 미지원 → 텍스트로 새어나와
 //      `javascript:` 가 산출에 남는다).
 //   ② 필요 속성 보존(짝): 위키링크 class·data-path·data-anchor 가 sanitize **후에도** 잔존

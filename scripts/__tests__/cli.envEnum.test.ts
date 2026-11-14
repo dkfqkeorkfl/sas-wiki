@@ -3,7 +3,7 @@
 // `--env` 열거 검증을 feeds·summary CLI 에서 동일하게 유지한다 (EV1·EV3·EV5~EV7).
 //
 // RED 사유:
-//   · EV1·EV7 — 열거 검증이 없으면 `feeds.mjs --env Dev` 오타가 **무경고로 prod** 가 된다 —
+//   · EV1·EV7 — 열거 검증이 없으면 `scripts/feeds.ts --env Dev` 오타가 **무경고로 prod** 가 된다 —
 //     dev 예제 데이터를 보려던 사람이 조용히 상용 산출물을 받는다(반대 방향이면 누출이다).
 //   · EV5 — feeds·summary 두 CLI 의 오류 문구가 같은지 확인한다.
 //   · EV3 — 검증을 넣으면서 **정상값을 막는** 과잉 구현을 red 로 만든다.
@@ -54,7 +54,7 @@ afterAll(() => {
 /**
  * 절대 스크립트 경로로 실행한다(cwd 무관 재현).
  *
- * `GIT_CONFIG_*` 주입은 `cli-contract.test.mjs:52-89` 관례다 — vitest 가 `GIT_CONFIG_GLOBAL=/dev/null`
+ * `GIT_CONFIG_*` 주입은 `scripts/__tests__/cli.contract.test.ts:52-89` 관례다 — vitest 가 `GIT_CONFIG_GLOBAL=/dev/null`
  * 로 전역 safe.directory 예외를 지우므로, 9p/컨테이너에서 소유자가 다르면 자식 git 이
  * dubious-ownership 로 죽는다. `SOURCE_DATE_EPOCH` 는 결정성 관례(기존 CLI 테스트 동일).
  *
@@ -116,14 +116,14 @@ const VAULT = makeVault()
 
 describe('열거 오타는 즉시 비정상 종료한다 (EV1·EV7)', () => {
   // EV2의 wiki arm은 wiki CLI가 `--env` 개념을 잃어 대상 자체가 사라졌다. 새 wiki 계약에서 정상
-  // `--file`과 소멸한 `--env`의 거부는 `wiki.file-arg.test.mjs` C-1·C-4가 이어받는다.
+  // `--file`과 소멸한 `--env`의 거부는 `scripts/__tests__/wiki.fileArg.test.ts` C-1·C-4가 이어받는다.
   it('EV1: `feeds.ts --env Dev` → exit 2 · stderr 가 **유효값을 제시**한다', () => {
     // ★★ v3 P2 · §4.2 arm 갱신(규범 P). D15 로 `--count` 가 필수가 되면 **`--count` 누락도 exit 2** 라
     //   두 사유가 **같은 코드**를 낸다 → arm 에 `--count=5` 를 넣지 않으면 이 케이스가 **엉뚱한 사유로
     //   green** 이 된다("env 오타를 잡았다" 가 아니라 "count 가 없어서 죽었다"). 이 케이스가 무는 것은
     //   **env 열거**이지 인자 개수가 아니다.
     // ⓑ 기존 stderr 어휘 단언(`dev`·`prod`)은 **유지한다** — 그것이 사유 축이다.
-    // ⓒ 「둘 다 무효」(`--env Dev --count=0`)는 **CQ6**(`cursor.cli-contract.test.mjs`)이 별도로 문다.
+    // ⓒ 「둘 다 무효」(`--env Dev --count=0`)는 **CQ6**(`scripts/__tests__/cursor.cli.contract.test.ts`)이 별도로 문다.
     const result = runCli(FEEDS, ['--vault', VAULT, '--env', TYPO_ENV, '--count=5'])
 
     expect(result.status).toBe(EXIT_ENUM_ERROR)
@@ -170,7 +170,7 @@ describe('정상값을 막지 않는다 (EV3 · 🟢pair)', () => {
   it.each(['dev', 'prod'])('EV3: `feeds.ts --env %s` → exit 0 · 파싱 가능한 JSON', (env) => {
     // ★ 과잉 차단 배제. EV1만 있으면 "무조건 exit 2" 인 구현도 통과한다.
     // ★★ v3 P2 · §4.2 arm 갱신: EV3 의 **주제**(_"정상값을 막지 않는다"_ · pair)는 **살아 있다.**
-    //   죽는 것은 _"`feeds.mjs --env dev` 만으로 exit 0"_ 이라는 **arm 의 전제**다 —
+    //   죽는 것은 _"`scripts/feeds.ts --env dev` 만으로 exit 0"_ 이라는 **arm 의 전제**다 —
     //   **D15 로 `--count` 가 필수가 됐다. 이 케이스가 무는 것은 env 열거이지 인자 개수가 아니다.**
     const result = runCli(FEEDS, ['--vault', VAULT, '--env', env, '--count=5'])
 
@@ -178,7 +178,7 @@ describe('정상값을 막지 않는다 (EV3 · 🟢pair)', () => {
     expect(Array.isArray(parseItemRecordsJson(result.stdout).items)).toBe(true)
   })
 
-  // EV4의 wiki 정상값 arm은 `--env` 자체가 사라졌고, 새 정상 호출은 `wiki.file-arg.test.mjs` C-1이 맡는다.
+  // EV4의 wiki 정상값 arm은 `--env` 자체가 사라졌고, 새 정상 호출은 `scripts/__tests__/wiki.fileArg.test.ts` C-1이 맡는다.
 })
 
 // EV6의 wiki arm은 wiki가 `--env` 개념을 잃어 대상 자체가 사라졌다. feeds·summary의 미지정=prod
@@ -205,7 +205,7 @@ describe('미지정은 여전히 fail-closed(prod) 다 (EV6 · 🟢pin)', () => 
       //   fail-closed(prod)"_)는 그대로다: `--env` 는 계속 안 준다. D15 로 필수가 된 `--count` 만 싣는다.
       //   ★ 위 `SUMMARY` 3벌은 **무변경**이다 — 거기에 `--count`·`--summary` 는 없는 인자다.
       //
-      // ★ 결과를 버리지 않는다 — `feeds.mjs` 는 `summary.mjs`·`wiki.mjs` 와 달리 산출물을 새로
+      // ★ 결과를 버리지 않는다 — `scripts/feeds.ts` 는 `scripts/summary.ts`·`scripts/wiki.ts` 와 달리 산출물을 새로
       //   계산할 뿐 미리 빌드된 아티팩트를 읽지 않는다(env-mismatch 같은 교차 검증이 없다). 그래서
       //   `--env` 미지정 기본값이 `prod` 에서 `dev` 로 회귀해도 exit code 는 여전히 0 이라 상태만
       //   보면 안 잡힌다 — 실제로 prod 뷰와 같은 내용을 냈는지 아래에서 비교한다.

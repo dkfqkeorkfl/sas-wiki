@@ -7,7 +7,7 @@
 //   지금은 어느 카운터도 늘지 않고 조용히 무시된다 → 반환 객체 전체 `toEqual` 이 red 다.
 //   SVX3·SVX4 는 **혼합 우선순위**를 못박는 짝 가드로, 지금도 우연히 통과할 수 있다(§5.1 참조).
 //
-// `feed-survival.test.mjs` 는 기본 사유를 검증한다. 그 파일의 12 CASES 행은 무수정 pin 이고,
+// `scripts/lib/__tests__/feedSurvival.test.ts` 는 기본 사유를 검증한다. 그 파일의 12 CASES 행은 무수정 pin 이고,
 //   §4 원장 ⑥(`zero` 1줄에 `invalidExcluded: 0` 추가)만이 허용된 변경이다. 이 파일은 **자기 `zero`(4키)**
 //   를 갖는다 — 새 축을 새 파일에서 문다.
 //

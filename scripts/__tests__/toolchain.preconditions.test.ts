@@ -38,7 +38,7 @@ const makeRepo = () => {
 }
 
 /**
- * MIRRORS the existing hermetic spawn pattern (scripts/__tests__/build.conventions.test.mjs).
+ * 기존 격리 spawn 관례(scripts/__tests__/build.conventions.test.ts)를 계승한다.
  * Spreading `...process.env` is the load-bearing part: it inherits whatever GIT_CONFIG_* the
  * Vitest config injects, so the hermeticity invariant propagates to every test for free.
  *
@@ -57,7 +57,7 @@ afterAll(() => {
 })
 
 describe('toolchain: runner preconditions', () => {
-  // S1 — ESM wiring. If `type: module` is dropped, every migrated .mjs fails to import.
+  // S1 — ESM 배선. `type: module` 설정과 ESM import 가 유지되는지 확인한다.
   it('runs as ESM with node: builtins available', () => {
     expect(import.meta.url).toMatch(/^file:\/\//)
     expect(path.isAbsolute(REPO_ROOT)).toBe(true)

@@ -15,7 +15,7 @@
 //   · FA10 — `SCHEMA_VERSION` 이 2 이고 리포트만 1 이다.
 //
 // 관측 층: 생성기 반환 객체, 프로세스 exit code, 발행된 파일 중 케이스별 소유 축만 본다.
-//   stdout payload 계약은 기존 `summary.cli-exit.test.mjs` 가 문다.
+//   stdout payload 계약은 기존 `scripts/__tests__/summary.cliExit.test.ts` 가 문다.
 //
 // 경로 조각·버전·억제 엔트리는 **리터럴**이다. 정확 경로 형태의 고정은 **PL9**
 //   한 곳이 맡고, 여기서는 그 경로를 좌표로 쓴다(둘이 같은 것을 두 번 물지 않는다).
@@ -117,7 +117,7 @@ async function generateFeeds(
 /**
  * 서브프로세스 상한 — `spawnSync` 는 완전히 동기라 vitest 의 it()-레벨 타임아웃(비동기 타이머)으로는
  * 끊을 수 없다. 자식이 행(hang)하면 워커 전체가 무한정 멈추므로 `timeout` 옵션이 유일한 안전장치다.
- * 이 리포의 기존 자식 spawn 상한(`helpers/runtime-load.mjs`·`helpers/cursor-vault.mjs` 의
+ * 이 리포의 기존 자식 spawn 상한(`scripts/test-utils/runtimeLoad.ts`·`scripts/test-utils/cursorVault.ts` 의
  * `timeoutMs = 120_000`)과 같은 값을 재사용한다(새 매직넘버를 만들지 않는다).
  */
 const CLI_SPAWN_TIMEOUT_MS = 120_000

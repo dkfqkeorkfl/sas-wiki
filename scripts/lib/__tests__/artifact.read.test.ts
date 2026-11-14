@@ -165,7 +165,7 @@ function assertDocPayload(value: unknown): asserts value is DocPayload {
  *
  * **승계가 아니라 대체**다. 이전 앵커는 서빙 스크립트가 `readArtifact`를 배선해 단일 독자 경로를
  * 유지하는지 지켰다. 이제 feeds와 wiki 모두 아티팩트를 읽지 않아 그 배선은 사라졌고, 새 앵커는
- * `lib/artifact.mjs`가 단일 독자 함수를 계속 export하는지 지킨다. 이 양성 앵커가 있어야 아래의 생성기
+ * `scripts/lib/artifact.ts`가 단일 독자 함수를 계속 export하는지 지킨다. 이 양성 앵커가 있어야 아래의 생성기
  * 호출·직접 파일 읽기 부재 단언이 「관련 코드를 전부 지우면 통과」하는 공허한 가드가 되지 않는다.
  */
 const ARTIFACT_SOURCE = path.resolve(HERE, '..', 'artifact.ts')
@@ -396,7 +396,7 @@ describe('readArtifact — 비객체 JSON (NB1~NB4)', () => {
   // 🔴 왜 지금 red 인가: 현행 첫 검사가 발행자 표지 층이라 세 픽스처가 **그 사유**로 걸린다. 두 층이
   //   사라지면 `payload?.schemaVersion !== expected.schemaVersion` 이 **첫 검사**가 되고, `[]`·
   //   `"nope"`·`null` 이 전부 거기서 `undefined !== 1` 로 걸려야 한다.
-  // ★ 이 세 케이스가 없으면 `artifact.mjs` 의 `?.` 승계를 빠뜨려도 아무도 모른다 — 현행 픽스처 7종이
+  // ★ 이 세 케이스가 없으면 `scripts/lib/artifact.ts` 의 `?.` 승계를 빠뜨려도 아무도 모른다 — 현행 픽스처 7종이
   //   **전부 객체 JSON** 이라 `?.` 를 지워도 red 가 되지 않는다(다이제스트 §2-E 실측). 승계를 빠뜨리면
   //   `null.schemaVersion` 이 **throw** 하는데, `readArtifact` 의 계약은 _"throw 하지 않는다"_ 다.
   // ☞ webfront 의 `plugin.ts` 는 payload 를 `{}` 폴백으로 캐스팅한다.

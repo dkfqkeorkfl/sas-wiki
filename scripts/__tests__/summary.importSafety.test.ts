@@ -1,9 +1,9 @@
 // @vitest-environment node
 //
-// summary.mjs CLI 엔트리 import-safety 회귀
-// 대상: summary.mjs 엔트리가드 + lib/* 개별 import 가능성
+// scripts/summary.ts CLI 엔트리 import-safety 회귀
+// 대상: scripts/summary.ts 엔트리가드 + lib/* 개별 import 가능성
 //
-// 계약: summary.mjs 는 `if (import.meta.url === pathToFileURL(process.argv[1]).href) main()`
+// 계약: scripts/summary.ts 는 `if (import.meta.url === pathToFileURL(process.argv[1]).href) main()`
 //   엔트리가드로 import 시 main() 을 실행하지 않는다(부작용/process.exit 없이 로드 가능).
 //   가드가 없으면 import 즉시 main() 이 돌아 git/vault 부재로 process.exit(1) → 테스트 런 붕괴.
 import { describe, expect, it } from 'vitest'

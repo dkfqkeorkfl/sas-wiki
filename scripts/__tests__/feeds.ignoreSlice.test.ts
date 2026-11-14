@@ -10,7 +10,7 @@
 // ★ 조회 경로는 **라이브 커서 워크**다. 이 파일이 검증하는 두 축은 다음과 같이
 //   움직인다. ① 억제는 **명시 인자**(`--ignore`/`{ignore}`)로만 걸린다(D20 — 암묵 로드 소멸 · IW6)라
 //   각 arm 이 경로를 넘긴다. ② **정렬 권위가 JS 재정렬에서 git 워크 순서로 이전**된다(D39) —
-//   `git-walk.test.mjs` GW3 가 같은 사유로 정리됐고, V2 는 그 이전을 **엔드포인트 층에서** 문다
+//   `scripts/lib/__tests__/gitWalk.test.ts` GW3 가 같은 사유로 정리됐고, V2 는 그 이전을 **엔드포인트 층에서** 문다
 //   (기대를 뒤집은 것이지 약화가 아니다: 재정렬을 되살린 구현이 이제 red 다).
 //
 // `endpoints.feeds(vault,opts).items` 를 `walkFeeds(vault,opts)`
@@ -24,8 +24,8 @@
 // 이 파일이 실제로 무엇을 검증하는가 (변이를 걸어 실측 확정):
 //   · 서빙 층에 억제 필터를 한 번 더 적용하는 재구현(멱등이라 출력이 동일)을 넣으면 이 파일 3케이스가
 //     **전부 green** 이다. 값이 같으면 통과하는 단언은 "그 값을 어떻게 만들었는가" 를 원리적으로 볼 수
-//     없다. 재구현 금지의 소유자는 **소스를 읽는** `feeds.artifact-consumer.test.mjs` 의 FC5 이고,
-//     아티팩트를 손수 읽지 않음의 소유자는 `lib/__tests__/artifact.read.test.mjs` 의 RD11 이다. 같은
+//     없다. 재구현 금지의 소유자는 **소스를 읽는** `scripts/__tests__/feeds.artifactConsumer.test.ts` 의 FC5 이고,
+//     아티팩트를 손수 읽지 않음의 소유자는 `scripts/lib/__tests__/artifact.read.test.ts` 의 RD11 이다. 같은
 //     변이에서 그 둘만 red 가 되는 것을 확인했다.
 //   · 남아 있는 아티팩트 대조(`expectItemsMatchArtifact`)는 **캐시 티어와 라이브 워크가 같은 item 을
 //     낸다**는 등가 확인이다. 위임 증명이 아니다. 세계관 손계산(titles·length)이 순환을 막는다.
@@ -132,7 +132,7 @@ describe('endpoints.feeds.verify — 정렬 권위는 git 워크 순서다 (V2)'
     //   내림차순 재정렬을 되살리는 변이를 걸고 대체 후보 5파일(`feeds.artifact-consumer` ·
     //   `feeds.cursor-paging` · `serving.cost-profile` · `lib/artifact.read` · `lib/feed-cursor`)을
     //   전부 돌렸더니 55케이스가 **전부 green** 이었고 red 는 이 케이스뿐이었다.
-    //   원인은 시딩에 있다 — 공용 헬퍼 `helpers/cursor-vault.mjs` 의 `seedFeedVault` 는 커밋에 날짜를
+    //   원인은 시딩에 있다 — 공용 헬퍼 `scripts/test-utils/cursorVault.ts` 의 `seedFeedVault` 는 커밋에 날짜를
     //   주지 않아 author-date 가 단조 증가한다. 그러면 워크 순서와 ts 내림차순이 **우연히 같아져**
     //   재정렬을 되살려도 결과가 변하지 않는다. 아래 역행 시딩(중간 → 최신 → 과거)만 그 둘을 갈라 놓는다.
     //   ⇒ 이 시딩의 날짜를 "정리" 하지 마라. 그 순간 이 케이스는 아무것도 검증하지 않게 된다.

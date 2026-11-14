@@ -1,7 +1,7 @@
 // summary **생성기** — 요청받으면 계산한다. 신선도는 판정하지 않는다.
 //
-// ★ `runSummaryGenerator` 를 CLI 에 두면 호출자가 CLI 전체를 import 하게 된다. `feeds.mjs`·
-//   `wiki.mjs` 가 그것을 import 하면 엔드포인트 CLI 가 다른 CLI 를 무는 꼴이 된다(`main`·`parseCliArgs`·
+// ★ `runSummaryGenerator` 를 CLI 에 두면 호출자가 CLI 전체를 import 하게 된다. `scripts/feeds.ts`·
+//   `scripts/wiki.ts` 가 그것을 import 하면 엔드포인트 CLI 가 다른 CLI 를 무는 꼴이 된다(`main`·`parseCliArgs`·
 //   argv 가드까지 정적 폐쇄에 딸려 온다) — `summary()` 를 `lib/summaryEndpoint.ts` 에 두는
 //   형태와 어긋난다. 그래서 이 함수를 CLI 밖으로 옮긴다. **재export 는 두지 않는다** — 재export 는
 //   정적 import 와 같은 비용이라 분리가 무효가 된다.
@@ -56,7 +56,7 @@ export interface FeedsGeneratorResult {
  *
  * 신선도 판정은 지운 값을 다른 값으로 대체하지 않는다. 약화된 판정을 남기면 어떤 산출물도 항상
  * fresh 처럼 보이므로 "발동 불가능한 방어층"이 된다. 쓰기 순서는
- * feeds 아티팩트는 `runFeedsGenerator` / `feeds.mjs --out` 이 소유하고, 검사 보고서는 하네스가
+ * feeds 아티팩트는 `runFeedsGenerator` / `scripts/feeds.ts --out` 이 소유하고, 검사 보고서는 하네스가
  * 집행 시 쓴다. 이 파일은 형제 경로를 파생하지 않는다.
  *
  * 예전 스킵 판정의 교훈 중 살아남는 것은 "모르면 다시 만든다"가 아니라 "모르면 서빙하지 않는다"다.
@@ -107,7 +107,7 @@ export async function runSummaryGenerator({
 }
 
 /**
- * feeds 아티팩트 생성기 — `feeds.mjs --out` 의 동적 import 대상이다.
+ * feeds 아티팩트 생성기 — `scripts/feeds.ts --out` 의 동적 import 대상이다.
  *
  * ★ **페이지 계산을 조회 경로와 같은 코드로 한다.** 이 함수가
  * `parseVault` 가 전량 수집한 items 를 `byRecencyThenId` 로 다시 정렬한 뒤 잘랐고, 그 근거는

@@ -3,9 +3,9 @@
 // P1 hidden verify · Task 4 — 우회불가(Complete Mediation) + 억제≠삭제 — tdd §3 Task 4
 //
 // GREEN 이 Task 3 visible 통합에 오버피팅(특정 배선만 통과)하지 못하게 **hidden** 으로 분리한다
-//   (`*.verify.test.mjs`). GREEN 완료 후 실행한다.
+//   (`*.verify.test.ts`). GREEN 완료 후 실행한다.
 //
-// RED 사유: `scripts/lib/ignore.mjs` 부재 → 아래 지연 import 가 throw → 모듈 수집 실패(전 케이스 RED).
+// RED 사유: `scripts/lib/ignore.ts` 부재 → 아래 지연 import 가 throw → 모듈 수집 실패(전 케이스 RED).
 //   설사 모듈이 있어도 build 배선이 없으면 산출 feeds 가 필터를 안 거쳐 RED-A #2/#3 이 실패한다.
 //   정적 import 금지(import-x/no-unresolved 가 RED 커밋을 막음) → 런타임 지연 import.
 //
@@ -41,7 +41,7 @@ const { applyIgnoreFeeds } = await import('../lib/ignore.ts')
 
 const WHEN = '2026-07-23T00:00:00Z'
 
-// ── 합성 시딩(build.ignore-feeds.test.mjs 와 동형 — 각 파일 자기 vault 시딩으로 격리) ──
+// ── 합성 시딩(scripts/__tests__/build.ignoreFeeds.test.ts 와 동형 — 각 파일 자기 vault 시딩으로 격리) ──
 let idSeq = 0
 function nextValidId() {
   idSeq += 1

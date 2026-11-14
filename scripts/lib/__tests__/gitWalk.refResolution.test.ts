@@ -8,7 +8,7 @@
 //   RX1 경로 재사용   : 경로만 보고 끊으면 **살아 있는 문서의 과거 뉴스가 통째로 사라진다**
 //   RX2 disable       : 비활성은 삭제가 아니다. 끊으면 문서 화면의 히스토리가 빈다
 //   RX3 unresolved    : 형태가 `{path, sha}` 에서 어긋나면 진단이 `undefined undefined` 가 되고,
-//                       `.mjs` 라 타입체커가 못 잡는다. 유일한 게이트 소비자는 `checkFeedResolution` 이다
+//                       진단 문자열의 내용은 타입체커가 못 잡는다. 유일한 게이트 소비자는 `checkFeedResolution` 이다
 //
 // 자기참조 공허성 금지: 경로·id·사유는 전부 **리터럴**이다. 프로덕션 상수(`WIKI_PREFIX` 등)를
 //   import 해 입력이나 기대값을 만들지 않는다.
@@ -188,8 +188,8 @@ describe('walkFeeds — disable 문서 참조 유지 (RX2)', () => {
 
 describe('walkFeeds — unresolved 진단의 형태와 게이트 (RX3)', () => {
   it('RX3: stray 문서 참조는 `{ path, sha }` 로 집계되고 `checkFeedResolution` 이 그것으로 throw 한다', () => {
-    // ★ `unresolvedPaths` 는 유일한 게이트 소비자(`invariants.mjs`)를 갖는다. 형태가 바뀌면 진단
-    //   메시지가 `undefined undefined` 로 깨지고, 그 깨짐은 스키마도 타입체커도 못 잡는다(.mjs).
+    // ★ `unresolvedPaths` 는 유일한 게이트 소비자(`harness/wiki-documents/documentInvariants.ts`)를 갖는다. 형태가 바뀌면 진단
+    //   메시지가 `undefined undefined` 로 깨지고, 진단 문자열의 내용은 스키마도 타입체커도 못 잡는다.
     const { strayFeedSha, vault } = seedStrayVault()
     try {
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
@@ -206,7 +206,7 @@ describe('walkFeeds — unresolved 진단의 형태와 게이트 (RX3)', () => {
   })
 })
 
-// RX4·RX5 — `git-walk.mjs` `readBlobId`(`resolveDocRef` 의 blob 조회 계층)가 "이 참조는 정말로
+// RX4·RX5 — `scripts/lib/gitWalk.ts` `readBlobId`(`resolveDocRef` 의 blob 조회 계층)가 "이 참조는 정말로
 //   없다"(benign)와 "조회 자체가 실패했다"(권한·I/O·타임아웃 등)를 가르는지 겨냥한 적대적 프로브다.
 //   개선 전에는 `git show` 의 **어떤** 실패든 조용히 "id 없음"으로 삼켜 그 status 가 이유 없이
 //   `unresolved`/`deleted` 로 접혔다 — vault 가 실제로 신뢰할 수 없는 상태(권한 상실 등)여도 관측되지

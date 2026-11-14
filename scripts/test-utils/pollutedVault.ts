@@ -2,7 +2,7 @@
 //
 // DAMP 경계: 이 파일은 **시딩 사실만** 만든다. "무엇이 틀렸고 그래서 어떻게 되어야 하는가" 는
 //   각 스펙 본문에서 단언한다 — 헬퍼가 판정하면 스펙만 읽고는 무엇을 무는지 알 수 없다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // 자기참조 공허성 금지: 아래 id·경로·태그·사유 문자열은 **전부 리터럴**이다.
 //   `WIKI_PREFIX`·`REASON_CODES`·`IMPORTANCE` 를 import 해 입력을 만들지 않는다. 드리프트 감지는
@@ -79,7 +79,7 @@ export const STRAY_FEED_TITLE = '메모장 소식'
  * frontmatter 를 **줄 단위로 그대로** 쓰는 최저수준 원자.
  *
  * `writeDoc`(tmp-git-vault)은 정상 문서만 만든다 — 오염은 "키를 빼거나 잘못된 값을 넣는" 것이므로
- * frontmatter 를 직접 조립할 수 있어야 한다. `survival-vault.mjs` 의 `writeDraftDoc` 과 같은 관례다.
+ * frontmatter 를 직접 조립할 수 있어야 한다. `scripts/test-utils/survivalVault.ts` 의 `writeDraftDoc` 과 같은 관례다.
  */
 export function writeRawDoc(
   root: string,

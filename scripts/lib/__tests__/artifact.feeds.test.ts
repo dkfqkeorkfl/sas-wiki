@@ -5,15 +5,15 @@
 // 무엇이 생기는가: `cache/feeds.<env>.json`(내부 아티팩트)과 그 봉투 조립기·스키마, 그리고 리포트가
 //   `readArtifact` 를 탈 수 있게 하는 발행 표지 3종이다. 이 파일은 **파일시스템도 git 도 보지 않는다**
 //   — 경로 파생 함수와 봉투 조립 함수와 스키마 파일, 셋 다 순수하게 관측 가능하다.
-//   실제 발행(3종 · 순서 · 3중 신선도)은 `summary.artifact-set.test.mjs`(FA5~FA12)가 문다.
+//   실제 발행(3종 · 순서 · 3중 신선도)은 `scripts/__tests__/summary.artifactSet.test.ts`(FA5~FA12)가 문다.
 //
 // 경로 함수의 export 존재도 명시적으로 검증한다:
-//   · FA1 — `artifact.mjs` 에 `feedsArtifactPath` 가 없다(오늘 `artifactPath` 하나뿐 · §2.5).
+//   · FA1 — `scripts/lib/artifact.ts` 에 `feedsArtifactPath` 가 없다(오늘 `artifactPath` 하나뿐 · §2.5).
 //
 // ★★ FA3·FA3b·FA4 의 봉투·스키마 검증은 아래 케이스들이 맡는다. 이 파일의 나머지
 //   주제(경로 슬롯 분리 = FA1)는 그대로다. 삭제가 아니라 **승계**이며 승계처가 원장에 있다:
-//     · FA3 (아티팩트 봉투 6키) → 층 ③은 `dead-values.guard.test.mjs` **KY2(=LZ3)** 가, 층 ②는
-//       `lib/__tests__/payloads.test.mjs` **KY4(=LZ2)** 가 각각 **파일과 반환값**으로 문다.
+//     · FA3 (아티팩트 봉투 6키) → 층 ③은 `scripts/__tests__/deadValues.guard.test.ts` **KY2(=LZ3)** 가, 층 ②는
+//       `scripts/lib/__tests__/payloads.test.ts` **KY4(=LZ2)** 가 각각 **파일과 반환값**으로 문다.
 //       (이 자리의 `buildFeedsArtifact` 는 `buildFeeds` 로 **통합**됐다 — 함수 자체가 없다.)
 //     · FA3b (`buildFeeds` ⟂ `buildFeedsArtifact` 분리) → **근거 ①② 가 둘 다 소멸**했다:
 //       ① wire 에 `env` 가 없다 → D22 가 wire 에도 `env` 를 남긴다  ② 아티팩트는 억제 전 전량이다

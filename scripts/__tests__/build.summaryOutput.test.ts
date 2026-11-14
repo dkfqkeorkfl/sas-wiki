@@ -61,7 +61,7 @@ describe('배관 — summary 봉투 스키마 (PL2 · 🔴RED)', () => {
 
 describe('배관 — 사람용 스크립트 (PL4 · pin)', () => {
   it('PL4: `package.json` 의 `scripts.summary` 가 `node scripts/summary.ts` 그대로다', () => {
-    // ★ `cli-contract.test.mjs:246`(T3)이 이 문자열을 정확 일치로 문다. "생성기 의미로 정리" 를
+    // ★ `scripts/__tests__/cli.contract.test.ts:246`(T3)이 이 문자열을 정확 일치로 문다. "생성기 의미로 정리" 를
     //   스크립트 문자열 변경으로 오해하면 §4 원장 밖 반전이 난다.
     const packageJson = readJson(path.join(REPO_ROOT, 'package.json'))
     assertObjectRecord(packageJson)
@@ -116,7 +116,7 @@ describe('배관 — 산출물 경로 소유권 (PL5 · `--out` 계약)', () => 
     // `--out` 은 **그 경로 하나**만 쓴다(plan Task 7: `publishSet` 을 `--out` 경로 하나로 축소).
     //   호출자가 지정하지 않은 파일이 함께 생기면 그것이 곧 경로 소유권 위반이다. 열거를 **정확
     //   일치**로 두는 이유는 규범 N 과 같다 — "안에 들어 있다" 만 물면 잉여 산출물이 통과한다.
-    //   ★ 「형제 경로에 feeds 도 나란히 쓴다」(현행 `generator.mjs:142-152` GN5 sibling 규칙)는
+    //   ★ 「형제 경로에 feeds 도 나란히 쓴다」(현행 `scripts/lib/generator.ts:142-152` GN5 sibling 규칙)는
     //     **Task 7 에서 함께 사라진다**(메인 세션 확정 A). 근거는 plan Task 7 자신이다: `build`
     //     체인이 `summary --out` 과 `feeds --out` 을 **별도 단계**로 세우고 그 끝에 **`sourceCommit`
     //     일치 단언 스텝**을 둔다 — 한 프로세스가 둘을 co-derive 한다면 두 값은 구조적으로 항상

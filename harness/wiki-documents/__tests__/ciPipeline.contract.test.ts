@@ -3,7 +3,7 @@
 // CI 워크플로 배선 — PR 과 main push 에서 로컬과 같은 게이트가 돌고, 그 게이트가 믿는 전제가 지켜지는가.
 //
 //   · 전체 git 이력으로 체크아웃한다 — id 변경 판별(ID_TAMPERED, git blame)·피드는 이력을 읽고,
-//     얕은 클론이면 문서 검사와 생성이 멈춘다(parse-vault.mjs assertHistoryIntegrity).
+//     얕은 클론이면 문서 검사와 생성이 멈춘다(scripts/lib/parseVault.ts assertHistoryIntegrity).
 //   · 서드파티 action 은 전체 커밋 SHA 로 고정한다(태그는 옮겨질 수 있다).
 //   · CI 는 커밋·push 하지 않으므로 git 훅을 설치하지 않는다(HUSKY=0).
 //   · 단계마다 이름을 붙여 설치 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로 돈다. 정적

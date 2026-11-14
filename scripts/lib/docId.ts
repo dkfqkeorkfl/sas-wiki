@@ -1,11 +1,11 @@
 // 문서 id 의 형식·위치·유효성 판단과 중복 검사. 서빙 경로까지 import 하는 모듈이라 외부 패키지를
-// 쓰지 않는다 — 새 id 발급은 `new-doc-id.mjs` 에 있다.
+// 쓰지 않는다 — 새 id 발급은 `scripts/lib/newDocId.ts` 에 있다.
 
 /**
  * 문서 id 형식(UUIDv7, 소문자) — 코드 쪽 단일 출처.
  *
  * `scripts/schema/*.schema.json` 의 doc-id `pattern` 은 JSON 이라 이 상수를 import 할 수 없어 같은
- * 문자열을 따로 적는다. 두 곳이 어긋나지 않도록 `schema.docid-format.test.mjs` 가 문자열 일치를
+ * 문자열을 따로 적는다. 두 곳이 어긋나지 않도록 `scripts/lib/__tests__/schema.docIdFormat.test.ts` 가 문자열 일치를
  * 강제한다.
  */
 export const DOC_ID_PATTERN =

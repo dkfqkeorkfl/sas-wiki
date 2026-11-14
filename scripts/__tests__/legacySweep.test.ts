@@ -12,7 +12,7 @@
 //   머지까지 막으려면 main 에 그 검사를 필수로 걸어야 한다.
 //
 // ── 케이스별 검증 대상 ───────────────────────────────────────────────────────────────────
-//   LS1 — `feed.mjs` 와 `invariants.mjs` 의 프로덕션 주석까지 레거시 접두사 부재를 검사한다.
+//   LS1 — `scripts/lib/feed.ts` 와 `harness/wiki-documents/documentInvariants.ts` 의 프로덕션 주석까지 레거시 접두사 부재를 검사한다.
 //   LS2 — 예외 밖 코드 줄을 검사한다(픽스처 커밋 메시지·`it` 제목).
 //   LS0·LS7·LS8·LS9  이 파일과 헬퍼가 생기는 순간 green — **부재 가드의 자기 감도 증명**이 본분이다
 //   LS3·LS4·LS5      pair — 예외의 필요성과 정확한 범위를 함께 검사한다.
@@ -82,17 +82,17 @@ const LEGACY_PREFIX_RE = new RegExp(String.raw`\b(${LEGACY_TOKENS.join('|')})\b`
 /** 커밋 subject 접두사 형 — LS6 이 실 히스토리를 셀 때만 쓴다. */
 const legacySubjectRe = (prefix: string) => new RegExp(`^${prefix}: `)
 
-/** Tier P = 프로덕션 소스(`scripts/**\/*.mjs` − `__tests__`). **주석까지** 문다(LS1). */
+/** Tier P = 프로덕션 소스(`scripts/**\/*.ts` − `__tests__`). **주석까지** 문다(LS1). */
 const isProductionSource = (rel: string) =>
   rel.startsWith('scripts/') &&
-  /\.(?:mjs|ts)$/u.test(rel) &&
+  rel.endsWith('.ts') &&
   !rel.includes('__tests__/') &&
   !rel.startsWith('scripts/test-utils/')
 
 /**
  * `it('<marker>…')` 블록의 줄 범위(1-based, 양끝 포함). 못 찾으면 `null`.
  *
- * 왜 텍스트가 아니라 **범위**인가: `build.convention-scope.test.mjs` 에는 CN1 밖에도
+ * 왜 텍스트가 아니라 **범위**인가: `harness/wiki-documents/__tests__/documentIntegrity.conventionScope.test.ts` 에는 CN1 밖에도
  * `commitAt(vault, '…: 삼성 생성', '2026-01-01T00:00:00Z')` 와 **바이트 동일한 줄이 5개 더** 있다
  * (실측 :101·:121·:153·:188·:213). 텍스트 술어로는 CN1 의 것만 고를 수 없고, 넓히면 H2 위반이다.
  */
@@ -123,7 +123,7 @@ function readLines(rel: string) {
 //   E5 의 liveness 는 "그 줄이 아직 있다" 가 아니라 **「실 히스토리에 legacy 접두사 커밋이 여전히
 //   있다」**(LS6)여야 한다 — 전자는 동어반복이고 후자는 예외의 **존재 이유**를 잰다.
 //
-// ★ 기존 LG1(`feeds.env-leak.verify.test.mjs`)의 **술어형 예외**
+// ★ 기존 LG1(`scripts/__tests__/feeds.envLeak.test.ts`)의 **술어형 예외**
 //   (`/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/`)는 H2 위반이다 — 경로가 아니라 정규식이라 넓다.
 //   **그 형태를 복제하지 않는다**(§4.1-②).
 // ────────────────────────────────────────────────────────────────────────────────────────────
@@ -312,10 +312,10 @@ function expectNoLegacyOutsideRegistry(
 function withLegacyOffenderFixture<T>(callback: (vault: string) => T) {
   const vault = initVault()
   try {
-    writeFileSync(path.join(vault, 'clean-a.mjs'), "export const a = 'chore: 정상'\n", 'utf8')
+    writeFileSync(path.join(vault, 'clean-a.ts'), "export const a = 'chore: 정상'\n", 'utf8')
     writeFileSync(path.join(vault, 'clean-b.md'), '# 정상 문서\n', 'utf8')
     writeFileSync(
-      path.join(vault, 'offender.mjs'),
+      path.join(vault, 'offender.ts'),
       `export const seed = '${String(LEGACY_TOKENS[0])}: 문서 생성'\n`,
       'utf8',
     )
@@ -329,7 +329,7 @@ function withLegacyOffenderFixture<T>(callback: (vault: string) => T) {
 function withBinaryTrackedFixture<T>(callback: (vault: string) => T) {
   const vault = initVault()
   try {
-    writeFileSync(path.join(vault, 'text.mjs'), 'export const a = 1\n', 'utf8')
+    writeFileSync(path.join(vault, 'text.ts'), 'export const a = 1\n', 'utf8')
     writeFileSync(path.join(vault, 'blob.bin'), Buffer.from([0x41, 0x00, 0x42]))
     commit(vault, 'chore: 바이너리 포함 픽스처')
     return callback(vault)
@@ -342,7 +342,7 @@ describe('레거시 스윕 — 코퍼스 비공허 (LS0 · H3)', () => {
   it('LS0: 추적 스캔이 실제로 파일을 봤다 — 아는 파일이 코퍼스에 포함돼 있다', () => {
     // ★ 전 LS 케이스의 앵커. 이것이 없으면 "위반 0건" 과 "아무것도 안 봄" 이 같은 관측을 낸다
     //   (k8s #125950: `Ran 0 of 740 Specs … SUCCESS!` 로 모든 PR 이 green 이었다. 이 리포에도
-    //    `toBe(17)` 선례가 있다). 하한은 **리터럴**로 적는다(실측 162 · `.mjs` 131) — 프로덕션
+    //    `toBe(17)` 선례가 있다). 하한은 **리터럴**로 적는다(도입 당시 실측 162 · 소스 131) — 프로덕션
     //    상수에서 유도하면 코퍼스가 통째로 비어도 기대값이 함께 0이 된다.
     const { listTracked } = trackedScan()
     expect(typeof listTracked).toBe('function')
@@ -350,9 +350,7 @@ describe('레거시 스윕 — 코퍼스 비공허 (LS0 · H3)', () => {
     const { files } = listTracked(REPO_ROOT)
 
     expect(files.length).toBeGreaterThanOrEqual(150)
-    expect(files.filter((rel: string) => /\.(?:mjs|ts)$/u.test(rel)).length).toBeGreaterThanOrEqual(
-      60,
-    )
+    expect(files.filter((rel: string) => rel.endsWith('.ts')).length).toBeGreaterThanOrEqual(60)
     expect(files).toContain('README.md')
     expect(files).toContain('scripts/lib/feed.ts')
   })
@@ -361,9 +359,9 @@ describe('레거시 스윕 — 코퍼스 비공허 (LS0 · H3)', () => {
 describe('레거시 스윕 — Tier P: 프로덕션 소스는 주석까지 문다 (LS1 · CX-6A)', () => {
   it('LS1: 프로덕션 소스에 레거시 접두사 토큰이 주석 포함 0줄이다(예외 없음)', () => {
     // 🔴 왜 지금 red 인가: 프로덕션 주석 **3줄**이 현재 동작을 틀리게 서술한다 —
-    //   `feed.mjs` 가 "`cwiki:`/`uwiki:` 는 **정상 컨벤션**이므로" 라고 안내하거나,
-    //   `invariants.mjs` 가 "vault 커밋(cwiki/uwiki/feed)은" 이라고 접두사를 제한하거나,
-    //   `invariants.mjs` 가 "'cwiki 인데 신규 0개' 같은 위반으로" 라고 없는 규칙을 안내한다면 잘못이다.
+    //   `scripts/lib/feed.ts` 가 "`cwiki:`/`uwiki:` 는 **정상 컨벤션**이므로" 라고 안내하거나,
+    //   `harness/wiki-documents/documentInvariants.ts` 가 "vault 커밋(cwiki/uwiki/feed)은" 이라고 접두사를 제한하거나,
+    //   `harness/wiki-documents/documentInvariants.ts` 가 "'cwiki 인데 신규 0개' 같은 위반으로" 라고 없는 규칙을 안내한다면 잘못이다.
     // 접두사를 제한하지 않는 실제 계약과 일치하는 문언이어야 한다.
     //
     // ★ Tier P 만 주석까지 무는 이유: 실측상 프로덕션 주석은 **역사 서술을 담지 않는다**
@@ -542,10 +540,10 @@ describe('스캐너 자기 감도 — 진단 품질과 범위 (LS7·LS8·LS9 · 
 
       // 앵커: 정상 2파일은 **잡히지 않았다**(true negative). Semgrep 이 룰마다 TP+TN 을 둘 다
       //   요구하는 이유 — 전부 잡는 스캐너도 "감도 100%" 로 보인다.
-      expect(scan.hits.map((hit: ScanHit) => hit.path)).toEqual(['offender.mjs'])
+      expect(scan.hits.map((hit: ScanHit) => hit.path)).toEqual(['offender.ts'])
 
       const message = formatViolations(scan.hits)
-      expect(message).toContain('offender.mjs:1')
+      expect(message).toContain('offender.ts:1')
       expect(message).toContain(LEGACY_TOKENS[0])
       expect(message).toContain('치환')
       expect(message).toContain('예외 레지스트리에 등재')
@@ -563,7 +561,7 @@ describe('스캐너 자기 감도 — 진단 품질과 범위 (LS7·LS8·LS9 · 
     // ② 앵커 — 건너뛸 것이 **있으면 실제로 실린다**(①이 "기능이 죽어서 빈 배열" 인 것을 배제).
     withBinaryTrackedFixture((vault) => {
       const { files, skipped } = listTracked(vault)
-      expect(files).toEqual(['text.mjs'])
+      expect(files).toEqual(['text.ts'])
       expect(skipped).toEqual([{ path: 'blob.bin', why: 'binary' }])
     })
   })
@@ -587,7 +585,7 @@ describe('스캐너 자기 감도 — 진단 품질과 범위 (LS7·LS8·LS9 · 
       mkdirSync(path.join(vault, 'sub'))
 
       const { files, skipped } = listTracked(vault)
-      expect(files).toEqual(['text.mjs'])
+      expect(files).toEqual(['text.ts'])
       expect(skipped).toEqual([{ path: 'blob.bin', why: 'binary' }])
     })
   })

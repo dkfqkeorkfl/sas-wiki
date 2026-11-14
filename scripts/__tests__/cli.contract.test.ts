@@ -26,7 +26,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 // 순수 함수는 직접 import 로 격리 단언한다(C5) — vault 기본값이 없음을(= undefined 흡수 안 함) 확인.
 import { feeds } from '../feeds.ts'
-// summary 는 P4 에서 `lib/summary-endpoint.mjs` 로 옮겼다 — `summary.mjs` 는 생성기 CLI 전용이 되고
+// summary 는 P4 에서 `scripts/lib/summaryEndpoint.ts` 로 옮겼다 — `scripts/summary.ts` 는 생성기 CLI 전용이 되고
 //   판정 경로가 렌더 툴체인을 정적 import 하지 않게 하려면 이 export 가 그 파일에 있으면 안 된다(D-A).
 import { summary } from '../lib/summaryEndpoint.ts'
 import {
@@ -49,7 +49,7 @@ const PACKAGE_JSON = path.join(REPO_ROOT, 'package.json')
 const ID_A = '0192a000-0000-7000-8000-0000000000aa' // active, prod 가시
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb' // dev/ 폴더 = draft
 
-// validate.cli.test.mjs:74 runCli 를 mirror + cwd 옵션. 절대 스크립트 경로라 cwd 는 기본값 파생을
+// CLI 자식 프로세스 실행 관례를 계승하고 cwd 옵션을 더한다. 절대 스크립트 경로라 cwd 는 기본값 파생을
 //   흔들지 못해야 한다(C6 가 이를 증명). SOURCE_DATE_EPOCH 는 결정성 관례(기존 CLI 테스트 동일).
 interface CliOptions {
   cwd?: string | undefined
@@ -66,7 +66,7 @@ function runCli(
     encoding: 'utf8',
     // vitest 가 GIT_CONFIG_GLOBAL=/dev/null 로 전역 safe.directory 예외를 지우므로, 9p/컨테이너에서
     //   기본 vault(=실 repo)가 러너와 다른 소유자면 자식 git 이 dubious-ownership 로 죽는다. safe.directory
-    //   를 자식 env 로 주입해 방어(build.uuidv7-e2e.test.mjs 관례). C1/C4a/C6/V1(실 repo) 필수·tmp 케이스 무해.
+    //   를 자식 env 로 주입해 방어(scripts/__tests__/build.uuidv7.test.ts 관례). C1/C4a/C6/V1(실 repo) 필수·tmp 케이스 무해.
     //   ★ 값은 `'*'`(전 경로 허용)가 아니라 **이 파일이 실제로 spawn 하는 대상**(REPO_ROOT)이다 — tmp
     //   vault 는 mkdtemp 로 실행 유저 소유라 이 예외가 애초에 필요 없고(dubious-ownership 조건에 안
     //   걸린다), 실 repo(REPO_ROOT = root:root)만 이 예외가 필요하다. git 은 `safe.directory` 값을
@@ -157,7 +157,7 @@ const C1_CASES = [
     expect(Array.isArray(p.items)).toBe(true)
   }, args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
   // wiki에는 기본 vault가 없어 이 arm의 대상 자체가 사라졌다. 정상 `--file` 호출은
-  // `wiki.file-arg.test.mjs` C-1이 이어받는다.
+  // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
 ]
 
 describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략 (RED 단계 회귀 가드)', () => {
@@ -225,7 +225,7 @@ const C4A_CASES = [
   // ★ v3 P2 · D15(§4.5-③ arm 갱신) — 같은 사유. 이 케이스가 무는 것은 stdout 순수성이지 인자 개수가 아니다.
   { args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS },
   // wiki의 stdout 순수성과 파싱 가능성은 새 프로세스 계약을 직접 실행하는
-  // `wiki.file-arg.test.mjs` C-1이 이어받는다.
+  // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
 ]
 
 describe('C4a — stdout 순수(정확히 1줄 JSON) (RED 단계 회귀 가드)', () => {
@@ -255,7 +255,7 @@ const C4B_CASES = [
   { args: [], name: 'summary', script: SUMMARY },
   { args: ['--count', '5'], name: 'feeds', script: FEEDS },
   // wiki에는 `--vault` 오류 경로가 없다. 파일 부재의 exit 1·stderr·stdout 침묵은
-  // `wiki.file-arg.test.mjs` C-5가 이어받는다.
+  // `scripts/__tests__/wiki.fileArg.test.ts` C-5가 이어받는다.
 ]
 
 describe('C4b — 에러는 stderr, stdout 무오염 (🟢 회귀)', () => {
@@ -278,7 +278,7 @@ describe('C4b — 에러는 stderr, stdout 무오염 (🟢 회귀)', () => {
 //    undefined 가 흡수돼 throw 안 함 → red. (기본값은 오직 main()/validate parseArgs 의 imperative shell.)
 describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격리 불변) (🟢 대조)', () => {
   // **seam 가드 — 이 케이스는 실제로 한 번 조용히 공허해졌다.** P4 가 `summary` 를
-  //   `lib/summary-endpoint.mjs` 로 옮겼을 때 여기 import 경로가 낡은 채였고, Vite SSR 은 미존재
+  //   `scripts/lib/summaryEndpoint.ts` 로 옮겼을 때 여기 import 경로가 낡은 채였고, Vite SSR 은 미존재
   //   named export 를 link error 가 아니라 **`undefined`** 로 준다. 그래서 `summary(...)` 가
   //   "undefined 를 호출해서" TypeError 를 냈고 `toThrow()` 는 **통과**했다 — collection error 조차
   //   나지 않아 red 로 드러나지도 않았다. 아래 세 줄이 그 상태를 다시 만들 수 없게 한다.
@@ -300,7 +300,7 @@ describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격�
   })
 
   // wiki에는 vault 개념이 없어 `wiki(undefined, "dev", "")` 거부 케이스의 대상 자체가 사라졌다.
-  // 필수 `--file` 미지정의 프로세스 계약은 `wiki.file-arg.test.mjs` C-2가 이어받는다.
+  // 필수 `--file` 미지정의 프로세스 계약은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가 이어받는다.
 })
 
 // ── C6: 기본값이 import.meta.url 파생(≠ cwd) 임을 증명 — cwd=os.tmpdir() 에서도 REPO_ROOT 를 읽는다.
@@ -339,7 +339,7 @@ describe('T3 — package.json 사람용 스크립트 (RED 단계 회귀 가드)'
     //   여기서는 **정확 문자열**로 못박는다(소비자가 파일명을 spawn 하므로 형태가 계약이다).
     expect(pkg.scripts.feeds).toBe('node scripts/feeds.ts --count 40')
     // wiki는 `--file` 하나만 받고 그 인자가 필수다. 사람용 스크립트도 파일을 명시해야
-    // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `wiki.file-arg.test.mjs` C-2가,
+    // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가,
     // 여기서는 소비자가 실제로 실행하는 package script의 정확 문자열이 계약을 고정한다.
     expect(pkg.scripts.wiki).toBe('node scripts/wiki.ts --file wiki/KOSPI/삼성전자/삼성전자.md')
   })

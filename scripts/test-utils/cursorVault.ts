@@ -1,9 +1,9 @@
 // 커서 페이징 공용 프리미티브. **`expect` 금지**.
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — "6건이어야 한다"·"중복이 0이어야 한다"·"exit 2 여야
-//   한다" 는 전부 스펙 본문(`feeds.cursor-paging.test.mjs` WA·JS·QX · `cursor.cli-contract.test.mjs`
+//   한다" 는 전부 스펙 본문(`scripts/__tests__/feeds.cursorPaging.test.ts` WA·JS·QX · `scripts/__tests__/cursor.cli.contract.test.ts`
 //   CR·CQ)이 **리터럴로** 단언한다. 여기서 판정하면 그 리터럴이 헬퍼로 숨어 독립적인 검증이 무너진다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // ★ 왜 CLI(프로세스층)를 구동하는가 — `feeds()` **모듈 API** 가 아니라:
 //   ① `--after`·`--count`·`--ignore` 의 계약은 **CLI 인자**에 관한 것이고,
@@ -92,7 +92,7 @@ export interface TinyRepo {
 const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 
-/** 억제 목록 파일명 — **리터럴**이다(`lib/ignore.mjs` 의 `IGNORE_FEEDS_FILE` 을 import 하지 않는다). */
+/** 억제 목록 파일명 — **리터럴**이다(`scripts/lib/ignore.ts` 의 `IGNORE_FEEDS_FILE` 을 import 하지 않는다). */
 export const IGNORE_FILE = 'ignore-feeds.json'
 /** 억제 엔트리의 감사 메타 — 리터럴. */
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
@@ -102,7 +102,7 @@ const DOC_REL = 'company/삼성전자'
 
 /**
  * 9p 소유자 불일치 방어 + 결정적 빌드 — 자식 env 로만 건다(프로세스 전역 변이 금지).
- * `tracked-scan.mjs` 의 `gitEnv` 와 같은 조치다.
+ * `scripts/test-utils/trackedScan.ts` 의 `gitEnv` 와 같은 조치다.
  */
 function childEnv(extra: NodeJS.ProcessEnv = {}) {
   return {
@@ -151,13 +151,13 @@ export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec):
 
 /**
  * `runFeedsCli` 의 기본 spawn 상한(ms) — 호출부가 `timeoutMs` 를 안 주면 이 값이 적용된다(상한 없는
- * 호출을 없앤다). `helpers/runtime-load.mjs` 의 자식 spawn 기본 상한(`timeoutMs = 120_000`)과 같은
+ * 호출을 없앤다). `scripts/test-utils/runtimeLoad.ts` 의 자식 spawn 기본 상한(`timeoutMs = 120_000`)과 같은
  * 값을 골라, 이 리포에 "기본 spawn 상한"의 서로 다른 매직넘버가 여럿 생기지 않게 한다.
  */
 const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
 
 /**
- * `feeds.mjs` 를 자식 프로세스로 띄운다 — **판정하지 않는다**(raw spawnSync 결과 그대로).
+ * `scripts/feeds.ts` 를 자식 프로세스로 띄운다 — **판정하지 않는다**(raw spawnSync 결과 그대로).
  *
  * `after`·`count` 는 **등호 결합**으로 넘긴다. 공백 분리는 `util.parseArgs` 가 값이 `-` 로 시작하는
  * 순간 `ERR_PARSE_ARGS_INVALID_OPTION_VALUE` 로 **먼저 throw** 해 우리 검증층에 도달하지 않는다
@@ -308,9 +308,9 @@ export function collectPages(
  * PATH 앞에 끼울 **느린 `git`** 래퍼 디렉토리를 만든다 — WA11(D23 spawn 타임아웃)용.
  *
  * ★ 왜 함수 러너 주입(`makeSlowGitRunner`)이 아닌가: D23 타임아웃이 걸리는 자리는
- *   `makeGitRunner`(`lib/git.mjs`)의 **spawn 옵션**이다. 러너를 주입하면 그 spawn 을 **통째로
+ *   `makeGitRunner`(`scripts/lib/git.ts`)의 **spawn 옵션**이다. 러너를 주입하면 그 spawn 을 **통째로
  *   우회**해 타임아웃이 있든 없든 같은 결과가 나온다 — 즉 케이스가 공허해진다. 그래서 실제 spawn 이
- *   느려지도록 PATH 층에서 지연시킨다. `git-count-shim.mjs` 와 같은 기법(자기 재귀 회피 포함)이다.
+ *   느려지도록 PATH 층에서 지연시킨다. `scripts/test-utils/gitCountShim.ts` 와 같은 기법(자기 재귀 회피 포함)이다.
  *
  * **벽시계를 게이트로 걸지 않는다** — 지연은 "느리다" 를 재려는 것이 아니라 타임아웃 동작을
  *   **결정적으로 발동**시키는 장치다. 판정은 호출부가 「자식이 스스로 끝났는가」로 한다.

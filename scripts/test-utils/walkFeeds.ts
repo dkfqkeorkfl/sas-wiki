@@ -5,7 +5,7 @@
 // **깊은 티어**로만 판정한다(`collectFeedItems` → `loadHeadDocState` 가 항상 `runGit` 을 문다).
 // 전체 파싱 없이 피드만 훑고 싶은 테스트를 위한 참조 구현으로 남는다.
 //
-// (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 import path from 'node:path'
 
 import { byRecencyThenId } from '../lib/feed.ts'
@@ -47,7 +47,7 @@ interface FeedMetadata {
 export interface WalkFeedItems extends Array<FeedItem>, FeedMetadata {}
 
 // **페이지 합성(`pageFeeds`)은 테스트 전용 참조 구현이다.** 조회 경로가 커서 기반 라이브 워크
-//   (`lib/feed-cursor.mjs`)로 교체되면서 프로덕션 호출자가 0이 됐고, 이 함수가 들고 있던 세 개념이
+//   (`scripts/lib/feedCursor.ts`)로 교체되면서 프로덕션 호출자가 0이 됐고, 이 함수가 들고 있던 세 개념이
 //   함께 소멸했다: `DEFAULT_FEED_LIMIT` 침묵 폴백(D16) · `from`/`to` ISO 경계(D6) · `{ts,feedId}`
 //   객체 커서(D8). 정렬 권위도 JS 재정렬 → git 워크 순서로 이전됐다(D39).
 //   `collectFeedItems`(전량 수집)를 그대로 쓰는 **테스트 전용 참조 구현**으로만 남는다 —
@@ -63,7 +63,7 @@ const DEFAULT_FEED_LIMIT = 50
  * 값(offset 표기, 예: `'2026-01-01T00:00:00+09:00'`). `Date.parse` 는 `"0"`·`"2026"` 같은 비-ISO
  * 문자열도 구현정의 폴백으로 파싱해 유효한 timestamp 를 돌려준다(실측: `Date.parse('0')` →
  * 946652400000, `Date.parse('2026')` → 1767225600000) — 그래서 형태부터 확인한 뒤에만 파싱한다.
- * 프로덕션 커서 형식(`lib/feed-cursor.mjs` 의 `isCursorFormat` — 12-hex 커밋 해시 축약)과는 **다른
+ * 프로덕션 커서 형식(`scripts/lib/feedCursor.ts` 의 `isCursorFormat` — 12-hex 커밋 해시 축약)과는 **다른
  * 축**이다: 그건 라이브 워크의 불투명 커서고, 이건 이 참조 구현이 쓰는 `{ts,feedId}` 객체 커서의
  * `ts` 필드 — import 하지 않고 이 파일 안에 리터럴로 둔다(이 파일 자신이 이미 그렇게
  * 설계돼 있다 — `writeDoc` 의 `wikiRoot` 리터럴 기본값과 같은 원칙).
@@ -161,7 +161,7 @@ function parseBoundary(value: unknown, name: string) {
  * 커서를 `{ id, ts }` 로 정규화한다. `ts` 는 **형태를 확인**한다(ISO_DATETIME_RE) — 검증 없이 쓰면
  * 오타 커서(`{ ts: '0', feedId: '…' }` 등)가 `byRecencyThenId` 의 `Date.parse` 비교까지 조용히
  * 흘러들어가 페이지 경계가 말없이 어긋난다. `id` 는 형태를 강제하지 않는다(feedId 는 이 파일
- * 밖(`git-walk.mjs`)이 낸 값이고, 이 파일의 책임은 페이지 경계지 id 형식 검증이 아니다).
+ * 밖(`scripts/lib/gitWalk.ts`)이 낸 값이고, 이 파일의 책임은 페이지 경계지 id 형식 검증이 아니다).
  */
 function normalizeCursor(after: unknown): Pick<FeedItem, 'id' | 'ts'> | null {
   let value = after

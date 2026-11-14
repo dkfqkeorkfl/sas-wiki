@@ -6,8 +6,8 @@
 // ── 문서 예시와 실제 출력의 정합성 ─────────────────────────────────────────────────────────
 // README `## 반환 데이터형` 은 서두에서 _"예시는 이 리포의 예제 vault 를 `--env dev` 로 돌린 **실제
 // 출력**"_ 이라고 **선언한다**. wire 계약과 이 절이 함께
-// 갱신되지 않았다. 실측(`node scripts/summary.mjs --env dev` · `node scripts/feeds.mjs
-// --env dev` · `node scripts/wiki.mjs --env dev --path "company/삼성전자"`):
+// 갱신되지 않았다. 실측(`node scripts/summary.ts --env dev` · `node scripts/feeds.ts
+// --env dev` · `node scripts/wiki.ts --env dev --path "company/삼성전자"`):
 //   ① summary 예시 `schemaVersion: 1` → 실제 **3**            (SP2)
 //   ② summary 예시·표가 6키 → 실제 7키(`env` 누락)  (SP1·SP3)
 //   ④ feeds 예시 `schemaVersion: 1` → 실제 **3**              (FP2)
@@ -57,7 +57,7 @@
 //           `exampleObject` 가 _"예시 블록이 2개다(1개여야 한다)"_ 로 던지고, red 의 사유가
 //           「값이 어긋났다」에서 「구간을 잘못 잡았다」로 뒤바뀐다.
 // [2] **값·키를 고친다.** ②⑤: summary 예시·표에 `env` 추가, feeds 예시와 스키마 required 집합
-//     일치. schemaVersion 은 이미 소스(`payloads.mjs` 의 `SCHEMA_VERSION`)와 같은 1 이다(D29
+//     일치. schemaVersion 은 이미 소스(`scripts/lib/payloads.ts` 의 `SCHEMA_VERSION`)와 같은 1 이다(D29
 //     리셋 반영 — 더 손댈 것 없다). `producer` 는 wire 계약에 없는 키다(요구 키는 `env` 뿐 —
 //     SP1 실측).
 // [3] **죽은 앵커를 지운다.** ⑥⑦⑧⑨: feeds 예시 `docs[]` 를 `[{ "id": … }]` 로, `docs[]` 표에서
@@ -410,7 +410,7 @@ function hitsWithLines(pattern: RegExp) {
     .map((entry) => `README.md:${String(entry.number)}  ${entry.line.trim().slice(0, 90)}`)
 }
 
-/** `payloads.mjs` 소스가 말하는 계약 버전(문자열 — 소스 텍스트에서 캔 그대로). */
+/** `scripts/lib/payloads.ts` 소스가 말하는 계약 버전(문자열 — 소스 텍스트에서 캔 그대로). */
 function schemaVersionFromSource() {
   return captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/g)
 }
@@ -473,7 +473,7 @@ describe('결속 — summary 반환값 (SP)', () => {
   it('SP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
     // 🔴 소스와 README 예시가 내부 wire 계약 번호인 **리터럴 1** 과 모두 일치해야 한다.
     // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다(
-    //   `docs-contract.test.mjs` PT4 와 같은 3중 대조).
+    //   `scripts/__tests__/readme.contract.test.ts` PT4 와 같은 3중 대조).
     const fromSource = schemaVersionFromSource()
     expect(fromSource).toHaveLength(1) // 앵커: 정규식이 죽어 빈 배열이 된 것을 배제
     expect(fromSource).toEqual(['1'])
@@ -550,7 +550,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
   it('FP3: `items[]` 예시의 `docs[0]` 키 == `definitions.docRef` (양방향)', () => {
     // 🔴 왜 지금 red 인가: 예시가 `{ id, anchor, anchorText }` **3키**다. 스키마 docRef 는
     //   `required:["id"]` · `properties:{id}` **1키**다 — 앵커는 docRef 계약에 없고
-    //   `build.contract-shape.test.mjs` AN1·AN2 가 코드·스키마 쪽을 이미 지킨다. **문서만 남았다.**
+    //   `scripts/__tests__/build.contract.test.ts` AN1·AN2 가 코드·스키마 쪽을 이미 지킨다. **문서만 남았다.**
     // ★ 이 케이스는 앵커가 **되살아나도** red 다(ghost 방향) — 부재 단언이 아니라 집합 동등이다.
     const schema = readSchema('feeds.schema.json')
     const docRef = readSchemaDefinition(schema, 'docRef')
@@ -624,7 +624,7 @@ function topLevelReturnKeys(returnBlock: string) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// WP — wiki CLI 반환값 ↔ `wiki.mjs` (양방향) + 벌크 `body.schema.json` 분리 앵커 · AN1 의 짝
+// WP — wiki CLI 반환값 ↔ `scripts/wiki.ts` (양방향) + 벌크 `body.schema.json` 분리 앵커 · AN1 의 짝
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('결속 — wiki 반환값 (WP · pin)', () => {
   // ★ WP0′ 축 교체 — 두 번째 단언의 관측 토큰이 `"headings"` → `"md"` 로 바뀐다.
@@ -650,7 +650,7 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
   // 교집합 `meta` 하나를 함께 고정해, CLI 축 교체가 벌크 스키마 변경으로 번지는 것도 막는다.
   // `topLevelReturnKeys`는 마지막 `return {`를 정적으로 읽으며 spread를 만나면 명시적으로 실패한다.
   it('WP1″: CLI 예시의 키 == 코드 반환 **3키**(양방향) · 벌크와의 교집합은 `meta` 하나', () => {
-    // ⓐ 코드 축 — `wiki.mjs` 의 **마지막** return 블록(정적 텍스트 스캔).
+    // ⓐ 코드 축 — `scripts/wiki.ts` 의 **마지막** return 블록(정적 텍스트 스캔).
     const source = readSource('scripts/wiki.ts')
     const returnStart = source.lastIndexOf('  return {')
     const returnEnd = source.indexOf('\n  }\n}', returnStart)
@@ -744,7 +744,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
     // 🔴 왜 지금 red 인가: README:480 이 _"([불변식](#불변식-7종) 6)"_ 을 가리키는데 **6번은 없다** —
     //   앵커 정합 불변식은 현재 계약에 없다. README 자신이 :759 에서 _"6번이 없는
     //   것은 오타가 아니다"_ 라고 적어놓고 여기선 그 6번을 참조한다.
-    // ★ 링크 자체(`#불변식-7종`)는 `docs-anchors.test.mjs` AC1 이 이미 문다. 여기서 무는 것은 링크
+    // ★ 링크 자체(`#불변식-7종`)는 `scripts/__tests__/readme.anchors.test.ts` AC1 이 이미 문다. 여기서 무는 것은 링크
     //   **뒤의 번호**다 — 앵커가 멀쩡해도 가리키는 행이 없으면 독자는 빈손으로 표에 도착한다.
     // ★ 기대 집합은 문서의 `contract:invariants` 표에서 유도한다. 본문의 번호 참조와 표를 대조해
     //   삭제된 행으로 향하는 참조를 찾는다.
@@ -785,7 +785,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
 // LZ8 — 텍스트 결속: README `### feeds` **플래그표** ↔ CLI 옵션 계약 (양방향)
 //
 // **표 행만 결속하고 산문은 리뷰로 확인한다.** 그래서 이 케이스는 플래그표의 *행*과
-//   `feeds.mjs` `parseArgs` 옵션 *키*만 대조하고, 설명 문장은 한 글자도 정규식으로 박제하지 않는다.
+//   `scripts/feeds.ts` `parseArgs` 옵션 *키*만 대조하고, 설명 문장은 한 글자도 정규식으로 박제하지 않는다.
 //
 // 🔴 왜 지금 red 인가 (README:219-225 실측):
 //   ① `--count` 행의 기본값 칸이 `` `50` `` 이다 — D15 로 **필수 인자**가 되므로 기본값이 없다.

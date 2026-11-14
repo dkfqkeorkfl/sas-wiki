@@ -16,8 +16,8 @@
 //   **명시 override** 한다. ★ 케이스마다 **새 mkdtemp** 다 — 재사용하면 앞 케이스의 url 이 섞여 TR3 이
 //   조용히 공허해진다.
 //
-// **판정하지 않는다 — 사실만 센다.** "없다/있다" 는 전부 `serving.cost-profile.test.mjs` 본문이 단언한다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// **판정하지 않는다 — 사실만 센다.** "없다/있다" 는 전부 `scripts/__tests__/serving.costProfile.test.ts` 본문이 단언한다.
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -74,7 +74,7 @@ function assertCoverageDocument(value: unknown): asserts value is CoverageDocume
 /**
  * sas-wiki CLI 를 자식으로 띄우면서 **git argv** 와 **실행된 모듈 url** 을 동시에 수집한다.
  *
- * @param scriptName `scripts/` 아래 CLI 파일명(예: `'feeds.mjs'`)
+ * @param scriptName `scripts/` 아래 CLI 파일명(예: `'feeds.ts'`)
  * @param args CLI 인자(`--vault` 는 `vault` 옵션이 붙인다)
  * @returns `gitCalls` = 자식이 낸 git 호출의 argv 배열들 · `loadedUrls` = 실행된 모듈 url(중복 제거·정렬)
  */

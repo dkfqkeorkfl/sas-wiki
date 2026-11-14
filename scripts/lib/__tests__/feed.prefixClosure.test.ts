@@ -24,7 +24,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..', '..')
 
 /**
  * ★★ **이 파일에서 원시 레거시 토큰을 담는 유일한 줄이 바로 아래다** — 예외 E8 의 표적
- * (`scripts/__tests__/legacy-sweep.test.mjs` 의 레지스트리).
+ * (`scripts/__tests__/legacySweep.test.ts` 의 레지스트리).
  *
  * 접두사 **무관성**을 증명하려면 옛 접두사를 **입력으로** 쓸 수밖에 없다 — 그것이 이 파일의 주제다.
  * E1 과 같은 형태로 한 줄에 가두고 나머지는 전부 여기서 파생시킨다.
@@ -37,7 +37,7 @@ const PREFIX_REGEX_RE = /\/\^\(?([A-Z|]+)\)?:/i
 const PREFIX_STARTSWITH_RE = /startsWith\('([A-Za-z|]+):'\)/
 
 /**
- * 프로덕션 소스 전수(`scripts/**\/*.mjs` − `__tests__`) — 경로 → 원문.
+ * 프로덕션 소스 전수(`scripts/**\/*.ts` − `__tests__`) — 경로 → 원문.
  *
  * ★ 프로덕션을 **import 하지 않고 텍스트로 읽는다**(§7.5 트립와이어 층). import 하면 "코드가 스스로를
  *   설명" 하는 자기참조가 되어, 코드와 기대가 **함께 틀린** 상태를 통과시킨다.
@@ -47,7 +47,7 @@ function productionSources() {
   for (const dir of ['scripts', 'scripts/lib']) {
     const names = readdirSync(path.join(REPO_ROOT, dir))
     for (const name of names) {
-      if (!/\.(?:mjs|ts)$/u.test(name)) continue
+      if (!name.endsWith('.ts')) continue
       const rel = `${dir}/${name}`
       sources.set(rel, readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
     }
@@ -63,7 +63,7 @@ function productionSources() {
  *   ② 접두사 모양 리터럴(`/^word:` 또는 `startsWith('word:')`)을 담는다
  *
  * ①이 없으면 `extractTrailers` 의 `/^[A-Za-z][A-Za-z-]*:\s*.+$/`(커밋 **본문 트레일러** 파서)와
- * `parse.mjs` 의 각주 파서까지 걸려 폐쇄 주장이 거짓양성으로 무너진다 — 실측으로 확인한 경계다.
+ * `scripts/lib/parse.ts` 의 각주 파서까지 걸려 폐쇄 주장이 거짓양성으로 무너진다 — 실측으로 확인한 경계다.
  */
 function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
   const sites: SubjectPrefixSite[] = []
@@ -102,7 +102,7 @@ describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 �
   it('FS1: subject 접두사 심사 지점이 `feed.ts` 의 `feed:` 뿐이다', () => {
     // ★ 이것이 픽스처 치환의 **1차 근거**다. 접두사를 읽는 곳이 하나뿐이고 그 하나가 `feed:` 만
     //   본다면, 옛 접두사를 다른 값으로 바꿔도 프로덕션의 판정이 달라질 표면이 없다.
-    // ★ 실측(N8): 폐쇄 = 2 지점(정규식 1 + `startsWith` 1) · 둘 다 `scripts/lib/feed.mjs` · 둘 다 `feed`.
+    // ★ 실측(N8): 폐쇄 = 2 지점(정규식 1 + `startsWith` 1) · 둘 다 `scripts/lib/feed.ts` · 둘 다 `feed`.
     //   정규식만 세면 `startsWith` 판정이 빠진다 — 여기서는
     //   `feed.ts` 의 `startsWith('feed:')`(미발행 feed 커밋 검출)까지 세어 폐쇄를 더 넓게 잡는다.
     const sites = subjectPrefixSites(productionSources())

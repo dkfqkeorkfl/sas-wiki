@@ -14,7 +14,7 @@
 //   우회해 파일을 직접 읽는 소비자**를 만든다. Track B 가 "캐시는 생산자 사적 자산" 을 근거로 반대했고,
 //   사용자 결정(파일 그대로 서빙)을 유지하는 **대가로 계약 3요소를 값으로 치른다**:
 //     (a) `schemaVersion` + 미지 버전 거동  (b) **경로는 단일 선언에서 파생**
-//     (c) 독자 전면 불신(→ `artifact.read.test.mjs`)
+//     (c) 독자 전면 불신(→ `scripts/lib/__tests__/artifact.read.test.ts`)
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,7 +49,7 @@ const ARTIFACT_SOURCE = path.resolve(HERE, '..', 'artifact.ts')
 
 /** 아티팩트가 사는 디렉토리명 — **리터럴**. AR2 트립와이어의 관측 대상이다. */
 const CACHE_DIR = 'cache'
-/** env 무관 단일 슬롯 시절의 파일명 — 이 리터럴이 `summary.mjs` 에 남아 있으면 D-D (c) 위반이다. */
+/** env 무관 단일 슬롯 시절의 파일명 — 이 리터럴이 `scripts/summary.ts` 에 남아 있으면 D-D (c) 위반이다. */
 const LEGACY_FILENAME = 'summary.json'
 
 // ★ AR1 이 확인하던 summary 아티팩트 좌표는 생성 CLI가 소유한다.

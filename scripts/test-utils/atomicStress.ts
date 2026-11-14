@@ -5,13 +5,13 @@
 //   못한다**. Node 는 단일 스레드라 write 와 read 가 애초에 겹치지 않는다. 소비자를 **별도 프로세스**로
 //   띄워야 "생산자가 갈아끼우는 동안 소비자가 무엇을 보는가" 가 관측된다.
 //
-// 판정하지 않는다 — **사실만 센다**. 하드 게이트(컨테이너 로컬 fs 는 0건)는 `atomic.concurrency.test.mjs`
+// 판정하지 않는다 — **사실만 센다**. 하드 게이트(컨테이너 로컬 fs 는 0건)는 `scripts/lib/__tests__/atomic.concurrency.test.ts`
 //   가 결론을 내고, 9p 결과와 대조한다(로컬 0 · 9p >0 이면 우리 코드가 아니라 파일시스템).
 //
 // 사용법:
-//   node scripts/__tests__/helpers/atomic-stress.mjs                     # 드라이버 → stdout JSON 1줄
-//   CACHE_DIR=/workspace/sas-wiki/.tmp-atomic node …/atomic-stress.mjs   # 9p 경로 측정
-//   ROLE=producer node …/atomic-stress.mjs                               # 자식 단독(부트스트랩이 쓴다)
+//   node scripts/test-utils/atomicStress.ts   # 드라이버 → stdout JSON 1줄
+//   CACHE_DIR=/workspace/sas-wiki/.tmp-atomic node scripts/test-utils/atomicStress.ts   # 9p 경로 측정
+//   ROLE=producer node scripts/test-utils/atomicStress.ts   # 자식 단독(부트스트랩이 쓴다)
 //
 // env: CACHE_DIR(기본 mkdtemp) · GENERATIONS(기본 40) · PAYLOAD_KB(기본 256) · ROLE(기본 driver)
 //   PAYLOAD_KB 를 KB 단위로 키운 이유(CX18): 수 KB 페이로드는 커널이 1회 write 로 내보내

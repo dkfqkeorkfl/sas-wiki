@@ -171,7 +171,7 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
       expect(new Set(sourceCommits).size).toBe(1)
 
       // ── SG3: 두 번째 축 — 한 축이 죽어도 다른 축이 문다 ──────────────────────────────────────
-      // ★ 리포트는 이 축에서 **제외한다**: 하네스 `document-report.mjs`의 `buildReport` 가 `generatedAt` 을
+      // ★ 리포트는 이 축에서 **제외한다**: 하네스 `harness/wiki-documents/documentReport.ts`의 `buildReport` 가 `generatedAt` 을
       //   `new Date().toISOString()`(**벽시계**)로 찍는다 — summary·feeds 아티팩트의
       //   `parse-vault` 파생값(`max(doc.updated)`, 결정적)과 좌표계가 다르다. 셋을 한 집합으로 묶으면
       //   서로 다른 의미의 시각을 동등하다고 요구하므로 이 케이스가 실패하거나 검증이 완화된다.

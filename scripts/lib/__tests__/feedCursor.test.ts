@@ -3,7 +3,7 @@
 // 커서 3단 검증 + 커서 기반 배치 워크 (CR1~CR6 · WA1~WA3·WA9·WA11)
 //
 // ── 이 파일이 확정하는 seam ──────────────────────────────────────
-//   `scripts/lib/feed-cursor.mjs`
+//   `scripts/lib/feedCursor.ts`
 //     export function isCursorFormat(value): boolean
 //         D10 ① — `/^[0-9a-f]{12}$/`. **git 을 부르기 전에** 판정한다(그래서 boolean 이다).
 //     export function resolveCursorCommit(cursor, { runGit }): string | null
@@ -15,7 +15,7 @@
 // ★ **워크 함수의 이름은 고정하지 않는다.** CR1 은 검증 함수가 함수임을 확인한다.
 //   워크는 **git 이 실제로 받은 argv**(프로세스층)로 관측하는 편이 강하고 구현의 내부
 //   분해에 결속하지 않는다 — 구현에서 기대를 유도하지 않기 위해서다. 그래서
-//   WA1~WA3·WA9 는 `helpers/runtime-load.mjs`(PATH shim)로 **argv 를 직접** 센다. 이 이탈은
+//   WA1~WA3·WA9 는 `scripts/test-utils/runtimeLoad.ts`(PATH shim)로 **argv 를 직접** 센다. 이 이탈은
 //   위임 패키지에 사유와 함께 기록돼 있다.
 //
 // ── 케이스별 관측 대상 ──────────────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ function failingRunner(status: number) {
 
 describe('커서 3단 검증 (CR1~CR6)', () => {
   it('CR1: `lib/feedCursor.ts` 가 resolve 하고 검증 함수가 **함수**다', async () => {
-    // 앵커: 같은 방식으로 `git-walk.mjs` 는 **resolve 한다** — 동적 import 자체가 죽은 것을 배제한다
+    // 앵커: 같은 방식으로 `scripts/lib/gitWalk.ts` 는 **resolve 한다** — 동적 import 자체가 죽은 것을 배제한다
     //   (경로 오타·러너 설정 문제로 red 가 나는 것과 "모듈이 없다" 를 가른다).
     const anchor = await import('../gitWalk.ts')
     expect(typeof anchor.collectFeedItems, 'gitWalk.ts 앵커').toBe('function')
@@ -260,8 +260,8 @@ describe('커서 3단 검증 (CR1~CR6)', () => {
 // CX — count 방어 (`walkCursorPage` 모듈 직접 호출)
 // ────────────────────────────────────────────────────────────────────────────
 //
-// ★ `feeds()`(`scripts/feeds.mjs`)는 이미 count 를 검증하지만, 그 검증은 **CLI/모듈 진입점 하나만**
-//   지킨다 — `walkCursorPage` 자신은 생성기(`generator.mjs`)를 포함해 여러 호출자가 직접 부르는
+// ★ `feeds()`(`scripts/feeds.ts`)는 이미 count 를 검증하지만, 그 검증은 **CLI/모듈 진입점 하나만**
+//   지킨다 — `walkCursorPage` 자신은 생성기(`scripts/lib/generator.ts`)를 포함해 여러 호출자가 직접 부르는
 //   export 다. 이 describe 는 그 진입점을 우회해 함수를 **직접** 호출한다(CLI 검증이 없다고 가정).
 //   feed 생존 판정은 이 축과 무관하므로 `resolveItems` 는 sha 를 그대로 되돌리는 최소 stub 을 쓴다.
 

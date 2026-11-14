@@ -2,9 +2,9 @@
 //
 // `envEnumError` 의 미지정 값 거부와 로그 인젝션 방어.
 //
-// ★ 이 파일이 신설되는 이유(실측): `cli-env.mjs` 를 **직접 import** 하는 테스트가 이전에 0건이었다
-//   (`grep -rlE 'cli-env\.mjs' scripts --include='*.test.mjs'` 가 실제 import 가 아니라 주석 인용
-//   2건만 낸다). 4 개 CLI 진입점(`feeds`·`wiki`·`validate`·`summary`)이 이 모듈을 전부 정적으로
+// ★ 이 파일이 신설되는 이유(실측): `scripts/lib/cliEnv.ts` 를 **직접 import** 하는 테스트가 이전에 0건이었다
+//   (당시 검색 결과는 실제 import 가 아니라 주석 인용 2건뿐이었다). 4 개 CLI 진입점
+//   (`feeds`·`wiki`·`validate`·`summary`)이 이 모듈을 전부 정적으로
 //   물지만 `envEnumError` 자신의 계약을 직접 겨냥한 테스트는 없었다. 종료 배선은 CLI 마다 달라
 //   (`cliEnv.ts`) 프로세스 단위로 묶기 어렵고, 이 함수는 술어 하나라 함수 자체로
 //   고정하는 편이 강하다.

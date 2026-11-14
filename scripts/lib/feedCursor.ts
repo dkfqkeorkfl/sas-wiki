@@ -96,7 +96,7 @@ interface RevParseCommitOptions {
  */
 const CURSOR_RE = /^[0-9a-f]{12}$/u
 
-/** 커서 = item `id` = 커밋 해시 앞 12자(`git-walk.mjs` 의 item `id` 와 같은 축약 길이). */
+/** 커서 = item `id` = 커밋 해시 앞 12자(`scripts/lib/gitWalk.ts` 의 item `id` 와 같은 축약 길이). */
 export const CURSOR_LENGTH = 12
 
 /**
@@ -149,7 +149,7 @@ const MAX_BATCHES = 2
  *   자릿수로 다르기 때문이다 — 워크 자신의 호출은 `--version`·`rev-parse --verify`·
  *   `rev-list --max-count=<n>` 셋뿐이고 배치가 2회로 상한돼 있어 5초는 실측(216ms) 대비 23배
  *   마진이지만, 문서 해석은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑는 계층이라 **같은 일을 하는
- *   `summary.mjs` 가 이 리포에서 25~31초**를 쓴다(`cli-contract.test.mjs` 의 `REAL_REPO_SPAWN_TIMEOUT`
+ *   `scripts/summary.ts` 가 이 리포에서 25~31초**를 쓴다(`scripts/__tests__/cli.contract.test.ts` 의 `REAL_REPO_SPAWN_TIMEOUT`
  *   실측표). 그 계층에 개별 호출 5초 상한을 걸면 게이트가 아니라 **부하 의존 flakiness** 가 된다
  *   (전 스위트 동시 실행에서 `collectDeletedDocEvents` 가 실제로 ETIMEDOUT 했다 — 실측).
  *   ⇒ 전체 조회의 상한은 이 상수가 아니라 **배치 2회(D23)** 와 서버의 `SCRIPT_TIMEOUT_MS` 가 진다.
@@ -207,7 +207,7 @@ export function resolveCursorCommit(
  *      빠져 **가장 최신 피드가 조용히 사라진다**(§7 무유실 논거가 깨진다).
  *   ② `git rev-list --max-count=<n> [--skip=1] --end-of-options <시작점>` 1회.
  *   ③④ `resolveItems` 가 `feed:` 필터 + 생존 판정(`judgeFeedSurvival`)을 지고, 여기서 억제
- *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`ignore.mjs` 한 곳이 유일한 구현**이다(D20).
+ *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
  *   ⑤ `count` 를 채웠으면 종료. 못 채웠으면 **한 번만 더**(×4) 조회한다.
  *
  * ★ **`parseVault` 를 경유하지 않는다.** 커서 워크는 생성기 툴체인(render·derive)을 쓰지 않는다.
@@ -223,7 +223,7 @@ export function resolveCursorCommit(
  *   **필수**로 강제하므로(D15) 상한 없는 호출은 모듈 호출자(생성기·테스트)에서만 성립한다.
  *   **지정하면 1 이상의 안전정수여야 한다** — `count: 0` 을 그대로 흘리면 배치가 슬라이스 없이
  *   비고, 그 빈 배열 위에서 `nextCursorFor` 가 마지막 항목에 접근해 `TypeError` 로 죽는다(
- *   FIX-NOW 재현됨). 이 함수는 CLI 를 거치지 않는 모듈 직접 호출자(`generator.mjs` 등)도 있어
+ *   FIX-NOW 재현됨). 이 함수는 CLI 를 거치지 않는 모듈 직접 호출자(`scripts/lib/generator.ts` 등)도 있어
  *   호출부마다 검증을 반복하는 대신 여기서 한 번 막는다.
  * @returns
  *   `nextCursor` 는 **12-hex 문자열**이고 히스토리 끝에서만 `null` 이다(D45 · C12).
@@ -406,7 +406,7 @@ function revParseCommit(
  * 보증은 "비0" 까지이고 1 vs 128 은 실측일 뿐이다. 대신 `status` 가 **수인지**를 본다: 그것이
  * "프로세스가 돌긴 했다" 를 뜻하고, spawn 자체가 실패한 경우(git 미설치 등 `status: null`)를
  * 배제한다 — 그 실패까지 "커밋 0건" 으로 오번역하면 안 된다. 침묵 여부로 좁히는 이 형태는
- * `git.mjs` 의 `isBenignConfigMiss`(`config --get` 의 "값 없음")와 같은 계열이다.
+ * `scripts/lib/git.ts` 의 `isBenignConfigMiss`(`config --get` 의 "값 없음")와 같은 계열이다.
  *
  * 실측(git 2.51.1): 커밋 0건 리포 `status:1 stderr:""` · 비-git 경로 `status:128 stderr:"fatal: not a
  * git repository…"` · git 미설치 `status:null stderr:undefined`.

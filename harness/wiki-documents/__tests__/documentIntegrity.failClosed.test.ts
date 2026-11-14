@@ -97,9 +97,9 @@ describe('H7 검증 게이트 — 삭제된 문서의 id 를 다른 문서가 �
     }
   })
 
-  // ★ rename 계보 면제의 실제 메커니즘은 `buildPathIndex` 가 아니다(그것은 git-walk.mjs 의 feed 경로
+  // ★ rename 계보 면제의 실제 메커니즘은 `buildPathIndex` 가 아니다(그것은 scripts/lib/gitWalk.ts 의 feed 경로
   //   역인덱스 전용이다) — H7 이 실제로 쓰는 `collectDeletedDocEvents` 는 명령줄에 **`--find-renames`
-  //   를 못박아 둔다**(git.mjs 의 "커맨드라인 플래그가 config 를 이기므로" 주석). 그래서 아래
+  //   를 못박아 둔다**(scripts/lib/git.ts 의 "커맨드라인 플래그가 config 를 이기므로" 주석). 그래서 아래
   //   `diff.renames=false` config 는 이 게이트의 rename 감지를 **끄지 못한다** — 로컬 config 로 감지가
   //   꺼져도(사용자 환경차) 이 게이트가 흔들리지 않음을 보이려는 의도로 남겨 둔다. 이전에는 이 사실이
   //   `inspectVault(...).not.toThrow()` 라는 결과만으로 확인됐는데, 그 결과는 "게이트가 애초에 전혀

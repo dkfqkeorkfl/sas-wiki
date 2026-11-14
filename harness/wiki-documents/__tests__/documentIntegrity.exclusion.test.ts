@@ -57,7 +57,7 @@ describe('validate — 대조군', () => {
 describe('validate — 제외를 게이트로 소비한다', () => {
   it('VD2: 오염 vault 는 throw 하고 메시지가 두 문서 경로와 사유를 담는다', () => {
     // 메시지가 **무엇이 왜** 를 담는가. "스키마 위반 2건" 류는 대량 실패 시 추적이 불가능하다
-    //   (`invariants.mjs` 헤더의 메시지 계약과 같은 규칙).
+    //   (`harness/wiki-documents/documentInvariants.ts` 헤더의 메시지 계약과 같은 규칙).
     const outcome = outcomeOf(() => inspectVault({ env: 'dev', vault: polluted.vault }))
 
     expect(outcome.threw).toBe(true)
@@ -88,7 +88,7 @@ describe('validate — 게이트 순서 보존', () => {
 
     expect(outcome.threw).toBe(true)
     // ★ `/커밋/` 같은 단어 하나로 만족되는 alternation 은 일반 git 에러("커밋 정보를 가져올 수 없습니다" 류)로도
-    //   통과한다 — 컨벤션 게이트가 먼저 울렸다는 **고유** 신호를 요구한다(`invariants.mjs` 의 실제 머리말).
+    //   통과한다 — 컨벤션 게이트가 먼저 울렸다는 **고유** 신호를 요구한다(`harness/wiki-documents/documentInvariants.ts` 의 실제 머리말).
     expect(outcome.message).toContain('컨벤션 위반')
     expect(outcome.message).not.toContain('SCHEMA_VIOLATION')
   })

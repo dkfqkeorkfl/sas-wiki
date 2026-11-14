@@ -115,8 +115,8 @@ describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
 
   // MG2 제거됨 — 원래 "`count: 1` 커서 페이징이 전량을 돌려준다"를 `walkFeeds`(위 import, 수집 전용
   //   참조 구현)로 검증했으나, 그 `walkFeeds`가 자체 합성하는 페이지(`from`/`to`/`count`/`after`/
-  //   `nextCursor`)는 **어떤 프로덕션 파일도 import 하지 않는다**(`__tests__/helpers/walk-feeds.mjs`
-  //   자신의 파일 머리말이 그렇게 선언한다 — 프로덕션 조회는 `lib/feed-cursor.mjs` 의
+  //   `nextCursor`)는 **어떤 프로덕션 파일도 import 하지 않는다**(`scripts/test-utils/walkFeeds.ts`
+  //   자신의 파일 머리말이 그렇게 선언한다 — 프로덕션 조회는 `scripts/lib/feedCursor.ts` 의
   //   `walkCursorPage`로 완전히 대체됐다). 실측 확인(2건, 원복 완료):
   //     ① `walkCursorPage` 를 통째로 무력화해도 이 파일 3케이스는 전부 green 을 유지했다
   //        (같은 대상을 물지 않는다는 뜻).
@@ -124,12 +124,12 @@ describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
   //        `nextCursor` 가 영영 null 이 안 되도록 변이해도(=페이지네이션이 끝을 못 찾는 결함이
   //        있어도) 개수·중복·순서 단언은 그대로 green 이었다(가드 소진을 "정상 종료"와 구분하지
   //        못한다).
-  //   대체안(진짜 프로덕션 경로 — `scripts/feeds.mjs` 의 `feeds()` → `walkCursorPage`)으로 이
+  //   대체안(진짜 프로덕션 경로 — `scripts/feeds.ts` 의 `feeds()` → `walkCursorPage`)으로 이
   //   시나리오(병합 커밋 + `count`가 작은 반복 페이징)를 직접 실행해 본 결과, 페이지네이션이
   //   실제로 **10건 중 7건에서 `nextCursor: null`(히스토리 끝)을 조기 신고**하고 나머지 3건(병합
   //   이전 main 브랜치 feed)을 소실했다(재현: count=1·2·3·5 전부 동일하게 7에서 멈춤, 반면
   //   `feeds(vault,'dev',{count:99})` 단발 호출은 10건 전부를 정확히 낸다 — 문제는 배치 간 커서
-  //   연속 특유의 것이다). 이것은 `lib/feed-cursor.mjs`(`walkCursorPage`/`revListBatch`)의 실제
+  //   연속 특유의 것이다). 이것은 `scripts/lib/feedCursor.ts`(`walkCursorPage`/`revListBatch`)의 실제
   //   결함으로 보이지만, 그 파일은 이 배치의 편집 대상이 아니다 — 여기서 조용히 우회하거나 단언을
   //   약화해 덮지 않고, 이 파일에서는 **해당 항목을 삭제**하고 발견 사실만 기록해 별도 처리로
   //   넘긴다.

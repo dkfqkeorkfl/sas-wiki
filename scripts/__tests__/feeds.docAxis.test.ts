@@ -19,7 +19,7 @@
 //   · `feeds(vault, env, { after?, count?, doc?, ignore? })` — `doc` 이 있으면 그 문서 id 를
 //     `items[].docs[].id` 로 가리키는 항목만 남긴다.
 //   · 🔴 **윈도잉(`count`) 이전에** 거른다 — 「N건 중 이 문서 것」이 아니라 「이 문서 것 중 N건」
-//     (실제 주입 지점은 `lib/feed-cursor.mjs` 의 배치 루프 · D6 이 그 순서를 문다).
+//     (실제 주입 지점은 `scripts/lib/feedCursor.ts` 의 배치 루프 · D6 이 그 순서를 문다).
 //   · 🔴 **정렬하지 않는다**(조달 층) · 🔴 **억제를 재적용하지 않는다**(`applyIgnoreFeeds` 단일 지점
 //     이 이미 걸러 자동 승계된다 · D5).
 //   · CLI 에 `--doc <docId>` 를 더하되 **`--count` 필수 계약은 그대로**다(D8).
@@ -37,7 +37,7 @@
 //
 // ★ `prebuildArtifacts` 를 부르지 않는다 — `feeds()` 는 아티팩트를 읽지 않고 git 을
 //   라이브 워크한다. 필요한 전제는 「vault 가 커밋 1건 이상을 가진 git 저장소」뿐이다
-//   (`feeds.count-env-guard.test.mjs` 가 같은 형태다).
+//   (`scripts/__tests__/feeds.countEnvValidation.test.ts` 가 같은 형태다).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -68,7 +68,7 @@ const REL_A = 'company/문서에이'
 const REL_B = 'company/문서비'
 const REL_EMPTY = 'concept/이력없는문서'
 
-/** 억제 목록 파일명 — **리터럴**이다(`lib/ignore.mjs` 의 상수를 import 하지 않는다). */
+/** 억제 목록 파일명 — **리터럴**이다(`scripts/lib/ignore.ts` 의 상수를 import 하지 않는다). */
 const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-09-01T00:00:00Z'
 
@@ -93,7 +93,7 @@ function putDoc(vault: string, rel: string, id: string, body: string) {
  * 그 문서 본문을 갱신한 뒤 `feed:` 커밋 1건 — **12-hex feedId** 를 돌려준다.
  *
  * `feedCommit` 이 `git add -A` 로 스테이징 전량을 담으므로, 직전에 쓴 문서가 그 커밋이 가리키는
- * 문서가 된다(`feed.mjs` 의 diff→docs 해석 계약 · `cursorVault.ts` 의 `seedFeedVault` 와 같은 형태).
+ * 문서가 된다(`scripts/lib/feed.ts` 의 diff→docs 해석 계약 · `cursorVault.ts` 의 `seedFeedVault` 와 같은 형태).
  */
 function pushDocFeed(vault: string, { body, id, rel, subject }: DocFeedSpec) {
   putDoc(vault, rel, id, body)

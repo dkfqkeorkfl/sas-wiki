@@ -7,7 +7,7 @@
 //
 // 시더의 계약:
 //   export function seedVault({ repo, branch = 'test' }) → { branch, head, commits: string[] }
-//   CLI: node scripts/__tests__/helpers/seed-example-vault.mjs --repo sas-wiki --branch test
+//   CLI: node scripts/test-utils/seedExampleVault.ts --repo sas-wiki --branch test
 //   엔트리가드: import.meta.url === pathToFileURL(process.argv[1]).href
 //
 // 왜 함수를 export 하고 CLI 를 얇게 두는가:
@@ -258,7 +258,7 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
 
 describe('seedVault — 시딩 결과가 vault 계약을 만족한다(드라이런 게이트)', () => {
   // 실 서브모듈·원격을 더럽히기 **전에** 임시 클론에서 계약 위반을 먼저 잡는다.
-  // vault.contract.test.mjs 와 같은 계약을 묻지만 대상 리포가 다르다 —
+  // 기존 vault 계약 테스트와 같은 계약을 묻지만 대상 리포가 다르다 —
   // 스크립트가 맞아도 시딩·push·포인터 bump 를 안 했을 수 있으므로 둘 다 필요하다.
   interface SeededFixture {
     examples: VaultCommit[]

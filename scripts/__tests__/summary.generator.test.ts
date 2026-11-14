@@ -11,8 +11,8 @@
 //     → { artifactPath, excluded, excludedCount, payload, sourceCommit, status }
 //        status: 'clean' | 'partial'
 //        runGit 기본값 = makeGitRunner(vault) — **테스트가 주입해 호출을 계수한다**(FR7)
-//   순수 export `summary(vault, env)` 는 **시그니처·동기성 그대로 `lib/summary-endpoint.mjs` 로
-//   이동했다 — cli-contract C5 · summary.test.mjs E-S1~3 · webfront
+//   순수 export `summary(vault, env)` 는 **시그니처·동기성 그대로 `scripts/lib/summaryEndpoint.ts` 로
+//   이동했다 — cli-contract C5 · scripts/__tests__/summary.test.ts E-S1~3 · webfront
 //   `dev-api.contract.test.ts` 는 **import 경로만** 바뀌고 단언은 무변경이다.
 //
 // 이 파일이 검사하는 생성기 계약 3건:
@@ -24,7 +24,7 @@
 //   · **D-G ②** — 아티팩트 경로가 `cache/summary.json` → `cache/summary.<env>.json`(㉖).
 //
 // 관측 층 분리: 여기서는 **반환 객체와 파일**만 본다. exit code·stdout·stderr 는
-//   `summary.cli-exit.test.mjs`(XC·PC)가 별도로 문다 — 두 층을 한 케이스에 섞으면 실패 원인이
+//   `scripts/__tests__/summary.cliExit.test.ts`(XC·PC)가 별도로 문다 — 두 층을 한 케이스에 섞으면 실패 원인이
 //   프로세스 경계인지 로직인지 구분되지 않는다.
 //
 // `artifactPath` 가 있을 때만 summary 아티팩트를 쓴다. 리포트는 validate 소유다.
@@ -117,7 +117,7 @@ function freshPolluted() {
  * 발행 아티팩트 경로 — **env 별로 갈린다**.
  *
  * `cache/summary.json` 처럼 env 무관 단일 슬롯을 쓰면 dev·prod 가 서로를 무효화한다.
- * **리터럴 조립이다** — `artifact.mjs` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
+ * **리터럴 조립이다** — `scripts/lib/artifact.ts` 의 `artifactPath` 를 import 하면 "구현이 뭘 내든
  * 테스트가 따라가는" 자기참조가 된다. 드리프트 감지는 AR1·AR3 이 맡는다.
  */
 const artifactFile = (vault: string, env: Env = 'dev') =>
@@ -192,7 +192,7 @@ describe('runSummaryGenerator — 주입한 runGit 이 실제로 쓰인다 (FR7)
     // 본체: 주입한 러너가 **실제로** 불렸다 — 계수하지 않으면 주입 자리만 있고 안 쓰이는 구현도 통과한다.
     expect(calls.length, '주입한 runGit 이 한 번도 호출되지 않았다').toBeGreaterThan(0)
     // 위험 실재 앵커: `runSummaryGenerator` 자신이 `sourceCommit` 을 얻으려 첫 줄에서 그 러너로
-    //   `rev-parse HEAD` 를 직접 부른다(`lib/generator.mjs`) — 계수가 다른 축(예: 로깅)이 아니라
+    //   `rev-parse HEAD` 를 직접 부른다(`scripts/lib/generator.ts`) — 계수가 다른 축(예: 로깅)이 아니라
     //   실제 git 호출을 잡았음을 확인한다.
     expect(calls.some((args) => args.includes('rev-parse'))).toBe(true)
   })
@@ -283,7 +283,7 @@ describe('runSummaryGenerator — 부작용 없는 조회 · 전역 실패 (GN7�
 //   _"2회 다 갱신한다"_ 만 단언하면 **매번 다른 값을 만드는 구현**(비결정적 생성기)도 통과한다 —
 //   결정성 축(RG3)을 함께 물어야 "항상 생성 = 항상 같은 것을 생성" 이라는 진짜 계약이 선다.
 //   그것이 D3 의 `build` 가 성립하는 전제다.
-// ☞ 프로세스 층(RG4 stdout 결정성 · RG5 제거된 플래그 exit 2)은 **`summary.cli-exit.test.mjs`** 가
+// ☞ 프로세스 층(RG4 stdout 결정성 · RG5 제거된 플래그 exit 2)은 **`scripts/__tests__/summary.cliExit.test.ts`** 가
 //   진다 — 이 파일은 헤더가 선언한 대로 **반환 객체와 파일만** 본다(GN6 ↔ PC3 가 이미 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -297,7 +297,7 @@ describe('항상 생성한다 (RG1~RG3)', () => {
     // 앵커 ②: payload 가 비어 있지 않다(빈 산출물을 두 번 쓰는 것으로 통과하는 것 배제).
     expect(first.payload.docs.length).toBeGreaterThan(0)
     // ★ `mtimeMs` 는 파일시스템 시계 해상도에 걸린다 — 두 실행이 같은 해상도 구간 안에서 끝나면
-    //   값이 같아 플레이크가 난다. `lib/atomic.mjs` 의 `writeFileAtomic` 은 임시 파일을 쓰고
+    //   값이 같아 플레이크가 난다. `scripts/lib/atomic.ts` 의 `writeFileAtomic` 은 임시 파일을 쓰고
     //   `rename` 으로 덮어써 실행마다 디렉토리 엔트리가 **새 inode** 를 가리키게 된다 — 이 축은
     //   시계 해상도와 무관하게 "실제로 다시 썼다" 를 구분한다. 대기(sleep)로 해상도를 피하는 방식은
     //   스위트 시간만 늘리고 플레이크를 옮길 뿐이라 쓰지 않는다.
@@ -328,7 +328,7 @@ describe('항상 생성한다 (RG1~RG3)', () => {
     // ★ GN6 은 "캐시 hit 이 캐시 내용을 그대로 echo 한다" 를 물었다 — 두 번째 값이 첫 번째의
     //   **복사본**이라 결정성을 증명하지 못한다. 여기서는 두 실행이 **각각 계산**했음을 앵커로
     //   못박은 뒤 바이트 동일을 요구한다.
-    // ★ 앵커(벽시계 무관 근거): payload 의 `generatedAt` 은 `parse-vault.mjs` 의
+    // ★ 앵커(벽시계 무관 근거): payload 의 `generatedAt` 은 `scripts/lib/parseVault.ts` 의
     //   `deriveGeneratedAt(docs)` = `max(doc.updated)` 라 **시계를 읽지 않는다**. 이 앵커가 없으면
     //   결정성 상실을 flaky 로 오진하게 된다.
     const vault = freshClean()

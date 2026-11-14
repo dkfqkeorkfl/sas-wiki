@@ -5,8 +5,8 @@
 // 조회 경로의 비용은 도구별로 관측한다. feeds 는 라이브 이력을 읽으므로 git 호출이 있어야 하고,
 // wiki 는 지정 파일 하나를 읽으므로 git 호출이 없어야 한다. 전체 조회 경로에 0건을 요구하지 않는다.
 //
-// ★ 조회 도구의 git 계약은 분리되었다. `feeds.mjs` 는 커서 기반 라이브 워크를 직접
-//   수행하므로 `rev-parse`·`rev-list` 양성이 정답이지만, `wiki.mjs` 는 절대경로로 지정된 마크다운
+// ★ 조회 도구의 git 계약은 분리되었다. `scripts/feeds.ts` 는 커서 기반 라이브 워크를 직접
+//   수행하므로 `rev-parse`·`rev-list` 양성이 정답이지만, `scripts/wiki.ts` 는 절대경로로 지정된 마크다운
 //   파일 하나만 파싱하므로 git 호출 0건이 정답이다. 양성 계약은 PU4, 0건 계약과 관측기
 //   생존 대조는 PU5 케이스가 각각 지킨다.
 //
@@ -18,8 +18,8 @@
 // 비용·로드 관측이 필요한 실패 사례:
 //   · TR1·TR2 — `feeds`·`wiki` 가 요청마다 vault 를 재파싱하면 비용이 커진다(실측: tmp vault
 //     기준 git 9회 · 실 vault 20회 — M2·M3).
-//   · TR3·TR5 — 두 CLI 가 `node_modules` 185+ · `lib/render.mjs`·`derive.mjs`·
-//     `parse-vault.mjs` 를 **실행했다**(실측).
+//   · TR3·TR5 — 두 CLI 가 `node_modules` 185+ · `scripts/lib/render.ts`·`scripts/lib/derive.ts`·
+//     `scripts/lib/parseVault.ts` 를 **실행했다**(실측).
 //   · TR4 — **pair**. 생성 경로는 반대 방향이다 — "아예 생성하지 못하는 구현" 배제.
 //   · TR6 — 당시 프로덕션 소스에 남아 있던 세 심볼의 제거를 확인했다. 현재도 부재를 회귀로 지킨다.
 //
@@ -53,8 +53,8 @@ const SCRIPTS_DIR = path.resolve(HERE, '..')
  * 「이 둘이 반드시 있다」인 이유: 워크는 문서 해석을 위해 `log`·`show` 도 내므로 전량을 리터럴로
  * 박으면 내부 구현 분해에 결속되어 깨지기 쉬운 가드가 된다.
  *
- * `wiki.mjs` 는 이 집합의 소비처가 아니다. 같은 git shim 에서 `feeds.mjs` 호출을 양성 대조로
- * 삼아, `wiki.mjs` 의 0건이 관측기 사망이 아니라 실제 비용 계약임을 구분한다.
+ * `scripts/wiki.ts` 는 이 집합의 소비처가 아니다. 같은 git shim 에서 `scripts/feeds.ts` 호출을 양성 대조로
+ * 삼아, `scripts/wiki.ts` 의 0건이 관측기 사망이 아니라 실제 비용 계약임을 구분한다.
  */
 const LIVE_WALK_VERBS = new Set(['rev-list', 'rev-parse'])
 
@@ -90,7 +90,7 @@ beforeAll(() => {
   // ★ 워밍은 `--out` 으로 낸다. `--status` 는 지원하지 않는 플래그라
   //   그대로 두면 착륙 즉시 **이 파일 전체가 준비 단계에서 죽는다**(exit 2). `--out` 은 오늘도 있고
   //   착륙 뒤에도 남는 **양 시대 공통 통로**다(D2).
-  // ★ `feeds.mjs --out` 이 feeds 아티팩트 생산자다. summary 실행은 summary 파일만 만들고, 이 줄이
+  // ★ `scripts/feeds.ts --out` 이 feeds 아티팩트 생산자다. summary 실행은 summary 파일만 만들고, 이 줄이
   //   같은 형태의 feeds 파일을 만든다. 준비 단계의 exit code 는 아래 조회 arm 의 앵커가 대신 문다.
   const control = seedControlVault()
   tmps.push(control.vault)
@@ -110,16 +110,16 @@ beforeAll(() => {
   //   안 부른다」에서 「인자가 모자란다」로 조용히 바뀐다 — 종료코드뿐 아니라 실패 사유도 지켜야 한다.
   //   오늘은 `--count` 가 옵셔널이라 이 한 줄이 **현재 판정을 바꾸지 않는다**(피드 2건 < 5).
   hitFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: control.vault })
-  // `wiki.mjs` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
+  // `scripts/wiki.ts` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
   // 실행의 git 호출·로드 프로파일을 물 수 있도록 실재하는 문서의 절대경로를 넘긴다.
   hitWiki = runCliWithLoadLog('wiki.ts', ['--file', path.join(control.vault, 'wiki', `${DRIFT_REL}.md`)], { cwd: control.vault }) // prettier-ignore
   // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 렌더를 여는 것이 계약(PU3)이라,
   // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
   argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
 
-  // `wiki.mjs` 콜드 arm 을 제거해도 무감시가 되는 자식 계약은 없다. 아티팩트 부재 계약은 부모
+  // `scripts/wiki.ts` 콜드 arm 을 제거해도 무감시가 되는 자식 계약은 없다. 아티팩트 부재 계약은 부모
   // `wiki.doc-serving.contract.test.ts` P-6 이 관측하고, 자식은 절대경로 문서만 파싱한다.
-  // 콜드 arm — 발행 아티팩트가 없는 vault. `feeds.mjs` 의 라이브 워크는 아티팩트에 의존하지
+  // 콜드 arm — 발행 아티팩트가 없는 vault. `scripts/feeds.ts` 의 라이브 워크는 아티팩트에 의존하지
   // 않으므로, 히트 arm 과 같은 성공 경로를 사용한다.
   const cold = seedControlVault()
   tmps.push(cold.vault)
@@ -166,12 +166,9 @@ function gitVerb(argv: readonly string[]) {
 const verbCount = (observation: CliObservation, verb: string) =>
   observation.gitCalls.filter((argv) => gitVerb(argv) === verb).length
 
-/** 프로덕션 소스만 읽어 붙인다(테스트 트리 제외) — 트립와이어가 자기 자신을 물지 않게.
- *  ★ `helpers` 를 이름으로 블랭킷 제외하지 않는다 — 그러면 장차 프로덕션 `scripts/helpers/` 가
- *  생겨도 스캔에서 조용히 빠진다. 오늘 모든 `helpers/` 는 `__tests__/` 아래에만 산다(실측:
- *  `scripts/__tests__/helpers` · `scripts/lib/__tests__/helpers` 둘뿐 — `find scripts -type d -name
- *  helpers` 확인)이므로 `__tests__` 하나만 걸러도 오늘의 헬퍼는 전부 빠지고, 제외 범위는 **테스트
- *  트리 아래로만** 좁혀진다. */
+/** 프로덕션 소스만 읽어 붙인다 — 트립와이어가 자기 자신을 물지 않게.
+ *  테스트 파일은 `__tests__/`, 공용 테스트 도우미는 `scripts/test-utils/` 에 있으므로 둘만 제외한다.
+ *  `helpers` 같은 일반 디렉터리 이름은 제외하지 않아 프로덕션 코드가 조용히 빠지는 일을 막는다. */
 function productionSources() {
   const chunks = []
   const stack = [SCRIPTS_DIR]
@@ -184,7 +181,7 @@ function productionSources() {
         continue
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && /\.(?:mjs|ts)$/u.test(entry.name)) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && entry.name.endsWith(".ts")) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
     }
   }
   return chunks.join('\n')
@@ -201,7 +198,7 @@ function testSources() {
     for (const entry of entries) {
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && /\.(?:mjs|ts)$/u.test(entry.name)) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && entry.name.endsWith(".ts")) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
     }
   }
   return chunks.join('\n')
@@ -211,12 +208,12 @@ describe('조회 경로 git 프로파일 (PU4: 조회는 **라이브 워크**다
   it('PU4(구 TR1): `feeds.ts` 조회 실행이 `rev-parse`·`rev-list` 를 **각각 1회 이상** 낸다', () => {
     // ★★ 조회의 git 프로파일을 관측한다:
     //   「조회는 git 을 안 부른다」는 기대는 라이브 워크와 맞지 않는다. 조회는
-    //    거짓이 된다"_. 해석 A 의 직접 귀결이다 — `feeds.mjs` 의 조회 경로가 아티팩트 읽기에서
+    //    거짓이 된다"_. 해석 A 의 직접 귀결이다 — `scripts/feeds.ts` 의 조회 경로가 아티팩트 읽기에서
     //   커서 기반 git 워크로 **교체**된다(D10 3단 검증 + D12 배치 워크).
     //   빈 호출 목록(`hitFeeds.gitCalls === []`) 대신 git 동사의 집합과 횟수를 검사한다.
     //   **관측 대상 자체가 바뀐 것**이지 방어가 약해진 것이 아니다.
     //
-    // ★ 앵커는 그대로 둔다(§4.1 변이 ⑤). 위험 실재 축 = `summary.mjs` 실행이 같은 shim 에서 실제로
+    // ★ 앵커는 그대로 둔다(§4.1 변이 ⑤). 위험 실재 축 = `scripts/summary.ts` 실행이 같은 shim 에서 실제로
     //   `log`·`rev-list` 를 낸다 — 관측기(PATH shim)가 죽어 빈 배열인 상태를 배제한다.
     expect(warm.exitCode, warm.stderr).toBe(0)
     expect(warm.gitCalls.length).toBeGreaterThan(0)
@@ -257,16 +254,16 @@ describe('조회 경로 git 프로파일 (PU4: 조회는 **라이브 워크**다
 
   // ★★ **「승계」가 아니라 「대체」다 — 이 문단을 지우면 다음 독자가 «방어가 약해졌다»고 읽는다.**
   //
-  //    지키던 것 → 지키게 된 것: 「`wiki.mjs` 가 문서 응답의 이력을 조달하려고
+  //    지키던 것 → 지키게 된 것: 「`scripts/wiki.ts` 가 문서 응답의 이력을 조달하려고
   //    `rev-parse`·`rev-list` 를 반드시 부른다」 → **「절대경로로 받은 마크다운 파일 하나만
   //    파싱하며 git 을 한 번도 부르지 않는다」**. 이력 조달과 문서 응답 조립은 소비자 층으로
   //    옮겨 갔으므로, 예전의 양성 단언을 삭제하지 않고 **0건 단언으로 반전**해 이관 성과를 문다.
-  //    같은 PATH shim 에서 `feeds.mjs` 가 git 을 실제로 부른다는 양성 대조를 두어, 빈 배열이
-  //    관측기 사망이 아니라 `wiki.mjs` 자체의 계약임을 구분한다.
+  //    같은 PATH shim 에서 `scripts/feeds.ts` 가 git 을 실제로 부른다는 양성 대조를 두어, 빈 배열이
+  //    관측기 사망이 아니라 `scripts/wiki.ts` 자체의 계약임을 구분한다.
   it('PU5(구 TR2): `wiki.ts` 히트 실행은 git 을 **한 번도 부르지 않는다** (🔴축 교체)', () => {
     // 앵커 ⓐ: 인자 계약 위반(exit 2)으로 죽은 것이 아니다 — 사유 뒤바뀜 방지.
     expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)
-    // 앵커 ⓑ: 같은 하네스의 PATH shim 이 `feeds.mjs` 실행에서는 git 을 실제로 관측한다.
+    // 앵커 ⓑ: 같은 하네스의 PATH shim 이 `scripts/feeds.ts` 실행에서는 git 을 실제로 관측한다.
     expect(
       hitFeeds.gitCalls.length,
       `feeds git 호출 0건 (exit=${String(hitFeeds.exitCode)})`,
@@ -305,27 +302,27 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
 describe('런타임 로드 관측 (TR3′·TR5′)', () => {
   // ★ 이 케이스는 **PU2** 를 겸한다 — 계약과 관측 기법은 같고, 검사하는 것은
   //   조회 실행이 **생성기를 아예 안 부른다**는 것이다.
-  //   짝(PU3)의 대상이 `coldFeeds` → `summary.mjs` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
+  //   짝(PU3)의 대상이 `coldFeeds` → `scripts/summary.ts` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
   // ★★ **TR3′ 앵커 이전 — 「승계」가 아니라 「대체」다. 이 문단을 지우면 다음 독자가 «앵커를 왜
   //    옮겼는지» 를 모른 채 되돌린다.**
   //
-  //    옛 앵커는 `hitWiki` 였다: _"같은 하네스가 `wiki.mjs` 히트 실행에서는 `lib/render.mjs` 를
+  //    옛 앵커는 `hitWiki` 였다: _"같은 하네스가 `scripts/wiki.ts` 히트 실행에서는 `scripts/lib/render.ts` 를
   //    **실제로 관측한다**"_. 그 한 쌍이 「관측기(자식 프로세스 V8 coverage 로드 로그)가 살아 있다」
   //    를 지고, 그 아래 `hitFeeds` **부재 단언 4개**가 그 위에 서 있었다.
   //
-  //    🔴 md 컷오버가 `wiki.mjs` 히트 경로의 렌더 로드를 **0 으로 만든다**(서버가 렌더를 그만두므로).
+  //    🔴 md 컷오버가 `scripts/wiki.ts` 히트 경로의 렌더 로드를 **0 으로 만든다**(서버가 렌더를 그만두므로).
   //    ⇒ 옛 앵커가 이 변경으로 **함께 죽는다**. 여기서 앵커를 지우거나 `toBe(0)` 으로 반전하면 이
   //    케이스의 단언이 전부 「0건」이 되어, 관측기가 통째로 비어도 통과한다 — 부재 단언 4개가 한꺼번에
   //    장식이 된다.
   //
-  //    ⇒ 처분은 **반전이 아니라 이전**이다. `render.mjs` 를 여전히 여는 실행, 즉 `summary.mjs`(warm)
+  //    ⇒ 처분은 **반전이 아니라 이전**이다. `scripts/lib/render.ts` 를 여전히 여는 실행, 즉 `scripts/summary.ts`(warm)
   //    로 옮긴다 — 벌크 생성은 이 컷오버 뒤에도 전 문서를 파싱·렌더한다. 그 실재는 같은 파일의
   //    **PU3** 가 독립 케이스로 이미 관측하므로(`warm` 에서 `parse-vault`·`render`·패키지 로드),
   //    앵커가 「있다고 가정한 것」이 아니라 「짝으로 보장된 것」이다.
   //    지키던 것 → 지키게 된 것: 「조회 도구 wiki 는 렌더를 연다」 → **「관측기는 살아 있다 — 그
   //    증거가 생성 경로로 옮겨갔다」**(부재 단언 4개가 지키는 계약 자체는 무손상).
   it('TR3′(=PU2): `feeds.ts` 히트 실행이 렌더·파생·파싱 툴체인을 **실행하지 않는다**', () => {
-    // ★ 앵커(CX-K 대응): 같은 하네스가 `summary.mjs` 실행에서는 `lib/render.mjs` 를 **실제로
+    // ★ 앵커(CX-K 대응): 같은 하네스가 `scripts/summary.ts` 실행에서는 `scripts/lib/render.ts` 를 **실제로
     //   관측한다**. 관측기가 항상 빈 집합을 내면 아래 부재 단언들은 장식이다.
     expect(warm.loadedUrls.length).toBeGreaterThan(0)
     expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
@@ -339,9 +336,9 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
 
   // ★★ **「승계」가 아니라 「대체」다 — 반전된 단언이 책임 이관의 성과를 직접 문다.**
   //
-  //    지키던 것 → 지키게 된 것: 「`wiki.mjs` 가 문서 이력을 조달하려고 `git-walk.mjs` 를
-  //    실제로 연다」 → **「지정된 마크다운을 `parse.mjs` 로 파싱할 뿐 `git-walk.mjs` 를 열지
-  //    않는다」**. 이력 조달과 5키 응답 조립은 소비자 층으로 옮겨 갔고, `wiki.mjs` 자체는
+  //    지키던 것 → 지키게 된 것: 「`scripts/wiki.ts` 가 문서 이력을 조달하려고 `scripts/lib/gitWalk.ts` 를
+  //    실제로 연다」 → **「지정된 마크다운을 `scripts/lib/parse.ts` 로 파싱할 뿐 `scripts/lib/gitWalk.ts` 를 열지
+  //    않는다」**. 이력 조달과 5키 응답 조립은 소비자 층으로 옮겨 갔고, `scripts/wiki.ts` 자체는
   //    `{md, meta, status}` 3키를 만드는 단일 문서 파서가 되었다. 그러므로 `GIT_WALK > 0` 을
   //    삭제하는 것이 아니라 **`GIT_WALK === 0` 으로 반전**한다. `loadedUrls.length > 0` 은 로드
   //    관측기가 살아 있음을, `PARSE > 0` 은 「아무것도 안 열었다」가 아니라 「git-walk 만
@@ -386,7 +383,7 @@ describe('짝 가드 — 생성 경로는 반대 방향이다 (PU3 · 🟩pair)'
     //
     // ★ `coldFeeds` 의 아티팩트 부재 실행을 로드 관측의 짝으로 쓰면
     //   그 실행은 **throw** 해서 아무것도 로드하지 않는다 — 그러면 이 짝이 통째로 죽고, PU2 의
-    //   "로드하지 않는다" 가 **관측기 사망과 구분 불가**가 된다. 항상 파싱하는 `summary.mjs` 로 옮긴다.
+    //   "로드하지 않는다" 가 **관측기 사망과 구분 불가**가 된다. 항상 파싱하는 `scripts/summary.ts` 로 옮긴다.
     expect(countUrls(warm, PARSE_VAULT)).toBeGreaterThan(0)
     expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
     expect(countUrls(warm, NODE_MODULES)).toBeGreaterThan(0)
@@ -397,7 +394,7 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
   // ★★ **「승계」가 아니라 「이동」이다 — 계약이 약해진 것이 아니라 주체가 옮겨 갔다.**
   //
   //   이 자리가 지키던 「발행 아티팩트가 없으면 500으로 실패하고 진단에 「빌드」 어휘를
-  //   남긴다」는 계약은 아티팩트를 읽는 소비자(부모 서버) 층으로 옮겨 갔다. `wiki.mjs` 는
+  //   남긴다」는 계약은 아티팩트를 읽는 소비자(부모 서버) 층으로 옮겨 갔다. `scripts/wiki.ts` 는
   //   절대경로로 받은 마크다운 파일만 파싱하여 아티팩트 부재를 판정할 수 없으므로, 기존
   //   PU6 케이스는 여기서 소멸하고 `wiki.doc-serving.contract.test.ts` 의 **P-6** 이 그 계약을 인수한다.
   it('PU6b: 아티팩트가 없어도 `feeds.ts` 는 라이브 워크로 exit 0 이고 파싱 가능한 JSON 을 낸다', () => {

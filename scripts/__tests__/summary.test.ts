@@ -6,11 +6,11 @@
 //   (git 미접근). 재작업 계약은 `summary(vault, env)` — **vault(git) 경로**를 받아 buildWirePayload 로
 //   전체 파싱 후 buildSummary 투영한다. 아래는 1번째 인자에 **vault 경로 문자열**을 넘긴다 →
 //   현행 payload-슬라이서가 `vault.docs.filter` 를 호출해 **TypeError**(의도한 미구현)로 실패한다.
-//   (지연 import 관례 유지 — summary.mjs(구 endpoints.summary)로 접힘 · payload→vault 시그니처.)
+//   (지연 import 관례 유지 — scripts/summary.ts(구 endpoints.summary)로 접힘 · payload→vault 시그니처.)
 //
 // 계약:
 //   summary(vault, env) = buildWirePayload(vault, env) 전체 파싱 → buildSummary 투영.
-//     env='prod' → draft(dev/ 폴더·draft:true) 문서 제외(build.mjs visibleDocs 상속) · env='dev' → 전량.
+//     env='prod' → draft(dev/ 폴더·draft:true) 문서 제외(기존 빌드의 visibleDocs 계약 상속) · env='dev' → 전량.
 //     active=10키 / disable=4키 투영(본문 없음 — 부팅 페이로드에 html·md 미유출).
 //
 // 실 git 시딩(tmp-git-vault) — 순수 함수라 mock 대신 결정적 실 실행.

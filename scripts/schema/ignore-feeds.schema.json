@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "sas-wiki/schema/ignore-feeds.schema.json",
   "title": "ignore-feeds",
-  "description": "ignore-feeds.json — 잘못 발행된 feed 를 히스토리 재작성 없이 억제하는 tombstone 목록(RFC 6721). id·when 필수(MUST), reason·by 선택(MAY). 억제≠삭제: 원본 커밋·문서는 잔존한다. id 폭 12hex = feed 커밋해시 slice(0,12)(feed.mjs) 정합.",
+  "description": "ignore-feeds.json — 잘못 발행된 feed 를 히스토리 재작성 없이 억제하는 tombstone 목록(RFC 6721). id·when 필수(MUST), reason·by 선택(MAY). 억제≠삭제: 원본 커밋·문서는 잔존한다. id 폭 12hex = feed 커밋해시 slice(0,12)(scripts/lib/feed.ts) 정합.",
   "type": "array",
   "items": {
     "type": "object",

@@ -43,7 +43,7 @@ export function classifyFsError(code: unknown): 'retry' | 'fatal' {
  * 정상으로 보인다). 완료 증거는 이 주석의 코드-표준 대조와 대상 단독·전 스위트 green 뿐이다.
  *
  * ★ 성능 부작용 — `fsync` 는 호출마다 디스크 동기화를 강제해 비용이 있다. 이 함수의 실 호출부는
- * `cache/*.json`·`logs/*` 빌드 산출물(`generator.mjs`)과 커밋 훅이 id 를 채운 문서뿐이라 호출 빈도가
+ * `cache/*.json`·`logs/*` 빌드 산출물(`scripts/lib/generator.ts`)과 커밋 훅이 id 를 채운 문서뿐이라 호출 빈도가
  * 낮다(요청마다가 아니라 빌드·커밋 1회당 소수 회) — 핫 패스가 아니므로 이 비용을 durability 와
  * 맞바꾼다.
  *

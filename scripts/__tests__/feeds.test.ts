@@ -9,7 +9,7 @@
 //   에서 `entries.map` **TypeError**(의도한 미구현)로 실패한다.
 //
 // 계약:
-//   feeds(vault, {from,to,count,after}) — 매 호출마다 `walkCursorPage`(`lib/feed-cursor.mjs`)로
+//   feeds(vault, {from,to,count,after}) — 매 호출마다 `walkCursorPage`(`scripts/lib/feedCursor.ts`)로
 //   커서 기반 **라이브 워크**해 페이지를 계산한다(D-E). `pageFeeds` 는 개념째 사라졌고 이 함수는
 //   사전 빌드된 아티팩트를 소비하지 않는다 — 억제·정렬·경계·tie-break·continuation 은 그 워크
 //   안에서 결정된다(endpoints 층 재구현 금지 원칙은 유지된다).
@@ -133,7 +133,7 @@ describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 · SSOT)
       await prebuildArtifacts(vault, 'dev')
 
       // ★ 억제는 **명시 인자로만** 걸린다(암묵 `loadIgnoreFeeds` 없음 · IW6). 배선이
-      //   호출부 책임이 되면서 이 arm 이 경로를 넘긴다 — 필터의 단일 구현(`lib/ignore.mjs`)은 그대로다.
+      //   호출부 책임이 되면서 이 arm 이 경로를 넘긴다 — 필터의 단일 구현(`scripts/lib/ignore.ts`)은 그대로다.
       const page = await feeds(vault, 'dev', { count: 10, ignore: path.join(vault, 'ignore-feeds.json') }) // prettier-ignore
 
       expect(titlesOf(page)).toEqual(['n3-남음', 'n1']) // 억제(n2) + git 워크 순서(최신 → 과거)
@@ -143,18 +143,18 @@ describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 · SSOT)
   })
 
   it('E-F3 소유권 앵커: 스키마 위반 억제 목록에서 로더의 fail-loud 가 그대로 올라온다', async () => {
-    // ★ 위 케이스의 단언은 **출력 동치성뿐**이다 — `feeds.mjs` 가 로더를 인라인 재구현해도 같은
+    // ★ 위 케이스의 단언은 **출력 동치성뿐**이다 — `scripts/feeds.ts` 가 로더를 인라인 재구현해도 같은
     //   출력을 내면 통과한다. 그래서 소유권을 따로 문다.
     //
     // ★★ 관측 수단으로 기각한 두 가지(둘 다 이 축에서 **공허**하다 · 실측):
-    //   ① 실행 계측(`NODE_V8_COVERAGE`) — `lib/feed-cursor.mjs` 가 억제 **필터**(`applyIgnoreFeeds`)
-    //      때문에 이미 `lib/ignore.mjs` 를 import 하고 `feeds.mjs` 는 어차피 `walkCursorPage` 를
+    //   ① 실행 계측(`NODE_V8_COVERAGE`) — `scripts/lib/feedCursor.ts` 가 억제 **필터**(`applyIgnoreFeeds`)
+    //      때문에 이미 `scripts/lib/ignore.ts` 를 import 하고 `scripts/feeds.ts` 는 어차피 `walkCursorPage` 를
     //      부른다. 그래서 **로더**를 재구현해도 그 모듈은 다른 경로로 여전히 로드된다.
     //   ② 정적 import 존재 확인 — 재구현자가 쓰지 않는 import 를 남겨 두면 그대로 통과한다.
     //      이 리포에는 미사용 import 를 잡는 린터(ESLint)가 없어서 그 형태가
     //      실제로 관측됐다: import 를 남긴 채 로더만 인라인했더니 이 파일이 전부 green 이었다.
     //
-    // 그래서 **로더만 갖는 계약**을 문다. `lib/ignore.mjs` 의 `loadIgnoreFeedsAt` 은 파일이
+    // 그래서 **로더만 갖는 계약**을 문다. `scripts/lib/ignore.ts` 의 `loadIgnoreFeedsAt` 은 파일이
     // 존재하되 스키마를 위반하면 **throw** 한다(fail-open 은 부재일 때뿐이다 — "신뢰 못 할 억제
     // 목록을 조용히 무시하지 않는다"). 아래 목록은 **JSON 으로는 멀쩡하고** 스키마만 위반하므로,
     // 소박한 `JSON.parse` 재구현은 이것을 통과시켜 **검증되지 않은 억제**를 적용해 버린다.

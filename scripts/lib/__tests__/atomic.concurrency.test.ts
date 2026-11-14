@@ -13,7 +13,7 @@
 //   코드의 성질이다. 9p(`/workspace`) 결과는 통과/실패가 아니라 **측정**이다.
 //   로컬 0건 · 9p >0건이면 원인은 우리 코드가 아니라 파일시스템이다(F-note + `--out` 훅으로 처리).
 //
-// 관측 채널은 `helpers/atomic-stress.mjs` 드라이버가 stdout JSON 으로 낸다(헬퍼에 `expect` 없음).
+// 관측 채널은 `scripts/test-utils/atomicStress.ts` 드라이버가 stdout JSON 으로 낸다(헬퍼에 `expect` 없음).
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

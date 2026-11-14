@@ -190,10 +190,10 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     //   `logs/summary.report.*`. 실제 계약은 `cache/summary.<env>.json` · **`cache/feeds.<env>.json`**
     //   · `logs/summary.report.<env>.{json,txt}` 다. 이 경로들을 마커 구간에서 대조한다.
     //
-    // ★ summary 원소는 `artifact.mjs` 의 `artifactPath()` 에서
-    //   왔었으나 그 함수가 **사라졌다**(경로를 파생하던 유일한 프로덕션 호출자 `wiki.mjs` 가
+    // ★ summary 원소는 `scripts/lib/artifact.ts` 의 `artifactPath()` 에서
+    //   왔었으나 그 함수가 **사라졌다**(경로를 파생하던 유일한 프로덕션 호출자 `scripts/wiki.ts` 가
     //   `--summary` 명시 인자로 바뀌었다). 「코드가 그 경로를 소유한다」는 축은 여기서 사라지고
-    //   **리터럴 조립**으로 대체된다 — 그 자리는 **실행 층**(`PL10` · `summary.artifact.test.mjs`)
+    //   **리터럴 조립**으로 대체된다 — 그 자리는 **실행 층**(`PL10` · `scripts/__tests__/summary.artifact.test.ts`)
     //   이 진다. ★ README 표(`:62-70`)는 **무변경**이다: 그 경로는 여전히 발행되며
     //   `package.json` 의 `build`·`build-dev` 가 `--out` 으로 넘긴다.
     const fromCode = [
@@ -312,7 +312,7 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
   )
 
   it('EN7: README `--env` 허용값이 dev·prod 2종이고 fail-closed 를 서술한다 (pin)', () => {
-    // ✅ 오늘도 green(README:141·149). 누출 방어선의 **문서면**이다 — 거동은 `cli.env-enum.test.mjs`
+    // ✅ 오늘도 green(README:141·149). 누출 방어선의 **문서면**이다 — 거동은 `scripts/__tests__/cli.envEnum.test.ts`
     //   가 이미 문다(여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다, §7.5).
     const envRow = README_LINES.find((line) => line.includes('`--env`') && line.includes('|'))
     expect(envRow, 'README 공통 계약 표에 `--env` 행이 있다').toBeDefined()

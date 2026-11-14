@@ -88,7 +88,7 @@ export function parseVault(
  * 아티팩트 `generatedAt` — **`max(doc.updated)`만**(D-B). item ts 는 더 이상 입력이 아니다.
  *
  * 억제된 피드의 ts 가 이 값에 남으면 CWE-204 급 누출이다(B14 실측) — 그래서 아티팩트 층은 문서
- * updated 만 본다. 서빙 시점 `generatedAt` 은 `feeds.mjs` 가 억제 **후** item ts 와 다시 max 를
+ * updated 만 본다. 서빙 시점 `generatedAt` 은 `scripts/feeds.ts` 가 억제 **후** item ts 와 다시 max 를
  * 낸다(두 층 — FC7 소관). 여기서 items 를 다시 받지 않는다: 인자를 남긴 채 무시하면 다음 사람이
  * "빠뜨렸나" 하고 되돌린다.
  */

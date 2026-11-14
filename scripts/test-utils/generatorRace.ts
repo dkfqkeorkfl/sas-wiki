@@ -2,12 +2,12 @@
 //
 // 왜 필요한가: `plugin.ts` 은 _"같은 산출물에 쓰는 writer 가 둘 이상인 상황은 지금 성립하지
 //   않는다"_ 고 **주석으로** 적었다. 산출물이 3개가 되고 `feeds`·`wiki` 도 재생성을 트리거할 수 있게
-//   되면서 그 가정의 하중이 3배가 됐다 — **주석은 회귀를 못 막는다**. `atomic-stress.mjs`(AT6)의
+//   되면서 그 가정의 하중이 3배가 됐다 — **주석은 회귀를 못 막는다**. `scripts/test-utils/atomicStress.ts`(AT6)의
 //   드라이버 형태를 계승해 자식 프로세스를 실제로 겹쳐 돌리고 **사실만** 돌려준다.
 //
-// 판정하지 않는다 — 하드 게이트(컨테이너 로컬 fs 는 찢어진 세트 0건)는 `generator.multi-writer.test.mjs`
+// 판정하지 않는다 — 하드 게이트(컨테이너 로컬 fs 는 찢어진 세트 0건)는 `scripts/__tests__/generator.multiWriter.test.ts`
 //   가 결론을 내고, 9p 결과와 대조한다.
-//   (vitest 기본 include 는 `*.test.mjs` 만 잡으므로 helpers/*.mjs 는 테스트로 수집되지 않는다 — 의도.)
+// vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // 산출물 경로·버전은 **리터럴**이다. 프로덕션 상수를 import 해 기대값을 만들지 않는다
 //   (읽기 자체는 프로덕션 `readArtifact` 를 쓴다 — 그것이 관측 대상 seam 이기 때문이다).

@@ -35,7 +35,7 @@ function worldWith(mutate: (world: WorldFixture) => void) {
 //   근거 — getCommitDocStatuses 는 `--find-renames` 를 쓰므로 정당한 이동은 R 로 흡수된다. 그 뒤에도
 //   남는 A+D = git 이 rename 으로 못 붙인 이동 = 문서 id 연결을 잃는 시그니처다.
 //
-// stub 계약(git.test.mjs 의 getCommitDocStatuses stub 패턴 재사용): checkCommitConventions 는 커밋마다
+// stub 계약(scripts/lib/__tests__/git.test.ts 의 getCommitDocStatuses stub 패턴 재사용): checkCommitConventions 는 커밋마다
 //   getCommitDocStatuses(runGit, hash, wikiPrefix) 를 부르고, 그 함수는
 //   `git -c core.quotepath=false show --find-renames --name-status --format= <sha>` 를 실행한다.
 //   → sha 별 name-status stdout(`A\tpath` · `D\tpath` · `R100\told\tnew`)만 돌려주면 된다.

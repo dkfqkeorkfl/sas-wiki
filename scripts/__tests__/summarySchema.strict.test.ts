@@ -7,10 +7,10 @@
 //
 // 왜 스키마를 따로 무는가: 이 스키마는 `additionalProperties: false` 다. 즉 생성기가 페이로드에
 //   `env` 를 실으면서 스키마를 안 넓히면 **산출물이 자기 검증에 걸려 죽는다**(넓히면서
-//   required 를 빠뜨리면 반대로 헤더 없는 파일이 통과한다). 두 방향 모두 `.mjs` 라 타입 체커가
-//   못 잡고 런타임까지 드러나지 않는다. AR4(발행 파일 7키)·AR8 과 3자로 맞댄다.
+//   required 를 빠뜨리면 반대로 헤더 없는 파일이 통과한다). JSON 스키마와 산출물의 정합성은
+//   타입 검사만으로 보장되지 않는다. AR4(발행 파일 7키)·AR8 과 3자로 맞댄다.
 //
-// 기대값은 **리터럴**이다 — `payloads.mjs` 의 상수를 import 하면 스키마와 코드가 함께
+// 기대값은 **리터럴**이다 — `scripts/lib/payloads.ts` 의 상수를 import 하면 스키마와 코드가 함께
 //   틀려도 통과하는 자기참조가 된다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'

@@ -68,10 +68,10 @@ export type FeedItemResolver = (shas: readonly string[]) => ReturnType<typeof re
 //   범위 밖으로 이동했다).
 //
 // **페이지 합성(`pageFeeds`)도 테스트 유틸리티에 둔다.** 조회 경로가
-//   커서 기반 라이브 워크(`lib/feed-cursor.mjs`)로 교체되면서 프로덕션 호출자가 0이 됐고, 그 함수가
+//   커서 기반 라이브 워크(`scripts/lib/feedCursor.ts`)로 교체되면서 프로덕션 호출자가 0이 됐고, 그 함수가
 //   들고 있던 세 가지 — 페이지 크기 침묵 폴백(D16) · `from`/`to` ISO 경계(D6) · `{ts,feedId}`
 //   객체 커서(D8) — 는 **개념 자체가 소멸**한다. 정렬 권위도 JS 재정렬에서 git 워크 순서로 옮겨갔다
-//   (D39). 남은 참조 구현으로서의 값은 테스트에만 있으므로 `__tests__/helpers/walk-feeds.mjs` 가
+//   (D39). 남은 참조 구현으로서의 값은 테스트에만 있으므로 `scripts/test-utils/` 의 피드 워크 도우미가
 //   소유한다.
 //
 // 이 파일이 프로덕션에 내보내는 것은 `collectFeedItems`(생성기·문서 집행이 쓴다)와
@@ -102,7 +102,7 @@ export function collectFeedItems(
 }
 
 /**
- * 커서 워크(`lib/feed-cursor.mjs` `walkCursorPage`)가 주입받는 **해석기**를 만든다 —
+ * 커서 워크(`scripts/lib/feedCursor.ts` `walkCursorPage`)가 주입받는 **해석기**를 만든다 —
  * 설계 §3-3 절차 ③(`feed:` 필터) + ④ 앞단(생존 판정 `judgeFeedSurvival`).
  *
  * 왜 주입인가: 배치·커서(무엇을 몇 개 훑는가)는 **비용 정책**이고, 커밋 → feed item 해석은 HEAD
@@ -136,7 +136,7 @@ function buildResolveContext(
   injectedHeadState:
     Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined,
 ) {
-  // 판정은 **`dev` 만 전량, 그 외는 전부 prod**(fail-closed) — parse-vault.mjs 의 visibleDocs 와
+  // 판정은 **`dev` 만 전량, 그 외는 전부 prod**(fail-closed) — scripts/lib/parseVault.ts 의 visibleDocs 와
   // 같은 극성이어야 한다. `pathIndex` 는 draft 포함 전 문서로 만들어야 삭제와 draft 배제 사유를 가른다.
   const excludeDrafts = env !== 'dev'
   const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env ?? 'prod')
@@ -404,7 +404,7 @@ function readBlobId(runGit: RunGitText, ref: string) {
   } catch (error: unknown) {
     if (isMissingBlobRef(error)) return null
     // 정상 부재가 아닌 실패(권한·I/O·타임아웃 등)를 "id 없음"으로 삼키면 그 status 가 조용히
-    //   `unresolved`/`deleted` 로 접혀 피드가 이유 없이 사라진다 — 멈춘다(git.mjs `tryGit` 과 같은 규칙).
+    //   `unresolved`/`deleted` 로 접혀 피드가 이유 없이 사라진다 — 멈춘다(scripts/lib/git.ts `tryGit` 과 같은 규칙).
     const message = error instanceof Error ? error.message : String(error)
     const stderr =
       isGitFailure(error) && typeof error.stderr === 'string' && error.stderr

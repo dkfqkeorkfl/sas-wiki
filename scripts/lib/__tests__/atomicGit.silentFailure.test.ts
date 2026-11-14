@@ -108,7 +108,7 @@ describe('busy-wait 근치 — 소스 트립와이어 (AG1)', () => {
 describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
   it('AG2: 재시도 가능 오류 뒤 성공하고, 치명 오류는 **즉시** throw 한다', () => {
     // ★ AG1 만 두면 "sleep 을 통째로 지운" 구현이 통과한다 — 이 행은 그 반대편(분류·재시도가
-    //   사라지지 않았다)을 문다. 기존 `atomic.test.mjs` 의 분류 케이스와 **축이 다르다**(거동 대 분류).
+    //   사라지지 않았다)을 문다. 기존 `scripts/lib/__tests__/atomic.test.ts` 의 분류 케이스와 **축이 다르다**(거동 대 분류).
     const target = tmpTarget('retryable.json')
     const real = fs.renameSync.bind(fs)
     let calls = 0

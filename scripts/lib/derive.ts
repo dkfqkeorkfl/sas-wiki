@@ -324,7 +324,7 @@ function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
 /**
  * 위키링크 대상 해석기 — `(target, anchor) => { path, exists }`.
  *
- * 렌더 플러그인(wikilink-plugin.mjs)이 이 결과로 `<a>` 계약(class·href·data-*·label)을 조립한다.
+ * 렌더 플러그인(scripts/lib/wikilinkPlugin.ts)이 이 결과로 `<a>` 계약(class·href·data-*·label)을 조립한다.
  * 대상 생략(`[[#anchor]]`)은 자기 문서로, 미해결·동명충돌은 `exists:false` 로 돌려준다(데드 class).
  * 동명충돌은 검증에서 계속 선차단하고, 미해결 문서·앵커는 `--deadlinks` 심각도에 따라 런타임에
  * 도달할 수 있다.

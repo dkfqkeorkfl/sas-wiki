@@ -12,7 +12,7 @@
 //   · PL10 — `.gitignore` 가 이미 `cache`·`logs` 를 덮으므로 **오늘도 성립**한다. 그러나 "덮는다" 를
 //     추정하지 않고 **실측**하는 것이 이 케이스의 값이다 — 새 산출물이 그 규칙 밖으로 나가는 순간
 //     red 가 된다(예: `.cache/` 나 `reports/` 로 옮기는 구현).
-//   · PL12 — **pin**. 소비자 spawn 경로(`<wikiRoot>/scripts/<name>.mjs`)가 여기에 결속돼 있다.
+//   · PL12 — **pin**. `package.json` 의 CLI 엔트리 경로가 여기에 결속돼 있다.
 //
 // PL13(gitlink 일치)은 **자동 단언으로 만들지 않는다** — 커밋 주체가 다르고(메인 에이전트 전담)
 //   서브모듈 포인터는 테스트가 좌우할 값이 아니다. tdd §8-18 측정 항목으로 남는다.
@@ -104,7 +104,7 @@ describe('3 산출물이 워킹트리를 더럽히지 않는다 (PL10 · 실측 
 
 describe('소비자 spawn 경로 결속 (PL12 · 🟢pin)', () => {
   it('PL12: `package.json` scripts 의 3개 엔트리가 그대로다', () => {
-    // `plugin.ts` 가 `<wikiRoot>/scripts/<name>.mjs` 를 spawn 한다 — 파일명이 바뀌면 소비자가 죽는다.
+    // CLI 파일명을 바꾸면 `package.json` 스크립트도 함께 맞춰야 한다.
     const packageJson: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
     assertObjectRecord(packageJson)
     const scripts = packageJson.scripts

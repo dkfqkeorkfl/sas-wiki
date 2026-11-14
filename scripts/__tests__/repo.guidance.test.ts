@@ -14,7 +14,7 @@
 //
 // ── 케이스별 검증 대상 ───────────────────────────────────────────────────────────────────
 //   PL14 — `.prettierignore` 가 문서 id 를 커밋 해시라고 잘못 안내하지 않는지 검사한다.
-//   PL17 — `usage()` 가 존재하지 않는 `scripts/wiki/seed-example-vault.mjs` 를 안내하지 않는지 검사한다.
+//   PL17 — `usage()` 가 안내하는 시더 경로가 실재하는지 검사한다.
 //   PL16  pin   — 스캔 무해성. 지금도 green
 import { execFileSync, spawnSync } from 'node:child_process'
 import type { SpawnSyncReturns } from 'node:child_process'
@@ -139,9 +139,8 @@ describe('배관 — 스캔은 워킹트리를 건드리지 않는다 (PL16 pin)
 
 describe('배관 — `usage()` 는 현재형 지시다 (PL17)', () => {
   it('PL17: 실제 CLI `--help` 출력이 안내하는 스크립트 경로가 실재한다', () => {
-    // 🔴 왜 지금 red 인가: 시더의 `usage()` 가 `node scripts/wiki/seed-example-vault.mjs …` 를 낸다.
-    //   실제 시더는 다른 경로에 있으므로 **그 경로에는 아무것도 없다** —
-    //   안내대로 복붙하면 `Cannot find module` 로 죽는다.
+    // 시더의 `usage()` 가 안내하는 경로를 확인한다. 그 경로에 파일이 없으면
+    //   안내대로 복붙한 명령이 `Cannot find module` 로 죽는다.
     // ★ 산문 결속의 안전한 축소판: 같은 파일의 `scripts/wiki/` 언급 중에도 *역사 서술*은 존치한다.
     //   결속하는 것은 **반환 문자열**(사용자가 그대로 실행하는 값)뿐이다.
     const rel = 'scripts/test-utils/seedExampleVault.ts'
@@ -157,9 +156,7 @@ describe('배관 — `usage()` 는 현재형 지시다 (PL17)', () => {
     expect(run.signal).toBeNull()
     expect(run.status).toBe(1)
 
-    const guided = /Usage:\s*node\s+(\S+\.(?:mjs|ts))/u.exec(
-      `${run.stdout ?? ''}\n${run.stderr ?? ''}`,
-    )
+    const guided = /Usage:\s*node\s+(\S+\.ts)/u.exec(`${run.stdout ?? ''}\n${run.stderr ?? ''}`)
     expect(guided, 'CLI `--help` 출력에서 `node <path>` 를 못 찾았다').not.toBeNull()
     if (guided?.[1] === undefined) throw new Error('안내 경로가 없다')
 

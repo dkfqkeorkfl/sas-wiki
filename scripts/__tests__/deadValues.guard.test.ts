@@ -9,7 +9,7 @@
 //     겹3 MD  모듈그래프  — 계산 모듈이 **해석 불가**인가(다른 export 이름으로 복원해도 걸린다)
 //     겹4 DV  텍스트      — README 서술처럼 실행이 못 보는 자리에 판정 토큰이 남아 있지 않은가
 //
-// ★ 왜 `docs-contract.test.mjs` 가 아니라 새 파일인가: 그 파일 안에 이 phase 가 삭제해야 하는 PT3 이
+// ★ 왜 `scripts/__tests__/readme.contract.test.ts` 가 아니라 새 파일인가: 그 파일 안에 이 phase 가 삭제해야 하는 PT3 이
 //   살아 있어, **자기 파일 단위 제외가 그것을 가린다**(다이제스트 §3-C 실측).
 //
 // ★ 자기 제외를 **쓰지 않는다**(규범 H). 겹2 는 긍정형 완전 열거라 금지 토큰을 적을 필요가 없고,
@@ -63,19 +63,19 @@ import {
 
 // ★ 왜 조각을 이어 붙이는가(이 블록의 존재 이유): 판정 토큰을 **리터럴로 적으면 스캐너가 자기
 //   자신을 문다**. 그러면 가드는 영원히 red 이고, 그 red 의 "자연스러운 수리" 가 **자기 파일 제외**다
-//   — 그 형태가 이 리포에서 `docs-contract.test.mjs` 의 PT3 을 가렸다(plan Task 10 GOTCHA).
+//   — 그 형태가 이 리포에서 `scripts/__tests__/readme.contract.test.ts` 의 PT3 을 가렸다(plan Task 10 GOTCHA).
 //   조각 이어 붙이기는 우회가 아니라 **면제 0 을 구조적으로 가능하게 하는 유일한 수단**이다:
 //   소스에는 `inputs` 와 `Fingerprint` 만 있고 이어진 토큰은 **런타임에만** 존재한다.
 //   ☞ 면제 목록이 1 이라도 생기면 아래 DV6 이 red 가 된다(규범 H).
 //
 // ★ 맨단어(접두사 없는 낱말 하나)는 **대문자든 소문자든 판정 토큰이 아니다**(plan Task 10 GOTCHA ·
-//   tdd §3.7 실측 16줄이 전부 동시성 producer/consumer 패턴이었다 — `helpers/atomic-stress.mjs`·
-//   `atomic.concurrency.test.mjs`·`generator.multi-writer.test.mjs`). 그래서 아래 목록에 없다.
+//   tdd §3.7 실측 16줄이 전부 동시성 producer/consumer 패턴이었다 — `scripts/test-utils/atomicStress.ts`·
+//   `scripts/lib/__tests__/atomic.concurrency.test.ts`·`scripts/__tests__/generator.multiWriter.test.ts`). 그래서 아래 목록에 없다.
 //   그 어휘를 **tdd §4.4 무변경 pin** 이 사유와 함께 못박아 두었다(_"동시성 패턴 어휘다. 판정
 //   토큰이 아니다"_) — 대문자 판(版)을 목록에 넣으면 가드가 pin 파일을 물고, 그 red 의 "자연스러운
 //   수리" 가 **pin 위반**(마커 개명)이 된다. 실제로 한 번 그렇게 수리됐다.
-//   ☞ 게다가 그 항목은 **중복이면서 과잉**이다: 스탬프를 담은 상수는 접두사 3종(아래 2·3·4번)이
-//     이름으로, 값 3종(7·8·9번)이 값으로 이미 잡는다. 맨단어가 유일하게 더 잡는 것은 *스탬프가
+//   ☞ 게다가 그 항목은 **중복이면서 과잉**이다: 스탬프를 담은 상수는 접두사 계열(아래 2~5번)이
+//     이름으로, 값 3종(6~8번)이 값으로 이미 잡는다. 맨단어가 유일하게 더 잡는 것은 *스탬프가
 //     아닌 값을 가진 동명 식별자* — 정확히 오탐이 사는 자리다.
 
 /**
@@ -262,7 +262,7 @@ beforeAll(() => {
         GIT_CONFIG_COUNT: '1',
         GIT_CONFIG_KEY_0: 'safe.directory',
         // `'*'`(전 경로 허용) 대신 이 spawn 이 실제로 향하는 대상(seeded.vault)으로 좁힌다 —
-        //   `helpers/tracked-scan.mjs` 의 `gitEnv(root)` 와 같은 형태.
+        //   `scripts/test-utils/trackedScan.ts` 의 `gitEnv(root)` 와 같은 형태.
         GIT_CONFIG_VALUE_0: seeded.vault,
       },
       maxBuffer: 64 * 1024 * 1024,
@@ -441,7 +441,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
 // LZ — 출력 6층 정합 (v3 P2 · Task 6 · tdd §3.4 · **규범 Q 가 지배한다**)
 //
 //   ① wire 실응답(stdout)          LZ1        · 5 → 6
-//   ② `buildFeeds()` 반환           (KY4 — `lib/__tests__/payloads.test.mjs`)  4 → 5
+//   ② `buildFeeds()` 반환           (KY4 — `scripts/lib/__tests__/payloads.test.ts`)  4 → 5
 //   ③ feeds 아티팩트 파일           KY2(=LZ3)  · 5 → 6
 //   ④ `feeds.schema.json` props     LZ4        · 5 → 6   ← **규범 M: properties 가 먼저다**
 //   ⑤ 같은 파일 `required`          LZ5        · 4 → 6
@@ -526,7 +526,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
   it('MD1: 지운 계산 모듈의 import 가 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // ★ 이 겹이 파훼 ④(**다른 export 이름으로 복원**)를 잡는 유일한 자리다 — 텍스트 겹의 토큰
     //   어느 것도 그 복원을 걸지 못한다(CX8 이 그것을 증명한다).
-    // 앵커: 같은 방식으로 `payloads.mjs` 는 **resolve 한다**(경로 오타로 통과하는 것을 배제).
+    // 앵커: 같은 방식으로 `scripts/lib/payloads.ts` 는 **resolve 한다**(경로 오타로 통과하는 것을 배제).
     const anchor = await import('../lib/payloads.ts')
     expect(typeof anchor.buildSummary, 'payloads.ts 앵커').toBe('function')
 
@@ -568,15 +568,15 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
 
   it('MD3: `scripts/**/*.ts` 중 그 내장 모듈을 여는 파일이 0개다', () => {
     const { files } = listTracked(REPO_ROOT)
-    const mjs = files.filter((rel) => rel.startsWith('scripts/') && /\.(?:mjs|ts)$/u.test(rel))
-    expect(mjs.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
+    const tsFiles = files.filter((rel) => rel.startsWith('scripts/') && rel.endsWith('.ts'))
+    expect(tsFiles.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
 
     // 앵커 ②: 같은 스캐너가 **살아 있는** 내장 모듈은 실제로 여럿 관측한다.
-    const alive = scanTracked({ files: mjs, pattern: /node:path/u, repoRoot: REPO_ROOT })
+    const alive = scanTracked({ files: tsFiles, pattern: /node:path/u, repoRoot: REPO_ROOT })
     expect(alive.hits.length).toBeGreaterThan(1)
 
     const dead = scanTracked({
-      files: mjs,
+      files: tsFiles,
       pattern: new RegExp(CRYPTO_SPECIFIER, 'u'),
       repoRoot: REPO_ROOT,
     })
