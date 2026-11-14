@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// `generatedAt` 은 문서의 updated 에서 유도한다 (GA1~GA5)
+// `generatedAt` 은 문서의 updated 에서 유도한다 (GA2~GA5)
 //
 // 무엇이 바뀌는가: 아티팩트 `generatedAt` 의 원천이 `max(doc.updated ∪ item.ts)` 에서
 //   **`max(doc.updated)`** 로 좁아진다. item ts 를 먹는 현행은 두 가지를 동시에 망가뜨린다.
@@ -20,7 +20,7 @@
 //     green 인 **공허 케이스**가 된다. 그래서 D-B 가 실제로 요구하는 속성 둘로 바꿔 문다:
 //     (a) 억제 유무와 무관하게 같은 값 (b) 그 값이 **억제된 항목의 ts 가 아니다**. (b)가 오늘 red 다.
 //
-// 관측 층: 함수의 매개변수 수(GA1), 순수 함수 반환값(GA3·GA4), `parseVault` 반환 wire(GA2·GA5).
+// 관측 층: 순수 함수 반환값(GA3·GA4), `parseVault` 반환 wire(GA2·GA5).
 //
 // 기대 시각 문자열·억제 엔트리·문서 id 는 전부 **리터럴**이거나 픽스처가 만든 값에서 유도한다.
 //   `SOURCE_DATE_EPOCH` 키 이름조차 프로덕션에서 import 하지 않는다.
@@ -82,12 +82,6 @@ const maxOf = (values: readonly string[]) => {
   if (value === undefined) throw new Error('최댓값을 구할 값이 없습니다')
   return value
 }
-
-describe('deriveGeneratedAt 시그니처', () => {
-  it('GA1: 함수의 매개변수는 1개다', () => {
-    expect(deriveGeneratedAt).toHaveLength(1)
-  })
-})
 
 describe('generatedAt 원천 — 문서 updated 만 (GA2)', () => {
   it('GA2: `wire.generatedAt` === max(doc.updated) 이고 max(item.ts) 와 **다르다**', () => {

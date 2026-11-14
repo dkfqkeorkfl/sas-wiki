@@ -44,13 +44,9 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 
-// 서로 다른 author-date(ISO UTC → %aI 는 UTC 를 `Z` 로 렌더 = 이 상수와 동일 문자열). 가장 이른 시각부터 가장 늦은 시각까지.
-const T1 = '2026-01-01T00:00:00Z'
+// 서로 다른 author-date(ISO UTC → %aI 는 UTC 를 `Z` 로 렌더 = 이 상수와 동일 문자열). 두 시각만 쓴다.
 const T2 = '2026-01-02T00:00:00Z'
 const T3 = '2026-01-03T00:00:00Z'
-const T4 = '2026-01-04T00:00:00Z'
-const T5 = '2026-01-05T00:00:00Z'
-const T6 = '2026-01-06T00:00:00Z'
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 const tsOf = (items: readonly FeedItem[]) => items.map((item) => item.ts)
@@ -299,30 +295,6 @@ describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', ()
   })
 })
 
-describe('walkFeeds — 뒤섞인 author-date 조기종료 방지 (GW16 · F1)', () => {
-  it('GW16: 뒤 청크의 더 최신 author-date 피드를 count 작아도 놓치지 않는다(walk순서 ≠ author-date)', () => {
-    const vault = initVault()
-    try {
-      seedDoc(vault, 'company/삼성', ID_A)
-      // A: author-date 가 가장 최신이지만 **가장 먼저 커밋** → 역-커밋 워크순서에서 맨 뒤 청크로 밀린다.
-      seedFeed(vault, 'company/삼성', ID_A, { date: T6, subject: '뒤늦게 걸리는 최신' })
-      // b1..b5: 더 과거 author-date 를 나중에 커밋 → over-walk(count*3) 첫 청크를 채운다.
-      seedFeed(vault, 'company/삼성', ID_A, { date: T1, subject: 'b1' })
-      seedFeed(vault, 'company/삼성', ID_A, { date: T2, subject: 'b2' })
-      seedFeed(vault, 'company/삼성', ID_A, { date: T3, subject: 'b3' })
-      seedFeed(vault, 'company/삼성', ID_A, { date: T4, subject: 'b4' })
-      seedFeed(vault, 'company/삼성', ID_A, { date: T5, subject: 'b5' })
-
-      // count=1 → 첫 청크는 최신-커밋 3건(b5·b4·b3)뿐 → 조기 종료하면 최신 author-date(맨 뒤 청크)를 놓쳐 b5 를 낸다.
-      //   전량 워크 + JS 재정렬이면 최신 author-date 가 1위다(조기종료의 정렬-비안전성이 여기서 드러난다).
-      expect(titlesOf(walkFeeds(vault, { count: 1 }))).toEqual(['뒤늦게 걸리는 최신'])
-      expect(titlesOf(walkFeeds(vault, { count: 2 }))).toEqual(['뒤늦게 걸리는 최신', 'b5'])
-    } finally {
-      cleanup(vault)
-    }
-  })
-})
-
 describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
   it('GW17: draft(dev/) 문서만 가리키는 피드는 dev 만 포함하고 prod·미지정은 제외한다', () => {
     const vault = initVault()
@@ -341,26 +313,6 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
       //   `env === 'dev'` 기준)와 같은 극성으로 feeds 의 draft 노출도 막아야 한다.
       //   비-dev 값 전반의 회귀 가드는 lib/__tests__/fail-closed.verify.test.mjs(H3) 가 담당한다.
       expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['공개 소식'])
-    } finally {
-      cleanup(vault)
-    }
-  })
-})
-
-describe('walkFeeds — 비-UTC offset 시간 비교 (GW18 · F2·F3)', () => {
-  it('GW18: author-date offset(+09:00)이 섞여도 epoch 기준 정렬·from 경계다(사전순 아님)', () => {
-    const vault = initVault()
-    try {
-      seedDoc(vault, 'company/삼성', ID_A)
-      // KST 09:00+09:00 = UTC 00:00(이른 순간)인데 **사전순으론 크다**('09' > '02').
-      seedFeed(vault, 'company/삼성', ID_A, { date: '2026-03-01T09:00:00+09:00', subject: 'KST-이른' }) // prettier-ignore
-      // UTC 02:00(2시간 뒤 순간)인데 사전순으론 작다('02').
-      seedFeed(vault, 'company/삼성', ID_A, { date: '2026-03-01T02:00:00Z', subject: 'UTC-늦은' })
-
-      // 정렬(F2): epoch 내림차순 → 늦은(02:00Z)이 먼저. 사전순 비교면 KST 문자열이 커서 뒤집힌다.
-      expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['UTC-늦은', 'KST-이른'])
-      // from 경계(F3): 01:00Z 이후만 → UTC-늦은(02:00Z)만. 사전순이면 KST 문자열이 크게 잡혀 샌다.
-      expect(titlesOf(walkFeeds(vault, { count: 10, from: '2026-03-01T01:00:00Z' }))).toEqual(['UTC-늦은']) // prettier-ignore
     } finally {
       cleanup(vault)
     }

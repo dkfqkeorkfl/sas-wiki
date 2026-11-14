@@ -112,18 +112,36 @@ describe('접두사 술어 폐쇄 — 프로덕션에서 subject 접두사를 �
       { file: 'scripts/lib/feed.ts', form: 'startsWith', token: 'feed' },
     ])
 
-    // 소스 리터럴을 **회수**해 3중 대조(문서 아님 · 소스 · 리터럴 기대)를 완성한다.
+    // 소스 리터럴을 회수해 독립적인 입력·캡처 기대와 대조한다.
     const source = productionSources().get('scripts/lib/feed.ts')
     if (source === undefined) throw new Error('피드 소스가 없다')
     const literal = feedSubjectLiteral(source)
-    expect(literal).toEqual({ flags: '', source: String.raw`^feed:\s+(.+)$` })
     if (literal === null) throw new Error('피드 제목 정규식이 없다')
 
-    // ★ 앵커 3개 — 스캔이 0을 낸 것과 "정규식이 실제로 그렇게 동작한다" 를 가른다.
+    // 접두사 스캔과 실제 일치·캡처를 함께 확인한다. 제목 뒤 공백도 캡처에 남아야 한다.
     const recovered = new RegExp(literal.source, literal.flags)
-    expect(recovered.test(SUBJECTS.feed)).toBe(true)
-    expect(recovered.test(SUBJECTS.chore)).toBe(false)
-    expect(recovered.test(SUBJECTS.legacy)).toBe(false)
+    expect(recovered.exec(SUBJECTS.feed)?.[1]).toBe('제목')
+    expect(recovered.exec('feed:   제목  ')?.[1]).toBe('제목  ')
+    expect(recovered.exec('feed:   ')?.[1]).toBe(' ')
+    expect(recovered.exec('feed: \t')?.[1]).toBe('\t')
+    expect(recovered.exec('feed: ')).toBeNull()
+    expect(recovered.exec('feed:제목')).toBeNull()
+    expect(recovered.exec('Feed: 제목')).toBeNull()
+    expect(recovered.exec('\nfeed: 제목')).toBeNull()
+    expect(recovered.exec(SUBJECTS.chore)).toBeNull()
+    expect(recovered.exec(SUBJECTS.legacy)).toBeNull()
+
+    for (const separator of ['\n', '\r', '\u{2028}', '\u{2029}']) {
+      expect(recovered.exec(`feed: ${separator}제목`)?.[1]).toBe('제목')
+      expect(recovered.exec(`feed: 제목${separator}다음`)).toBeNull()
+      expect(recovered.exec(`feed: 제목${separator}`)).toBeNull()
+      expect(recovered.exec(`feed:${' '.repeat(4096)}${separator}`)).toBeNull()
+    }
+
+    // 공백뿐인 제목은 일치 후 trim 단계에서 제외되므로 정규식 실패 통계에는 들어가지 않는다.
+    const stats = statsSink()
+    expect(parseCommitForFeed(commit('feed:   '), stats)).toBeNull()
+    expect(stats).toEqual({ unpublishedFeedCommits: [], warnings: [] })
   })
 })
 

@@ -1,4 +1,5 @@
-const FEED_SUBJECT_RE = /^feed:\s+(.+)$/
+// 긴 제목 매칭은 비공백에서만 시작한다. 공백뿐이면 마지막 한 글자를 캡처하는 동작을 유지한다.
+const FEED_SUBJECT_RE = /^feed:\s+(\S.*|.)$/
 
 import type { GitCommitRecord } from './git.ts'
 

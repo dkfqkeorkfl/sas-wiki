@@ -237,11 +237,6 @@ export default defineConfig(
     rules: { 'sonarjs/no-os-command-from-path': 'off' },
   },
   {
-    name: 'sas-wiki/feed-subject',
-    files: ['scripts/lib/feed.ts'],
-    rules: { 'regexp/no-super-linear-backtracking': 'off' },
-  },
-  {
     name: 'sas-wiki/import-zones',
     files: ['{scripts,harness}/**/*.ts'],
     rules: {
@@ -257,8 +252,13 @@ export default defineConfig(
             },
             {
               target: ['./scripts/*.ts', './scripts/lib/*.ts'],
-              from: ['./scripts/__tests__', './scripts/lib/__tests__', './scripts/__fixtures__'],
-              message: '제품 코드에서 테스트 자산을 import 하지 않는다',
+              from: [
+                './scripts/__tests__',
+                './scripts/lib/__tests__',
+                './scripts/__fixtures__',
+                './scripts/test-utils',
+              ],
+              message: '제품 코드에서 테스트 자산과 test-utils 를 import 하지 않는다',
             },
             {
               target: './harness/!(test-utils)/*.ts',
