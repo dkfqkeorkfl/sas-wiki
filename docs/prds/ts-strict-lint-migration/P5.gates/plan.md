@@ -309,7 +309,7 @@ PATH 앞에 가짜 실행 파일(`pnpm`, 필요하면 `stat`·`node`)을 두고 
     판단이 안 되면(`stat` 실패, 다른 종류) 제자리 체인으로 간다.
   - `scripts/prePushSandbox.ts`(CLI 진입 가드 + export `main`·순수 도우미):
     1. stdin 의 pre-push 줄 `<local ref> <local sha> <remote ref> <remote sha>` 을 읽어, 삭제 push(`local sha` 가 0 40자)를 빼고 중복 없는 `local sha` 목록을 만든다. 없으면 0 으로 끝난다. 줄 형식이 틀리면 오류로 끝난다.
-    2. 클론 위치: `path.join(os.tmpdir(), 'sas-wiki-push-' + <저장소 절대 경로의 sha256 앞 12자>)`. 없으면 `git -c safe.directory=<repo> clone --quiet --no-checkout <repo> <dir>`.
+    2. 클론 위치: `path.join(os.tmpdir(), 'sas-wiki-push-' + <저장소 절대 경로 슬러그>)`(예: `/workspace` → `sas-wiki-push-workspace`. scripts 의 `node:crypto` 금지 가드 때문에 해시를 쓰지 않는다). 없으면 `git -c safe.directory=<repo> -c safe.directory=<repo 의 git 디렉터리> clone --quiet --no-checkout <repo> <dir>`.
     3. 커밋마다: `git -c safe.directory=<repo> -C <dir> fetch --quiet <repo> <sha>` → `checkout --quiet --force --detach <sha>` → `clean -fdxq -e node_modules`. `<dir>/node_modules` 가 `<repo>/node_modules` 를 가리키는 심볼릭 링크가 아니면 만든다.
     4. `<dir>` 에서 `sh -e .husky/pre-push` 를 stdin 없이 실행한다(클론은 v9fs 가 아니므로 제자리 체인으로 간다). 종료 코드가 0 이 아니면 그 코드로 끝난다.
     5. 진행 상황은 `[wiki] pre-push:` 접두사로 stderr 에 한 줄씩(클론 위치, 검사 커밋).
@@ -371,13 +371,13 @@ PATH 앞에 가짜 실행 파일(`pnpm`, 필요하면 `stat`·`node`)을 두고 
 
 - **ACTION**: `pnpm test`·`pnpm run test:harness` 를 저장소가 v9fs 위일 때 작업 트리(미커밋 변경 포함)를 Linux 임시 사본에 한 번 옮겨 그 실행 전체가 공유하도록 돌린다. v9fs 가 아니면 지금처럼 제자리에서 돈다.
 - **IMPLEMENT**:
-  - `scripts/lib/sandbox.ts`(공용): `isSlowMount(dir): boolean` — `fs.statfsSync(dir).type === 0x01021997`(Linux `V9FS_MAGIC`, `/workspace` 실측값과 같음). 판단이 안 되면(오류) false. 임시 위치 이름 규칙(`<prefix>-<저장소 절대 경로 sha256 앞 12자>`), `node_modules` 링크 도우미. `scripts/prePushSandbox.ts` 의 `sandboxDir`·링크도 이 모듈을 쓴다(공개 인터페이스는 RED 커밋 그대로).
-  - `scripts/testSandbox.ts`: CLI `node scripts/testSandbox.ts <명령> [인자…]`. export `main({ repo?, argv, tmpRoot?, slowMount?, log?, run? }): number`(동기, 종료 코드 반환).
+  - `scripts/lib/sandbox.ts`(공용): `isSlowMount(dir): boolean` — `fs.statfsSync(dir).type === 0x01021997`(Linux `V9FS_MAGIC`, `/workspace` 실측값과 같음). 판단이 안 되면(오류) false. 임시 위치 이름 규칙(`<prefix>-<저장소 절대 경로 슬러그>`), `node_modules` 링크 도우미. `scripts/prePushSandbox.ts` 의 `sandboxDir`·링크도 이 모듈을 쓴다(공개 인터페이스는 RED 커밋 그대로).
+  - `scripts/testSandbox.ts`: CLI `node scripts/testSandbox.ts <명령> [인자…]`. export `main({ repo?, argv, env, tmpRoot?, slowMount?, isSlow?, log?, run? }): number`(동기, 종료 코드 반환. `env` 는 필수이고 CLI 진입 가드만 `process.env` 를 읽어 넘긴다).
     1. 느린 마운트가 아니면 `<명령> [인자…]` 를 `repo` 에서 그대로 실행하고 종료 코드를 돌려준다.
     2. 느리면 `<tmpRoot>/sas-wiki-test-<hash>` 에 작업 트리를 맞춘다: 없으면 `clone --no-checkout`, `fetch <repo> HEAD` → `reset --hard FETCH_HEAD` → `clean -fdx -e node_modules` → 원본의 `git diff --cached --binary` 를 `apply --index`, `git diff --binary` 를 `apply` → `ls-files -o --exclude-standard -z` 의 파일 복사 → `node_modules` 링크. 원본 인덱스·작업 트리·미추적 파일 상태가 사본에 그대로 나타난다(커밋하지 않는다).
     3. 사본에서 명령을 실행한다(stdio 상속). 인자는 그대로 넘긴다.
     4. 로그는 `[wiki] test: ` 로 시작해 stderr 에 한 줄씩(사본 위치, 동기화 시간).
-  - `package.json`: `"test": "node scripts/testSandbox.ts vitest run"`, `"test:harness": "node scripts/testSandbox.ts vitest run --config vitest.harness.config.ts --passWithNoTests=false"`. `test:coverage` 는 바꾸지 않는다(CI 단계, 커버리지 보고서는 저장소 `coverage/` 에 남아야 한다).
+  - `package.json`: `"test": "node scripts/testSandbox.ts vitest run"`, `"test:harness": "node scripts/testSandbox.ts vitest run --config vitest.harness.config.ts --passWithNoTests=false"`. `test:coverage` 는 바꾸지 않는다(CI 단계, 커버리지 보고서는 저장소 `logs/coverage/` 에 남아야 한다).
   - `harness/test-utils/vitestProbe.ts` 의 `commandArgs`: 앞머리 `node scripts/testSandbox.ts` 를 허용하고 벗겨 낸 뒤 기존 검사(직접 `vitest run`, 셸 기호 금지)를 한다. 다른 앞머리는 지금처럼 오류.
   - 테스트: `scripts/__tests__/testSandbox.test.ts`(신규) — 느리지 않으면 제자리 실행·종료 코드 전달, 느리면(주입 `slowMount: true`) 사본에 스테이징·미스테이징·미추적·삭제 변경이 그대로 반영되고 무시 파일은 빠짐, 재사용 시 이전 실행 잔여물 제거, `node_modules` 링크, 명령 종료 코드 전달, 로그 접두사. `scripts/lib/__tests__/sandbox.test.ts`(신규) — `isSlowMount` 가 overlayfs·tmpfs 에서 false. `gitHooks.contract`(또는 testSelection.contract)에 `test`·`test:harness` 정확값 단언, `commandArgs` 의 앞머리 허용·거부 단언.
 - **MIRROR**: CLI_SCRIPT, TEST_STRUCTURE, Task 3 의 클론 재사용 방식.
@@ -517,3 +517,14 @@ EXPECT: scripts 1,336건 이상, harness 285건 이상 통과. 뮤테이션은 �
   - 후속 과제: 타입 인식 lint 30~34초 대 tsc 5초 차이의 원인 진단(`TIMING=1`).
 - 전제: harness 보호 해제 상태다(`harness/wiki-documents/__tests__` 의 계약 테스트 2개를 고친다). 보호 복구 뒤 게이트 재확인은 Phase 6 에서 한다.
 - PRD Phase 5 Success signal 의 고의 위반 중 원장 없는 억제·시크릿 패턴은 다음 PRD 몫이다(PRD 「범위 변경(2026-11-13)」). 이름 위반은 `unicorn/filename-case` 가 비타입 설정에도 켜져 있어 커밋 단계에서 확인한다.
+
+## 구현 결과
+
+- **커밋**: `ee699ec`(plan) 뒤 `b511e36`(RED Task 1~4)·`b2570fb`(plan Task 7 추가)·`37501c3`(RED Task 7)·`1b038cd`(GREEN)·`bcf8e8f`(fix: 실제 push 검증 결함)·`894c662`(REFACTOR + phase 감사 수정).
+- **게이트**: pre-commit = `checkDocIds` → `lint-staged --concurrent false`(비타입 ESLint --fix → Prettier → 재검사, 나머지 파일 Prettier). pre-push = git env 해제 → typecheck → lint → format:check → test(sas-devc 순서). CI = 이름 붙인 단계 Format check → Lint → Typecheck → Test + coverage → Build → prod 쌍 검증(sas-memo 순서, SHA 고정 유지).
+- **v9fs 임시 사본**: pre-push 는 저장소가 v9fs 면 push 대상 커밋을 `/tmp/sas-wiki-push-<슬러그>` 클론에서 같은 훅으로 검사한다. `pnpm test`·`test:harness` 는 `node scripts/testSandbox.ts` 래퍼가 작업 트리(인덱스·미커밋·미추적)를 `/tmp/sas-wiki-test-<슬러그>` 에 맞춰 돈다. 공용 `scripts/lib/sandbox.ts`: statfs 판정, 슬러그 이름, node_modules 링크, 저장소 지정 git 환경 제거와 `pnpm_config_verify_deps_before_run=false`, `safe.directory`(작업 트리와 git 디렉터리), 재사용 경로 검증(링크·원본 포함·최상위·git 디렉터리·공통 git 디렉터리), pid 잠금(link 로 원자 게시, 죽은 pid 만 회수).
+- **실측(Task 5, 2026-11-15)**: 커밋 훅은 자동 수정(`let`→`const`, 공백)·문서 서식 정리 뒤 통과, 미사용 변수·이름 위반은 차단, 1·3·10파일 각 약 5초, 경로 지정 커밋 통과. 푸시 훅(Linux 임시 클론)은 타입 오류 tsc(4초)·타입 인식 린트 eslint(45초)·서식 prettier(50초)·실패 테스트 test(74초)에서 각각 멈추고 정상 커밋은 74초에 통과. `/workspace`(v9fs) `pnpm test` 는 50초(동기화 25초), 재사용 29초(동기화 4.6초)로 1,425건 통과(Phase 5 전 약 410초·3건 시간 초과). `/workspace` 실제 push(로컬 bare 원격)는 임시 클론 경로로 네 게이트 통과, 재사용 약 80초.
+- **실제 push 검증이 찾은 GREEN 결함**: 링크된 node_modules 위의 `pnpm run` 이 pnpm 11 `verifyDepsBeforeRun` 으로 원본 modules 삭제를 시도(TTY 없으면 실패), 로컬 clone 의 소유자 검사가 `<repo>/.git` 기준, 새 모듈의 `node:crypto` 가 기존 가드(deadValues MD3)에 걸림, `ciArtifacts.contract` 가 옛 CI 모양을 찾음. 관련 테스트만 돌린 GREEN 과 mini 감사로는 드러나지 않았다.
+- **감사**: GREEN 뒤 mini 감사 1차 High 1·Medium 5·Low 2 → 재감사 4회 뒤 CLEAN. phase 마지막은 full(훅·CI 같은 저장소 전반 도구 설정과 프로세스·잠금 모듈을 함께 바꿔서). 1차 High 1(재사용 경로 검증)·Medium 2·Low 2 → 재감사 2회와 대조군 수정 뒤 해소, 추가 3항목 모두 미발견. 회귀(Linux 복사본): test 1,441건·test:harness 307건 통과, tsc·타입 인식·비타입 린트·prettier 0.
+- **남긴 한계**: 슬러그 충돌(`/a-b` 와 `/a/b`), 잠금은 래퍼 pid 만 봄(래퍼만 강제 종료되면 자식 확인 뒤 재실행), 잠금 복원의 3중 경쟁, 서브모듈 작업 트리 미반영, 검사 커밋 락파일이 달라도 원본 의존성 사용, 검사 뒤 경로 교체 경쟁(TOCTOU)은 협조하는 래퍼 사이만 막음. 사본 위치는 `os.tmpdir()` 에 남아 재사용된다.
+- **미검증**: Windows 호스트(Git Bash `stat -f` 출력, 훅 시간, lint-staged), GitHub CI 실제 실행과 problem matcher 주석 표시, 뮤테이션(PR 직전까지 보류).
