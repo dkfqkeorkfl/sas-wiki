@@ -185,18 +185,22 @@ PATH 앞에 가짜 실행 파일(`pnpm`, 필요하면 `stat`·`node`)을 두고 
 
 ## Files to Change
 
-| File                                                           | Action | Justification                                                                                                         |
-| -------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------- |
-| `package.json`                                                 | UPDATE | scripts `typecheck`·`lint`·`lint:fix`·`lint:staged`·`lint:staged:check`·`format:staged` 추가, `"lint-staged"` 키 추가 |
-| `.husky/pre-commit`                                            | UPDATE | `pnpm exec lint-staged --concurrent false` 추가                                                                       |
-| `.husky/pre-push`                                              | UPDATE | sas-devc 형식 env 해제, v9fs 분기, 4게이트 체인                                                                       |
-| `scripts/prePushSandbox.ts`                                    | CREATE | v9fs 위에서 push 대상 커밋을 임시 클론에 받아 pre-push 를 다시 돌린다                                                 |
-| `scripts/__tests__/prePushSandbox.test.ts`                     | CREATE | 임시 클론 동기화·커밋 선택·종료 코드 전달                                                                             |
-| `scripts/__tests__/hooks.prePush.test.ts`                      | UPDATE | 가짜 `pnpm` 이 `run typecheck                                                                                         | lint | format:check` 를 통과시키도록, 게이트 순서·중단 단언 |
-| `harness/wiki-documents/__tests__/gitHooks.contract.test.ts`   | UPDATE | 명령 목록·lint-staged 설정·scripts 정확 일치, v9fs 분기                                                               |
-| `.github/workflows/ci.yml`                                     | UPDATE | 단계 이름, Lint·Typecheck 추가, sas-memo 순서                                                                         |
-| `harness/wiki-documents/__tests__/ciPipeline.contract.test.ts` | UPDATE | 이름 붙인 단계의 순서 정확 일치                                                                                       |
-| `README.md`                                                    | UPDATE | 「git 훅과 CI」 표·설명, 저장소 구조의 `.husky/`·`scripts/` 줄                                                        |
+| File                                                                             | Action | Justification                                                                                                         |
+| -------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| `package.json`                                                                   | UPDATE | scripts `typecheck`·`lint`·`lint:fix`·`lint:staged`·`lint:staged:check`·`format:staged` 추가, `"lint-staged"` 키 추가 |
+| `.husky/pre-commit`                                                              | UPDATE | `pnpm exec lint-staged --concurrent false` 추가                                                                       |
+| `.husky/pre-push`                                                                | UPDATE | sas-devc 형식 env 해제, v9fs 분기, 4게이트 체인                                                                       |
+| `scripts/prePushSandbox.ts`                                                      | CREATE | v9fs 위에서 push 대상 커밋을 임시 클론에 받아 pre-push 를 다시 돌린다                                                 |
+| `scripts/__tests__/prePushSandbox.test.ts`                                       | CREATE | 임시 클론 동기화·커밋 선택·종료 코드 전달                                                                             |
+| `scripts/__tests__/hooks.prePush.test.ts`                                        | UPDATE | 가짜 `pnpm` 이 `run typecheck                                                                                         | lint | format:check` 를 통과시키도록, 게이트 순서·중단 단언 |
+| `harness/wiki-documents/__tests__/gitHooks.contract.test.ts`                     | UPDATE | 명령 목록·lint-staged 설정·scripts 정확 일치, v9fs 분기                                                               |
+| `.github/workflows/ci.yml`                                                       | UPDATE | 단계 이름, Lint·Typecheck 추가, sas-memo 순서                                                                         |
+| `harness/wiki-documents/__tests__/ciPipeline.contract.test.ts`                   | UPDATE | 이름 붙인 단계의 순서 정확 일치                                                                                       |
+| `README.md`                                                                      | UPDATE | 「git 훅과 CI」 표·설명, 저장소 구조의 `.husky/`·`scripts/` 줄                                                        |
+| `scripts/lib/sandbox.ts`                                                         | CREATE | 느린 마운트 판단(statfs v9fs), 임시 위치 이름, node_modules 링크 공용                                                 |
+| `scripts/testSandbox.ts`                                                         | CREATE | v9fs 에서 작업 트리를 임시 사본에 맞춰 test 명령을 돌린다(Task 7)                                                     |
+| `scripts/__tests__/testSandbox.test.ts`, `scripts/lib/__tests__/sandbox.test.ts` | CREATE | Task 7 테스트                                                                                                         |
+| `harness/test-utils/vitestProbe.ts`                                              | UPDATE | `commandArgs` 가 `node scripts/testSandbox.ts` 앞머리를 허용                                                          |
 
 ## NOT Building
 
@@ -362,6 +366,28 @@ PATH 앞에 가짜 실행 파일(`pnpm`, 필요하면 `stat`·`node`)을 두고 
 - **ACTION**: 「git 훅과 CI」 절과 저장소 구조 설명을 바꾼다.
 - **IMPLEMENT**: 단계 표(pre-commit·pre-push·CI)를 새 게이트로, 설치 문단에 lint-staged, push 직전 훅 문단에 게이트 순서와 v9fs 임시 클론(미커밋 변경은 검사하지 않음, 클론 위치, 처음 비용), CI 번호 목록을 새 단계로 바꾼다. 19·51·59행 근처의 `.husky/`·`scripts/` 설명에 `prePushSandbox.ts` 를 더한다. 869행 근처의 "아직 git 훅·CI 게이트에는 연결하지 않았다" 를 고친다. lint-staged 자동 복원이 실패하면 `git stash list` 의 "lint-staged automatic backup" 에서 복구한다는 안내를 커밋 훅 설명에 적는다.
 - **VALIDATE**: `pnpm run format:check`(Linux 복사본), 문서 링크 앵커 유지.
+
+### Task 7: 개발 중 test 도 v9fs 에서는 임시 사본에서(사용자 결정 2026-11-14 추가)
+
+- **ACTION**: `pnpm test`·`pnpm run test:harness` 를 저장소가 v9fs 위일 때 작업 트리(미커밋 변경 포함)를 Linux 임시 사본에 한 번 옮겨 그 실행 전체가 공유하도록 돌린다. v9fs 가 아니면 지금처럼 제자리에서 돈다.
+- **IMPLEMENT**:
+  - `scripts/lib/sandbox.ts`(공용): `isSlowMount(dir): boolean` — `fs.statfsSync(dir).type === 0x01021997`(Linux `V9FS_MAGIC`, `/workspace` 실측값과 같음). 판단이 안 되면(오류) false. 임시 위치 이름 규칙(`<prefix>-<저장소 절대 경로 sha256 앞 12자>`), `node_modules` 링크 도우미. `scripts/prePushSandbox.ts` 의 `sandboxDir`·링크도 이 모듈을 쓴다(공개 인터페이스는 RED 커밋 그대로).
+  - `scripts/testSandbox.ts`: CLI `node scripts/testSandbox.ts <명령> [인자…]`. export `main({ repo?, argv, tmpRoot?, slowMount?, log?, run? }): number`(동기, 종료 코드 반환).
+    1. 느린 마운트가 아니면 `<명령> [인자…]` 를 `repo` 에서 그대로 실행하고 종료 코드를 돌려준다.
+    2. 느리면 `<tmpRoot>/sas-wiki-test-<hash>` 에 작업 트리를 맞춘다: 없으면 `clone --no-checkout`, `fetch <repo> HEAD` → `reset --hard FETCH_HEAD` → `clean -fdx -e node_modules` → 원본의 `git diff --cached --binary` 를 `apply --index`, `git diff --binary` 를 `apply` → `ls-files -o --exclude-standard -z` 의 파일 복사 → `node_modules` 링크. 원본 인덱스·작업 트리·미추적 파일 상태가 사본에 그대로 나타난다(커밋하지 않는다).
+    3. 사본에서 명령을 실행한다(stdio 상속). 인자는 그대로 넘긴다.
+    4. 로그는 `[wiki] test: ` 로 시작해 stderr 에 한 줄씩(사본 위치, 동기화 시간).
+  - `package.json`: `"test": "node scripts/testSandbox.ts vitest run"`, `"test:harness": "node scripts/testSandbox.ts vitest run --config vitest.harness.config.ts --passWithNoTests=false"`. `test:coverage` 는 바꾸지 않는다(CI 단계, 커버리지 보고서는 저장소 `coverage/` 에 남아야 한다).
+  - `harness/test-utils/vitestProbe.ts` 의 `commandArgs`: 앞머리 `node scripts/testSandbox.ts` 를 허용하고 벗겨 낸 뒤 기존 검사(직접 `vitest run`, 셸 기호 금지)를 한다. 다른 앞머리는 지금처럼 오류.
+  - 테스트: `scripts/__tests__/testSandbox.test.ts`(신규) — 느리지 않으면 제자리 실행·종료 코드 전달, 느리면(주입 `slowMount: true`) 사본에 스테이징·미스테이징·미추적·삭제 변경이 그대로 반영되고 무시 파일은 빠짐, 재사용 시 이전 실행 잔여물 제거, `node_modules` 링크, 명령 종료 코드 전달, 로그 접두사. `scripts/lib/__tests__/sandbox.test.ts`(신규) — `isSlowMount` 가 overlayfs·tmpfs 에서 false. `gitHooks.contract`(또는 testSelection.contract)에 `test`·`test:harness` 정확값 단언, `commandArgs` 의 앞머리 허용·거부 단언.
+- **MIRROR**: CLI_SCRIPT, TEST_STRUCTURE, Task 3 의 클론 재사용 방식.
+- **GOTCHA**:
+  - pre-push 의 `pnpm run test` 는 v9fs 에서는 이미 push 임시 클론(overlayfs) 안에서 돌므로 이 래퍼가 제자리로 간다. 이중 복사가 없다.
+  - 사용자가 `/workspace/...` 절대 경로 인자를 주면 사본이 아니라 원본 파일을 가리킨다. 상대 경로를 쓰도록 README 에 적는다.
+  - 사본에서 바뀐 파일은 원본으로 돌아오지 않는다. 이 저장소에는 스냅숏 테스트가 없다(`toMatchSnapshot` 등 0건). 테스트는 실제 저장소에 쓰지 않는다(`retargetVault`).
+  - 동기화 자체가 v9fs 를 읽는다(`git diff`·미추적 파일 복사, 처음 클론은 `.git` 전체). Task 5 에서 처음·재사용 시간을 잰다.
+  - `vitest` 를 PATH 이름으로 띄우면 `sonarjs/no-os-command-from-path` 에 걸릴 수 있다. `scripts/lib/git.ts` 처럼 규칙 예외가 필요하면 멈춰 보고한다(eslint.config.ts 는 사용자 적용).
+- **VALIDATE**: Linux 복사본에서 `testSandbox.test.ts`, `sandbox.test.ts`, `prePushSandbox.test.ts`, `testSelection.contract.test.ts`, `gitHooks.contract.test.ts`. `/workspace` 에서 `pnpm test` 를 실제로 돌려 사본 경로로 가는지, 시간, 통과 여부(Task 5 에 더함).
 
 ---
 
