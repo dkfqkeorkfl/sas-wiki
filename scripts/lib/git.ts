@@ -29,6 +29,7 @@ export type RunGitText = (args: readonly string[], options?: GitTextOptions) => 
 type GitQuery<Result> = (args: readonly string[], options?: GitRunOptions) => Result
 
 export interface GitRunnerOptions {
+  env?: NodeJS.ProcessEnv | undefined
   timeoutMs?: number | undefined
   killSignal?: NodeJS.Signals | number | undefined
 }
@@ -759,7 +760,7 @@ function canonicalPath(file: string) {
  */
 export function makeGitRunner(
   cwd: string,
-  { timeoutMs, killSignal }: GitRunnerOptions = {},
+  { env, timeoutMs, killSignal }: GitRunnerOptions = {},
 ): RunGit {
   function run(args: readonly string[], options?: GitTextOptions): string
   function run(args: readonly string[], options: GitBufferOptions): Buffer
@@ -772,6 +773,7 @@ export function makeGitRunner(
       cwd,
       encoding,
       maxBuffer: 64 * 1024 * 1024,
+      ...(env !== undefined && { env }),
       ...(input === undefined
         ? { stdio: ['ignore', 'pipe', 'pipe'] }
         : { input, stdio: ['pipe', 'pipe', 'pipe'] }),

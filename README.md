@@ -49,15 +49,18 @@ scripts/
   feeds.ts              엔드포인트 겸 생성기 — 뉴스 피드 + feeds 아티팩트
   wiki.ts               엔드포인트 — 마크다운 파일 1건 파싱(판정 없음)
   checkDocIds.ts        커밋 직전 훅 — 문서 id 를 판단해 채우거나 커밋을 막는다(엔드포인트 아님)
-  lib/                  순수 함수 부품 (파싱·git 워크·렌더·payload)
+  prePushSandbox.ts     v9fs 위 push 대상 커밋을 Linux 임시 클론에서 검사한다
+  testSandbox.ts        v9fs 위 작업 트리를 Linux 임시 사본에 맞춰 테스트한다
+  lib/                  공용 부품 (파싱·git 워크·렌더·payload)
+    sandbox.ts          느린 마운트 판정·임시 경로·node_modules 링크
   schema/               JSON Schema 6종 — 아래 산출물 참고
 harness/wiki-documents/  문서 검사 정책과 직접 __tests__(가드·회귀·설정 계약)
 harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 check-doc-ids, push 직전 test
-.github/workflows/      CI — PR·main push 에서 포맷·테스트·build
+.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged, push 직전 타입·린트·포맷·test
+.github/workflows/      CI — PR·main push 에서 포맷·린트·타입·테스트·build
 ```
 
 ## 산출물
@@ -862,25 +865,31 @@ pnpm format            # prettier --write .
 pnpm format:check
 ```
 
+`pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<해시>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 해시는 원본 저장소 절대 경로의 SHA-256 앞 12자다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
+
+잠금은 래퍼 PID 만 본다. 래퍼만 강제 종료(SIGKILL 등)되면 자식(vitest·훅)이 살아 있어도 다음 실행이 잠금을 회수할 수 있으므로, 그때는 자식이 끝났는지 확인한 뒤 다시 실행한다. Ctrl-C 는 터미널이 전경 프로세스 그룹 전체에 SIGINT 를 보내므로 자식도 함께 신호를 받는다.
+
+테스트 경로 인자는 `scripts/__tests__/testSandbox.test.ts` 처럼 상대 경로를 쓴다. 절대 경로는 임시 사본이 아닌 원본을 가리킨다. 사본에서 바뀐 파일은 원본에 돌아오지 않는다. v9fs 가 아니면 제자리에서 실행한다. `test:coverage` 는 커버리지 보고서를 저장소에 남기므로 마운트 종류와 관계없이 제자리에서 실행한다.
+
 `wiki/` 는 prettier 대상에서 제외한다 — append-only 데이터이고, 포매터가 문서를 손대면 그 커밋이 rename 추적·불변성 게이트를 흔든다. (문서 정체성은 frontmatter UUIDv7 이고, 커밋 해시는 **피드 id 와 히스토리 앵커**로 남는다.)
 
 `docs/금융 리서치/` 도 prettier 대상에서 제외한다 — 리서치 프롬프트 원고라 prettier 의 마크다운 정리가 원문을 바꾼다(도식에 쓴 단독 `+` 줄을 앞 줄 끝으로 붙이고 표를 다시 정렬하는 등).
 
-TypeScript 전환에 맞춰 ESLint(타입 인식 설정 `eslint.config.ts`, 비타입 설정 `eslint.untyped.config.ts`)를 도입하는 중이다. 아직 git 훅·CI 게이트에는 연결하지 않았다.
+ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 스테이징 파일을 검사한다. push 훅과 CI 에서는 타입 인식 설정(`eslint.config.ts`)으로 전체를 검사하며 `tsc` 타입 검사도 수행한다.
 
 `git blame` 에서 기계적 개명 커밋을 건너뛰려면 클론마다 한 번 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 를 실행한다. 전역 설정으로 두지 않는다 — 이 파일이 없는 다른 저장소에서 `git blame` 이 실패한다.
 
 ### git 훅과 CI
 
-문서 id 는 세 겹으로 확인한다.
+문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                         |
-| ---------- | -------------- | ------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 를 판단한다 — 미등록이면 채우고, 훼손·변경이면 원래 id 를 알리고 막는다 |
-| pre-push   | `git push`     | `test`(기능·실제 문서)                                                          |
-| CI         | PR · main push | 포맷 · 테스트(커버리지) · `build` · prod 세트 확인·저장                         |
+| 단계       | 언제           | 하는 일                                                                               |
+| ---------- | -------------- | ------------------------------------------------------------------------------------- |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사) |
+| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·실제 문서)                        |
+| CI         | PR · main push | 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                 |
 
-**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 그 뒤 `git commit` 마다 `.husky/pre-commit` 이 `scripts/checkDocIds.ts` 를, `git push` 마다 `.husky/pre-push` 가 `pnpm run test`를 부른다. `test:harness`는 훅·CI에서 자동 실행하지 않는다.
+**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 그 뒤 `git commit` 마다 `.husky/pre-commit` 이 `scripts/checkDocIds.ts` 다음에 `pnpm exec lint-staged --concurrent false` 를 부른다. `git push` 마다 `.husky/pre-push` 가 타입·린트·포맷·테스트를 검사한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
 pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한다. 서브모듈에서 전달된 `GIT_DIR` 등이 임시 Git 저장소를 만드는 테스트에 영향을 주지 않도록 격리하며, 검사 실패 시에는 그대로 push를 차단한다.
 
@@ -894,19 +903,28 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 - `git commit <경로>` 처럼 경로를 지정해 커밋하면 git 이 훅에 커밋 뒤 버려지는 임시 인덱스를 넘긴다. 그 인덱스에 쓰면 저장소 인덱스에 남지 않아 다음 커밋이 id 를 지우므로, 훅은 작업 트리에만 id 를 넣고 커밋을 멈춘다. `git add <경로>` 후 다시 커밋하면 된다.
 - `git commit --amend` 는 고치는 대상 커밋과 비교한다. 커밋을 고칠 때는 `git reset --soft` 로 되돌려 다시 커밋한다.
 
+문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
+
 **문서 집행 테스트** — `harness/wiki-documents/`의 가드는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
 **하네스 회귀 테스트** — 같은 `harness/wiki-documents/__tests__/`의 가드 외 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약도 포함한다. `pnpm run test:harness`로 하네스 설정·개발·변경 시 수동 실행한다. 임시 입력으로 시험하므로 실제 wiki 전량 검사를 반복하지 않으며, 일반 기능 테스트나 제품 coverage에는 포함하지 않는다. 같은 분야의 테스트는 한 `__tests__/`에 모으며, 문서 분야의 `.guard` 종류(예: `.guard.source-scan`)는 자동 집행, 나머지 동작·계약 테스트는 수동 회귀로 수집한다. `scripts`의 기능 테스트는 `.contract`도 자동 대상이다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 자동 명령과 수동 명령 모두 수집할 테스트가 없으면 실패한다.
 
-**push 직전 훅** — 일반 테스트에서 기능과 실제 문서를 검사하고 실패하면 push를 차단한다. 작업 트리의 현재 파일과 Git 이력을 검사하므로 검사 중에는 커밋·파일을 바꾸지 않는다. 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
+**push 직전 훅** — `pnpm run typecheck` → `pnpm run lint` → `pnpm run format:check` → `pnpm run test` 순으로 검사한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
+
+저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 파일 I/O 가 느려 테스트가 시간 초과로 실패할 수 있다. 이때 `scripts/prePushSandbox.ts` 가 push 대상 커밋을 Linux 임시 클론에 받아 같은 게이트를 실행한다. 원본 작업 트리의 미커밋 변경은 검사하지 않는다. 서브모듈(`sas-devc` 등)은 커밋의 gitlink 만 받고 작업 트리는 채우지 않는다. 클론은 `os.tmpdir()` 아래 `sas-wiki-push-<해시>` 에 둔다. 해시는 원본 저장소 절대 경로의 SHA-256 앞 12자다. 처음은 전체 이력을 받아 오래 걸리고, 다음부터는 같은 클론에 바뀐 커밋만 받는다. `node_modules` 는 원본을 가리키는 링크로 공유한다.
+
+v9fs 가 아니거나 마운트 종류를 판단하지 못하면 원본 작업 트리의 현재 파일과 Git 이력을 검사한다. 검사 중에는 커밋·파일을 바꾸지 않는다.
 
 **CI** — `.github/workflows/ci.yml` 이 PR 과 main push 에서 돈다.
 
 1. 전체 이력으로 체크아웃한다(`fetch-depth: 0`). id 변경 판별(git blame)과 피드가 이력을 읽고, 얕은 클론이면 문서 집행과 생성이 실패한다([클론 요건](#클론-요건)).
-2. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
-3. `pnpm run format:check` → `pnpm run test:coverage`(커버리지 하한 포함) → `pnpm run build`(prod 체인).
-4. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
-5. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
+2. pnpm → Node.js 순으로 실행 환경을 준비한다.
+3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
+4. `pnpm run format:check` → `pnpm run lint` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
+5. `pnpm run test:coverage` 로 테스트와 커버리지 하한을 확인한다.
+6. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
+7. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
+8. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
 
 산출물 이름은 `wiki-prod-<event>-<sha>-<run_id>-<run_attempt>`다. 커밋·실행·재시도를 구분하며 기존 세트를 덮어쓰지 않는다. Actions 실행 화면에서 해당 artifact를 확인할 수 있고, 보관 기간과 만료는 저장소 설정을 따른다.
 

@@ -10,12 +10,20 @@
 //     같은 저장소는 같은 위치를 재사용한다. push 검사와 test 실행은 접두어로 위치를 나눈다.
 //   linkNodeModules(repo, dir) — `<dir>/node_modules` 를 `<repo>/node_modules` 를 가리키는 심볼릭 링크로
 //     맞춘다. 없거나 다른 곳을 가리키거나 링크가 아니면 바꾸고, 이미 맞으면 그대로 둔다.
+//   sandboxEnv(runGit, env) — `git rev-parse --local-env-vars` 가 알려 준 저장소 지정 변수를 뺀 새 환경.
+//   commandStatus(command, result, log) — 정상 종료 코드는 그대로, 실행 실패·신호·코드 없음은 1 과 이유.
+//   lockSandbox(dir) — pid 한 줄을 담은 파일 `<dir>.lock` 을 배타적으로 게시해 잠그고 해제 함수를 돌려준다.
+//     살아 있는 pid(신호 권한 없음 포함)면 "다른 실행" 오류, 죽은 pid 면 회수해 자기 pid 로 잡는다. 내용이
+//     pid 가 아니면 한 번 다시 본 뒤 사용 중으로 실패한다. 해제는 잠금이 자기 pid 일 때만 지운다.
+//     게시용 임시 파일과 회수 때 옮긴 잠금은 남기지 않는다.
+import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   symlinkSync,
@@ -27,7 +35,14 @@ import { describe, expect, it } from 'vitest'
 
 import { cleanup } from '#scripts/test-utils/tmpGitVault'
 
-import { isSlowMount, linkNodeModules, sandboxPath } from '../sandbox.ts'
+import {
+  commandStatus,
+  isSlowMount,
+  linkNodeModules,
+  lockSandbox,
+  sandboxEnv,
+  sandboxPath,
+} from '../sandbox.ts'
 
 const V9FS_MAGIC = 0x01_02_19_97
 const OVERLAYFS_MAGIC = 0x79_4c_76_30
@@ -165,6 +180,193 @@ describe('linkNodeModules — 원본 node_modules 공유', () => {
 
       expect(pointsToRepo(link, repo)).toBe(true)
       expect(existsSync(path.join(repo, 'node_modules', 'stale'))).toBe(false)
+    } finally {
+      cleanup(root)
+    }
+  })
+})
+
+describe('sandboxEnv — 원본 저장소 지정 변수 제거', () => {
+  it('git 이 알려 준 저장소 지역 변수만 빼고 나머지는 그대로 두며 입력을 바꾸지 않는다', () => {
+    const source = {
+      GIT_DIR: '/repo/.git',
+      GIT_WORK_TREE: '/repo',
+      GIT_INDEX_FILE: '/repo/.git/index',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      PATH: '/usr/bin',
+    }
+    const asked: (readonly string[])[] = []
+
+    const result = sandboxEnv((args) => {
+      asked.push(args)
+      return 'GIT_DIR\nGIT_WORK_TREE\nGIT_INDEX_FILE\nGIT_OBJECT_DIRECTORY\n'
+    }, source)
+
+    expect(asked).toEqual([['rev-parse', '--local-env-vars']])
+    expect(result).toEqual({ GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin' })
+    expect(source.GIT_DIR).toBe('/repo/.git')
+  })
+})
+
+/** 결과 하나를 commandStatus 에 넘겨 종료 코드와 알린 줄을 돌려준다. */
+function observeStatus(result: Parameters<typeof commandStatus>[1]) {
+  const logs: string[] = []
+  const code = commandStatus('probe-cmd', result, (line) => {
+    logs.push(line)
+  })
+  return { code, logs }
+}
+
+describe('commandStatus — 자식 결과를 종료 코드로', () => {
+  it.each([0, 1, 42])('정상 종료 코드 %s 는 그대로이고 알리지 않는다', (status) => {
+    expect(observeStatus({ signal: null, status })).toEqual({
+      code: status,
+      logs: [],
+    })
+  })
+
+  it('실행 생성 실패는 1 이고 명령과 원인을 알린다', () => {
+    const { code, logs } = observeStatus({
+      error: new Error('spawn probe-cmd ENOENT'),
+      signal: null,
+      status: null,
+    })
+
+    expect(code).toBe(1)
+    expect(logs.some((line) => line.includes('probe-cmd') && line.includes('ENOENT'))).toBe(true)
+  })
+
+  it('신호 종료는 1 이고 신호를 알린다', () => {
+    const { code, logs } = observeStatus({ signal: 'SIGTERM', status: null })
+
+    expect(code).toBe(1)
+    expect(logs.some((line) => line.includes('probe-cmd') && line.includes('SIGTERM'))).toBe(true)
+  })
+
+  it('종료 코드도 신호도 없으면 1 이고 알린다', () => {
+    const { code, logs } = observeStatus({ signal: null, status: null })
+
+    expect(code).toBe(1)
+    expect(logs.length).toBeGreaterThan(0)
+  })
+})
+
+/** 잠금 대상 위치(`<root>/sandbox`)와 그 부모. 잠금은 pid 한 줄을 담은 파일 `<위치>.lock` 이다. */
+function makeLockTarget() {
+  const root = mkdtempSync(path.join(tmpdir(), 'wiki-sandbox-lock-'))
+  return { root, dir: path.join(root, 'sandbox'), lock: path.join(root, 'sandbox.lock') }
+}
+
+/** 끝난 자식 프로세스의 pid. */
+const deadPid = () => spawnSync('true').pid
+const lockOwner = (lock: string) => readFileSync(lock, 'utf8').trim()
+/** 잠금 옆에 남은 파일(게시용 임시 파일·회수 때 옮긴 잠금 포함)까지 보려고 부모 목록을 읽는다. */
+const entriesOf = (root: string) => readdirSync(root).toSorted()
+
+describe('lockSandbox — 같은 임시 위치의 동시 사용 방지', () => {
+  it('잡으면 `<dir>.lock` 파일에 자기 pid 를 쓰고 게시용 임시 파일을 남기지 않는다', () => {
+    const { root, dir, lock } = makeLockTarget()
+    try {
+      const release = lockSandbox(dir)
+
+      expect(lstatSync(lock).isFile()).toBe(true)
+      expect(lockOwner(lock)).toBe(String(process.pid))
+      expect(entriesOf(root)).toEqual(['sandbox.lock'])
+
+      release()
+
+      expect(entriesOf(root)).toEqual([])
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('잡은 동안은 다시 잡을 수 없고 잠금은 그대로이며, 풀면 다시 잡을 수 있다', () => {
+    const { root, dir, lock } = makeLockTarget()
+    try {
+      const release = lockSandbox(dir)
+
+      expect(() => lockSandbox(dir)).toThrow(/다른 실행/u)
+      expect(lockOwner(lock)).toBe(String(process.pid))
+      expect(entriesOf(root)).toEqual(['sandbox.lock'])
+
+      release()
+
+      expect(existsSync(lock)).toBe(false)
+      expect(() => {
+        lockSandbox(dir)()
+      }).not.toThrow()
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it.each([
+    ['살아 있는 다른 프로세스(부모)', () => process.ppid],
+    // 다른 사용자의 프로세스는 신호 확인이 EPERM 이어도 살아 있는 것으로 본다(root 로 돌면 그냥 살아 있다).
+    ['신호 권한이 없을 수 있는 init', () => 1],
+  ])('%s 의 pid 가 든 잠금이면 사용 중으로 실패하고 잠금을 그대로 둔다', (_label, ownerPid) => {
+    const { root, dir, lock } = makeLockTarget()
+    try {
+      const owner = String(ownerPid())
+      writeFileSync(lock, `${owner}\n`)
+
+      expect(() => lockSandbox(dir)).toThrow(/다른 실행/u)
+      expect(lockOwner(lock)).toBe(owner)
+      expect(entriesOf(root)).toEqual(['sandbox.lock'])
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it('죽은 pid 의 잠금은 회수해 자기 pid 로 잡고 임시·옮긴 파일을 남기지 않는다', () => {
+    const { root, dir, lock } = makeLockTarget()
+    try {
+      writeFileSync(lock, `${String(deadPid())}\n`)
+
+      const release = lockSandbox(dir)
+
+      expect(lockOwner(lock)).toBe(String(process.pid))
+      expect(entriesOf(root)).toEqual(['sandbox.lock'])
+      release()
+      expect(entriesOf(root)).toEqual([])
+    } finally {
+      cleanup(root)
+    }
+  })
+
+  it.each([
+    ['빈 파일', ''],
+    ['숫자 아님', 'not-a-pid\n'],
+    ['0', '0\n'],
+    ['음수', '-5\n'],
+  ])(
+    '내용이 %s 인 잠금은 한 번 다시 본 뒤에도 사용 중으로 실패하고 지우지 않는다',
+    (_label, text) => {
+      const { root, dir, lock } = makeLockTarget()
+      try {
+        writeFileSync(lock, text)
+
+        expect(() => lockSandbox(dir)).toThrow(/다른 실행/u)
+        expect(readFileSync(lock, 'utf8')).toBe(text)
+        expect(entriesOf(root)).toEqual(['sandbox.lock'])
+      } finally {
+        cleanup(root)
+      }
+    },
+  )
+
+  it('해제는 자기 pid 일 때만 지우고, 그사이 다른 pid 로 바뀐 잠금은 남긴다', () => {
+    const { root, dir, lock } = makeLockTarget()
+    try {
+      const release = lockSandbox(dir)
+      const other = String(process.ppid)
+      writeFileSync(lock, `${other}\n`)
+
+      release()
+
+      expect(lockOwner(lock)).toBe(other)
+      expect(entriesOf(root)).toEqual(['sandbox.lock'])
     } finally {
       cleanup(root)
     }

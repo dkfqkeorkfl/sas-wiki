@@ -42,13 +42,16 @@ export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult
 }
 
 /** package에 실제 연결한 Vitest 명령을 shell 없이 재현한다. */
-export function commandArgs(name: string): string[] {
+export function commandArgs(name: string, scripts?: Readonly<Record<string, unknown>>): string[] {
   const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const command = isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts[name] : undefined
+  const available = scripts ?? (isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts : {})
+  const command = available[name]
   if (typeof command !== 'string') {
     throw new TypeError(`${name}: 직접 Vitest run 명령이어야 합니다.`)
   }
-  const [binary, action, ...args] = command.split(/\s+/u)
+  const parts = command.split(/\s+/u)
+  const wrapped = parts[0] === 'node' && parts[1] === 'scripts/testSandbox.ts'
+  const [binary, action, ...args] = wrapped ? parts.slice(2) : parts
   if (binary !== 'vitest' || action !== 'run' || args.some((arg) => /[;&|$`]/u.test(arg))) {
     throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
   }

@@ -14,6 +14,15 @@
 //     상태까지 그대로 나타나고, gitignore 대상은 옮기지 않는다. `node_modules` 는 원본의 것을 가리키는
 //     심볼릭 링크다. 같은 원본은 같은 사본을 재사용하되(`.git` 유지) 지난 실행의 잔여물은 지운다.
 //   · 로그 줄은 모두 `[wiki] test: ` 로 시작한다(사본 위치 등).
+//   · `env` 는 필수다. 원본 Git 은 그 환경으로 읽되, 원본을 가리키는 GIT_DIR 같은 저장소 지정 변수는
+//     사본 작업과 자식 명령에 넘기지 않는다.
+//   · 같은 사본은 한 번에 한 실행만 쓴다. 살아 있는 실행의 잠금이면 즉시 실패하고, 죽은 실행의 잠금은
+//     회수한다. 명령이 실패하거나 예외가 나도 잠금을 푼다.
+//   · 명령 이름이 의존성 패키지면 그 package.json bin 을 Node(process.execPath)로 직접 실행한다
+//     (Windows 의 .cmd 셸 래퍼에 기대지 않는다). 선언했는데 없거나 bin 이 없으면 실패한다.
+//   · 사본에 옮기는 패치는 사용자의 diff 설정(접두어·외부 diff·textconv)과 무관하다.
+//   · 실행 실패(없는 명령)·신호 종료는 0 이 아닌 값과 이유를 알린다. 정상 종료 코드는 그대로다.
+import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   lstatSync,
@@ -29,7 +38,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { sandboxPath } from '../lib/sandbox.ts'
+import { lockSandbox, sandboxPath } from '../lib/sandbox.ts'
 import { main } from '../testSandbox.ts'
 import { cleanup, commit, git, initVault } from '../test-utils/tmpGitVault.ts'
 
@@ -90,6 +99,7 @@ const traceOf = (trace: string) => readFileSync(trace, 'utf8').trim().split('\n'
 function runWrapper(source: Source, argv: string[], slowMount?: boolean) {
   const logs: string[] = []
   const exitCode = main({
+    env: { ...process.env },
     repo: source.repo,
     argv,
     tmpRoot: source.tmpRoot,
@@ -127,6 +137,7 @@ describe('느린 마운트가 아닐 때 — 제자리 실행', () => {
       const logs: string[] = []
 
       const exitCode = main({
+        env: { ...process.env },
         repo: source.repo,
         argv: ['vitest', 'run', '--config', 'vitest.harness.config.ts'],
         tmpRoot: source.tmpRoot,
@@ -249,4 +260,429 @@ describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
       cleanup(source.repo, source.tmpRoot)
     }
   }, 60_000)
+})
+
+/** 사본에서 띄운 자식 명령의 환경을 `NAME=value` 줄로 남기는 명령. */
+const envRecordingCommand = (file: string) => ['sh', '-c', `env > '${file}'`]
+const envNames = (file: string) =>
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .map((line) => line.split('=', 1)[0])
+
+describe('원본 Git 환경 격리', () => {
+  it('env 의 GIT_DIR·GIT_WORK_TREE·GIT_INDEX_FILE 이 원본을 가리켜도 원본은 그대로이고 자식에게 넘기지 않는다', () => {
+    const source = makeSource()
+    try {
+      makeUncommittedChanges(source.repo)
+      const head = git(source.repo, ['rev-parse', 'HEAD'])
+      const before = statusOf(source.repo)
+      const gitDir = path.join(source.repo, '.git')
+      const envFile = path.join(source.tmpRoot, 'child-env')
+      const logs: string[] = []
+
+      const exitCode = main({
+        repo: source.repo,
+        argv: envRecordingCommand(envFile),
+        tmpRoot: source.tmpRoot,
+        slowMount: true,
+        env: {
+          ...process.env,
+          GIT_DIR: gitDir,
+          GIT_WORK_TREE: source.repo,
+          GIT_INDEX_FILE: path.join(gitDir, 'index'),
+          WIKI_PASS_THROUGH: 'kept',
+        },
+        log: (line: string) => {
+          logs.push(line)
+        },
+      })
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(git(source.repo, ['rev-parse', 'HEAD'])).toBe(head)
+      expect(statusOf(source.repo)).toEqual(before)
+      expect(staged(source.repo, 'partial.txt')).toBe('partial staged')
+      expect(worktree(source.repo, 'partial.txt')).toBe('partial worktree\n')
+      expect(statusOf(sandboxOf(source))).toEqual(before)
+      const names = envNames(envFile)
+      expect(names).not.toContain('GIT_DIR')
+      expect(names).not.toContain('GIT_WORK_TREE')
+      expect(names).not.toContain('GIT_INDEX_FILE')
+      expect(names).toContain('WIKI_PASS_THROUGH')
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+})
+
+describe('사본 잠금', () => {
+  it('살아 있는 실행이 잠근 사본이면 명령을 돌리지 않고 "다른 실행" 으로 실패한다', () => {
+    const source = makeSource()
+    // 이 테스트 프로세스가 살아 있는 소유자다.
+    const release = lockSandbox(sandboxOf(source))
+    try {
+      const { exitCode, logs } = runWrapper(
+        source,
+        recordingCommand(source.trace, 0, 'unused'),
+        true,
+      )
+
+      expect(exitCode).not.toBe(0)
+      expect(existsSync(source.trace)).toBe(false)
+      expect(existsSync(sandboxOf(source))).toBe(false)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(logs.some((line) => line.includes('다른 실행'))).toBe(true)
+    } finally {
+      release()
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 30_000)
+
+  it('죽은 pid 가 든 잠금은 회수하고 진행한다', () => {
+    const source = makeSource()
+    try {
+      // 끝난 자식의 pid — 잠금 파일(`<사본>.lock`, pid 한 줄) 형식을 그대로 흉내 낸다.
+      const deadPid = spawnSync('true').pid
+      const lock = `${sandboxOf(source)}.lock`
+      writeFileSync(lock, `${String(deadPid)}\n`)
+
+      const { exitCode, logs } = runWrapper(source, recordingCommand(source.trace, 0), true)
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(traceOf(source.trace)).toEqual([realpathSync(sandboxOf(source))])
+      // 실행이 끝나면 회수해 잡았던 잠금도 풀려 있다.
+      expect(existsSync(lock)).toBe(false)
+      lockSandbox(sandboxOf(source))()
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+
+  it.each([
+    ['명령이 실패해도', () => 5],
+    [
+      '명령 실행이 예외를 던져도',
+      () => {
+        throw new Error('run 실패')
+      },
+    ],
+  ])(
+    '%s 잠금이 풀린다',
+    (_label, run) => {
+      const source = makeSource()
+      try {
+        const exitCode = main({
+          env: { ...process.env },
+          repo: source.repo,
+          argv: ['vitest', 'run'],
+          tmpRoot: source.tmpRoot,
+          slowMount: true,
+          log: () => {
+            // 이 케이스는 잠금 해제만 본다.
+          },
+          run,
+        })
+
+        expect(exitCode).not.toBe(0)
+        // 다시 잠글 수 있으면 앞 실행이 잠금을 풀었다.
+        expect(() => {
+          lockSandbox(sandboxOf(source))()
+        }).not.toThrow()
+      } finally {
+        cleanup(source.repo, source.tmpRoot)
+      }
+    },
+    60_000,
+  )
+})
+
+/** `node_modules/<name>` 에 bin 이 인자·실행 파일·cwd 를 JSON 으로 남기고 4 로 끝나는 가짜 패키지를 만든다. */
+function installFakePackage(repo: string, name: string, bin: unknown, entry: string) {
+  const dir = path.join(repo, 'node_modules', ...name.split('/'))
+  mkdirSync(path.dirname(path.join(dir, entry)), { recursive: true })
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '0.0.0', bin }))
+  writeFileSync(
+    path.join(dir, entry),
+    "const { writeFileSync } = require('node:fs')\nwriteFileSync(process.argv[2], JSON.stringify({ execPath: process.execPath, args: process.argv.slice(3), cwd: process.cwd() }))\nprocess.exit(4)\n",
+  )
+}
+
+const binRecord = (file: string) => {
+  const record: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  return record
+}
+
+describe('의존성 패키지 bin 해석', () => {
+  it.each([
+    { label: '문자열형 bin', name: 'fake-string-bin', bin: 'cli.cjs', entry: 'cli.cjs' },
+    {
+      label: '객체형 bin',
+      name: 'fake-object-bin',
+      bin: { other: 'other.cjs', 'fake-object-bin': 'bin/run.cjs' },
+      entry: 'bin/run.cjs',
+    },
+    {
+      label: '스코프 패키지의 객체형 bin',
+      name: '@fake-scope/tool',
+      bin: { tool: 'run.cjs' },
+      entry: 'run.cjs',
+    },
+  ])(
+    '$label 은 process.execPath 로 실행하고 인자와 종료 코드를 보존한다',
+    ({ name, bin, entry }) => {
+      const source = makeSource()
+      try {
+        installFakePackage(source.repo, name, bin, entry)
+        const record = path.join(source.tmpRoot, 'bin-record')
+
+        const { exitCode, logs } = runWrapper(source, [name, record, 'a b', '*', '--flag=x'], false)
+
+        expect(exitCode, logs.join('\n')).toBe(4)
+        expect(binRecord(record)).toEqual({
+          execPath: process.execPath,
+          args: ['a b', '*', '--flag=x'],
+          cwd: realpathSync(source.repo),
+        })
+      } finally {
+        cleanup(source.repo, source.tmpRoot)
+      }
+    },
+    30_000,
+  )
+
+  it('느린 마운트에서는 사본 cwd 에서 원본 node_modules 의 bin 을 실행한다', () => {
+    const source = makeSource()
+    try {
+      installFakePackage(source.repo, 'fake-string-bin', 'cli.cjs', 'cli.cjs')
+      const record = path.join(source.tmpRoot, 'bin-record')
+
+      const { exitCode, logs } = runWrapper(source, ['fake-string-bin', record, 'a b'], true)
+
+      expect(exitCode, logs.join('\n')).toBe(4)
+      expect(binRecord(record)).toEqual({
+        execPath: process.execPath,
+        args: ['a b'],
+        cwd: realpathSync(sandboxOf(source)),
+      })
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+
+  it('package.json 이 선언한 의존성이 node_modules 에 없으면 실패와 이유를 알린다', () => {
+    const source = makeSource()
+    try {
+      writeFileSync(
+        path.join(source.repo, 'package.json'),
+        JSON.stringify({ devDependencies: { 'missing-tool': '1.0.0' } }),
+      )
+
+      const { exitCode, logs } = runWrapper(source, ['missing-tool', 'run'], false)
+
+      expect(exitCode).not.toBe(0)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(logs.some((line) => line.includes('missing-tool'))).toBe(true)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 30_000)
+
+  it('패키지에 bin 진입점이 없으면 실패와 이유를 알린다', () => {
+    const source = makeSource()
+    try {
+      const dir = path.join(source.repo, 'node_modules', 'no-bin-tool')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'no-bin-tool' }))
+
+      const { exitCode, logs } = runWrapper(source, ['no-bin-tool'], false)
+
+      expect(exitCode).not.toBe(0)
+      expect(logs.some((line) => line.includes('no-bin-tool') && line.includes('bin'))).toBe(true)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 30_000)
+})
+
+describe('사용자 diff 설정과 무관한 패치', () => {
+  it('noprefix·mnemonicPrefix·외부 diff·textconv 를 켜도 바이너리를 포함한 사본 상태가 원본과 같다', () => {
+    const source = makeSource()
+    try {
+      const binary = (seed: number) =>
+        Buffer.from(Array.from({ length: 64 }, (_, index) => (index * seed) % 256))
+      writeFileSync(path.join(source.repo, '.gitattributes'), '*.txt diff=shout\n')
+      writeFileSync(path.join(source.repo, 'blob.bin'), binary(3))
+      commit(source.repo, 'chore: 속성과 바이너리')
+      const userDiffConfig = {
+        'diff.noprefix': 'true',
+        'diff.mnemonicPrefix': 'true',
+        // 실행되면 diff 가 실패하는 외부 diff 와, 내용을 바꿔 보이는 textconv.
+        'diff.external': 'false',
+        'diff.shout.textconv': 'tr a-z A-Z <',
+      }
+      for (const [key, value] of Object.entries(userDiffConfig)) {
+        git(source.repo, ['config', key, value])
+      }
+      writeFileSync(path.join(source.repo, 'blob.bin'), binary(7))
+      writeFileSync(path.join(source.repo, 'added.bin'), binary(11))
+      git(source.repo, ['add', 'added.bin'])
+      writeFileSync(path.join(source.repo, 'staged.txt'), 'staged lower case\n')
+      git(source.repo, ['add', 'staged.txt'])
+      writeFileSync(path.join(source.repo, 'unstaged.txt'), 'unstaged lower case\n')
+      const dir = sandboxOf(source)
+
+      const { exitCode, logs } = runWrapper(source, ['true'], true)
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(statusOf(dir)).toEqual(statusOf(source.repo))
+      expect(readFileSync(path.join(dir, 'blob.bin')).equals(binary(7))).toBe(true)
+      expect(readFileSync(path.join(dir, 'added.bin')).equals(binary(11))).toBe(true)
+      expect(staged(dir, 'staged.txt')).toBe('staged lower case')
+      expect(worktree(dir, 'unstaged.txt')).toBe('unstaged lower case\n')
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+})
+
+/** 커밋 셋을 가진 서브모듈용 저장소와 각 커밋 sha. */
+function makeSubmoduleOrigin() {
+  const origin = initVault()
+  const commits = ['one', 'two', 'three'].map((name) => {
+    writeFileSync(path.join(origin, 'sub.txt'), `${name}\n`)
+    return commit(origin, `chore: ${name}`)
+  })
+  return { origin, commits }
+}
+
+/** 경로 하나를 뺀 status 줄. */
+const statusWithout = (dir: string, file: string) =>
+  statusOf(dir).filter((line) => !line.endsWith(` ${file}`))
+
+describe('서브모듈 gitlink 와 diff.submodule 설정', () => {
+  it('원본이 diff.submodule=log 여도 gitlink 의 커밋·스테이징 상태가 사본 인덱스에 그대로 나타난다', () => {
+    const source = makeSource()
+    const { origin, commits } = makeSubmoduleOrigin()
+    try {
+      const [first, second, third] = commits
+      expect(third).toBeDefined()
+      const module = 'modules/sub'
+      const moduleDir = path.join(source.repo, module)
+      git(source.repo, [
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '-q',
+        origin,
+        module,
+      ])
+      git(moduleDir, ['checkout', '-q', String(first)])
+      commit(source.repo, 'chore: 서브모듈')
+      // 스테이징한 gitlink 변경(first → second)과, 그 위의 스테이징하지 않은 변경(second → third).
+      git(moduleDir, ['checkout', '-q', String(second)])
+      git(source.repo, ['add', module])
+      git(moduleDir, ['checkout', '-q', String(third)])
+      // 서브모듈 변경과 함께 옮겨져야 하는 일반 파일 변경.
+      writeFileSync(path.join(source.repo, 'staged.txt'), 'staged next to gitlink\n')
+      git(source.repo, ['add', 'staged.txt'])
+      writeFileSync(path.join(source.repo, 'unstaged.txt'), 'unstaged next to gitlink\n')
+      git(source.repo, ['config', 'diff.submodule', 'log'])
+      const dir = sandboxOf(source)
+
+      const { exitCode, logs } = runWrapper(source, ['true'], true)
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(git(dir, ['rev-parse', 'HEAD'])).toBe(git(source.repo, ['rev-parse', 'HEAD']))
+      // 인덱스의 gitlink(모드 160000 과 sha)가 원본과 같고, 그 sha 는 스테이징한 second 다.
+      const gitlink = git(source.repo, ['ls-files', '-s', module])
+      expect(gitlink).toBe(`160000 ${String(second)} 0\t${module}`)
+      expect(git(dir, ['ls-files', '-s', module])).toBe(gitlink)
+      expect(git(dir, ['ls-tree', 'HEAD', module])).toBe(
+        git(source.repo, ['ls-tree', 'HEAD', module]),
+      )
+      // 서브모듈 작업 트리는 채우지 않으므로 gitlink 의 작업 트리 쪽 변경은 비교하지 않는다. 나머지는 같다.
+      expect(statusWithout(dir, module)).toEqual(statusWithout(source.repo, module))
+      expect(staged(dir, 'staged.txt')).toBe('staged next to gitlink')
+      expect(worktree(dir, 'unstaged.txt')).toBe('unstaged next to gitlink\n')
+    } finally {
+      cleanup(source.repo, source.tmpRoot, origin)
+    }
+  }, 60_000)
+})
+
+describe('재진입 방지', () => {
+  it('임시 위치도 느린 마운트로 판정되면 사본을 만들지 않고 명령도 돌리지 않으며 실패를 알린다', () => {
+    const source = makeSource()
+    try {
+      const asked: string[] = []
+      const logs: string[] = []
+
+      // 원본과 임시 위치가 모두 느리다고 판정한다 — 원본 판정으로 사본 경로에 들어간 뒤 막혀야 한다.
+      const exitCode = main({
+        env: { ...process.env },
+        repo: source.repo,
+        argv: recordingCommand(source.trace, 0, 'unused'),
+        tmpRoot: source.tmpRoot,
+        isSlow: (dir: string) => {
+          asked.push(dir)
+          return true
+        },
+        log: (line: string) => {
+          logs.push(line)
+        },
+      })
+
+      expect(exitCode).not.toBe(0)
+      expect(asked).toContain(source.repo)
+      expect(asked).toContain(source.tmpRoot)
+      expect(existsSync(sandboxOf(source))).toBe(false)
+      expect(existsSync(source.trace)).toBe(false)
+      expect(logs.length).toBeGreaterThan(0)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  })
+})
+
+describe('자식 프로세스 오류', () => {
+  it('없는 명령은 실패하고 명령 이름과 원인을 알린다', () => {
+    const source = makeSource()
+    try {
+      const { exitCode, logs } = runWrapper(source, ['wiki-no-such-command', 'arg'], false)
+
+      expect(exitCode).not.toBe(0)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] test: /u)
+      expect(
+        logs.some((line) => line.includes('wiki-no-such-command') && line.includes('ENOENT')),
+      ).toBe(true)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  })
+
+  it.each([false, true])(
+    '신호로 끝난 명령은 실패하고 신호를 알린다(느린 마운트 %s)',
+    (slow) => {
+      const source = makeSource()
+      try {
+        const { exitCode, logs } = runWrapper(source, ['sh', '-c', 'kill -TERM $$'], slow)
+
+        expect(exitCode).not.toBe(0)
+        expect(logs.some((line) => line.includes('SIGTERM'))).toBe(true)
+      } finally {
+        cleanup(source.repo, source.tmpRoot)
+      }
+    },
+    60_000,
+  )
+
+  it.each([0, 1, 42])('정상 종료 코드 %s 는 그대로 돌려준다', (code) => {
+    const source = makeSource()
+    try {
+      expect(runWrapper(source, ['sh', '-c', `exit ${String(code)}`], false).exitCode).toBe(code)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  })
 })

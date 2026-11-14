@@ -15,6 +15,9 @@
 //   · 커밋마다 클론의 `.husky/pre-push` 를 돌고, 0 이 아닌 종료 코드는 그대로 돌려주며 뒤 커밋은
 //     검사하지 않는다.
 //   · 진행 상황은 `[wiki] pre-push:` 로 시작하는 줄로 알린다(클론 위치, 검사 커밋).
+//   · `env` 는 필수다. 원본을 가리키는 GIT_DIR 같은 저장소 지정 변수는 클론 작업과 훅에 넘기지 않는다.
+//   · 같은 클론은 한 번에 한 실행만 쓴다(살아 있는 실행의 잠금이면 즉시 실패, 끝나면 잠금을 푼다).
+//   · 훅이 신호로 끝나면 0 이 아닌 값과 신호를 알린다.
 import {
   existsSync,
   lstatSync,
@@ -29,6 +32,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { lockSandbox } from '../lib/sandbox.ts'
 import { main, parsePushRefs, sandboxDir } from '../prePushSandbox.ts'
 import { cleanup, commit, git, initVault } from '../test-utils/tmpGitVault.ts'
 
@@ -133,6 +137,7 @@ function hookRuns(trace: string) {
 function runSandbox(source: Source, stdin: string) {
   const logs: string[] = []
   const exitCode = main({
+    env: { ...process.env },
     repo: source.repo,
     stdin,
     tmpRoot: source.tmpRoot,
@@ -275,4 +280,133 @@ describe('main — 임시 클론에서 push 대상 커밋 검사', () => {
       cleanup(source.repo, source.tmpRoot)
     }
   })
+})
+
+describe('main — 재진입 방지', () => {
+  it('임시 위치가 느린 마운트로 판정되면 클론을 만들지 않고 훅도 돌리지 않으며 실패를 알린다', () => {
+    const source = makeSource()
+    try {
+      const sha = commitState(source.repo, 'committed\n')
+      const asked: string[] = []
+      const logs: string[] = []
+
+      const exitCode = main({
+        env: { ...process.env },
+        repo: source.repo,
+        stdin: pushLine(sha),
+        tmpRoot: source.tmpRoot,
+        isSlow: (dir: string) => {
+          asked.push(dir)
+          return true
+        },
+        log: (line: string) => {
+          logs.push(line)
+        },
+      })
+
+      expect(exitCode).not.toBe(0)
+      expect(asked).toContain(source.tmpRoot)
+      expect(existsSync(sandboxDir(source.repo, source.tmpRoot))).toBe(false)
+      expect(hookRuns(source.trace)).toEqual([])
+      expect(logs.length).toBeGreaterThan(0)
+      for (const line of logs) expect(line).toMatch(/^\[wiki\] pre-push: /u)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 30_000)
+})
+
+describe('main — 원본 Git 환경 격리·잠금·신호', () => {
+  it('env 의 GIT_DIR·GIT_WORK_TREE·GIT_INDEX_FILE 이 원본을 가리켜도 원본은 그대로이고 클론 훅에 넘기지 않는다', () => {
+    const source = makeSource()
+    try {
+      const envFile = path.join(source.tmpRoot, 'hook-env')
+      // 이 커밋의 훅은 받은 환경 전체를 남긴다.
+      writeFileSync(path.join(source.repo, '.husky', 'pre-push'), `env > '${envFile}'\n`)
+      const sha = commitState(source.repo, 'committed\n')
+      writeFileSync(path.join(source.repo, 'content.txt'), 'uncommitted edit\n')
+      git(source.repo, ['add', 'content.txt'])
+      writeFileSync(path.join(source.repo, 'content.txt'), 'unstaged edit\n')
+      const status = git(source.repo, ['status', '--porcelain=v1', '--untracked-files=all'])
+      const gitDir = path.join(source.repo, '.git')
+      const logs: string[] = []
+
+      const exitCode = main({
+        repo: source.repo,
+        stdin: pushLine(sha),
+        tmpRoot: source.tmpRoot,
+        env: {
+          ...process.env,
+          GIT_DIR: gitDir,
+          GIT_WORK_TREE: source.repo,
+          GIT_INDEX_FILE: path.join(gitDir, 'index'),
+          WIKI_PASS_THROUGH: 'kept',
+        },
+        log: (line: string) => {
+          logs.push(line)
+        },
+      })
+
+      expect(exitCode, logs.join('\n')).toBe(0)
+      expect(git(source.repo, ['rev-parse', 'HEAD'])).toBe(sha)
+      expect(git(source.repo, ['status', '--porcelain=v1', '--untracked-files=all'])).toBe(status)
+      expect(git(source.repo, ['show', ':content.txt'])).toBe('uncommitted edit')
+      expect(readFileSync(path.join(source.repo, 'content.txt'), 'utf8')).toBe('unstaged edit\n')
+      expect(git(sandboxDir(source.repo, source.tmpRoot), ['rev-parse', 'HEAD'])).toBe(sha)
+      const names = readFileSync(envFile, 'utf8')
+        .split('\n')
+        .map((line) => line.split('=', 1)[0])
+      expect(names).not.toContain('GIT_DIR')
+      expect(names).not.toContain('GIT_WORK_TREE')
+      expect(names).not.toContain('GIT_INDEX_FILE')
+      expect(names).toContain('WIKI_PASS_THROUGH')
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+
+  it('살아 있는 실행이 잠근 클론이면 훅을 돌리지 않고 "다른 실행" 으로 실패하며, 끝난 뒤 잠금이 남지 않는다', () => {
+    const source = makeSource()
+    try {
+      const sha = commitState(source.repo, 'committed\n')
+      const dir = sandboxDir(source.repo, source.tmpRoot)
+      // 이 테스트 프로세스가 살아 있는 소유자다.
+      const release = lockSandbox(dir)
+      let blocked: ReturnType<typeof runSandbox>
+      try {
+        blocked = runSandbox(source, pushLine(sha))
+      } finally {
+        release()
+      }
+
+      expect(blocked.exitCode).not.toBe(0)
+      expect(hookRuns(source.trace)).toEqual([])
+      expect(blocked.logs.some((line) => line.includes('다른 실행'))).toBe(true)
+      for (const line of blocked.logs) expect(line).toMatch(/^\[wiki\] pre-push: /u)
+
+      const failing = commitState(source.repo, 'failing\n', 3)
+      expect(runSandbox(source, pushLine(failing)).exitCode).toBe(3)
+      // 다시 잠글 수 있으면 실패한 실행도 잠금을 풀었다.
+      expect(() => {
+        lockSandbox(dir)()
+      }).not.toThrow()
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+
+  it('클론 훅이 신호로 끝나면 실패하고 신호를 알린다', () => {
+    const source = makeSource()
+    try {
+      writeFileSync(path.join(source.repo, '.husky', 'pre-push'), 'kill -TERM $$\n')
+      const sha = commitState(source.repo, 'signalled\n')
+
+      const { exitCode, logs } = runSandbox(source, pushLine(sha))
+
+      expect(exitCode).not.toBe(0)
+      expect(logs.some((line) => line.includes('SIGTERM'))).toBe(true)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
 })

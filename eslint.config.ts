@@ -283,7 +283,13 @@ export default defineConfig(
   {
     name: 'sas-wiki/env-boundary',
     files: ['scripts/*.ts', 'scripts/lib/*.ts', 'harness/wiki-documents/*.ts'],
-    ignores: ['scripts/checkDocIds.ts', 'scripts/lib/parseVault.ts'],
+    // CLI 진입점은 환경을 읽는 경계다. 읽은 값은 main 의 옵션으로 넘긴다.
+    ignores: [
+      'scripts/checkDocIds.ts',
+      'scripts/lib/parseVault.ts',
+      'scripts/prePushSandbox.ts',
+      'scripts/testSandbox.ts',
+    ],
     rules: {
       'no-restricted-properties': [
         'error',

@@ -1,9 +1,26 @@
 # 임시 Git 저장소를 쓰는 테스트에 현재 저장소의 Git 환경을 넘기지 않는다.
-wiki_git_local_env=$(git rev-parse --local-env-vars) || exit 1
-unset $wiki_git_local_env
+pre_push_git_env_names=$(git rev-parse --local-env-vars) || exit 1
+for pre_push_git_env_name in $pre_push_git_env_names; do
+  unset "$pre_push_git_env_name" || exit 1
+done
+unset pre_push_git_env_names pre_push_git_env_name
 
-# 기능과 실제 문서를 자동 검사한다. 검사 장치 회귀(test:harness)는 개발 시 수동 실행한다.
-pnpm run test || {
-  echo '[wiki] pre-push: 기능·문서 test가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
+# WSL 9p 마운트의 느린 파일 I/O 로 인한 시간 초과를 피하려고 push 커밋을 임시 클론에서 검사한다.
+if [ "$(stat -f -c %T . 2>/dev/null)" = v9fs ]; then
+  node scripts/prePushSandbox.ts || {
+    echo '[wiki] pre-push: 임시 클론의 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
+    exit 1
+  }
+  exit 0
+fi
+
+# sas-devc 순서로 빠른 타입 검사부터 돈다. set -e 의 AND-OR 목록 예외 때문에 체인 전체의 실패를 받는다.
+{
+  pnpm run typecheck \
+    && pnpm run lint \
+    && pnpm run format:check \
+    && pnpm run test
+} || {
+  echo '[wiki] pre-push: 타입·린트·포맷·test 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
   exit 1
 }

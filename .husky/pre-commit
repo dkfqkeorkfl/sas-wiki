@@ -1,1 +1,2 @@
 node scripts/checkDocIds.ts
+pnpm exec lint-staged --concurrent false
