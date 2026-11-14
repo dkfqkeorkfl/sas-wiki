@@ -12,3 +12,6 @@ da3c3895cc840237b9211e7d336f241e429a025a
 
 # refactor(P4): 테스트와 test-utils 에 린트 자동 수정을 적용한다
 9d5cf2acd1e910eb3b3496a3f657fbcdd8844f23
+
+# feat(P6): 옛 확장자 참조 352건을 정리해 가드를 통과시킨다(주석·경로 치환 위주)
+bef36feb366b915b2347fcc002d744b3e0b753f6
