@@ -3,9 +3,11 @@ import {
   chmodSync,
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -46,19 +48,24 @@ function installFixtureHook(vault: string, bin: string) {
     config,
     `export default { test: { include: ['harness/wiki-documents/__tests__/*.guard.test.ts'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
   )
-  // 실제 훅의 pnpm run test를 fixture의 실제 가드로 한정해 전체 suite 재귀를 막는다.
+  // 실제 훅이 test 앞에 부르는 타입·린트·포맷 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
+  // pnpm run test 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로 막는다.
+  // 받은 인자는 호출 순서 확인을 위해 trace 에 남긴다.
   const pnpm = path.join(bin, 'pnpm')
+  const trace = path.join(bin, 'trace')
   writeFileSync(
     pnpm,
-    `#!/bin/sh\n[ "$#" = 2 ] && [ "$1" = run ] && [ "$2" = test ] || exit 2\nexec ${quote(process.execPath)} ${quote(path.join(repo, 'node_modules/vitest/vitest.mjs'))} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\ncase "$*" in\n  'run typecheck' | 'run lint' | 'run format:check') exit 0 ;;\n  'run test') exec ${quote(process.execPath)} ${quote(path.join(repo, 'node_modules/vitest/vitest.mjs'))} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
   )
   chmodSync(pnpm, 0o755)
   const hooks = path.join(vault, 'fixture-hooks')
   mkdirSync(hooks)
   copyFileSync(path.join(repo, '.husky/pre-push'), path.join(hooks, 'pre-push'))
   chmodSync(path.join(hooks, 'pre-push'), 0o755)
-  return hooks
+  return { hooks, trace }
 }
+
+const GATES = ['run typecheck', 'run lint', 'run format:check', 'run test']
 
 function writeFixtureDoc(vault: string, name: string, id: string) {
   const file = writeDoc(vault, name, { id })
@@ -73,21 +80,31 @@ describe('실제 pre-push의 문서 집행', () => {
     const bin = mkdtempSync(path.join(tmpdir(), 'wiki-push-bin-'))
     try {
       git(remote, ['init', '-q', '--bare'])
-      const hooks = installFixtureHook(vault, bin)
-      const push = () =>
-        spawnSync('git', ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'], {
-          cwd: vault,
-          encoding: 'utf8',
-          timeout: 180_000,
-          killSignal: 'SIGKILL',
-          env: { ...process.env, PATH: `${bin}${path.delimiter}${String(process.env.PATH)}` },
-        })
+      const { hooks, trace } = installFixtureHook(vault, bin)
+      /** push 한 번의 결과와, 그동안 훅이 부른 pnpm 인자 목록. */
+      const push = () => {
+        rmSync(trace, { force: true })
+        const result = spawnSync(
+          'git',
+          ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'],
+          {
+            cwd: vault,
+            encoding: 'utf8',
+            timeout: 180_000,
+            killSignal: 'SIGKILL',
+            env: { ...process.env, PATH: `${bin}${path.delimiter}${String(process.env.PATH)}` },
+          },
+        )
+        const calls = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : []
+        return { ...result, calls }
+      }
       const firstId = '0192a000-0000-7000-8000-0000000000aa'
       writeFixtureDoc(vault, 'concept/문서', firstId)
       const firstHead = commit(vault, 'chore: 문서 생성')
       const first = push()
       expect(first.error).toBeUndefined()
       expect(first.status, first.stderr).toBe(0)
+      expect(first.calls).toEqual(GATES)
       expect(git(remote, ['rev-parse', 'main'])).toBe(firstHead)
 
       writeFixtureDoc(vault, 'concept/복사', firstId)
@@ -96,6 +113,7 @@ describe('실제 pre-push의 문서 집행', () => {
       expect(blocked.error).toBeUndefined()
       expect(blocked.status).not.toBe(0)
       expect(`${blocked.stdout}${blocked.stderr}`).toContain('DUPLICATE_ID')
+      expect(blocked.calls).toEqual(GATES)
       expect(git(remote, ['rev-parse', 'main'])).toBe(firstHead)
 
       git(vault, ['reset', '-q', '--soft', 'HEAD~1'])

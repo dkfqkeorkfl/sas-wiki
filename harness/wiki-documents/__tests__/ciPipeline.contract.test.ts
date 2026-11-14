@@ -6,7 +6,8 @@
 //     얕은 클론이면 문서 검사와 생성이 멈춘다(parse-vault.mjs assertHistoryIntegrity).
 //   · 서드파티 action 은 전체 커밋 SHA 로 고정한다(태그는 옮겨질 수 있다).
 //   · CI 는 커밋·push 하지 않으므로 git 훅을 설치하지 않는다(HUSKY=0).
-//   · 로컬 게이트(포맷·테스트+커버리지·빌드)을 그대로 돌린다.
+//   · 단계마다 이름을 붙여 설치 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로 돈다. 정적
+//     검사를 테스트보다 앞에 두어 빠른 검사가 먼저 실패를 알린다.
 //   · PR 은 새 push 가 오면 이전 실행을 취소하고, main push 는 서로 취소하지 않는다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -18,17 +19,52 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const workflow = readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
 const lines = workflow.split('\n').map((line) => line.trim())
 
+interface Step {
+  name: string | undefined
+  run: string | undefined
+  uses: string | undefined
+  /** 단계 본문의 줄. 앞뒤 공백과 단계 시작의 `- ` 를 뗀 값이다. */
+  lines: string[]
+}
+
+/**
+ * `steps:` 아래 항목을 단계 하나씩 자른다. 단계는 `steps:` 보다 두 칸 깊은 `- ` 줄에서 시작하고 다음
+ * 같은 깊이의 `- ` 줄 앞에서 끝난다. 각 키의 첫 값을 뽑는다(여러 줄 `run: |` 은 `|`).
+ */
+function stepsOf(text: string): Step[] {
+  const raw = text.split('\n')
+  const header = raw.findIndex((line) => line.trim() === 'steps:')
+  const indent = ' '.repeat((raw[header]?.search(/\S/u) ?? 0) + 2)
+  const stepLines = raw.slice(header + 1)
+  const steps: string[][] = []
+  for (const line of stepLines) {
+    if (line.startsWith(`${indent}- `)) steps.push([line])
+    else steps.at(-1)?.push(line)
+  }
+  return steps.map((step) => {
+    const trimmed = step.map((line) => line.trim().replace(/^- /u, ''))
+    const field = (key: string) =>
+      trimmed.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2)
+    return { name: field('name'), run: field('run'), uses: field('uses'), lines: trimmed }
+  })
+}
+
+const steps = stepsOf(workflow)
+
 describe('CI 워크플로', () => {
   it('PR 과 main push 에서 돈다', () => {
     expect(workflow).toMatch(/^\s{2}pull_request:/mu)
     expect(workflow).toMatch(/^\s{2}push:\n\s{4}branches: \[main\]/mu)
   })
 
-  it('전체 이력으로 체크아웃한다(checkout 단계의 fetch-depth: 0)', () => {
+  it('전체 이력으로 체크아웃한다(Checkout 단계의 fetch-depth: 0)', () => {
     // 파일 어딘가에 있는 것만으로는 부족하다 — 다른 단계의 `with:` 에 있으면 checkout 은 얕게 받는다.
-    expect(workflow).toMatch(
-      /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+fetch-depth: 0$/mu,
-    )
+    const checkout = steps.find((step) => step.name === 'Checkout')
+    const body = checkout?.lines ?? []
+
+    expect(checkout?.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}\b/u)
+    expect(body.slice(body.indexOf('with:') + 1)).toContain('fetch-depth: 0')
+    expect(body).toContain('with:')
   })
 
   it('모든 action 을 전체 커밋 SHA 로 고정한다', () => {
@@ -57,14 +93,25 @@ describe('CI 워크플로', () => {
     expect(lines).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
   })
 
-  it('잠금 파일 그대로 설치하고 포맷·테스트(커버리지)·빌드를 순서대로 돈다', () => {
-    const runs = lines.filter((line) => line.startsWith('- run:')).map((line) => line.slice(7))
+  it('모든 단계에 이름이 있다(이름 없는 `- uses:`·`- run:` 단계가 없다)', () => {
+    expect(steps.length).toBeGreaterThan(0)
+    expect(lines.filter((line) => /^- (?:uses|run):/u.test(line))).toEqual([])
+    expect(steps.filter((step) => step.name === undefined)).toEqual([])
+  })
 
-    expect(runs).toEqual([
-      'pnpm install --frozen-lockfile',
-      'pnpm run format:check',
-      'pnpm run test:coverage',
-      'pnpm run build',
+  it('이름 붙인 단계가 설치 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 → prod 산출물 순으로 돈다', () => {
+    expect(steps.map(({ name, run }) => ({ name, run }))).toEqual([
+      { name: 'Checkout', run: undefined },
+      { name: 'Setup pnpm', run: undefined },
+      { name: 'Setup Node.js', run: undefined },
+      { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+      { name: 'Format check (prettier)', run: 'pnpm run format:check' },
+      { name: 'Lint', run: 'pnpm run lint' },
+      { name: 'Typecheck', run: 'pnpm run typecheck' },
+      { name: 'Test + coverage', run: 'pnpm run test:coverage' },
+      { name: 'Build', run: 'pnpm run build' },
+      { name: 'Verify prod artifact pair', run: '|' },
+      { name: 'Store prod artifact pair', run: undefined },
     ])
   })
 })
