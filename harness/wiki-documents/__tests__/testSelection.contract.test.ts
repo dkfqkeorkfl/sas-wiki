@@ -144,6 +144,44 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     })
   })
 
+  it('test·test:harness 는 느린 마운트 래퍼를 거치고 test:coverage 는 직접 돈다', () => {
+    // 저장소가 WSL 9p 드라이브(v9fs) 위면 래퍼가 작업 트리를 Linux 임시 사본에 맞춰 그곳에서 돈다.
+    // test:coverage 는 CI 단계이고 커버리지 보고서가 저장소에 남아야 하므로 래퍼를 거치지 않는다.
+    const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+    assertObjectRecord(pkg.scripts)
+    const { test, 'test:harness': harness, 'test:coverage': coverage } = pkg.scripts
+
+    expect({ test, 'test:harness': harness, 'test:coverage': coverage }).toEqual({
+      test: 'node scripts/testSandbox.ts vitest run',
+      'test:harness':
+        'node scripts/testSandbox.ts vitest run --config vitest.harness.config.ts --passWithNoTests=false',
+      'test:coverage': 'vitest run --coverage',
+    })
+  })
+
+  it.each([
+    [
+      '래퍼 앞머리와 설정 인자',
+      'node scripts/testSandbox.ts vitest run --config vitest.harness.config.ts',
+      ['--config', path.join(repoRoot, 'vitest.harness.config.ts')],
+    ],
+    ['래퍼 앞머리만', 'node scripts/testSandbox.ts vitest run', []],
+    ['앞머리 없는 직접 실행', 'vitest run --coverage', ['--coverage']],
+  ])('commandArgs 는 %s 에서 vitest run 뒤 인자를 돌려준다', (_label, command, expected) => {
+    expect(commandArgs('probe', { probe: command })).toEqual(expected)
+  })
+
+  it.each([
+    'node scripts/other.ts vitest run',
+    'node scripts/testSandbox.ts vitest list',
+    'node scripts/testSandbox.ts node scripts/testSandbox.ts vitest run',
+    'node scripts/testSandbox.ts vitest run && echo leaked',
+    'pnpm exec vitest run',
+    'node vitest run',
+  ])('commandArgs 는 다른 앞머리·명령 `%s` 를 거부한다', (command) => {
+    expect(() => commandArgs('probe', { probe: command })).toThrow(/직접 Vitest run 명령/u)
+  })
+
   it('검사기를 무력화하면 기존 위반 회귀가 실패한다', () => {
     withProbe(({ copy, write, run }) => {
       copy('harness/wiki-documents/__tests__/documentRules.test.ts')
