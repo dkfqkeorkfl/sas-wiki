@@ -164,14 +164,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                              | Status   | Parallel | Depends | PRP Plan                                               |
-| --- | -------------- | ------------------------------------------------------------------------ | -------- | -------- | ------- | ------------------------------------------------------ |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
-| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | complete | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
-| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | complete | -        | 3, 4    | [P5.gates/plan.md](P5.gates/plan.md)                   |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending  | -        | 5       | -                                                      |
+| #   | Phase          | Description                                                              | Status      | Parallel | Depends | PRP Plan                                               |
+| --- | -------------- | ------------------------------------------------------------------------ | ----------- | -------- | ------- | ------------------------------------------------------ |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete    | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete    | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete    | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
+| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | complete    | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
+| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | complete    | -        | 3, 4    | [P5.gates/plan.md](P5.gates/plan.md)                   |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | in-progress | -        | 5       | [P6.cleanup/plan.md](P6.cleanup/plan.md)               |
 
 ### Phase Details
 
