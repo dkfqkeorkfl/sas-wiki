@@ -4,8 +4,8 @@
 //
 // ── 이 파일이 존재하는 이유 ─────────────────────────────────────────────────────────────────
 // 저장소는 TypeScript 로 전환했고, 옛 ESM 확장자 파일은 부모 저장소가 띄우는 진입점 껍데기 셋만 남았다.
-// 그런데 주석·제목·픽스처 이름에는 옛 파일 이름(`helpers/…`, `feed.…`, `*.test.…`)이 수백 줄 남아
-// 있다. 실행되지 않는 글이라 어떤 테스트도 red 를 내지 않고, 다음 사람에게 없는 파일을 가리킨다.
+// 주석·제목·픽스처 이름에도 옛 파일 이름(`helpers/…`, `feed.…`, `*.test.…`)이 남지 않아야 한다.
+// 실행되지 않는 글도 검사해 다음 사람이 없는 파일을 따라가지 않게 한다.
 //
 // ── 판정 규칙 ───────────────────────────────────────────────────────────────────────────────
 //   · 범위: 추적(과 무시되지 않은 미추적) 파일 중 `scripts/`, `harness/wiki-documents/`,
@@ -18,7 +18,7 @@
 //
 // ── 케이스 ──────────────────────────────────────────────────────────────────────────────────
 //   LX0  코퍼스 비공허 — 범위가 실제 파일을 담고, 범위 밖은 담지 않는다
-//   LX1  예외 밖 0건(과다 방향) — 지금은 red 다(주석·제목·픽스처 이름의 옛 참조가 수백 줄)
+//   LX1  예외 밖 0건(과다 방향) — 주석·제목·픽스처 이름까지 검사한다
 //   LX2  죽은 예외(과소 방향) — 모든 예외가 실제로 줄을 면제하고 존재 이유가 관측된다
 //   LX3  죽은 예외 판정의 감도 — 아무것도 면제하지 않는 엔트리를 죽은 예외로 집어낸다
 //   LX4  정확 경로 — 예외 경로는 추적 목록에 실재하고 glob 을 담지 않는다
@@ -37,7 +37,10 @@ import type { TrackedHit } from '../test-utils/trackedScan.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
-const SELF_PATH = path.relative(REPO_ROOT, fileURLToPath(import.meta.url))
+const SELF_PATH = path
+  .relative(REPO_ROOT, fileURLToPath(import.meta.url))
+  .split(path.sep)
+  .join('/')
 
 /**
  * 옛 확장자. 이 파일이 스스로 걸리지 않도록 조각을 이어 만든다(LX5 가 0건을 확인한다). 이 파일의
@@ -72,14 +75,14 @@ interface ScanResult {
   scope: string[]
 }
 
-/** `root` 의 범위 안 파일을 경로와 내용 모두 캔다. 예외는 적용하지 않는다. */
-function scanLegacyExtension(root: string): ScanResult {
-  const { files } = listTracked(root)
-  const scope = files.filter((rel) => inScope(rel))
+/** `repoRoot` 의 범위 안 파일을 경로와 내용 모두 캔다. 예외는 적용하지 않는다. */
+function scanLegacyExtension(repoRoot: string): ScanResult {
+  const { files } = listTracked(repoRoot)
+  const scope = files.filter((file) => inScope(file))
   const pathHits = scope
     .filter((rel) => LEGACY_EXT_RE.test(rel))
     .map((rel) => ({ line: 0, path: rel, text: rel }))
-  const content = scanTracked({ files: scope, pattern: LEGACY_EXT_RE, repoRoot: root })
+  const content = scanTracked({ files: scope, pattern: LEGACY_EXT_RE, repoRoot })
   return {
     hits: [...pathHits, ...content.hits],
     scannedFiles: content.scannedFiles,
@@ -94,10 +97,7 @@ function readLines(rel: string) {
 
 /** deadValues 가드의 `it('MD2:…')` 블록 줄 범위(1-based, 양끝 포함). 못 찾으면 `null`. */
 function md2BlockRange(lines: readonly string[]) {
-  const start = lines.findIndex((line) => line.includes("it('MD2:"))
-  if (start === -1) return null
-  const end = lines.findIndex((line, index) => index > start && line === '  })')
-  return end === -1 ? null : { end: end + 1, start: start + 1 }
+  return blockRange(lines, "it('MD2:", (line) => line === '  })')
 }
 
 /** `startText` 를 담은 줄부터 `isEnd` 가 참인 첫 줄까지의 범위(1-based, 양끝 포함). */
@@ -127,11 +127,38 @@ interface ScanException {
   why: string
 }
 
+/** 주석·빈 줄만 걷어낸 코드가 정본과 동일해야 껍데기 예외를 유지한다. */
+function isThinShell(lines: readonly string[], name: string) {
+  // JavaScript 의 줄 끝은 LF 만이 아니다(CR·U+2028·U+2029). 그 뒤의 실행문이 앞 줄 주석에 숨지 않게
+  // 줄 끝 문자 전부로 다시 나눈 뒤 판정한다.
+  const physical = lines.flatMap((line) => line.split(/\r\n|[\n\r\u{2028}\u{2029}]/u))
+  const code = physical.flatMap((line) => {
+    const trimmed = line.trim()
+    return trimmed.length === 0 || trimmed.startsWith('//') ? [] : trimmed
+  })
+  // summary 는 동기 호출만 있고, 나머지는 실행기 선언과 오류 처리를 함께 둔다.
+  const expected = [
+    ...(name === 'summary' ? [] : ['#!/usr/bin/env node']),
+    `import { main } from './${name}.ts'`,
+    ...(name === 'summary'
+      ? ['main()']
+      : [
+          'try {',
+          '  await main()',
+          '} catch (error) {',
+          '  console.error(error instanceof Error ? error.message : String(error))',
+          '  process.exit(1)',
+          '}',
+        ]),
+  ].map((line) => line.trim())
+  return code.length === expected.length && code.every((line, index) => line === expected[index])
+}
+
 const shellExceptions: ScanException[] = SHELL_NAMES.map((name) => ({
   covers: (hit) => hit.line === 0,
   id: `M-shell-${name}`,
   // 껍데기가 여전히 `.ts` 진입점의 main 을 부르는 얇은 파일이다.
-  liveness: (lines) => lines.some((line) => line.includes(`from './${name}.ts'`)),
+  liveness: (lines) => isThinShell(lines, name),
   path: shellPath(name),
   why: '부모 저장소 개발 서버가 이 경로를 자식 프로세스로 띄우므로 파일 이름 자체가 계약이다.',
 }))
@@ -276,7 +303,7 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
   it('LX0: 범위가 실제 파일을 담고, 범위 밖 경로는 담지 않는다', () => {
     const scan = scanLegacyExtension(REPO_ROOT)
 
-    // 하한은 리터럴이다(실측 230 파일). 범위를 유도값으로 적으면 범위가 비어도 함께 0 이 된다.
+    // 하한은 리터럴이다(실측 231 파일). 범위를 유도값으로 적으면 범위가 비어도 함께 0 이 된다.
     expect(scan.scope.length).toBeGreaterThanOrEqual(200)
     expect(scan.scannedLines).toBeGreaterThan(10_000)
     for (const known of [
@@ -311,7 +338,6 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
 
 describe('옛 확장자 가드 — 예외 밖 0건 (LX1)', () => {
   it('LX1: 등록된 예외 밖에 옛 확장자 참조가 0건이다', () => {
-    // 지금은 red 다 — 주석·제목·픽스처 이름의 옛 파일 이름이 수백 줄 남아 있다.
     const scan = scanLegacyExtension(REPO_ROOT)
     expect(scan.hits.length).toBeGreaterThan(0)
 
@@ -371,6 +397,35 @@ describe('옛 확장자 가드 — 예외 양방향 (LX2·LX3·LX4)', () => {
       'probe-unused',
       'probe-groundless',
     ])
+  })
+
+  it('LX3: 껍데기가 정본 밖의 코드를 가지면 예외가 죽는다', () => {
+    const entry = shellExceptions.find((candidate) => candidate.id === 'M-shell-summary')
+    if (entry === undefined) throw new Error('summary 껍데기 예외가 없다')
+    const hit = { line: 0, path: entry.path, text: entry.path }
+    const deadFor = (lines: readonly string[]) =>
+      deadExceptions([hit], [{ ...entry, liveness: () => entry.liveness(lines) }])
+    const clean = ["import { main } from './summary.ts'", 'main()']
+    expect(deadFor(clean)).toEqual([])
+
+    for (const lines of [
+      [...clean, "import './other.ts'"],
+      [...clean, "require('./other.ts')"],
+      [...clean, "void import('./other.ts')"],
+      ["import { main } from './feeds.ts'", 'main()'],
+      ["import main from './summary.ts'", 'main()'],
+      ["import { main, extra } from './summary.ts'", 'main()'],
+      // 내장 모듈 이름은 조각으로 잇는다. scripts 소스에 그 지정자가 나오면 deadValues MD3 가 잡는다.
+      [...clean, `process.getBuiltinModule('${['node', 'crypto'].join(':')}')`],
+      [...clean, "console.log('추가 코드')"],
+      // 주석 뒤 LF 가 아닌 줄 끝 문자로 이어 붙인 실행문도 코드로 본다.
+      ...['\r', '\u{2028}', '\u{2029}'].map((terminator) => [
+        ...clean,
+        `// 안내${terminator}console.log('숨긴 코드')`,
+      ]),
+    ]) {
+      expect(deadFor(lines), lines.join('\n')).toEqual([entry.id])
+    }
   })
 
   it('LX4: 모든 예외 경로가 추적 목록에 실재하는 정확 경로이고 사유·liveness 를 갖는다', () => {

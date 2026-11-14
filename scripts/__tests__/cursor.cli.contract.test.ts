@@ -443,9 +443,9 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   })
 
   it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다 (flip)', () => {
-    // ★ §4.5-⑤ 인계: `scripts/__tests__/cli.contract.test.ts:330`·`scripts/__tests__/build.artifactPaths.test.ts:166` 이 이 문자열을
-    //   **정확 pin** 한다. 이 케이스가 green 이 되는 순간 그 둘이 red 가 되며 그것은 **의도된 부수
-    //   효과**다(C4 가 함께 flip 한다). 회귀로 읽지 마라.
+    // `scripts/__tests__/cli.contract.test.ts` 의 T3 와
+    //   `scripts/__tests__/build.artifactPaths.test.ts` 의 PL12 가 전체 문자열을 고정한다.
+    //   여기서는 `--count` 를 싣는 성질을 검사한다.
     const manifest: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
     assertObjectRecord(manifest)
     const scripts = manifest.scripts

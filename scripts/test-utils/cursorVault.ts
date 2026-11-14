@@ -1,8 +1,10 @@
 // 커서 페이징 공용 프리미티브. **`expect` 금지**.
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — "6건이어야 한다"·"중복이 0이어야 한다"·"exit 2 여야
-//   한다" 는 전부 스펙 본문(`scripts/__tests__/feeds.cursorPaging.test.ts` WA·JS·QX · `scripts/__tests__/cursor.cli.contract.test.ts`
-//   CR·CQ)이 **리터럴로** 단언한다. 여기서 판정하면 그 리터럴이 헬퍼로 숨어 독립적인 검증이 무너진다.
+//   한다" 는 스펙 본문이 **리터럴로** 단언한다:
+//   `scripts/__tests__/feeds.cursorPaging.test.ts` WA·JS·QX ·
+//   `scripts/__tests__/cursor.cli.contract.test.ts` CR·CQ.
+//   여기서 판정하면 그 리터럴이 헬퍼로 숨어 독립적인 검증이 무너진다.
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // ★ 왜 CLI(프로세스층)를 구동하는가 — `feeds()` **모듈 API** 가 아니라:
