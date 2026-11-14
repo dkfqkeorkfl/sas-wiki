@@ -97,7 +97,7 @@ function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
 
 describe('CI의 prod 산출물 세트 저장 계약', () => {
   it('검사·빌드·세트 확인 성공 뒤에 정확한 두 파일을 한 artifact에 저장한다', () => {
-    const build = workflow.indexOf('- run: pnpm run build')
+    const build = workflow.indexOf('- name: Build\n        run: pnpm run build')
     const verify = workflow.indexOf('- name: Verify prod artifact pair')
     const store = workflow.indexOf('- name: Store prod artifact pair')
     expect(build).toBeGreaterThan(0)

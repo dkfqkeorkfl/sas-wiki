@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from 'node:crypto'
 import {
   linkSync,
   lstatSync,
@@ -18,6 +17,8 @@ import { isGitFailure } from './git.ts'
 import type { RunGitText } from './git.ts'
 import type { SpawnSyncReturns } from 'node:child_process'
 
+const lockCounter = { value: 0 }
+
 /** WSL 9p 마운트는 파일 I/O 가 느려 임시 사본에서 검사한다. */
 export function isSlowMount(
   dir: string,
@@ -31,18 +32,48 @@ export function isSlowMount(
 }
 
 export function sandboxPath(prefix: string, repo: string, tmpRoot: string): string {
-  const hash = createHash('sha256').update(repo).digest('hex').slice(0, 12)
-  return path.join(tmpRoot, `${prefix}-${hash}`)
+  // /a-b 와 /a/b 는 같은 슬러그가 된다. 같은 사용자의 로컬 도구에서 드문 충돌은 구분하지 않는다.
+  const slug = path
+    .resolve(repo)
+    .replaceAll(/[^0-9A-Za-z]+/gu, '-')
+    .replaceAll(/^-|-$/gu, '')
+  return path.join(tmpRoot, `${prefix}-${slug || 'root'}`)
 }
 
 /** 원본의 Git 지정을 자식에게 넘기지 않으며 호출자의 환경 자체는 바꾸지 않는다. */
 export function sandboxEnv(runGit: RunGitText, source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const localNames = new Set(runGit(['rev-parse', '--local-env-vars']).split(/\s+/u))
-  return Object.fromEntries(Object.entries(source).filter(([name]) => !localNames.has(name)))
+  return {
+    ...Object.fromEntries(Object.entries(source).filter(([name]) => !localNames.has(name))),
+    // node_modules 는 원본 링크라 사본의 의존성 검사는 의미가 없고 설치가 원본 의존성을 지울 수 있다.
+    // pnpm 11 은 pnpm_config_ 접두만 읽으므로 npm_config_ 대신 이 이름을 쓴다.
+    pnpm_config_verify_deps_before_run: 'false',
+  }
+}
+
+/** 로컬 clone·fetch 의 소유자 검사는 원본의 Git 디렉터리 경로도 확인한다. */
+export function safeDirectoryArgs(repo: string, runGit: RunGitText): string[] {
+  const fallback = path.join(repo, '.git')
+  const repository = ['-c', `safe.directory=${repo}`]
+  let gitDirectory: string
+  try {
+    gitDirectory =
+      runGit([
+        ...repository,
+        '-c',
+        `safe.directory=${fallback}`,
+        'rev-parse',
+        '--absolute-git-dir',
+      ]).trim() || fallback
+  } catch {
+    gitDirectory = fallback
+  }
+  return [...repository, '-c', `safe.directory=${gitDirectory}`]
 }
 
 function uniqueLockPath(lock: string): string {
-  return `${lock}.${String(process.pid)}.${randomUUID()}`
+  lockCounter.value += 1
+  return `${lock}.${String(process.pid)}.${String(Date.now())}.${String(lockCounter.value)}`
 }
 
 function publishLock(lock: string): boolean {

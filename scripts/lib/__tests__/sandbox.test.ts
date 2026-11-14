@@ -6,11 +6,16 @@
 //   isSlowMount(dir, statfs?) — `dir` 의 파일시스템 종류가 Linux V9FS_MAGIC(0x01021997, WSL 9p 로
 //     연결된 Windows 드라이브)이면 true. 판단이 안 되면(경로 없음 등 statfs 오류) 던지지 않고 false.
 //     statfs 는 시험용 주입점이고 기본은 `fs.statfsSync` 다.
-//   sandboxPath(prefix, repo, tmpRoot) — `<tmpRoot>/<prefix>-<repo 문자열의 sha256 16진수 앞 12자>`.
-//     같은 저장소는 같은 위치를 재사용한다. push 검사와 test 실행은 접두어로 위치를 나눈다.
+//   sandboxPath(prefix, repo, tmpRoot) — `<tmpRoot>/<prefix>-<repo 절대 경로 슬러그>`. 슬러그는 영숫자가
+//     아닌 연속을 `-` 하나로 바꾸고 앞뒤 `-` 를 뗀 것이며, 비면 `root` 다(scripts 는 해시 내장 모듈을
+//     열지 않는다는 기존 가드를 따른다). 같은 저장소는 같은 위치를 재사용한다. push 검사와 test 실행은
+//     접두어로 위치를 나눈다.
 //   linkNodeModules(repo, dir) — `<dir>/node_modules` 를 `<repo>/node_modules` 를 가리키는 심볼릭 링크로
 //     맞춘다. 없거나 다른 곳을 가리키거나 링크가 아니면 바꾸고, 이미 맞으면 그대로 둔다.
-//   sandboxEnv(runGit, env) — `git rev-parse --local-env-vars` 가 알려 준 저장소 지정 변수를 뺀 새 환경.
+//   sandboxEnv(runGit, env) — `git rev-parse --local-env-vars` 가 알려 준 저장소 지정 변수를 빼고 pnpm 의
+//     실행 전 의존성 검사(`pnpm_config_verify_deps_before_run`)를 끈 새 환경. 입력은 바꾸지 않는다.
+//   safeDirectoryArgs(repo, runGit) — 원본 경로와 그 git 디렉터리(`rev-parse --absolute-git-dir`, 실패·빈
+//     값이면 `<repo>/.git`)를 safe.directory 로 넘기는 `-c` 인자.
 //   commandStatus(command, result, log) — 정상 종료 코드는 그대로, 실행 실패·신호·코드 없음은 1 과 이유.
 //   lockSandbox(dir) — pid 한 줄을 담은 파일 `<dir>.lock` 을 배타적으로 게시해 잠그고 해제 함수를 돌려준다.
 //     살아 있는 pid(신호 권한 없음 포함)면 "다른 실행" 오류, 죽은 pid 면 회수해 자기 pid 로 잡는다. 내용이
@@ -33,13 +38,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { cleanup } from '#scripts/test-utils/tmpGitVault'
+import { cleanup, git, initVault } from '#scripts/test-utils/tmpGitVault'
 
 import {
   commandStatus,
   isSlowMount,
   linkNodeModules,
   lockSandbox,
+  safeDirectoryArgs,
   sandboxEnv,
   sandboxPath,
 } from '../sandbox.ts'
@@ -95,19 +101,29 @@ describe('isSlowMount — 느린 마운트 판정', () => {
 })
 
 describe('sandboxPath — 임시 위치 이름', () => {
-  it('<tmpRoot>/<prefix>-<저장소 경로 sha256 앞 12자> 다', () => {
-    // printf '/workspace' | sha256sum → c52ddf65534b…
+  it('<tmpRoot>/<prefix>-<저장소 절대 경로 슬러그> 다', () => {
     expect(sandboxPath('sas-wiki-push', '/workspace', '/sandbox-root')).toBe(
-      '/sandbox-root/sas-wiki-push-c52ddf65534b',
+      '/sandbox-root/sas-wiki-push-workspace',
     )
     expect(sandboxPath('sas-wiki-test', '/workspace', '/sandbox-root')).toBe(
-      '/sandbox-root/sas-wiki-test-c52ddf65534b',
+      '/sandbox-root/sas-wiki-test-workspace',
     )
   })
 
-  it('같은 저장소는 같은 위치, 다른 저장소는 다른 위치다', () => {
+  it.each([
+    ['구분자는 하나의 - 로', '/repo/one', '/t/p-repo-one'],
+    ['영숫자가 아닌 연속은 - 하나로', '/home/me/My Project (2)/위키', '/t/p-home-me-My-Project-2'],
+    ['앞뒤의 - 는 떼고', '/srv/repo.git/', '/t/p-srv-repo-git'],
+    ['루트처럼 빈 슬러그는 root 로', '/', '/t/p-root'],
+  ])('슬러그는 %s 만든다', (_label, repo, expected) => {
+    expect(sandboxPath('p', repo, '/t')).toBe(expected)
+  })
+
+  it('같은 저장소는 같은 위치, 흔한 다른 저장소는 다른 위치다', () => {
     expect(sandboxPath('p', '/repo/one', '/t')).toBe(sandboxPath('p', '/repo/one', '/t'))
+    expect(sandboxPath('p', '/repo/one/', '/t')).toBe(sandboxPath('p', '/repo/one', '/t'))
     expect(sandboxPath('p', '/repo/one', '/t')).not.toBe(sandboxPath('p', '/repo/two', '/t'))
+    expect(sandboxPath('p', '/workspace', '/t')).not.toBe(sandboxPath('p', '/home/me/wiki', '/t'))
   })
 })
 
@@ -203,8 +219,83 @@ describe('sandboxEnv — 원본 저장소 지정 변수 제거', () => {
     }, source)
 
     expect(asked).toEqual([['rev-parse', '--local-env-vars']])
-    expect(result).toEqual({ GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin' })
+    expect(result).toEqual({
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      PATH: '/usr/bin',
+      pnpm_config_verify_deps_before_run: 'false',
+    })
     expect(source.GIT_DIR).toBe('/repo/.git')
+    expect(source).not.toHaveProperty('pnpm_config_verify_deps_before_run')
+  })
+
+  it('pnpm 의 실행 전 의존성 검사(자동 설치)는 입력에 켜져 있어도 끈다', () => {
+    // 사본의 node_modules 는 원본 링크라, 사본에서 설치가 돌면 원본 의존성을 바꿀 수 있다.
+    const source = { PATH: '/usr/bin', pnpm_config_verify_deps_before_run: 'true' }
+
+    const result = sandboxEnv(() => 'GIT_DIR\n', source)
+
+    expect(result).toEqual({ PATH: '/usr/bin', pnpm_config_verify_deps_before_run: 'false' })
+    expect(source.pnpm_config_verify_deps_before_run).toBe('true')
+  })
+})
+
+describe('safeDirectoryArgs — 원본 clone·fetch 의 소유자 검사 허용', () => {
+  it('원본 경로와 git 이 알려 준 git 디렉터리를 모두 safe.directory 로 넘긴다', () => {
+    const asked: (readonly string[])[] = []
+
+    const result = safeDirectoryArgs('/srv/repo', (args) => {
+      asked.push(args)
+      return '/srv/worktrees/main.git\n'
+    })
+
+    expect(result).toEqual([
+      '-c',
+      'safe.directory=/srv/repo',
+      '-c',
+      'safe.directory=/srv/worktrees/main.git',
+    ])
+    // git 디렉터리를 묻는 호출 자체도 소유자 검사를 통과하도록 두 후보를 허용한다.
+    expect(asked).toEqual([
+      [
+        '-c',
+        'safe.directory=/srv/repo',
+        '-c',
+        'safe.directory=/srv/repo/.git',
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
+    ])
+  })
+
+  it.each([
+    ['빈 값을 돌려주면', () => '  \n'],
+    [
+      '실패하면',
+      () => {
+        throw new Error('fatal: detected dubious ownership')
+      },
+    ],
+  ])('git 디렉터리 조회가 %s <repo>/.git 을 쓴다', (_label, runGit) => {
+    expect(safeDirectoryArgs('/srv/repo', runGit)).toEqual([
+      '-c',
+      'safe.directory=/srv/repo',
+      '-c',
+      'safe.directory=/srv/repo/.git',
+    ])
+  })
+
+  it('실제 저장소에서는 그 저장소의 .git 절대 경로를 쓴다', () => {
+    const repo = initVault()
+    try {
+      expect(safeDirectoryArgs(repo, (args) => git(repo, args))).toEqual([
+        '-c',
+        `safe.directory=${repo}`,
+        '-c',
+        `safe.directory=${path.join(repo, '.git')}`,
+      ])
+    } finally {
+      cleanup(repo)
+    }
   })
 })
 

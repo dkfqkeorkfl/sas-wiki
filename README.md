@@ -865,7 +865,7 @@ pnpm format            # prettier --write .
 pnpm format:check
 ```
 
-`pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<해시>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 해시는 원본 저장소 절대 경로의 SHA-256 앞 12자다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
+`pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<슬러그>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 슬러그는 원본 저장소 절대 경로에서 영문자·숫자 이외의 연속 문자를 `-` 하나로 바꾸고 앞뒤 `-`를 뺀 값이다. 빈 값이면 `root`를 쓴다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
 
 잠금은 래퍼 PID 만 본다. 래퍼만 강제 종료(SIGKILL 등)되면 자식(vitest·훅)이 살아 있어도 다음 실행이 잠금을 회수할 수 있으므로, 그때는 자식이 끝났는지 확인한 뒤 다시 실행한다. Ctrl-C 는 터미널이 전경 프로세스 그룹 전체에 SIGINT 를 보내므로 자식도 함께 신호를 받는다.
 
@@ -911,7 +911,9 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 **push 직전 훅** — `pnpm run typecheck` → `pnpm run lint` → `pnpm run format:check` → `pnpm run test` 순으로 검사한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
 
-저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 파일 I/O 가 느려 테스트가 시간 초과로 실패할 수 있다. 이때 `scripts/prePushSandbox.ts` 가 push 대상 커밋을 Linux 임시 클론에 받아 같은 게이트를 실행한다. 원본 작업 트리의 미커밋 변경은 검사하지 않는다. 서브모듈(`sas-devc` 등)은 커밋의 gitlink 만 받고 작업 트리는 채우지 않는다. 클론은 `os.tmpdir()` 아래 `sas-wiki-push-<해시>` 에 둔다. 해시는 원본 저장소 절대 경로의 SHA-256 앞 12자다. 처음은 전체 이력을 받아 오래 걸리고, 다음부터는 같은 클론에 바뀐 커밋만 받는다. `node_modules` 는 원본을 가리키는 링크로 공유한다.
+저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 파일 I/O 가 느려 테스트가 시간 초과로 실패할 수 있다. 이때 `scripts/prePushSandbox.ts` 가 push 대상 커밋을 Linux 임시 클론에 받아 같은 게이트를 실행한다. 원본 작업 트리의 미커밋 변경은 검사하지 않는다. 서브모듈(`sas-devc` 등)은 커밋의 gitlink 만 받고 작업 트리는 채우지 않는다. 클론은 `os.tmpdir()` 아래 `sas-wiki-push-<슬러그>` 에 둔다. 슬러그는 개발 중 테스트 사본과 같은 경로 변환 규칙을 쓴다. 처음은 전체 이력을 받아 오래 걸리고, 다음부터는 같은 클론에 바뀐 커밋만 받는다. `node_modules` 는 원본을 가리키는 링크로 공유한다.
+
+검사 커밋의 락파일이 원본의 설치 상태와 달라도 원본 의존성으로 검사한다. 사본에서는 링크된 원본 의존성을 보호하려고 pnpm 의 자동 설치를 막는다.
 
 v9fs 가 아니거나 마운트 종류를 판단하지 못하면 원본 작업 트리의 현재 파일과 Git 이력을 검사한다. 검사 중에는 커밋·파일을 바꾸지 않는다.
 

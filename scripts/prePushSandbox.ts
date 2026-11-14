@@ -11,6 +11,7 @@ import {
   isSlowMount,
   linkNodeModules,
   lockSandbox,
+  safeDirectoryArgs,
   sandboxEnv,
   sandboxPath,
 } from './lib/sandbox.ts'
@@ -71,7 +72,7 @@ export function main({
     try {
       report(`임시 클론 ${dir}`)
       const sourceGit = makeGitRunner(repo, { env })
-      const safeDirectory = ['-c', `safe.directory=${repo}`]
+      const safeDirectory = safeDirectoryArgs(repo, sourceGit)
       const copyEnv = sandboxEnv((args) => sourceGit([...safeDirectory, ...args]), env)
       if (!existsSync(dir)) {
         makeGitRunner(repo, { env: copyEnv })([

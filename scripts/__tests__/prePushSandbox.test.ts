@@ -8,7 +8,7 @@
 //   · 표준 입력은 git 이 pre-push 에 넘기는 `<local ref> <local sha> <remote ref> <remote sha>` 줄들이다.
 //     삭제 push(local sha 가 0 40자)는 검사할 커밋이 없으므로 빼고, 같은 커밋은 한 번만 검사한다.
 //     검사할 커밋이 없으면 클론 없이 0 으로 끝나고, 줄 형식이 틀리면 클론 없이 실패로 끝난다.
-//   · 클론 위치는 `<tmpRoot>/sas-wiki-push-<원본 절대 경로의 sha256 앞 12자>` 다. 같은 원본은 같은
+//   · 클론 위치는 `<tmpRoot>/sas-wiki-push-<원본 절대 경로 슬러그>` 다. 같은 원본은 같은
 //     클론을 재사용해 처음 한 번만 클론 비용을 낸다.
 //   · 클론 작업 트리는 push 대상 커밋 그대로다. 원본의 미커밋 변경과 클론에 남은 지난 잔여물은
 //     섞이지 않는다. `node_modules` 는 원본의 것을 가리키는 심볼릭 링크다.
@@ -77,17 +77,15 @@ describe('parsePushRefs — pre-push 표준 입력', () => {
 })
 
 describe('sandboxDir — 클론 위치', () => {
-  it('<tmpRoot>/sas-wiki-push-<원본 절대 경로 sha256 앞 12자> 다', () => {
-    // printf '/workspace' | sha256sum → c52ddf65534b…
-    expect(sandboxDir('/workspace', '/sandbox-root')).toBe(
-      '/sandbox-root/sas-wiki-push-c52ddf65534b',
-    )
+  it('<tmpRoot>/sas-wiki-push-<원본 절대 경로 슬러그> 다', () => {
+    expect(sandboxDir('/workspace', '/sandbox-root')).toBe('/sandbox-root/sas-wiki-push-workspace')
+    expect(sandboxDir('/', '/sandbox-root')).toBe('/sandbox-root/sas-wiki-push-root')
   })
 
   it('같은 원본은 같은 위치, 다른 원본은 다른 위치다', () => {
     expect(sandboxDir('/repo/one', '/t')).toBe(sandboxDir('/repo/one', '/t'))
     expect(sandboxDir('/repo/one', '/t')).not.toBe(sandboxDir('/repo/two', '/t'))
-    expect(sandboxDir('/repo/one', '/t')).toMatch(/^\/t\/sas-wiki-push-[0-9a-f]{12}$/u)
+    expect(sandboxDir('/repo/one', '/t')).toBe('/t/sas-wiki-push-repo-one')
   })
 })
 
