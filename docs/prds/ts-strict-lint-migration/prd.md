@@ -164,14 +164,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                              | Status      | Parallel | Depends | PRP Plan                                               |
-| --- | -------------- | ------------------------------------------------------------------------ | ----------- | -------- | ------- | ------------------------------------------------------ |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete    | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete    | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete    | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
-| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | in-progress | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
-| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | pending     | -        | 3, 4    | -                                                      |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending     | -        | 5       | -                                                      |
+| #   | Phase          | Description                                                              | Status   | Parallel | Depends | PRP Plan                                               |
+| --- | -------------- | ------------------------------------------------------------------------ | -------- | -------- | ------- | ------------------------------------------------------ |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
+| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | complete | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
+| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | pending  | -        | 3, 4    | -                                                      |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | pending  | -        | 5       | -                                                      |
 
 ### Phase Details
 
@@ -203,6 +203,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 - **Phase 3에서 넘어온 것**: 시작 위반은 unicorn 3,114건, vitest 126건, 코어 12건이다. 린트 방침은 정본 우선이다. ESLint 코어와 typescript-eslint를 켜고 겹치는 보조 규칙을 끄되, 이름만 같고 정본 범위가 약하면 보조를 켠다. typescript-eslint만 strict이고 나머지는 `recommended`에서 불필요한 것을 끈다. sas-devc `eslint.config.mjs`와 `src/harness/rule-decisions.json`(49항목), `docs/lint/plan.md`를 참조한다. sas-devc에는 있고 이 저장소에 없는 플러그인(sonarjs, regexp, n, promise, `eslint-config-prettier`)을 판단하고, 이 저장소만 켠 `stylisticTypeChecked`(sas-devc는 `strictTypeChecked`만)의 유지 여부를 정한다. 감사 Low 2건: `documentInvariants.grandfathering`의 전환 검증 정리, `parseVault.generatedAt`의 인자 개수 검사를 `no-restricted-syntax`로 이관. 타입 경계로 더한 방어 분기 중 실제로 닿는 자리의 테스트를 보강한다(`ignore.ts`의 `isIgnoreEntries` 등).
 - **범위 변경(2026-11-13, 사용자 결정)**: sas-devc 공용 하네스는 상류 개선 중이라 다음 PRD 에서 도입한다. 옮긴 것은 공용 ESLint 조각(이름·경로·주석·Vitest·저장소 열거·억제), 저장소 검사 9종과 `harness/enforce/` 집행 테스트, R11 원장, 이름 규칙 자동 검사, sas-devc 이슈 등록이다. 이 phase 는 정본·보조 린트 위반 정리, 판정 일지, 별칭 치환, Vitest 수명 주기 정리, 주석 재작성(일부)까지 한다. 승인 파일과 `package.json` 별칭은 남겨 다음 PRD 가 쓴다.
 - **Success signal**: 타입 인식·비타입 린트 0, 판정 일지 검사 통과, tsc 0, 테스트 전량 통과, 산출물 동일.
+- **Result**(complete, 2026-11-14): 커밋 `c943648` 뒤 21개. 린트 위반 3,258건 → 0건(타입 인식·비타입 모두), 판정 일지 81항목 검사 통과, tsc 0, 테스트 scripts 1,336건(107파일)·harness 285건(36파일) 통과, coverage 91.1/85.55/95.86/92.07(하한 86/76/92/89, 네 수치 모두 상승), 산출물 4종 동일. 플러그인 sonarjs·regexp·eslint-config-prettier·TypeScript resolver 를 더했다. 제품 함수 10개 인지 복잡도 정리, test-utils 사본 4개 통합, 먼 import 166건 별칭 치환, Vitest 자동 복원, 주석·제목 재작성 107개 파일, 방어 분기 테스트 21건. full 감사 지적 5건(Medium 1, Low 4)을 고쳤다. 공용 하네스와 R11·knip·jscpd·시크릿 검사는 다음 PRD 몫이고, 공용 주석 규칙에 걸리는 남은 주석 235건·제목 36건도 그때 고친다.
 
 **Phase 5: gates**
 
@@ -210,6 +211,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 - **Scope**: pre-commit(lint-staged: Prettier, 비타입 ESLint, secretlint; 이어서 `check-doc-ids`, 원장 검사는 glob과 무관하게 항상), pre-push(`pnpm run test`, `tsc --noEmit`, 타입 인식 ESLint, knip, jscpd), CI(pre-push 전부 + 원장 항목 존재·근거 일치 검사(시간 검사 없음) + coverage + build + prod 산출물 쌍 검증 + 전체 이력 gitleaks, 인라인 검증 스크립트는 `scripts/` 파일로 이동 권장). knip은 `rules`를 warn으로 시작해 위반 수를 측정한 뒤 `files`·`dependencies`·`unlisted`부터 error로 승격, jscpd는 baseline 방식(`--fail-on-new-clones`)으로 시작하며 baseline 파일과 전체 이력 시크릿 스캔(오탐·시간)은 이 phase에서 처음 만든다. knip 설정은 범위 밖 폴더(`.claude`·`.devcontainer`·`sas-devc`)를 빼고 `eslint.untyped.config.ts`를 진입점으로 등록한다(Phase 1 측정에서 미사용 파일로 잡힘). 측정 결과 커밋이 느리면 해당 규칙을 푸시로 이동한다(Phase 1: 비타입 린트는 3파일까지 3초 이하, 10파일 5.4초). 훅은 로컬 바이너리를 직접 호출한다.
 - **Phase 3에서 넘어온 것**: knip, jscpd, 시크릿 검사, 훅은 sas-devc를 참조하되 이 저장소의 특징을 반영한다. 참조할 차이: pre-push의 git 환경변수 정리, `format:check`, 하네스 문서 린트, secretlint와 gitleaks의 분담, knip hints를 오류로 다루는 방식. pnpm·Node 버전은 sas-devc와 통일할 예정이다(2026-11-06 기준 pnpm 11.2.2 대 12.16.1, `engines.node`는 둘 다 `>=24.15.0`). 시점은 사용자와 정한다. 타입 인식 전체 린트가 30~34초로 측정됐으니 푸시 게이트 시간 판단에 쓴다.
 - **범위 변경(2026-11-13, 사용자 결정)**: 이 phase 는 Prettier, ESLint(정본·보조, 커밋은 비타입·푸시와 CI 는 타입 인식), tsc, 테스트만 훅·CI 에 연결한다. knip, jscpd, 시크릿 검사(secretlint·gitleaks), R11 원장 검사, 공용 저장소 검사는 다음 PRD 로 넘긴다. 위 Scope 의 해당 항목도 다음 PRD 몫이다.
+- **Phase 4에서 넘어온 것**: `/workspace` 는 Windows 마운트라 I/O 가 약 30배 느리다. 같은 전체 테스트가 `/workspace` 에서 약 6분에 타임아웃 6파일, Linux 복사본에서 약 35초다. 푸시 훅의 테스트 시간과 타임아웃을 이 실측으로 정한다. 커밋 단계 린트는 `eslint.untyped.config.ts` 다(타입 정보 없이 오탐인 규칙 5개를 끔). `eslint.config.ts` 는 전역 config-protection 훅 때문에 사용자가 적용한다.
 - **Success signal**: 훅과 CI가 문서화된 대로 동작하고, 고의 위반 사례(타입 오류, 이름 위반, 원장 없는 억제, 시크릿 패턴)가 해당 게이트에서 실패한다. 원장 검사기와 판정표 가드는 이 phase에서 배선하되, 보호 복구 뒤의 재확인은 Phase 6에서 한다. harness 보호 해제 필요.
 
 **Phase 6: cleanup**

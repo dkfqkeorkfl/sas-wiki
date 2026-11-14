@@ -641,3 +641,16 @@ N/A
 - 뮤테이션은 돌리지 않는다. 설정 변경 시 전체 실행 지침보다 사용자 지시가 우선한다.
 - 보호 목록은 PRD 기간 해제 상태라 `harness/enforce/`에 쓸 수 있다. `harness/common-hooks`·`harness/common-scripts`는 막혀 있다.
 - 범위 밖 사소한 결함의 기록 위치는 아직 미결이다(PRD Open Questions). 사본 4개는 이번에 합치므로 해당하지 않는다.
+
+### 구현 결과
+
+- 린트 위반 3,258건 → 0건(타입 인식·비타입), 판정 일지 81항목 검사 통과, tsc 0.
+- 테스트 scripts 1,336건(107파일)·harness 285건(36파일) 통과. 건수 변화: GF0·GF1·callableArity 계열 −11, 표 테스트 +7, 방어 분기 +21, 감사 지적 정리 −3.
+- coverage 91.1/85.55/95.86/92.07, 산출물 4종 동일.
+- 계획과 달라진 것: 공용 하네스 전체를 다음 PRD 로 넘겼다(범위 변경 절 참조). 제품 수정은 파일군별이 아니라 한 번에 검증해 커밋했다. 전체 검증은 Windows 마운트 지연 때문에 Linux 복사본에서 돌렸다.
+- full 감사: Medium 1(제품→test-utils 경계 누락), Low 4(feed 정규식 backtracking, 정규식 문자열 고정 테스트, GA1 중복, 옛 페이지 테스트). 모두 고쳤다.
+
+### 다음 phase로 넘기는 것
+
+- Phase 5: 게이트는 Prettier·ESLint·tsc·테스트만. 커밋 단계는 비타입 설정, 푸시·CI 는 타입 인식. `/workspace` 테스트 시간 실측을 반영한다.
+- 다음 PRD: 공용 하네스(커밋 `7857fd8` 설정, `harness/enforce/` 승인 파일, Task 11~19), R11 원장, knip·jscpd·시크릿 검사, 남은 주석 235·제목 36건, `.source-scan` 범위 결정, sas-devc 이슈 등록.
