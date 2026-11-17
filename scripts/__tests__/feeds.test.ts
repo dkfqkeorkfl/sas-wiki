@@ -21,7 +21,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { FeedsPayload } from '../lib/payloads.ts'
@@ -134,7 +134,10 @@ describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 · SSOT)
 
       // ★ 억제는 **명시 인자로만** 걸린다(암묵 `loadIgnoreFeeds` 없음 · IW6). 배선이
       //   호출부 책임이 되면서 이 arm 이 경로를 넘긴다 — 필터의 단일 구현(`scripts/lib/ignore.ts`)은 그대로다.
-      const page = await feeds(vault, 'dev', { count: 10, ignore: path.join(vault, 'ignore-feeds.json') }) // prettier-ignore
+      const page = await feeds(vault, 'dev', {
+        count: 10,
+        ignore: path.join(vault, 'ignore-feeds.json'),
+      })
 
       expect(titlesOf(page)).toEqual(['n3-남음', 'n1']) // 억제(n2) + git 워크 순서(최신 → 과거)
     } finally {

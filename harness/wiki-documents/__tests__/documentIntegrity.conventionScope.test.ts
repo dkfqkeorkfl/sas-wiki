@@ -84,7 +84,11 @@ describe('grandfathering — 이관 이전 커밋은 현행 계약의 심사 대
     try {
       writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot: 'vault/wiki' })
       commitAt(vault, 'chore: 삼성 생성', '2026-01-01T00:00:00Z')
-      writeDoc(vault, 'company/삼성', { body: '## 정의\n\n대개편 갱신.\n', id: ID_A, wikiRoot: 'vault/wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/삼성', {
+        body: '## 정의\n\n대개편 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'vault/wiki',
+      })
       commitAt(vault, '문서 대개편', '2026-01-02T00:00:00Z')
       git(vault, ['mv', 'vault/wiki', 'wiki'])
       commitAt(vault, 'chore: 문서 루트 이관', '2026-06-01T00:00:00Z')
@@ -224,7 +228,14 @@ describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', 
       // **위험 실재 앵커** — "throw 하지 않는다"는 부재 단언이라, 픽스처가 실제로 A+D 를
       //   만들지 못하면 조용히 공허해진다. git 수준에서 first-parent diff 가 A 와 D 를 **둘 다**
       //   내는지 먼저 확인한다. rename 이 둘을 합치면 여기서 시끄럽게 죽는다.
-      const mergeDiff = git(vault, ['show', '--find-renames', '--diff-merges=first-parent', '--name-status', '--format=', 'HEAD']) // prettier-ignore
+      const mergeDiff = git(vault, [
+        'show',
+        '--find-renames',
+        '--diff-merges=first-parent',
+        '--name-status',
+        '--format=',
+        'HEAD',
+      ])
       expect(mergeDiff).toMatch(/^A\s+wiki\/company\/b\.md$/mu)
       expect(mergeDiff).toMatch(/^D\s+wiki\/company\/c\.md$/mu)
 

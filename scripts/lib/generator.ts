@@ -162,7 +162,9 @@ export async function runFeedsGenerator({
     ignoreEntries:
       ignore === undefined ? [] : loadIgnoreFeedsAt(resolveIgnorePath(vaultDir, ignore)),
     resolveItems: (shas) =>
-      shas.map((sha) => byFeedId.get(sha.slice(0, CURSOR_LENGTH))).filter((item) => item !== undefined), // prettier-ignore
+      shas
+        .map((sha) => byFeedId.get(sha.slice(0, CURSOR_LENGTH)))
+        .filter((item) => item !== undefined),
     runGit: walkGit,
   })
   const payload = {

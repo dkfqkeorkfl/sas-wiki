@@ -333,7 +333,11 @@ describe('checkDocIds — 정상이면 건드리지 않는다', () => {
     try {
       writeDoc(vault, 'tech/HBM', { id: X, title: 'HBM' })
       writeDoc(vault, 'tech/따옴표', { id: Y, title: '따옴표' })
-      writeDoc(vault, 'tech/이동전', { body: '이동할 문서 본문 '.repeat(20), id: X.replace('a', 'c'), title: '이동' }) // prettier-ignore
+      writeDoc(vault, 'tech/이동전', {
+        body: '이동할 문서 본문 '.repeat(20),
+        id: X.replace('a', 'c'),
+        title: '이동',
+      })
       commit(vault, 'chore: 문서들')
       writeDoc(vault, 'tech/HBM', { body: '## 정의\n\n고친 본문.\n', id: X, title: 'HBM' })
       writeRaw(
@@ -409,7 +413,11 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
         worktree(vault, 'wiki/tech/바뀜후.md').replace(X, () => X.replace('a', 'd')),
         'wiki/tech/바뀜후.md',
       )
-      writeRaw(vault, worktree(vault, 'wiki/tech/지움후.md').replace(/^id: .*\n/mu, ''), 'wiki/tech/지움후.md') // prettier-ignore
+      writeRaw(
+        vault,
+        worktree(vault, 'wiki/tech/지움후.md').replace(/^id: .*\n/mu, ''),
+        'wiki/tech/지움후.md',
+      )
       git(vault, ['add', '-A'])
 
       const { blocked } = checkDocIds({ vault })
@@ -426,7 +434,10 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
   it('줄은 그대로인데 실제 id 가 바뀐 경우(같은 키가 두 줄일 때 이기던 줄을 지움)도 막는다', () => {
     const vault = initWithRoot()
     try {
-      writeRaw(vault, `---\nid: '${Y}'\nid: '${X}'\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n`) // prettier-ignore
+      writeRaw(
+        vault,
+        `---\nid: '${Y}'\nid: '${X}'\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n`,
+      )
       commit(vault, 'chore: id 줄이 둘인 문서') // 실제 id = X
       writeRaw(vault, `---\nid: '${Y}'\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n`)
       git(vault, ['add', '-A'])
@@ -501,7 +512,10 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
   it.each([
     ['frontmatter 가 없는 새 파일', '# 메모\n'],
     ['frontmatter 가 해석되지 않는 새 문서', '---\ntitle: HBM\n  broken-indent: 1\n---\n\n본문\n'],
-    ['id 줄 아래 들여쓴 블록이 있어 채우면 frontmatter 가 깨지는 새 문서', '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n'], // prettier-ignore
+    [
+      'id 줄 아래 들여쓴 블록이 있어 채우면 frontmatter 가 깨지는 새 문서',
+      '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n',
+    ],
   ])('%s', (_label, text) => {
     const vault = initVault()
     try {
@@ -705,7 +719,13 @@ describe('pre-commit 훅으로 실행 — 실제 커밋', () => {
       const first = spawnSync('git', commitArgs(hooks, ['-m', 'chore: HBM 생성', '--', 'HBM.md']), {
         cwd: subdir,
         encoding: 'utf8',
-        env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }, // prettier-ignore
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 't',
+          GIT_AUTHOR_EMAIL: 't@t',
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@t',
+        },
       })
       const advice = /(git add -- .+) 후 다시 커밋/u.exec(first.stderr)?.[1]
 

@@ -269,8 +269,11 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 DUPLICATE_PATH
     //   축에서 이미 요구한 "역순 불변" 을 이 축(무효 id 공유 + DUPLICATE_ID)에도 그대로 요구한다.
 
-    const forward = judge([doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))], ctx()) // prettier-ignore
-    const reversed = judge([doc('concept/짝B', fm(BAD_ID)), doc('concept/무효A', fm(BAD_ID))], ctx()) // prettier-ignore
+    const forward = judge([doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))], ctx())
+    const reversed = judge(
+      [doc('concept/짝B', fm(BAD_ID)), doc('concept/무효A', fm(BAD_ID))],
+      ctx(),
+    )
 
     expect(byPath(reversed)).toEqual(byPath(forward))
     expect(byPath(forward)).toEqual({

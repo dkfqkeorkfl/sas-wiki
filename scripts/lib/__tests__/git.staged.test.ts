@@ -333,14 +333,24 @@ describe('isTemporaryIndex — 커밋 뒤 저장소 인덱스로 남는 인덱�
   it.each<IndexCase>([
     ['GIT_INDEX_FILE 미설정(훅 밖 수동 실행)', undefined, false],
     ['상대 경로 .git/index (일반 커밋)', () => '.git/index', false],
-    ['절대 경로 <git-dir>/index.lock (commit -a · --include)', (gitDir) => path.join(gitDir, 'index.lock'), false], // prettier-ignore
-    ['<git-dir>/next-index-*.lock (경로 지정 커밋의 임시 인덱스)', (gitDir) => path.join(gitDir, 'next-index-4242.lock'), true], // prettier-ignore
+    [
+      '절대 경로 <git-dir>/index.lock (commit -a · --include)',
+      (gitDir) => path.join(gitDir, 'index.lock'),
+      false,
+    ],
+    [
+      '<git-dir>/next-index-*.lock (경로 지정 커밋의 임시 인덱스)',
+      (gitDir) => path.join(gitDir, 'next-index-4242.lock'),
+      true,
+    ],
   ])('%s → %s', (_label, indexFileOf, expected) => {
     const vault = initVault()
     try {
       const gitDir = path.join(vault, '.git')
 
-      expect(isTemporaryIndex(makeGitRunner(vault), { cwd: vault, indexFile: indexFileOf?.(gitDir) })).toBe(expected) // prettier-ignore
+      expect(
+        isTemporaryIndex(makeGitRunner(vault), { cwd: vault, indexFile: indexFileOf?.(gitDir) }),
+      ).toBe(expected)
     } finally {
       cleanup(vault)
     }

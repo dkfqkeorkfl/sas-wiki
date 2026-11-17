@@ -187,7 +187,9 @@ describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
     const dev = mustParse(polluted.vault, 'dev')
     const prod = mustParse(polluted.vault, 'prod')
 
-    expect(titlesOf(dev.wire.items).toSorted()).toEqual([CONTROL_FEED_TITLE, TWIN_FEED_TITLE].toSorted()) // prettier-ignore
+    expect(titlesOf(dev.wire.items).toSorted()).toEqual(
+      [CONTROL_FEED_TITLE, TWIN_FEED_TITLE].toSorted(),
+    )
     expect(titlesOf(prod.wire.items).toSorted()).toEqual(titlesOf(dev.wire.items).toSorted())
   })
 

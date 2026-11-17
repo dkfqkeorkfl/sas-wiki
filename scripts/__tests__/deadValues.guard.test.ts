@@ -291,7 +291,10 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     expect(onDisk.length).toBeGreaterThan(names.length)
     for (const name of names) expect(onDisk, name).toContain(name)
 
-    expect(onDisk, 'feeds-artifact.schema.json 이 아직 살아 있다 (OQ-P2-5 (a) 폐지 대상)').not.toContain('feeds-artifact.schema.json') // prettier-ignore
+    expect(
+      onDisk,
+      'feeds-artifact.schema.json 이 아직 살아 있다 (OQ-P2-5 (a) 폐지 대상)',
+    ).not.toContain('feeds-artifact.schema.json')
   })
 
   it('SC2: 발행자 표지를 되살린 summary 페이로드가 **"정의되지 않은 필드"** 로 거부된다', () => {
@@ -323,9 +326,43 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     const validator = expectValidatorSeam()
     const items: unknown[] = []
     const arms = [
-      { name: 'summary.schema.json', payload: { docs: [], env: 'dev', generatedAt: GENERATED_AT, schemaVersion: SCHEMA_VERSION, sourceCommit: SOURCE_COMMIT, tags: {}, tree: [] } }, // prettier-ignore
-      { name: 'feeds.schema.json', payload: { env: 'dev', generatedAt: GENERATED_AT, items, nextCursor: null, schemaVersion: SCHEMA_VERSION, sourceCommit: SOURCE_COMMIT } }, // prettier-ignore
-      { name: 'report.schema.json', payload: { env: 'dev', excluded: [], generatedAt: GENERATED_AT, invalidExcludedRefs: [], prunedFeeds: 0, schemaVersion: SCHEMA_VERSION, sourceCommit: SOURCE_COMMIT, summary: { excluded: 0, included: 0, total: 0 }, unresolvedPaths: [] } }, // prettier-ignore
+      {
+        name: 'summary.schema.json',
+        payload: {
+          docs: [],
+          env: 'dev',
+          generatedAt: GENERATED_AT,
+          schemaVersion: SCHEMA_VERSION,
+          sourceCommit: SOURCE_COMMIT,
+          tags: {},
+          tree: [],
+        },
+      },
+      {
+        name: 'feeds.schema.json',
+        payload: {
+          env: 'dev',
+          generatedAt: GENERATED_AT,
+          items,
+          nextCursor: null,
+          schemaVersion: SCHEMA_VERSION,
+          sourceCommit: SOURCE_COMMIT,
+        },
+      },
+      {
+        name: 'report.schema.json',
+        payload: {
+          env: 'dev',
+          excluded: [],
+          generatedAt: GENERATED_AT,
+          invalidExcludedRefs: [],
+          prunedFeeds: 0,
+          schemaVersion: SCHEMA_VERSION,
+          sourceCommit: SOURCE_COMMIT,
+          summary: { excluded: 0, included: 0, total: 0 },
+          unresolvedPaths: [],
+        },
+      },
     ]
 
     for (const arm of arms) {
@@ -463,10 +500,19 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
     expect(validator.validateItem(withCursor, schema, '$feeds')).toEqual([])
     expect(validator.validateItem(WIRE_ENVELOPE, schema, '$feeds')).toEqual([])
 
-    const legacy = { ...WIRE_ENVELOPE, nextCursor: { feedId: '65fc53636938', ts: '2026-05-01T00:00:00Z' } } // prettier-ignore
+    const legacy = {
+      ...WIRE_ENVELOPE,
+      nextCursor: { feedId: '65fc53636938', ts: '2026-05-01T00:00:00Z' },
+    }
     const notHex = { ...WIRE_ENVELOPE, nextCursor: 'main' }
-    expect(validator.validateItem(legacy, schema, '$feeds').length, '옛 객체 커서가 통과했다').toBeGreaterThan(0) // prettier-ignore
-    expect(validator.validateItem(notHex, schema, '$feeds').length, "'main' 이 통과했다").toBeGreaterThan(0) // prettier-ignore
+    expect(
+      validator.validateItem(legacy, schema, '$feeds').length,
+      '옛 객체 커서가 통과했다',
+    ).toBeGreaterThan(0)
+    expect(
+      validator.validateItem(notHex, schema, '$feeds').length,
+      "'main' 이 통과했다",
+    ).toBeGreaterThan(0)
   })
 })
 
@@ -560,7 +606,11 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
   it('DV2: 센티넬 토큰 히트가 1건 이상이다 (pair)', () => {
     // 읽기가 죽어 전부 빈 문자열인 상태를 배제한다 — 살아 있어야 하는 토큰으로 관측기를 증명한다.
     const { files } = listTracked(REPO_ROOT)
-    const scan = scanTracked({ files, pattern: new RegExp(SENTINEL_TOKEN, 'u'), repoRoot: REPO_ROOT }) // prettier-ignore
+    const scan = scanTracked({
+      files,
+      pattern: new RegExp(SENTINEL_TOKEN, 'u'),
+      repoRoot: REPO_ROOT,
+    })
 
     expect(scan.scannedFiles).toBeGreaterThan(0)
     expect(scan.scannedLines).toBeGreaterThan(0)
@@ -578,7 +628,9 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
     const { files } = listTracked(REPO_ROOT)
 
     const scan = scanTracked({ files, pattern: deadValuePattern(), repoRoot: REPO_ROOT })
-    const offenders = scan.hits.map((hit) => `${hit.path}:${String(hit.line)} [${tokensInLine(hit.text).join(',')}]`) // prettier-ignore
+    const offenders = scan.hits.map(
+      (hit) => `${hit.path}:${String(hit.line)} [${tokensInLine(hit.text).join(',')}]`,
+    )
 
     expect(offenders.slice(0, 40), `판정 토큰 잔재 ${String(offenders.length)}건`).toEqual([])
   })
@@ -598,7 +650,10 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
       GIT_COMMITTER_NAME: 'SAS Wiki Bot',
     }
     const run = (args: readonly string[]) =>
-      execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: { ...process.env, ...identity } }) // prettier-ignore
+      execFileSync('git', ['-C', repo, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, ...identity },
+      })
 
     run(['init', '-q', '-b', 'main'])
     writeFileSync(path.join(repo, 'tracked.txt'), 'tracked\n', 'utf8')

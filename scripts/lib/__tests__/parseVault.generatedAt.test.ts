@@ -33,7 +33,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { deriveGeneratedAt, parseVault } from '../parseVault.ts'
 import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 /** 문서 id · 경로 · 억제 파일명 · 억제 `when` — 전부 리터럴이다. */
 const ID_GAMMA = '0192f000-0000-7000-8000-0000000000f1'
@@ -69,7 +69,11 @@ function seedAsymmetricVault() {
   writeDoc(vault, REL_GAMMA, { body: '## 정의\n\n갱신 본문이다.\n', id: ID_GAMMA, title: '감마' })
   const feedSha = feedCommit(vault, { date: FEED_TS, subject: FEED_TITLE })
 
-  writeDoc(vault, REL_GAMMA, { body: '## 정의\n\n후속 갱신 본문이다.\n', id: ID_GAMMA, title: '감마' }) // prettier-ignore
+  writeDoc(vault, REL_GAMMA, {
+    body: '## 정의\n\n후속 갱신 본문이다.\n',
+    id: ID_GAMMA,
+    title: '감마',
+  })
   commit(vault, 'chore: 감마 후속 갱신')
 
   return { feedId: feedSha.slice(0, 12), vault }

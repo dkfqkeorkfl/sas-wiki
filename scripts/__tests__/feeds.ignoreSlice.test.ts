@@ -37,7 +37,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { assertFeedIdsPayload } from '../test-utils/payloadBuilders.ts'
 import type { Env } from '../lib/cliEnv.ts'
 import type { FeedItem, FeedsPayload } from '../lib/payloads.ts'

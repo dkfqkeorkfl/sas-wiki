@@ -163,11 +163,25 @@ const publishFeeds = (vault: string) =>
 function seedVault() {
   const vault = initVault()
   tmps.push(vault)
-  writeDoc(vault, REL_A, { body: '## 정의\n\n초판.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
-  writeDoc(vault, REL_B, { body: '## 정의\n\n온디바이스 초판.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n초판.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
+  writeDoc(vault, REL_B, {
+    body: '## 정의\n\n온디바이스 초판.\n',
+    id: ID_B,
+    title: '온디바이스 AI',
+  })
   commit(vault, 'chore: 문서 2건 생성')
 
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   const feedSha = feedCommit(vault, { date: FEED_TS, subject: FEED_TITLE })
   return { feedId: feedSha.slice(0, 12), vault }
 }
@@ -381,7 +395,6 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
     'IW1: `build-dev` 산출 파일에 억제 id 가 **없다** — `--ignore` 를 빼면 나타난다',
     { timeout: 900_000 },
     () => {
-      // prettier-ignore
       // ★★ 대조 arm 이 **새 앵커**다. 이것을 빼면 부재 단언이 영구 자동 참이 된다(CX10 이 메타로 증명한다).
       // ★ 체인을 재구현하지 않는다 — `runPackageScript` 가 `package.json` 문자열을 **읽어** vault 만
       //   tmp 로 재조준한다. 재구현하면 "우리가 만든 체인으로는 되더라" 가 되어 IW5 가 무의미해진다.
@@ -389,7 +402,11 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
       // ★ 억제되지 **않는** 피드를 하나 더 둔다. `seedVault()` 의 피드는 1건뿐이라 그것을 억제하면
       //   산출 파일이 통째로 비고, 그러면 아래 앵커(_"파일이 비어 있지 않다"_)가 성립할 수 없다 —
       //   빈 파일에서는 `not.toContain` 이 **영구 자동 참**이 되므로 그 앵커가 이 케이스의 계약이다.
-      writeDoc(vault, REL_B, { body: '## 정의\n\n생존 피드용 갱신.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+      writeDoc(vault, REL_B, {
+        body: '## 정의\n\n생존 피드용 갱신.\n',
+        id: ID_B,
+        title: '온디바이스 AI',
+      })
       const survivorId = feedCommit(vault, { date: FEED_TS, subject: '살아남는 소식' }).slice(0, 12)
       writeFileSync(
         path.join(vault, IGNORE_FILE),
@@ -405,7 +422,10 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
       assertObjectArray(controlPayload.items)
       const controlItems = controlPayload.items
       expect(controlItems.length, '대조 arm 파일이 비었다').toBeGreaterThan(0)
-      expect(controlItems.map((item) => item.id), '앵커: 억제 없이 빌드하면 그 id 가 있다').toContain(feedId) // prettier-ignore
+      expect(
+        controlItems.map((item) => item.id),
+        '앵커: 억제 없이 빌드하면 그 id 가 있다',
+      ).toContain(feedId)
 
       rmSync(feedsFile(vault, 'dev'), { force: true })
 
@@ -444,7 +464,7 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
       // 앵커: 같은 문자열이 `--count 200`·`--out` 을 **여전히** 담고 순서가 validate → summary → feeds 다.
       expect(scripts[name], `${name} 앵커: --count 200`).toContain('--count 200')
       expect(scripts[name], `${name} 앵커: --out`).toContain('--out')
-      const order = ['summary.ts', 'feeds.ts'].map((step) => script.indexOf(step)) // prettier-ignore
+      const order = ['summary.ts', 'feeds.ts'].map((step) => script.indexOf(step))
       if (order[1] === undefined) throw new Error('두 번째 체인 위치가 필요하다')
       expect(order[0], `${name} 순서`).toBeLessThan(order[1])
       expect(order[0], `${name} 존재`).toBeGreaterThanOrEqual(0)

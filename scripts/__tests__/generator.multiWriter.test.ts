@@ -80,10 +80,24 @@ afterAll(() => {
 function seedVault() {
   const vault = initVault()
   tmps.push(vault)
-  writeDoc(vault, REL_A, { body: '## 정의\n\n초판.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
-  writeDoc(vault, REL_B, { body: '## 정의\n\n온디바이스 초판.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n초판.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
+  writeDoc(vault, REL_B, {
+    body: '## 정의\n\n온디바이스 초판.\n',
+    id: ID_B,
+    title: '온디바이스 AI',
+  })
   commit(vault, 'chore: 문서 2건 생성')
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   feedCommit(vault, { date: FEED_TS, subject: '삼성 소식' })
   return vault
 }

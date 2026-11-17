@@ -180,7 +180,10 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     const { extractMarkerBlock } = markdownHelpers()
     const block = extractMarkerBlock(README, 'artifacts')
 
-    expect(block, 'README 에 `<!-- contract:artifacts -->` … `<!-- /contract:artifacts -->` 를 넣어라').not.toBeNull() // prettier-ignore
+    expect(
+      block,
+      'README 에 `<!-- contract:artifacts -->` … `<!-- /contract:artifacts -->` 를 넣어라',
+    ).not.toBeNull()
     if (block === null) throw new Error('산출물 구간이 없다')
     expect(documentedArtifactPaths({ lines: block })).toHaveLength(4)
   })
@@ -227,7 +230,9 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     expect(onDisk).toEqual(EXPECTED_SCHEMA_FILES)
     expect(onDisk).toContain('feeds.schema.json')
     expect(onDisk).toContain('report.schema.json')
-    expect(onDisk, 'feeds-artifact.schema.json 이 아직 살아 있다').not.toContain('feeds-artifact.schema.json') // prettier-ignore
+    expect(onDisk, 'feeds-artifact.schema.json 이 아직 살아 있다').not.toContain(
+      'feeds-artifact.schema.json',
+    )
 
     const scope = docScope('artifacts', ['.schema.json'])
     const documented = unique(
@@ -274,13 +279,17 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     //   계열 **2회**(:51·:153). 이것들은 env 로 구분되지 않은 **존재하지 않는 경로**다.
     // ★ 앵커가 먼저다: 새 형이 **실재해야** 한다 — 문서에서 경로 서술을 통째로 지워 통과하는 길을 막는다.
     const newForm = README.match(/cache\/summary\.(?:<env>|dev|prod)\.json/g) ?? []
-    expect(newForm.length, 'env 분리 이후 경로가 README 에 한 번도 안 나온다').toBeGreaterThanOrEqual(1) // prettier-ignore
+    expect(
+      newForm.length,
+      'env 분리 이후 경로가 README 에 한 번도 안 나온다',
+    ).toBeGreaterThanOrEqual(1)
 
     const stale: string[] = []
     for (const [index, line] of README_LINES.entries()) {
       if (line.includes('cache/summary.json'))
         stale.push(`README.md:${String(index + 1)} cache/summary.json`)
-      if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line)) stale.push(`README.md:${String(index + 1)} logs/summary.report.*`) // prettier-ignore
+      if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line))
+        stale.push(`README.md:${String(index + 1)} logs/summary.report.*`)
     }
     expect(stale, 'env 없는 옛 경로 서술 — 복붙하면 없는 파일을 가리킨다').toEqual([])
   })

@@ -101,7 +101,11 @@ describe('importance: fix (IM1·IM2·IM3)', () => {
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       commit(vault, 'chore: 문서 생성')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n정정 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n정정 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       feedCommit(vault, { date: T1, importance: 'fix', subject: '정정 알림' })
 
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
@@ -146,7 +150,10 @@ describe('importance: fix (IM1·IM2·IM3)', () => {
     const schemaEnum = importance.enum
     assertStringArray(schemaEnum)
 
-    expect(feedModule.IMPORTANCE, 'feed.ts 가 IMPORTANCE 를 export 해야 한다(IM3 seam)').toBeDefined() // prettier-ignore
+    expect(
+      feedModule.IMPORTANCE,
+      'feed.ts 가 IMPORTANCE 를 export 해야 한다(IM3 seam)',
+    ).toBeDefined()
     expect([...feedModule.IMPORTANCE].toSorted()).toEqual(expected)
     expect([...schemaEnum].toSorted()).toEqual(expected)
   })

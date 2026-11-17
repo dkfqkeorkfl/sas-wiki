@@ -85,16 +85,36 @@ function feedsFunction() {
 function seedTwoFeeds() {
   const vault = initVault()
   tmps.push(vault)
-  writeDoc(vault, REL_A, { body: '## 정의\n\n초판.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n초판.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   commit(vault, 'chore: 문서 생성')
 
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신 1.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신 1.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   const oldSha = feedCommit(vault, { date: TS_OLD, subject: TITLE_OLD })
 
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신 2.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신 2.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   const newSha = feedCommit(vault, { date: TS_NEW, subject: TITLE_NEW })
 
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신 3.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신 3.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   commit(vault, 'chore: 후속 갱신(문서 updated 를 피드 ts 보다 이르게)')
 
   return { newFeedId: newSha.slice(0, 12), oldFeedId: oldSha.slice(0, 12), vault }

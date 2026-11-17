@@ -228,7 +228,6 @@ describe('build.smoke — 3 페이로드 산출', () => {
       '"link":',
       '"footnotes":',
     ]) {
-      // prettier-ignore
       expect(raw, dead).not.toContain(dead)
     }
   })

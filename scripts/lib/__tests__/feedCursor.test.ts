@@ -185,7 +185,10 @@ describe('커서 3단 검증 (CR1~CR6)', () => {
       expect(result, `거부 대상이 통과했다: ${JSON.stringify(bad)}`).toBeNull()
     }
 
-    expect(runner.calls, `형식 거부 대상인데 git 이 불렸다: ${JSON.stringify(runner.calls)}`).toEqual([]) // prettier-ignore
+    expect(
+      runner.calls,
+      `형식 거부 대상인데 git 이 불렸다: ${JSON.stringify(runner.calls)}`,
+    ).toEqual([])
   })
 
   it('CR3: `after` 미지정은 거부가 아니라 **HEAD 해석**이다 (N4)', () => {
@@ -247,12 +250,18 @@ describe('커서 3단 검증 (CR1~CR6)', () => {
     const shadow = `f${'1'.repeat(39)}`
 
     // 앵커(pair): 접두가 일치하면 **통과**한다 — "전부 거부" 구현 배제.
-    expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(fortyMatching) })).toBe(fortyMatching) // prettier-ignore
-    expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(sixtyFourMatching) })).toBe(sixtyFourMatching) // prettier-ignore
+    expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(fortyMatching) })).toBe(
+      fortyMatching,
+    )
+    expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(sixtyFourMatching) })).toBe(
+      sixtyFourMatching,
+    )
 
     expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(shadow) })).toBeNull()
     // 개행이 붙어 와도 판정이 흔들리지 않는다(git stdout 은 개행으로 끝난다).
-    expect(resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(`${fortyMatching}\n`) })).toBe(fortyMatching) // prettier-ignore
+    expect(
+      resolveCursorCommit(GOOD_CURSOR, { runGit: recordingRunner(`${fortyMatching}\n`) }),
+    ).toBe(fortyMatching)
   })
 })
 
@@ -401,7 +410,6 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
     'WA1: 1차 배치가 `rev-list`·`--max-count=`·`--skip=1`·`--end-of-options`·커서를 이 순서로 담는다',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       const seeded = seedFeedVault({ feedCount: 4 })
       tmps.push(seeded.vault)
       const [cursor] = seeded.feedIds
@@ -417,8 +425,14 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
       const batches = batchCalls(run.gitCalls)
 
       // ★ 실재 앵커 — 부재 단언(`--author-date-order` 0건) 앞에 둔다.
-      expect(run.gitCalls.length, `git 호출이 0건이다 (exit=${String(run.exitCode)})\n${run.stderr}`).toBeGreaterThan(0) // prettier-ignore
-      expect(batches.length, `배치 워크(rev-list + --max-count=)가 0건이다\n${run.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      expect(
+        run.gitCalls.length,
+        `git 호출이 0건이다 (exit=${String(run.exitCode)})\n${run.stderr}`,
+      ).toBeGreaterThan(0)
+      expect(
+        batches.length,
+        `배치 워크(rev-list + --max-count=)가 0건이다\n${run.stderr}`,
+      ).toBeGreaterThan(0)
 
       const [argv] = batches
       if (argv === undefined) throw new Error('배치 호출 인자가 없다')
@@ -435,7 +449,10 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
 
       // ★ 정렬은 JS 가 맡는다 — git 배치 argv 에 정렬 플래그가 없다.
       //   선형에서는 무영향이지만 **병합 토폴로지에서는 페이지 집합 자체가 달라진다**.
-      expect(argv, `배치 argv 에 --author-date-order 가 있다: ${JSON.stringify(argv)}`).not.toContain('--author-date-order') // prettier-ignore
+      expect(
+        argv,
+        `배치 argv 에 --author-date-order 가 있다: ${JSON.stringify(argv)}`,
+      ).not.toContain('--author-date-order')
 
       expectHealthyCliRun(run)
     },
@@ -445,11 +462,13 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
     'WA2: 1차 `--max-count` 이 count 의 2~3배 · 채워지지 않으면 2차가 ×4 다 (D23)',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // ★ 배수를 상수 import 로 만들지 않는다 — **리터럴 count 두 값**에 대해 비례를 관측한다.
       //   상수를 import 하면 CX6(배수를 1 로 되돌리는 변이)이 실패하지 않는다(자기참조 공허성).
       const small = observeWalk({ count: 2 })
-      expect(small.batches.length, `배치 0건 (exit=${String(small.exitCode)})\n${small.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      expect(
+        small.batches.length,
+        `배치 0건 (exit=${String(small.exitCode)})\n${small.stderr}`,
+      ).toBeGreaterThan(0)
       const [smallBatch] = small.batches
       if (smallBatch === undefined) throw new Error('배치 호출 인자가 없다')
       expect(maxCountOf(smallBatch)).toBeGreaterThanOrEqual(4)
@@ -457,14 +476,20 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
       expectHealthyCliRun(small)
 
       const large = observeWalk({ count: 5 })
-      expect(large.batches.length, `배치 0건 (exit=${String(large.exitCode)})\n${large.stderr}`).toBeGreaterThan(0) // prettier-ignore
+      expect(
+        large.batches.length,
+        `배치 0건 (exit=${String(large.exitCode)})\n${large.stderr}`,
+      ).toBeGreaterThan(0)
       const [largeBatch, secondLargeBatch] = large.batches
       if (largeBatch === undefined) throw new Error('배치 호출 인자가 없다')
       expect(maxCountOf(largeBatch)).toBeGreaterThanOrEqual(10)
       expect(maxCountOf(largeBatch)).toBeLessThanOrEqual(15)
 
       // 채워지지 않는 구간(피드 3건 < count 5)이므로 2차 배치가 실재하고 그것이 ×4 다.
-      expect(large.batches.length, '2차 배치가 없다 — 채워지지 않았는데 한 번만 훑었다').toBeGreaterThanOrEqual(2) // prettier-ignore
+      expect(
+        large.batches.length,
+        '2차 배치가 없다 — 채워지지 않았는데 한 번만 훑었다',
+      ).toBeGreaterThanOrEqual(2)
       if (secondLargeBatch === undefined) throw new Error('두 번째 배치 호출 인자가 없다')
       expect(maxCountOf(secondLargeBatch)).toBe(20)
       expectHealthyCliRun(large)
@@ -478,7 +503,10 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
       const observed = observeWalk({ count: 5 })
 
       // 앵커: 0회·1회로 통과하는 것을 배제한다 — **정확히 2회**를 문다.
-      expect(observed.batches.length, `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBe(2) // prettier-ignore
+      expect(
+        observed.batches.length,
+        `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`,
+      ).toBe(2)
       expectHealthyCliRun(observed)
     },
   )
@@ -489,7 +517,10 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
     //   못 잡는다 — 하한 **1** 은 리터럴이다.
     const observed = observeWalk({ count: 1 })
 
-    expect(observed.batches.length, `배치 0건 (exit=${String(observed.exitCode)})\n${observed.stderr}`).toBeGreaterThan(0) // prettier-ignore
+    expect(
+      observed.batches.length,
+      `배치 0건 (exit=${String(observed.exitCode)})\n${observed.stderr}`,
+    ).toBeGreaterThan(0)
     for (const argv of observed.batches) {
       expect(maxCountOf(argv), JSON.stringify(argv)).toBeGreaterThanOrEqual(1)
     }
@@ -502,7 +533,6 @@ describe('spawn 타임아웃 (WA11)', () => {
     'WA11: 느린 git 에서 워크가 **스스로** 유한 시간에 실패하고 stdout 을 흘리지 않는다',
     { timeout: 180_000 },
     () => {
-      // prettier-ignore
       // ★ 벽시계를 게이트로 걸지 않는다. 재는 것은 "몇 초냐" 가 아니라 **누가 끝냈느냐**다:
       //   자식이 스스로 끝나면 `error === undefined`, 하네스가 죽여야 했으면 `error.code==='ETIMEDOUT'`.
       //   D23 값은 `SCRIPT_TIMEOUT_MS`(30초) 미만이어야 하므로(§8-②) 하네스 상한 35초면 충분하다.
@@ -532,7 +562,10 @@ describe('spawn 타임아웃 (WA11)', () => {
       })
       assertCliOutput(result)
 
-      expect(isErrnoError(result.error) ? result.error.code : undefined, '하네스가 죽여야 했다 = 스크립트에 spawn 타임아웃이 없다').toBeUndefined() // prettier-ignore
+      expect(
+        isErrnoError(result.error) ? result.error.code : undefined,
+        '하네스가 죽여야 했다 = 스크립트에 spawn 타임아웃이 없다',
+      ).toBeUndefined()
       expect(result.status, '느린 git 에서 exit 0 이 났다').not.toBe(0)
       expect(result.stdout, '타임아웃인데 페이지를 흘렸다').toBe('')
       // ★ "exit≠0" 만 물으면 **다른 사유**의 비정상 종료(임의 크래시·검증 실패 등)도 통과한다 —
@@ -547,13 +580,15 @@ describe('spawn 타임아웃 (WA11)', () => {
     'WA11-전제: 조회는 아티팩트 파일 **없이도** exit 0 이다 (라이브 워크 계약)',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // 해석 A 의 귀결 — 조회 경로가 아티팩트 읽기에서 커서 워크로 **교체**된다. 이 계약이 서면 위
       //   WA11 의 prebuild Arrange 는 잔재가 되고, 서지 않으면 WA11 이 공허하게 통과할 수 있다.
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
 
-      expect(existsSync(path.join(seeded.vault, 'cache', 'feeds.dev.json')), '전제: 캐시가 없다').toBe(false) // prettier-ignore
+      expect(
+        existsSync(path.join(seeded.vault, 'cache', 'feeds.dev.json')),
+        '전제: 캐시가 없다',
+      ).toBe(false)
       const result = runFeedsCli(seeded.vault, { count: 2 })
       assertCliOutput(result)
 

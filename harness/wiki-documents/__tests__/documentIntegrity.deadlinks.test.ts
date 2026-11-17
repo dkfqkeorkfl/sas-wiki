@@ -91,7 +91,9 @@ describe('동명 문서 충돌은 심각도 옵션에서 분리된다', () => {
     try {
       // ★ 앵커: 옵션이 실제로 게이트를 끈다 — 이게 없으면 "ignore 에서도 throw" 가 그저 옵션 미구현
       //   때문인지 데드링크와 동명 문서 충돌을 별도로 검사하기 때문인지 구분되지 않는다.
-      expect(() => inspectVault({ deadlinks: 'ignore', env: 'dev', vault: deadVault })).not.toThrow() // prettier-ignore
+      expect(() =>
+        inspectVault({ deadlinks: 'ignore', env: 'dev', vault: deadVault }),
+      ).not.toThrow()
 
       expect(() => inspectVault({ env: 'dev', vault: ambiguousVault })).toThrow(/동명 문서 충돌/)
       expect(() =>

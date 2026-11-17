@@ -27,7 +27,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ID_A, ID_B, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import type { FeedItem } from '../payloads.ts'
 
@@ -94,7 +94,11 @@ describe('walkFeeds — 남은 문서가 있으면 prod 에서도 산다 (RR4 ·
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       writeDoc(vault, 'dev/실험', { id: ID_B, wikiRoot: 'wiki' })
       commit(vault, 'chore: 초기 문서 2건')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n동시 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n동시 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       writeDoc(vault, 'dev/실험', { body: '## 정의\n\n동시 갱신.\n', id: ID_B, wikiRoot: 'wiki' })
       feedCommit(vault, { date: T2, subject: '동시 소식' })
 

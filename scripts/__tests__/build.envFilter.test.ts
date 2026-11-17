@@ -72,7 +72,13 @@ function writeWikiDoc(
   const docId = id ?? nextValidId()
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${docId}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, `type: ${type}`, `status: ${status}`] // prettier-ignore
+  const fm = [
+    '---',
+    `id: "${docId}"`,
+    `title: ${String(title ?? rel.split('/').at(-1))}`,
+    `type: ${type}`,
+    `status: ${status}`,
+  ]
   if (draft !== undefined) fm.push(`draft: ${String(draft)}`)
   fm.push('---', '', body)
   writeFileSync(full, fm.join('\n'))

@@ -199,7 +199,9 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3)', () => {
       expect(emptyMidPages.length, '0건 + 커서 페이지가 한 번도 없었다').toBeGreaterThan(0)
 
       // null 은 **정확히 한 번**, 그리고 **마지막**에만 나온다.
-      const nullAt = walked.cursors.map((cursor, index) => (cursor === null ? index : -1)).filter((index) => index !== -1) // prettier-ignore
+      const nullAt = walked.cursors
+        .map((cursor, index) => (cursor === null ? index : -1))
+        .filter((index) => index !== -1)
       expect(nullAt).toEqual([walked.cursors.length - 1])
     },
   )
@@ -258,7 +260,6 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
     'IW6: `--ignore` 를 주면 억제되고, 주지 않으면 **적용되지 않는다**',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // 🔴 `feeds` 가 vault 기준으로 억제를 **암묵 로드**하면 명시 인자 없이도 억제가 걸린다.
       //   D20 이후 억제 배선은 **호출부의 책임**이며(캐시 빌드·서버 라이브 폴백 둘 다 붙인다) 그래야
       //   "두 번째 필터 경로" 가 생기지 않는다. ★ `scripts/lib/ignore.ts` 자체는 무변경 pin 이다(단일 구현).
@@ -273,7 +274,9 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
 
       // 본 축: 인자가 없으면 억제도 없다(암묵 로드 소멸).
       const bare = readFeedPage(seeded.vault, { count: 10 })
-      expect(idsOf(bare), '`--ignore` 없이도 억제가 걸렸다 — 암묵 로드가 살아 있다').toContain(suppressed) // prettier-ignore
+      expect(idsOf(bare), '`--ignore` 없이도 억제가 걸렸다 — 암묵 로드가 살아 있다').toContain(
+        suppressed,
+      )
     },
   )
 
@@ -281,7 +284,6 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
     'IW7: `--ignore` 는 **그 경로의 파일**을 읽는다 — 파일명이 달라도 적용된다',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // ★★ 이 케이스가 없으면 **조용한 오동작**이 통과한다: 로더가 경로의 basename 을 버리고
       //   디렉토리만 써서 `ignore-feeds.json` 을 다시 붙이면, `--ignore <dir>/my-ignore.json` 이
       //   **사용자가 지정하지 않은 파일**을 읽고도 exit 0 이다(실측으로 그 상태가 있었다).
@@ -317,7 +319,6 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
     'JS1: 커서 워크 1회 실행이 `lib/feedSurvival.ts` 를 **실제로 로드**한다',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // "무엇을 열었는가" 의 유일한 결정적 채널은 실행 계측(`NODE_V8_COVERAGE`)이다.
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
@@ -346,7 +347,6 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
     'JS2: 삭제 문서 참조 feed 는 연결만 끊기고 · draft 참조는 prod 제외 / dev 포함',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // ★★ 로드 관측(JS1)만으로는 부족하다 — **import 만 하고 안 부르는** 구현을 이 케이스가 잡는다.
       //
       // ★ 삭제된 문서를 가리키는 feed 를 페이지에서 제외하는 것은 생존 판정의 계약과 다르다. 이를
@@ -414,7 +414,6 @@ describe('캐시·라이브 조회의 등가 불변식 (QX1·QX2 · N1)', () => 
     'QX1: 같은 구간을 캐시 슬라이스와 라이브 워크로 얻으면 **id 배열이 정확히 같다**',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // ★★ 비교축은 **`items` 의 id 배열 + `nextCursor`** 다. 봉투를 통째로 `toEqual` 하면 **정상 동작이
       //   red 로 뒤집힌다** — D50(경계 함정 ⑦): 캐시는 **빌드 시점 HEAD**, 라이브는 **요청 시점 HEAD** 를
       //   `sourceCommit` 에 싣고 그 차이는 무해하다. `generatedAt` 도 같은 이유로 비교축이 아니다.
@@ -444,7 +443,6 @@ describe('캐시·라이브 조회의 등가 불변식 (QX1·QX2 · N1)', () => 
     'QX2: **중간 페이지**의 `nextCursor` 가 파일 전체의 꼬리 커서가 **아니다**',
     { timeout: WALK_TIMEOUT },
     () => {
-      // prettier-ignore
       // ★ D48 함정의 본체다 — 아티팩트에 `nextCursor` 를 싣는 순간 "중간 페이지에서 **파일 꼬리 커서**를
       //   흘리는" 경로가 신설된다. 한 축만 두면 방향을 못 가르므로 마지막 페이지 arm 을 짝으로 둔다.
       const { cache, seeded } = bakeCache()

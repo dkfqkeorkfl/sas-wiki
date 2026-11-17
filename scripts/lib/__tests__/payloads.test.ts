@@ -83,7 +83,16 @@ describe('buildSummary', () => {
   it('`env` 스탬프가 실제 값을 싣는다(키만 있고 undefined 인 상태 배제)', () => {
     // `env` 는 **인자를 그대로** 실어야 한다(하드코딩이면 dev·prod 파일이 같아진다).
     expect(summaryOf([aDoc().build()]).env).toBe(ENV)
-    expect(buildSummary({ docs: [], env: 'prod', generatedAt: GENERATED_AT, sourceCommit: SOURCE_COMMIT, tags: TAGS, tree: TREE }).env).toBe('prod') // prettier-ignore
+    expect(
+      buildSummary({
+        docs: [],
+        env: 'prod',
+        generatedAt: GENERATED_AT,
+        sourceCommit: SOURCE_COMMIT,
+        tags: TAGS,
+        tree: TREE,
+      }).env,
+    ).toBe('prod')
   })
 
   it('schemaVersion 은 정수 1이다(문자열 "1" 금지)', () => {

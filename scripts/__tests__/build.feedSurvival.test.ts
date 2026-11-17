@@ -122,10 +122,18 @@ describe('parsePayloads — off-convention 경고 제거 (PS1)', () => {
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       commit(vault, 'chore: 문서 생성')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n발행 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n발행 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       feedCommit(vault, { date: T1, subject: '발행 소식' })
       // 저작/발행 분리 워크플로 — 위키를 건드리지만 발행하지 않는 **정상** 커밋이다.
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n조용한 손질.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n조용한 손질.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       commit(vault, 'chore: 문서 손질')
 
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
@@ -147,7 +155,11 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       commit(vault, 'chore: 문서 생성')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n헤드라인 없는 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n헤드라인 없는 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       const sha = commit(vault, 'feed:')
 
       // git 이 trailing space 를 지우므로 subject 가 정확히 feed: 로 저장됐는지 먼저 확인한다.
@@ -171,7 +183,11 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       commit(vault, 'chore: 문서 생성')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\nNBSP 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\nNBSP 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       commitWithMessageFile(vault, `feed:${NBSP}공백아닌구분자 소식\n`, '1700000060 +0000')
 
       // 앵커: NBSP 바이트가 커밋 subject 에 실제로 보존됐다(셸/인코딩이 삼키지 않았다).
@@ -193,7 +209,11 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
       commit(vault, 'chore: 문서 생성')
-      writeDoc(vault, 'company/공개', { body: '## 정의\n\n오타 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'company/공개', {
+        body: '## 정의\n\n오타 갱신.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
       const sha = commit(vault, 'feed:제목붙임')
 
       expect(git(vault, ['log', '-1', '--format=%s'])).toBe('feed:제목붙임') // 앵커
@@ -221,9 +241,17 @@ describe('parsePayloads — importance: fix 의 D9 예외 (IM4)', () => {
       writeDoc(vault, 'concept/일반대상', { id: ID_E, wikiRoot: 'wiki' })
       commit(vault, 'chore: 초기 문서 3건')
 
-      writeDoc(vault, 'concept/정정대상', { body: '## 정의\n\n정정 갱신.\n', id: ID_D, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'concept/정정대상', {
+        body: '## 정의\n\n정정 갱신.\n',
+        id: ID_D,
+        wikiRoot: 'wiki',
+      })
       feedCommit(vault, { date: T1, importance: 'fix', subject: '정정 알림' })
-      writeDoc(vault, 'concept/일반대상', { body: '## 정의\n\n일반 갱신.\n', id: ID_E, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'concept/일반대상', {
+        body: '## 정의\n\n일반 갱신.\n',
+        id: ID_E,
+        wikiRoot: 'wiki',
+      })
       feedCommit(vault, { date: T2, importance: 'normal', subject: '일반 소식' })
 
       git(vault, ['rm', '-q', 'wiki/concept/정정대상.md', 'wiki/concept/일반대상.md'])

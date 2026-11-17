@@ -240,7 +240,7 @@ describe('checkCommitConventions — 접두어 없는 커밋의 vault A+D 동시
     // git 이 rename 으로 못 붙인 이동 = 문서 id 소실. 접두어와 무관하게 위반으로 잡아야 한다.
     const commits = [{ hash: 'c0ffee000001', subject: '문서 대개편' }]
     const runGit = stubGitStatuses({
-      c0ffee000001: ['A\twiki/tech/온디바이스AI.md', 'D\twiki/company/삼성전자.md'].join('\n'), // prettier-ignore
+      c0ffee000001: ['A\twiki/tech/온디바이스AI.md', 'D\twiki/company/삼성전자.md'].join('\n'),
     })
 
     expect(() => {

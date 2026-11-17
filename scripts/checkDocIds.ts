@@ -144,7 +144,10 @@ function planStagedDocId(
   })
   const verdict = judgeDocId([before, after])
   if ((verdict === 'changed' || verdict === 'damaged') && isDocId(before)) {
-    blocked.push({ path: change.path, reason: blockReason(runGit, headPath, verdict, before, after) }) // prettier-ignore
+    blocked.push({
+      path: change.path,
+      reason: blockReason(runGit, headPath, verdict, before, after),
+    })
   } else if (verdict === 'unregistered') {
     if (merging) {
       skipped.push({

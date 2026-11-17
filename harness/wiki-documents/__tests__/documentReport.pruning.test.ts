@@ -43,7 +43,12 @@ describe('문서 검사 계약 회귀', () => {
       // 앵커: 전부 0 인 vault 로 통과하는 것을 배제하려고 **prune 이 실재하는** vault 를 만든다.
       const vault = initVault()
       tmps.push(vault)
-      writeDoc(vault, REL_A, { body: '## 정의\n\n본문.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+      writeDoc(vault, REL_A, {
+        body: '## 정의\n\n본문.\n',
+        id: ID_A,
+        title: '삼성전자',
+        type: 'company',
+      })
       // frontmatter 가 없는 `.md` — 문서 후보이되 문서가 아니다(stray). 이것을 가리키는 피드는
       //   `unresolved` 로 fail-closed 드랍된다 → prunedFeeds·unresolvedPaths 가 실제로 올라간다.
       mkdirSync(path.join(vault, 'wiki', 'concept'), { recursive: true })

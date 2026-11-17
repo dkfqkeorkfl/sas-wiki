@@ -110,9 +110,24 @@ describe('문서 축 — 그 문서를 가리키는 항목만 남는다 (D1)', (
     commit(vault, 'chore: 문서 2건 생성')
     // 🔴 시드에 **매칭되지 않는 항목(fB)이 반드시 있다** — 없으면 필터를 안 걸어도
     //   우연히 맞아 이 케이스가 장식이 된다.
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
-    const fb1 = pushDocFeed(vault, { body: '비 1차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 1' }) // prettier-ignore
-    const fa2 = pushDocFeed(vault, { body: '에이 2차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 2' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
+    const fb1 = pushDocFeed(vault, {
+      body: '비 1차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 1',
+    })
+    const fa2 = pushDocFeed(vault, {
+      body: '에이 2차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 2',
+    })
 
     // 양성 대조(오늘도 green): 축 없이 부르면 **3건 전부** 최신순으로 온다 — 즉 fb1 은 실재하고
     //   「없어서 안 나온 것」이 아니다. 이 줄이 아래 단언의 비공허성을 케이스 안에서 확정한다.
@@ -131,7 +146,12 @@ describe('문서 축 — `docs: []` 항목은 어떤 문서에도 매칭되지 �
     const vault = newVault()
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     commit(vault, 'chore: 문서 1건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
     // 마크다운이 아닌 파일만 건드리는 `feed:` 커밋 → `anyMarkdown` 필터에 하나도 안 걸려 `docs: []`.
     mkdirSync(path.join(vault, 'assets'), { recursive: true })
     writeFileSync(path.join(vault, 'assets', 'note.txt'), '문서가 아닌 파일이다.\n', 'utf8')
@@ -172,7 +192,12 @@ describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건�
     putDoc(vault, REL_B, ID_B, '비 초판.')
     commit(vault, 'chore: 문서 2건 생성')
     // 🔴 매칭되지 않는 항목 1건 — 없으면 필터가 없어도 우연히 맞는다.
-    const fOnlyB = pushDocFeed(vault, { body: '비 1차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 1' }) // prettier-ignore
+    const fOnlyB = pushDocFeed(vault, {
+      body: '비 1차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 1',
+    })
     // 한 커밋이 두 문서를 함께 고친다 → 그 항목의 `docs` 는 2건이다.
     putDoc(vault, REL_A, ID_A, '에이 동시 갱신.')
     putDoc(vault, REL_B, ID_B, '비 동시 갱신.')
@@ -183,7 +208,7 @@ describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건�
     //   공허 통과를 배제한다. 순서는 diff status 순이라 집합으로 문다.
     const both = all.items.find((item) => item.id === fBoth)
     if (both === undefined) throw new Error('두 문서를 참조하는 피드 항목이 없다')
-    const bothDocs = both.docs.map((ref) => ref.id).toSorted() // prettier-ignore
+    const bothDocs = both.docs.map((ref) => ref.id).toSorted()
     expect(bothDocs).toEqual([ID_A, ID_B].toSorted())
     // 앵커 ⓑ: 대조군 항목은 B 만 가리킨다(두 항목이 같은 모양이 아니다).
     const onlyB = all.items.find((item) => item.id === fOnlyB)
@@ -203,7 +228,12 @@ describe('문서 축 — 이력이 없는 문서는 빈 배열이다 (D4 · 엣�
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     putDoc(vault, REL_EMPTY, ID_EMPTY, '이력이 없는 문서다.')
     commit(vault, 'chore: 문서 2건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
 
     // 🔴 단독 음성 금지 — 같은 vault·같은 호출 형태의 **양성 대조**를 케이스 안에 둔다.
     expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
@@ -218,16 +248,40 @@ describe('문서 축 — 억제는 자동 승계된다 (D5 · 엣지)', () => {
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     putDoc(vault, REL_B, ID_B, '비 초판.')
     commit(vault, 'chore: 문서 2건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
-    const fa2 = pushDocFeed(vault, { body: '에이 2차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 2' }) // prettier-ignore
-    const fa3 = pushDocFeed(vault, { body: '에이 3차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 3' }) // prettier-ignore
-    const fb1 = pushDocFeed(vault, { body: '비 1차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 1' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
+    const fa2 = pushDocFeed(vault, {
+      body: '에이 2차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 2',
+    })
+    const fa3 = pushDocFeed(vault, {
+      body: '에이 3차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 3',
+    })
+    const fb1 = pushDocFeed(vault, {
+      body: '비 1차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 1',
+    })
     const ignorePath = path.join(vault, IGNORE_FILE)
     writeFileSync(ignorePath, JSON.stringify([{ id: fa2, when: IGNORE_WHEN }]), 'utf8')
 
     // 양성 대조(오늘도 green): 축 없이 억제만 걸면 fa2 만 빠지고 나머지 3건이 최신순으로 온다 —
     //   즉 fa2 는 실재했고 사라진 이유가 **억제**임이 케이스 안에서 확정된다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, ignore: ignorePath }))).toEqual([fb1, fa3, fa1]) // prettier-ignore
+    expect(idsOf(await feeds(vault, 'dev', { count: 10, ignore: ignorePath }))).toEqual([
+      fb1,
+      fa3,
+      fa1,
+    ])
 
     const page = await feeds(vault, 'dev', { count: 10, doc: ID_A, ignore: ignorePath })
 
@@ -243,11 +297,36 @@ describe('문서 축 — 「이 문서 것 중 N건」이다 (D6 · 핵심)', ()
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     putDoc(vault, REL_B, ID_B, '비 초판.')
     commit(vault, 'chore: 문서 2건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
-    const fb1 = pushDocFeed(vault, { body: '비 1차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 1' }) // prettier-ignore
-    const fa2 = pushDocFeed(vault, { body: '에이 2차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 2' }) // prettier-ignore
-    const fb2 = pushDocFeed(vault, { body: '비 2차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 2' }) // prettier-ignore
-    const fa3 = pushDocFeed(vault, { body: '에이 3차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 3' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
+    const fb1 = pushDocFeed(vault, {
+      body: '비 1차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 1',
+    })
+    const fa2 = pushDocFeed(vault, {
+      body: '에이 2차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 2',
+    })
+    const fb2 = pushDocFeed(vault, {
+      body: '비 2차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 2',
+    })
+    const fa3 = pushDocFeed(vault, {
+      body: '에이 3차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 3',
+    })
 
     // 양성 대조(오늘도 green): 축 없는 `count: 2` 는 **[fa3, fb2]** 다 — 두 순서가 실제로 다르다는
     //   사실을 케이스 안에서 보인다(같은 답이면 D6 은 순서를 가르지 못한다).
@@ -264,7 +343,12 @@ describe('문서 축 — 없는 문서 id 는 빈 배열이다 (D7 · 엣지)', 
     const vault = newVault()
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     commit(vault, 'chore: 문서 1건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
 
     // 🔴 양성 대조 — 없으면 「전부 빈 배열을 내는 구현」이 통과한다.
     expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
@@ -312,8 +396,18 @@ describe('CLI — `--doc` 이 `--count` 필수 계약을 깨지 않는다 (D8)',
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     putDoc(vault, REL_B, ID_B, '비 초판.')
     commit(vault, 'chore: 문서 2건 생성')
-    const fa1 = pushDocFeed(vault, { body: '에이 1차 갱신.', id: ID_A, rel: REL_A, subject: 'A 소식 1' }) // prettier-ignore
-    const fb1 = pushDocFeed(vault, { body: '비 1차 갱신.', id: ID_B, rel: REL_B, subject: 'B 소식 1' }) // prettier-ignore
+    const fa1 = pushDocFeed(vault, {
+      body: '에이 1차 갱신.',
+      id: ID_A,
+      rel: REL_A,
+      subject: 'A 소식 1',
+    })
+    const fb1 = pushDocFeed(vault, {
+      body: '비 1차 갱신.',
+      id: ID_B,
+      rel: REL_B,
+      subject: 'B 소식 1',
+    })
 
     // 양성 대조(오늘도 green): `--doc` 없는 같은 CLI 호출은 **2건**을 낸다.
     const all = runFeedsCli(vault, { count: 10 })

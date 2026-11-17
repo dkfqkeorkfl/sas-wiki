@@ -135,5 +135,12 @@ export function parseCommitForFeed(
       })
   }
 
-  return { articleBody, authorDate: commit.authorDate, hash: commit.hash, headline, importance, keywords } // prettier-ignore
+  return {
+    articleBody,
+    authorDate: commit.authorDate,
+    hash: commit.hash,
+    headline,
+    importance,
+    keywords,
+  }
 }

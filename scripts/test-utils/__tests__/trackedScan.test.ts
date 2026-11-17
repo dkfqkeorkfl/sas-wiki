@@ -111,7 +111,11 @@ describe('주석을 코드로 오인하지 않는다 (오탐 방향)', () => {
 
   it('CSTR8: 타입 단언 뒤의 나눗셈을 정규식으로 읽지 않는다', () => {
     // `>` 뒤의 `/` 를 정규식 시작으로 읽으면 뒤따르는 줄 주석의 첫 슬래시가 그 끝이 되어 주석이 남는다.
-    const lines = ['const half = (size as Box<number>) / 2', 'const ratio = size as Box<number> / 2 // FORBIDDEN', ''] // prettier-ignore
+    const lines = [
+      'const half = (size as Box<number>) / 2',
+      'const ratio = size as Box<number> / 2 // FORBIDDEN',
+      '',
+    ]
 
     expect(forbiddenLines('source.ts', lines)).toEqual([])
   })

@@ -128,16 +128,26 @@ afterAll(() => {
 // ── C1: 2 스크립트 parametrize — --vault 생략 + --env dev(cwd=repo) → exit0 · 유효 JSON · 페이로드 실질.
 //    docs.length>0 도 확인해 REPO_ROOT 를 잘못 파생한 경우를 잡는다.
 const C1_CASES = [
-  { assert: (p: unknown) => {
-    assertDocsPayload(p)
-    expect(p.docs.length).toBeGreaterThan(0)
-  }, args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
+  {
+    assert: (p: unknown) => {
+      assertDocsPayload(p)
+      expect(p.docs.length).toBeGreaterThan(0)
+    },
+    args: ['--env', 'dev'],
+    name: 'summary',
+    script: SUMMARY,
+  },
   // `--count` 는 필수다. 정상값을 실어 기본 vault 파생을 검사하는 arm 이
   // 인자 누락 때문에 실패하지 않도록 한다.
-  { assert: (p: unknown) => {
-    assertItemsPayload(p)
-    expect(Array.isArray(p.items)).toBe(true)
-  }, args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS }, // prettier-ignore
+  {
+    assert: (p: unknown) => {
+      assertItemsPayload(p)
+      expect(Array.isArray(p.items)).toBe(true)
+    },
+    args: ['--env', 'dev', '--count', '5'],
+    name: 'feeds',
+    script: FEEDS,
+  },
   // wiki에는 기본 vault가 없어 이 arm의 대상 자체가 사라졌다. 정상 `--file` 호출은
   // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
 ]

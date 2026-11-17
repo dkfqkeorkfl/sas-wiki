@@ -73,7 +73,8 @@ function subjectPrefixSites(sources: ReadonlyMap<string, string>) {
       const asRegex = PREFIX_REGEX_RE.exec(text)
       if (asRegex) sites.push({ file, form: 'regex', line: index + 1, token: asRegex[1] })
       const asStartsWith = PREFIX_STARTSWITH_RE.exec(text)
-      if (asStartsWith) sites.push({ file, form: 'startsWith', line: index + 1, token: asStartsWith[1] }) // prettier-ignore
+      if (asStartsWith)
+        sites.push({ file, form: 'startsWith', line: index + 1, token: asStartsWith[1] })
     }
   }
   return sites

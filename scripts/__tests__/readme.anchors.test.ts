@@ -68,14 +68,33 @@ const readReadme = () => anchors().readMarkdown(README_PATH)
  * (예: 빈 문자열·예외·다른 문자로 치환) 조용히 통과한다.
  */
 const SLUG_CORPUS = [
-  { expected: 'dev--prod', note: '★ README 에 실재하는 링크 `#dev--prod`(2건)가 이 값을 검증한다', text: 'dev / prod' }, // prettier-ignore
+  {
+    expected: 'dev--prod',
+    note: '★ README 에 실재하는 링크 `#dev--prod`(2건)가 이 값을 검증한다',
+    text: 'dev / prod',
+  },
   { expected: '불변식-8종', note: '한글 + 숫자 — 링크 5건이 걸려 있다', text: '불변식 8종' },
   { expected: 'feeds', note: '구두점 없는 단일 토큰', text: 'feeds' },
   { expected: '게이트는-언제-도는가', note: '공백 1자 → 하이픈 1개', text: '게이트는 언제 도는가' },
   { expected: 'sas-wiki', note: '하이픈은 **보존**된다(축약 금지)', text: 'sas-wiki' },
-  { expected: null, note: 'TODO: 사용자 확인 — U+2014 em dash. 현재 링크 대상 아님(P4 H6-1)', pin: '문서--위키의-단위', text: '문서 — 위키의 단위' }, // prettier-ignore
-  { expected: null, note: 'TODO: 사용자 확인 — U+003D. 현재 링크 대상 아님(P4 H6-1)', pin: '각주--출처', text: '각주 = 출처' }, // prettier-ignore
-  { expected: null, note: 'TODO: 사용자 확인 — U+2192. GitHub 정규식 범위 미확인(P4 H6-1)', pin: 'feed-커밋-메시지--피드-필드', text: 'feed 커밋 메시지 → 피드 필드' }, // prettier-ignore
+  {
+    expected: null,
+    note: 'TODO: 사용자 확인 — U+2014 em dash. 현재 링크 대상 아님(P4 H6-1)',
+    pin: '문서--위키의-단위',
+    text: '문서 — 위키의 단위',
+  },
+  {
+    expected: null,
+    note: 'TODO: 사용자 확인 — U+003D. 현재 링크 대상 아님(P4 H6-1)',
+    pin: '각주--출처',
+    text: '각주 = 출처',
+  },
+  {
+    expected: null,
+    note: 'TODO: 사용자 확인 — U+2192. GitHub 정규식 범위 미확인(P4 H6-1)',
+    pin: 'feed-커밋-메시지--피드-필드',
+    text: 'feed 커밋 메시지 → 피드 필드',
+  },
 ]
 
 /** ★ AC6 의 allowlist — 현 README heading 에 실제로 등장하는 구두점 **전수**(실측 5종). */

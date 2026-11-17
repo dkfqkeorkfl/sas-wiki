@@ -129,12 +129,22 @@ function childEnv(extra: NodeJS.ProcessEnv = {}) {
  */
 export function seedFeedVault({ feedCount, suppressLatest = 0 }: FeedVaultSpec): FeedVault {
   const vault = initVault()
-  writeDoc(vault, DOC_REL, { body: '## 정의\n\n초판.\n', id: DOC_ID, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, DOC_REL, {
+    body: '## 정의\n\n초판.\n',
+    id: DOC_ID,
+    title: '삼성전자',
+    type: 'company',
+  })
   commit(vault, 'chore: 문서 1건 생성')
 
   const oldestFirst = []
   for (let index = 0; index < feedCount; index += 1) {
-    writeDoc(vault, DOC_REL, { body: `## 정의\n\n갱신 ${String(index)}.\n`, id: DOC_ID, title: '삼성전자', type: 'company' }) // prettier-ignore
+    writeDoc(vault, DOC_REL, {
+      body: `## 정의\n\n갱신 ${String(index)}.\n`,
+      id: DOC_ID,
+      title: '삼성전자',
+      type: 'company',
+    })
     const sha = feedCommit(vault, { subject: `소식 ${String(index)}` })
     oldestFirst.push(sha.slice(0, 12))
   }
@@ -355,7 +365,12 @@ export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
  */
 export function makeRealGitRunner(cwd: string): RealGitRunner {
   return (args) =>
-    execFileSync('git', args, { cwd, encoding: 'utf8', env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] }) // prettier-ignore
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: childEnv(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
 }
 
 /** 커밋 2건짜리 최소 tmp 리포(vault 아님). CR9 의 refname 그림자 실험대다. */

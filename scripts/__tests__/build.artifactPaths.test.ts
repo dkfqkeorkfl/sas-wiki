@@ -82,7 +82,12 @@ describe('3 산출물이 워킹트리를 더럽히지 않는다 (PL10 · 실측 
       tmps.push(vault)
       expect(existsSync(REPO_GITIGNORE)).toBe(true)
       copyFileSync(REPO_GITIGNORE, path.join(vault, '.gitignore'))
-      writeDoc(vault, REL_A, { body: '## 정의\n\n본문.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+      writeDoc(vault, REL_A, {
+        body: '## 정의\n\n본문.\n',
+        id: ID_A,
+        title: '삼성전자',
+        type: 'company',
+      })
       commit(vault, 'chore: 문서 1건 + gitignore')
 
       await prebuildArtifacts(vault, 'dev')

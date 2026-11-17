@@ -303,7 +303,6 @@ export function runGeneratorOnce({
     process.execPath,
     [path.join(SCRIPTS_DIR, script), '--vault', vault, ...args],
     {
-      // prettier-ignore
       encoding: 'utf8',
       env: {
         ...process.env,

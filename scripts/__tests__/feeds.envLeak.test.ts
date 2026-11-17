@@ -185,7 +185,10 @@ describe('레거시 토큰 가드 — 신규 파일 한정 (LG1)', () => {
     for (const rel of NEW_TEST_FILES) {
       const full = path.join(REPO_ROOT, rel)
       expect(existsSync(full), rel).toBe(true)
-      expect(readFileSync(full, 'utf8').split(/\bit(?:\.each)?\(/).length - 1, rel).toBeGreaterThanOrEqual(1) // prettier-ignore
+      expect(
+        readFileSync(full, 'utf8').split(/\bit(?:\.each)?\(/).length - 1,
+        rel,
+      ).toBeGreaterThanOrEqual(1)
     }
   })
 

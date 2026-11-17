@@ -20,7 +20,14 @@ import type { FeedItem } from '../payloads.ts'
 import type { RunGitText } from '../git.ts'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import { seedStrayVault } from '#scripts/test-utils/pollutedVault'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import {
+  cleanup,
+  commit,
+  feedCommit,
+  git,
+  initVault,
+  writeDoc,
+} from '#scripts/test-utils/tmpGitVault'
 
 interface BlobFixtureError extends Error {
   status?: number | undefined
@@ -220,7 +227,11 @@ describe('walkFeeds — blob 조회 실패는 "id 없음"으로 삼켜지지 않
       //   조회와 실패 주입 대상이 겹쳐 어느 쪽이 죽였는지 구분되지 않는다.
       writeDoc(vault, 'concept/피해자', { id: ID_VICTIM, wikiRoot: 'wiki' })
       commit(vault, 'chore: 피해자 생성')
-      writeDoc(vault, 'concept/피해자', { body: '## 정의\n\n갱신 본문.\n', id: ID_VICTIM, wikiRoot: 'wiki' }) // prettier-ignore
+      writeDoc(vault, 'concept/피해자', {
+        body: '## 정의\n\n갱신 본문.\n',
+        id: ID_VICTIM,
+        wikiRoot: 'wiki',
+      })
       const feedSha = feedCommit(vault, { date: T1, subject: '피해자 소식' })
       const failingRef = `${feedSha}:wiki/concept/피해자.md`
       const failingArgs = ['-c', 'core.quotepath=false', 'show', failingRef].join(',')

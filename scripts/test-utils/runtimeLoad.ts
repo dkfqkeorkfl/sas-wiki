@@ -81,7 +81,12 @@ function assertCoverageDocument(value: unknown): asserts value is CoverageDocume
 // 이 헬퍼가 항상 강제하는 환경변수 — 호출부가 `env` 옵션으로 덮어쓰면 계측(NODE_V8_COVERAGE)이나
 // 9p safe.directory 방어가 조용히 무효화된다. 공유 헬퍼라 "조용한 무시"가 다음 호출부를 속인다 —
 // 충돌은 무시하지 않고 즉시 던진다(스프레드 순서만으로는 "덮어썼는데 왜 안 먹히지" 를 남긴다).
-const FORCED_ENV_KEYS = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'NODE_V8_COVERAGE'] // prettier-ignore
+const FORCED_ENV_KEYS = [
+  'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_KEY_0',
+  'GIT_CONFIG_VALUE_0',
+  'NODE_V8_COVERAGE',
+]
 
 export function runCliWithLoadLog(
   scriptName: string,

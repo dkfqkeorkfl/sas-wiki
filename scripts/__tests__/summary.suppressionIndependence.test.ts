@@ -57,10 +57,24 @@ afterAll(() => {
 function seedVault() {
   const vault = initVault()
   tmps.push(vault)
-  writeDoc(vault, REL_A, { body: '## 정의\n\n초판.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
-  writeDoc(vault, REL_B, { body: '## 정의\n\n온디바이스 초판.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n초판.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
+  writeDoc(vault, REL_B, {
+    body: '## 정의\n\n온디바이스 초판.\n',
+    id: ID_B,
+    title: '온디바이스 AI',
+  })
   commit(vault, 'chore: 문서 2건 생성')
-  writeDoc(vault, REL_A, { body: '## 정의\n\n갱신.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, REL_A, {
+    body: '## 정의\n\n갱신.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   const feedSha = feedCommit(vault, { date: FEED_TS, subject: FEED_TITLE })
   return { feedId: feedSha.slice(0, 12), vault }
 }
@@ -170,7 +184,7 @@ describe('summary 산출물은 억제와 무관하다 (SU6)', () => {
       expect(withIgnore).toBe(withoutIgnore)
 
       // 앵커: **문서를 고치면 바이트가 달라진다**(비교가 죽어서 늘 같은 것을 배제).
-      writeDoc(vault, REL_B, { body: '## 정의\n\n또 고쳤다.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+      writeDoc(vault, REL_B, { body: '## 정의\n\n또 고쳤다.\n', id: ID_B, title: '온디바이스 AI' })
       rmSync(out, { force: true })
       const changed = runGeneratorOnce({
         args: ['--env', 'dev', '--out', out],
@@ -204,7 +218,11 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7)', () => {
     // ★ 억제되지 **않는** 피드를 하나 더 둔다. `seedVault()` 의 피드는 1건뿐이라 그것을 억제하면
     //   arm B 의 파일이 통째로 비고, 그러면 아래 앵커(_"항목이 통째로 사라진 것이 아니다"_)가
     //   성립할 수 없다 — 그 앵커가 「억제만 걸렸다」와 「전부 사라졌다」를 가르는 축이다.
-    writeDoc(vault, REL_B, { body: '## 정의\n\n생존 피드용 갱신.\n', id: ID_B, title: '온디바이스 AI' }) // prettier-ignore
+    writeDoc(vault, REL_B, {
+      body: '## 정의\n\n생존 피드용 갱신.\n',
+      id: ID_B,
+      title: '온디바이스 AI',
+    })
     feedCommit(vault, { date: FEED_TS, subject: '살아남는 소식' })
     const artifact = feedsFile(vault)
 
@@ -234,7 +252,10 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7)', () => {
     const payloadWith: unknown = JSON.parse(bytesWith)
     assertItemsPayload(payloadWith)
     assertObjectArray(payloadWith.items)
-    expect(payloadWith.items.map((item) => item.id), '억제 id 가 파일에 남았다').not.toContain(feedId) // prettier-ignore
+    expect(
+      payloadWith.items.map((item) => item.id),
+      '억제 id 가 파일에 남았다',
+    ).not.toContain(feedId)
     // 앵커: 항목이 통째로 사라진 것이 아니다(빈 파일로 통과하는 것을 배제).
     expect(payloadWith.items.length).toBeGreaterThan(0)
 

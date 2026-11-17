@@ -210,6 +210,8 @@ describe('writeFileAtomic — 실패 경로의 정리 (AT5)', () => {
     //   직접 확인하기 위해 finalPath 가 여전히 **디렉토리**임을 확인해 rename 이 실제로 시도·실패
     //   했음을 못박는다(파일로 바뀌었다면 rename 이 조용히 성공한 것이다).
     expect(statSync(finalPath).isDirectory(), 'rename 이 실제로 실패했어야 한다').toBe(true)
-    expect(tmpLeftovers(dir), 'rename 실패 후 tmp 정리(finally rmSync)가 동작하지 않았다').toEqual([]) // prettier-ignore
+    expect(tmpLeftovers(dir), 'rename 실패 후 tmp 정리(finally rmSync)가 동작하지 않았다').toEqual(
+      [],
+    )
   })
 })

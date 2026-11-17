@@ -81,7 +81,13 @@ function aParsedDoc(patch: Partial<Parameters<typeof derive>[0][number]>) {
     bodyLineOffset: 6,
     breadcrumb: relPath.split('/'), // 신 계약: 문서 슬러그 포함
     filePath: `/tmp/wiki/${relPath}.md`,
-    frontmatter: { id: DEFAULT_ID, status: 'active', tags: [], title: relPath.split('/').at(-1), type: 'concept' }, // prettier-ignore
+    frontmatter: {
+      id: DEFAULT_ID,
+      status: 'active',
+      tags: [],
+      title: relPath.split('/').at(-1),
+      type: 'concept',
+    },
     relPath,
     ...patch,
   }
@@ -119,7 +125,13 @@ const WORLD = [
   }),
   aParsedDoc({
     body: '## 개요\n\n자회사 문서.\n',
-    frontmatter: { id: SUB_ID, status: 'active', tags: ['반도체'], title: '세메스', type: 'company' }, // prettier-ignore
+    frontmatter: {
+      id: SUB_ID,
+      status: 'active',
+      tags: ['반도체'],
+      title: '세메스',
+      type: 'company',
+    },
     relPath: 'company/자회사/세메스',
   }),
   aParsedDoc({

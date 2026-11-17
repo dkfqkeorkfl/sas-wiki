@@ -229,7 +229,9 @@ describe('실 vault ① 문서 집합', () => {
     if (semiconductor === undefined || memory === undefined)
       throw new Error('필수 태그 역색인이 없다')
 
-    expect(semiconductor.toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(TSMC), docId(MOC)].toSorted()) // prettier-ignore
+    expect(semiconductor.toSorted()).toEqual(
+      [docId(SAMSUNG), docId(HYNIX), docId(TSMC), docId(MOC)].toSorted(),
+    )
     expect(memory.toSorted()).toEqual([docId(SAMSUNG), docId(HYNIX), docId(HBM)].toSorted())
     expect(tags['파운드리']).toEqual([docId(TSMC)])
     expect(tags.AI).toEqual([docId(HBM)]) // 온디바이스-AI(disable)는 세지 않는다

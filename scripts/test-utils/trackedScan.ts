@@ -107,7 +107,12 @@ export function stripCodeComments(source: string, filePath: string): string {
  */
 function stripScriptComments(source: string, filePath: string) {
   const { regexStarts, templateStarts } = contextualTokenStarts(source, filePath)
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source) // prettier-ignore
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    source,
+  )
   let out = ''
   let copiedTo = 0
 

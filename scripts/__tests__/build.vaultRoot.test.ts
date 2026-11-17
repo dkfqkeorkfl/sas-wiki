@@ -80,10 +80,18 @@ function seedDeletionVault() {
   writeDoc(vault, 'concept/폐기예정', { id: ID_B, wikiRoot: 'vault/wiki' })
   commitAt(vault, 'chore: 초기 문서 2건', '2026-01-01T00:00:00Z')
 
-  writeDoc(vault, 'company/생존', { body: '## 정의\n\n생존 갱신.\n', id: ID_A, wikiRoot: 'vault/wiki' }) // prettier-ignore
+  writeDoc(vault, 'company/생존', {
+    body: '## 정의\n\n생존 갱신.\n',
+    id: ID_A,
+    wikiRoot: 'vault/wiki',
+  })
   feedCommit(vault, { date: '2026-01-02T00:00:00Z', subject: '생존 소식' })
 
-  writeDoc(vault, 'concept/폐기예정', { body: '## 정의\n\n폐기 갱신.\n', id: ID_B, wikiRoot: 'vault/wiki' }) // prettier-ignore
+  writeDoc(vault, 'concept/폐기예정', {
+    body: '## 정의\n\n폐기 갱신.\n',
+    id: ID_B,
+    wikiRoot: 'vault/wiki',
+  })
   feedCommit(vault, { date: '2026-01-03T00:00:00Z', subject: '폐기 소식' })
 
   git(vault, ['rm', '-q', 'vault/wiki/concept/폐기예정.md'])

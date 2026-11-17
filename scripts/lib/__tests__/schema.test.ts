@@ -51,7 +51,14 @@ describe('summary.schema — 제거된 필드가 있으면 fail', () => {
   it.each(['md', 'path', 'html', 'backlinks', 'links', 'footnotes', 'headings', 'meta', 'sources'])(
     'active doc 에 `%s` 가 있으면 위반이다',
     (field) => {
-      const errors = validateItem(summaryWithDoc(aDoc().with({ [field]: 'x' }).build()), summarySchema) // prettier-ignore
+      const errors = validateItem(
+        summaryWithDoc(
+          aDoc()
+            .with({ [field]: 'x' })
+            .build(),
+        ),
+        summarySchema,
+      )
 
       expect(errors.length).toBeGreaterThan(0)
       expect(errors.join(' ')).toContain(field)
@@ -62,7 +69,11 @@ describe('summary.schema — 제거된 필드가 있으면 fail', () => {
     'disable 스텁에 `%s` 가 있으면 위반이다(4키 초과)',
     (field) => {
       const errors = validateItem(
-        summaryWithDoc(aDisableStub().with({ [field]: 'x' }).build()), // prettier-ignore
+        summaryWithDoc(
+          aDisableStub()
+            .with({ [field]: 'x' })
+            .build(),
+        ),
         summarySchema,
       )
 

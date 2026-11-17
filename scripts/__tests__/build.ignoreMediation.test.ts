@@ -45,7 +45,16 @@ function nextValidId() {
 function writeWikiDoc(root: string, rel: string, { title }: WikiDocOptions = {}) {
   const full = path.join(root, 'wiki', `${rel}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
-  const fm = ['---', `id: "${nextValidId()}"`, `title: ${String(title ?? rel.split('/').at(-1))}`, 'type: concept', 'status: active', '---', '', '## 정의\n\n본문 문단이다.\n'] // prettier-ignore
+  const fm = [
+    '---',
+    `id: "${nextValidId()}"`,
+    `title: ${String(title ?? rel.split('/').at(-1))}`,
+    'type: concept',
+    'status: active',
+    '---',
+    '',
+    '## 정의\n\n본문 문단이다.\n',
+  ]
   writeFileSync(full, fm.join('\n'))
 }
 

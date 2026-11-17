@@ -122,7 +122,11 @@ beforeAll(() => {
   //   "아티팩트를 읽을 수 없다(exit 1)" 라는 **한 가지 사유**로 red 가 되어, D15·D16·D10 의 구멍이
   //   관측되지 않는다(공허한 red 는 공허한 green 만큼 나쁘다). C4 이후 조회는 이 파일을 읽지 않으므로
   //   이 Arrange 는 무해한 잔재가 된다 — 라이브 워크 계약 자체는 `scripts/lib/__tests__/feedCursor.test.ts` WA11-전제가 문다.
-  const prebuilt = runFeedsCli(base.vault, { count: 200, out: 'cache/feeds.dev.json', timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
+  const prebuilt = runFeedsCli(base.vault, {
+    count: 200,
+    out: 'cache/feeds.dev.json',
+    timeoutMs: CLI_TIMEOUT_MS,
+  })
   if (prebuilt.status !== 0) {
     throw new Error(
       `[Arrange] feeds --out 실패 exit=${String(prebuilt.status)}\n${String(prebuilt.stderr)}`,
@@ -220,12 +224,21 @@ describe('옵션 주입 차단 — 커서 거부 사유와 파일 미생성 (CR7
         // `'*'`(전 경로 허용) 대신 이 호출이 실제로 향하는 대상(base.vault)으로 좁힌다 —
         //   `scripts/test-utils/trackedScan.ts` 의 `gitEnv(root)` 와 같은 형태(git-config(1): 값은 실재
         //   경로로 정규화되므로 존재하지 않는 경로는 신뢰되지 않는다).
-        env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: base.vault }, // prettier-ignore
+        env: {
+          ...process.env,
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'safe.directory',
+          GIT_CONFIG_VALUE_0: base.vault,
+        },
       })
       expect(existsSync(target), '앵커: 방어 없이 넘기면 파일이 실제로 생긴다').toBe(true)
       rmSync(target, { force: true })
 
-      const result = runFeedsCli(base.vault, { after: `--output=${target}`, count: 5, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
+      const result = runFeedsCli(base.vault, {
+        after: `--output=${target}`,
+        count: 5,
+        timeoutMs: CLI_TIMEOUT_MS,
+      })
 
       // 이 arm 은 특정 종료 코드 대신 비정상 종료와 커서 거부 사유를 요구한다.
       expect(result.status, `stdout=${String(result.stdout)}`).not.toBe(0)
@@ -233,7 +246,10 @@ describe('옵션 주입 차단 — 커서 거부 사유와 파일 미생성 (CR7
       expect(existsSync(target), '주입된 `--output=` 이 파일을 만들었다').toBe(false)
       expect(result.stdout).toBe('')
       // stderr 가 JSON 파싱 등 다른 실패 대신 커서 거부 사유를 말하는지 확인한다.
-      expect(result.stderr, `stderr 가 커서 사유를 말하지 않는다: ${String(result.stderr)}`).toMatch(CURSOR_VOCAB) // prettier-ignore
+      expect(
+        result.stderr,
+        `stderr 가 커서 사유를 말하지 않는다: ${String(result.stderr)}`,
+      ).toMatch(CURSOR_VOCAB)
     },
   )
 
@@ -241,7 +257,6 @@ describe('옵션 주입 차단 — 커서 거부 사유와 파일 미생성 (CR7
     'CR7-짝(pair): **공백 형태**는 `parseArgs` 층에서 죽는다 — 층이 다르다',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // 공백 형태는 parseArgs 에서 거부돼 커서 검증에 도달하지 못한다.
       // 커서 방어가 없어도 비정상 종료하므로 등호 형태와 구별하고 exit 2 는 요구하지 않는다.
       const target = path.join(base.vault, 'pwned-spaced')
@@ -261,11 +276,14 @@ describe('옵션 주입 차단 — 커서 거부 사유와 파일 미생성 (CR7
     'CR8: `--after=--all` · `--after=main` 이 exit≠0 이고 정상 커서는 exit 0 이다 (pair)',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // ★ 앵커 ① (pair): 정상 12-hex 커서는 **exit 0 + 파싱 가능 JSON** 이다 — "전부 거부" 구현 배제.
       //   동시에 이것이 **M3 방어**다: `--` 로 "막았다" 는 구현은 exit 0 + 빈 결과를 내므로 항목 수 0 이
       //   「피드 끝」으로 오인된다. 정상 arm 이 **items 를 실제로 낸다**는 것으로 그 형태를 가른다.
-      const healthy = runFeedsCli(base.vault, { after: base.feedIds[0], count: 2, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
+      const healthy = runFeedsCli(base.vault, {
+        after: base.feedIds[0],
+        count: 2,
+        timeoutMs: CLI_TIMEOUT_MS,
+      })
       assertString(healthy.stderr)
       expect(healthy.status, healthy.stderr).toBe(0)
       assertString(healthy.stdout)
@@ -292,7 +310,6 @@ describe('refname 그림자 — 동명 태그의 커서 거부 (CR9)', () => {
     'CR9: 12-hex 와 **동명의 태그**가 있으면 ③ 이 잡는다 — ①② 는 통과한다',
     { timeout: 300_000 },
     async () => {
-      // prettier-ignore
       // ★★ **실 vault 변형 절대 금지.** 12-hex 태그는 그 리포의 모든 축약 해석을 오염시킨다
       //   (실측: `rev-list` 가 _"refname is ambiguous"_ 경고와 함께 **태그 커밋**을 쓴다). tmp 리포에서만.
       let module: typeof CursorModule | { __loadError: string }
@@ -331,7 +348,10 @@ describe('refname 그림자 — 동명 태그의 커서 거부 (CR9)', () => {
         ]),
       ).toBe(tiny.second)
 
-      expect(module.resolveCursorCommit(shadowed, { runGit }), '③ startsWith 가 잡아야 한다').toBeNull() // prettier-ignore
+      expect(
+        module.resolveCursorCommit(shadowed, { runGit }),
+        '③ startsWith 가 잡아야 한다',
+      ).toBeNull()
     },
   )
 })
@@ -345,7 +365,6 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
     'CQ1: `--count` 미지정이 **exit 2** · stdout 빈 문자열 · stderr 가 count 어휘로 말한다',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // 앵커(pair): `--count=5` 는 exit 0 + 파싱 가능 JSON 이다(파서 전체가 죽은 것을 배제).
       const healthy = runFeedsCli(base.vault, { count: 5, timeoutMs: CLI_TIMEOUT_MS })
       assertString(healthy.stderr)
@@ -368,20 +387,22 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
     'CQ2: 값 검증 **9종**이 전부 exit 2 이고 `1`·`5`·`200` 은 exit 0 이다 (pair)',
     { timeout: 600_000 },
     () => {
-      // prettier-ignore
       // abc·0·음수·누락만으로는 부분 파싱을 잡지 못한다. parseInt 는 1.9→1, 5e2→5,
       // 공백 7→7 로 바꾸므로 양의 유한수 검사만 하면 다른 수가 조용히 통과한다.
       // feeds.ts 의 countValueError 처럼 파싱 결과를 원문과 대조해야 한다.
       // 등호 형태로 전달해 음수 입력도 parseArgs 를 지나 값 검증에 도달하게 한다.
       for (const good of GOOD_COUNTS) {
-      const result = runFeedsCli(base.vault, { count: good, timeoutMs: CLI_TIMEOUT_MS })
-      expect(result.status, `정상값 ${JSON.stringify(good)}: ${String(result.stderr)}`).toBe(0)
-    }
+        const result = runFeedsCli(base.vault, { count: good, timeoutMs: CLI_TIMEOUT_MS })
+        expect(result.status, `정상값 ${JSON.stringify(good)}: ${String(result.stderr)}`).toBe(0)
+      }
 
       for (const bad of BAD_COUNTS) {
         const result = runFeedsCli(base.vault, { count: bad, timeoutMs: CLI_TIMEOUT_MS })
         assertString(result.stdout)
-        expect(result.status, `무효값 ${JSON.stringify(bad)}: stdout=${result.stdout.slice(0, 80)}`).toBe(2) // prettier-ignore
+        expect(
+          result.status,
+          `무효값 ${JSON.stringify(bad)}: stdout=${result.stdout.slice(0, 80)}`,
+        ).toBe(2)
         expect(result.stdout, JSON.stringify(bad)).toBe('')
         expect(result.stderr, `${JSON.stringify(bad)}: ${String(result.stderr)}`).toMatch(
           COUNT_VOCAB,
@@ -394,9 +415,11 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
     'CQ2-짝(pair): **공백 형태** `--count -5` 는 parseArgs 층이라 exit 2 가 아니다',
     { timeout: 300_000 },
     () => {
-      // prettier-ignore
       // CR7-짝과 같은 층 갈림이다. 음수의 exit 2 계약은 등호 형태 --count=-5 에 적용된다.
-      const result = runFeedsCli(base.vault, { extraArgs: ['--count', '-5'], timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
+      const result = runFeedsCli(base.vault, {
+        extraArgs: ['--count', '-5'],
+        timeoutMs: CLI_TIMEOUT_MS,
+      })
 
       expect(result.status).not.toBe(0)
       expect(result.stdout).toBe('')

@@ -9,7 +9,7 @@
 //   단언 **내용은 무변경**이다.
 import { describe, expect, it } from 'vitest'
 
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 import { makeGitRunner } from '../git.ts'
 
@@ -37,7 +37,7 @@ function sourceCommitFailureRunner(vault: string, failure: unknown): RunGit {
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb'
 
-const SHAPE_KEYS = ['bodies', 'docs', 'generatedAt', 'items', 'sourceCommit', 'tags', 'tree'] // prettier-ignore
+const SHAPE_KEYS = ['bodies', 'docs', 'generatedAt', 'items', 'sourceCommit', 'tags', 'tree']
 
 /** active 1(prod 가시) + draft 1(dev/ 폴더) + feed 1(active 문서 대상). */
 function seedVault(vault: string) {
@@ -51,7 +51,12 @@ function seedVault(vault: string) {
   commit(vault, 'chore: 삼성전자 생성')
   writeDoc(vault, 'dev/실험문서', { id: ID_DRAFT, title: '실험 문서', type: 'concept' })
   commit(vault, 'chore: dev 실험문서 생성')
-  writeDoc(vault, 'company/삼성전자', { body: '## 정의\n\n갱신.\n', id: ID_A, title: '삼성전자', type: 'concept' }) // prettier-ignore
+  writeDoc(vault, 'company/삼성전자', {
+    body: '## 정의\n\n갱신.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'concept',
+  })
   feedCommit(vault, { date: '2026-01-05T00:00:00Z', subject: '삼성 HBM 소식' })
 }
 

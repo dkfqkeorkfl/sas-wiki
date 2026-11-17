@@ -125,7 +125,9 @@ function checkFeedDocRefs(
   for (const item of feeds.items) {
     for (const ref of item.docs) {
       if (!docById.has(ref.id)) {
-        fail(`불변식 1: feed ${item.id} → doc ${ref.id} (summary.docs 에 없음 — prune 누락 또는 역인덱스 오류)`) // prettier-ignore
+        fail(
+          `불변식 1: feed ${item.id} → doc ${ref.id} (summary.docs 에 없음 — prune 누락 또는 역인덱스 오류)`,
+        )
       }
     }
   }

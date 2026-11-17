@@ -158,7 +158,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () 
       expect(orphan.docs).toEqual([]) // 연결만 끊긴다("살아 있는 연결" 이 남으면 죽은 링크가 된다)
       const survivor = items.find((item) => item.title === '생존 소식')
       if (survivor === undefined) throw new Error('생존 소식 피드가 없다')
-      expect(survivor.docs.map((doc) => doc.id)).toEqual([ID_A]) // prettier-ignore
+      expect(survivor.docs.map((doc) => doc.id)).toEqual([ID_A])
     } finally {
       cleanup(vault)
     }
@@ -305,7 +305,10 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
       seedFeed(vault, 'dev/실험문서', ID_B, { date: T3, subject: 'draft 소식' })
 
       // dev: 전량(draft 포함)
-      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'dev' }))).toEqual(['draft 소식', '공개 소식']) // prettier-ignore
+      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'dev' }))).toEqual([
+        'draft 소식',
+        '공개 소식',
+      ])
       // prod: draft 문서만 가리키는 피드 제외 → 공개 소식만(summary/wiki 와 같은 은닉 방향)
       expect(titlesOf(walkFeeds(vault, { count: 10, env: 'prod' }))).toEqual(['공개 소식'])
       // env 미지정: **숨김**(fail-closed). 과거엔 "전량 — 기존 호출 계약 보존"으로 단언했으나 그것은

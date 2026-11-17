@@ -96,8 +96,12 @@ beforeAll(() => {
   tmps.push(control.vault)
   const summaryOut = path.join(control.vault, 'cache', 'summary.dev.json')
   const feedsOut = path.join(control.vault, 'cache', 'feeds.dev.json')
-  warm = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', summaryOut], { vault: control.vault }) // prettier-ignore
-  warmFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=200', '--out', feedsOut], { vault: control.vault }) // prettier-ignore
+  warm = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', summaryOut], {
+    vault: control.vault,
+  })
+  warmFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=200', '--out', feedsOut], {
+    vault: control.vault,
+  })
   // S4: `warmFeeds` 의 spawn 결과가 이전까지 어디서도 확인되지 않았다 — warm/cold arm 준비가
   //   조용히 무너져도(예: 생성기가 exit 0 이면서 아티팩트를 못 씀) 그것을 잡는 히트 케이스가 없었다
   //   (다른 vault·다른 CLI 를 호출하는 hitFeeds/coldFeeds 로는 이 준비 단계 실패가 전파되지 않는다).
@@ -112,7 +116,11 @@ beforeAll(() => {
   hitFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: control.vault })
   // `scripts/wiki.ts` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
   // 실행의 git 호출·로드 프로파일을 물 수 있도록 실재하는 문서의 절대경로를 넘긴다.
-  hitWiki = runCliWithLoadLog('wiki.ts', ['--file', path.join(control.vault, 'wiki', `${DRIFT_REL}.md`)], { cwd: control.vault }) // prettier-ignore
+  hitWiki = runCliWithLoadLog(
+    'wiki.ts',
+    ['--file', path.join(control.vault, 'wiki', `${DRIFT_REL}.md`)],
+    { cwd: control.vault },
+  )
   // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 렌더를 여는 것이 계약(PU3)이라,
   // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
   argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
@@ -181,7 +189,8 @@ function productionSources() {
         continue
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith(".ts")) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && entry.name.endsWith('.ts'))
+        chunks.push(readFileSync(child, 'utf8'))
     }
   }
   return chunks.join('\n')
@@ -198,7 +207,8 @@ function testSources() {
     for (const entry of entries) {
       const child = path.join(current, entry.name)
       if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith(".ts")) chunks.push(readFileSync(child, 'utf8')) // prettier-ignore
+      else if (entry.isFile() && entry.name.endsWith('.ts'))
+        chunks.push(readFileSync(child, 'utf8'))
     }
   }
   return chunks.join('\n')

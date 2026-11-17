@@ -236,11 +236,17 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
     //   ref 전체(refname+objectname) 스냅샷을 시딩 전/후로 떠서 **무변화**를 묻는다. 개수 리터럴이
     //   아니라 전/후 집합 동일성이라 origin 이 어떤 ref 를 몇 개 갖든 흔들리지 않는다.
     const repo = freshClone('nopush')
-    const originRefsBefore = execGit(ctx.originDir, ['for-each-ref', '--format=%(refname) %(objectname)']) // prettier-ignore
+    const originRefsBefore = execGit(ctx.originDir, [
+      'for-each-ref',
+      '--format=%(refname) %(objectname)',
+    ])
 
     seedVault({ branch: 'test', repo })
 
-    const originRefsAfter = execGit(ctx.originDir, ['for-each-ref', '--format=%(refname) %(objectname)']) // prettier-ignore
+    const originRefsAfter = execGit(ctx.originDir, [
+      'for-each-ref',
+      '--format=%(refname) %(objectname)',
+    ])
     expect(originRefsAfter).toBe(originRefsBefore)
   })
 

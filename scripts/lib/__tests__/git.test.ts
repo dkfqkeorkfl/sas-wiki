@@ -216,7 +216,13 @@ describe('getFileHistory (신설 — 당시 경로)', () => {
     const history = getFileHistory(() => HBM_LOG, HBM_NOW)
 
     expect(history).toEqual([
-      { oldPath: HBM_THEN, pathAtCommit: HBM_NOW, sha: 'sha12', status: 'R', ts: '2026-01-12T00:00:00Z' }, // prettier-ignore
+      {
+        oldPath: HBM_THEN,
+        pathAtCommit: HBM_NOW,
+        sha: 'sha12',
+        status: 'R',
+        ts: '2026-01-12T00:00:00Z',
+      },
       { pathAtCommit: HBM_THEN, sha: 'sha11', status: 'M', ts: '2026-01-11T00:00:00Z' },
       { pathAtCommit: HBM_THEN, sha: 'sha04', status: 'A', ts: '2026-01-04T00:00:00Z' },
     ])
@@ -260,7 +266,13 @@ describe('getFileHistory (신설 — 당시 경로)', () => {
 
     // copy 커밋 하나로 끊긴다 — 원본의 생성 커밋(sha01)은 이 문서의 히스토리가 아니다.
     expect(history).toEqual([
-      { oldPath: TEMPLATE, pathAtCommit: COPY_NEW, sha: 'sha20', status: 'C', ts: '2026-01-20T00:00:00Z' }, // prettier-ignore
+      {
+        oldPath: TEMPLATE,
+        pathAtCommit: COPY_NEW,
+        sha: 'sha20',
+        status: 'C',
+        ts: '2026-01-20T00:00:00Z',
+      },
     ])
   })
 })

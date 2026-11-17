@@ -27,8 +27,13 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { writeFileAtomic } from '../atomic.ts'
-import { anyMarkdown, checkHistoryIntegrity, collectEverDeletedDocPaths, makeGitRunner } from '../git.ts' // prettier-ignore
-import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault' // prettier-ignore
+import {
+  anyMarkdown,
+  checkHistoryIntegrity,
+  collectEverDeletedDocPaths,
+  makeGitRunner,
+} from '../git.ts'
+import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ATOMIC_SOURCE = path.resolve(HERE, '..', 'atomic.ts')
@@ -161,7 +166,10 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     const [firstWait] = waitSpy.mock.calls
     if (firstWait === undefined) throw new Error('대기 호출이 없다')
     const waitedMs = firstWait[3]
-    expect(waitedMs, `대기 ms 가 0 이하다: ${JSON.stringify(waitSpy.mock.calls[0])}`).toBeGreaterThan(0) // prettier-ignore
+    expect(
+      waitedMs,
+      `대기 ms 가 0 이하다: ${JSON.stringify(waitSpy.mock.calls[0])}`,
+    ).toBeGreaterThan(0)
 
     // ★ 순서도 문다 — 대기가 실패한 rename 과 성공한 rename **사이**에서 일어나야 한다("재시도 사이"
     //   라는 이름의 뜻 그대로). 대기가 맨 처음이나 맨 끝에 와도(순서 무관 스텁) 위 두 단언은
@@ -226,7 +234,9 @@ describe('AG5 — 커밋 0건 vault 는 **고장이 아니다** (F-20 좁힘의 
     expect(existsSync(path.join(vault, '.git'))).toBe(true)
     expect(() => git(vault, ['rev-parse', 'HEAD'])).toThrow()
 
-    expect([...collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown })]).toEqual([]) // prettier-ignore
+    expect([
+      ...collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown }),
+    ]).toEqual([])
 
     // 짝: 넓힌 것은 "커밋 없음" 하나뿐이다 — 진짜 고장은 그대로 던진다.
     expect(() => collectEverDeletedDocPaths(broken, { isDocPath: anyMarkdown })).toThrow(/fatal/u)

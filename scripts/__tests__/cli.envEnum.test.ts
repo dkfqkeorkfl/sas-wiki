@@ -89,10 +89,19 @@ function makeVault() {
   writeDoc(vault, 'dev/실험문서', { id: ID_DRAFT, title: '실험 문서' })
   commit(vault, 'chore: 초기 문서 2건')
 
-  writeDoc(vault, 'dev/실험문서', { body: '## 정의\n\n실험 갱신.\n', id: ID_DRAFT, title: '실험 문서' }) // prettier-ignore
+  writeDoc(vault, 'dev/실험문서', {
+    body: '## 정의\n\n실험 갱신.\n',
+    id: ID_DRAFT,
+    title: '실험 문서',
+  })
   feedCommit(vault, { subject: '실험 소식' })
 
-  writeDoc(vault, ACTIVE_REF, { body: '## 정의\n\n삼성 갱신.\n', id: ID_A, title: '삼성전자', type: 'company' }) // prettier-ignore
+  writeDoc(vault, ACTIVE_REF, {
+    body: '## 정의\n\n삼성 갱신.\n',
+    id: ID_A,
+    title: '삼성전자',
+    type: 'company',
+  })
   feedCommit(vault, { subject: '삼성 소식' })
   return vault
 }
