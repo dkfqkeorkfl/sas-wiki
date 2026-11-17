@@ -380,14 +380,13 @@ export default defineConfig(
               from: [
                 './scripts/__tests__',
                 './scripts/lib/__tests__',
-                './scripts/__fixtures__',
-                './scripts/test-utils',
+                './scripts/lib/__fixtures__',
               ],
-              message: '제품 코드에서 테스트 자산과 test-utils 를 import 하지 않는다',
+              message: '제품 코드에서 테스트 자산을 import 하지 않는다',
             },
             {
               target: './harness/!(test-utils)/*.ts',
-              from: ['./harness/test-utils/**', './harness/*/__tests__/**'],
+              from: './harness/*/__tests__/**',
               message: '하네스 제품 코드에서 테스트 자산을 import 하지 않는다',
             },
             {
