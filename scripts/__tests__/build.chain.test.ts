@@ -1,15 +1,13 @@
 // @vitest-environment node
 //
-// v3 P1 · Task 1·7 — 배관 (리네임 결속 · `build`/`build-dev` 체인) — tdd §3.1(RN1~RN4) · §3.11(BD1~BD5)
+// 스키마 검증 모듈의 이름·export 와 build/build-dev 체인의 배선을 확인한다.
 //
 // 빌드 배관 검증 관례를 계승해 **배선**(모듈 이름 · 스크립트 체인)을 한 자리에 모은다.
 //   기능 단언은 각 소유 스펙이 지고, 여기서는 "배선이 실재하는가" 만 문다.
 //
-// 규범 A: 스크립트 이름·순서·경로 조각은 **리터럴**이다.
-// 규범 B: 부재 단언(옛 경로 0건) 앞에 **살아 있는 참조**를 앵커로 둔다.
-// 규범 C10: seam 부재는 `runPackageScript` 가 **명시 throw** 로 바꾼다 — collection error 가 아니다.
-// 규범 F: 체인 실행은 **tmp vault 에서만** 돈다. 실 리포에서 돌리면 `cache/` 가 phase 중간 형태로 남아
-//   다른 케이스를 오염시킨다.
+// 스크립트 이름·순서·경로 조각은 리터럴이다. 부재 단언 앞에 살아 있는 참조를 앵커로 둔다.
+// runPackageScript 는 seam 부재를 명시 throw 로 바꿔 케이스 실패로 드러낸다.
+// 체인은 임시 vault 에서만 실행해 실 리포 cache 의 공유 상태로 다른 케이스를 오염시키지 않는다.
 import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 
@@ -38,9 +36,8 @@ const EXISTING_SCRIPTS = ['summary', 'feeds', 'wiki', 'test']
 /**
  * 옛 모듈 파일명 — **조각을 이어 붙인다.**
  *
- * RN2 는 옛 경로를 실제로 import 해 봐야 하고 RN3 은 그 경로가 리포에서 0건임을 훑는다. 리터럴로
- * 적으면 RN3 의 `scripts/**` 스코프가 **이 파일 자신**을 물어 영원히 red 가 되고, 그 red 의 "수리" 가
- * 자기 제외다(규범 H · `scripts/__tests__/deadValues.guard.test.ts` 의 TOKEN_PARTS 와 같은 이유).
+ * RN2 는 옛 경로의 import 실패를, RN3 은 참조 부재를 검사한다. 리터럴을 적으면 RN3 이
+ * 이 파일 자신을 검출하므로 조각을 이어 붙여 자기 파일 제외 없이 스캔한다.
  */
 const OLD_MODULE = ['valid', 'ate'].join('')
 
@@ -100,10 +97,10 @@ describe('리네임 결속 (RN1~RN4 · pin)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// BD — `build` / `build-dev` (Task 7 · D3)
+// BD — build / build-dev 의 순서·실패 전파·산출물 세대를 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
+describe('빌드 체인 선언 (BD1·BD2)', () => {
   it('BD1: `package.json` scripts 에 `build`·`build-dev` 가 둘 다 있다', () => {
     const scripts = readPackageScripts()
     assertObjectRecord(scripts)
@@ -138,7 +135,7 @@ describe('빌드 체인 선언 (BD1·BD2 · 🔴RED 미구현)', () => {
   })
 })
 
-describe('빌드 체인 실행 (BD3~BD5 · 🔴RED 미구현)', () => {
+describe('빌드 체인 실행 (BD3~BD5)', () => {
   it('BD3: summary 쓰기가 실패하면 feeds를 갱신하지 않는다', { timeout: 180_000 }, () => {
     const { vault } = seedCleanVault()
     tmps.push(vault)

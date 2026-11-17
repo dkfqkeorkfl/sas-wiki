@@ -36,8 +36,6 @@ beforeEach(() => {
   vi.stubEnv('GIT_CONFIG_KEY_0', 'safe.directory')
   vi.stubEnv('GIT_CONFIG_VALUE_0', VAULT)
   if (initialized) return
-  // 마이그레이션 전엔 12-hex 주입이 UUIDv7 스키마에 걸려 throw 할 수 있다(수렴 RED — 정상).
-  //
   // ★ `env` 를 빼면 안 된다. 기본값이 `prod` 인데 이 vault 의 문서는 전부 `wiki/dev/` 아래라
   //   prod 에서는 문서 모집단이 통째로 비어(docs=0) 아래 단언들이 빈 배열끼리 비교하는 공허
   //   통과가 된다. 여기서 `dev` 를 명시하는 것이 이 파일의 검사 대상을 존재하게 만드는 조건이다.
@@ -91,7 +89,7 @@ describe('R8 피드 전환 회귀 0 — DocRef 가 UUIDv7 문서를 가리킨다
   })
 
   it('모든 feed docRef.id 가 실제 summary 문서 id 로 해석된다(prune/dangling 0)', () => {
-    // 값 출처만 UUIDv7 로 바뀌어도 buildPathIndex 메커니즘은 불변 — 참조 무결성은 지금도·GREEN 후에도 유지.
+    // buildPathIndex 가 UUIDv7 문서 id 로도 과거 경로와 현재 문서의 참조 무결성을 유지한다.
     const docIds = new Set(ctx.result.summary.docs.map((doc) => doc.id))
     const refIds = ctx.result.feeds.items.flatMap((item) => item.docs.map((ref) => ref.id))
 

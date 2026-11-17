@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// P3 · Task 10 — 배관 (`.gitignore` · 스키마 2종 · `package.json` · 경로 소유권) — tdd §3.11 (PL1~PL5)
+// .gitignore·summary 스키마·package.json·출력 경로 소유권을 확인한다 (PL1~PL5).
 //
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
@@ -27,10 +27,9 @@ afterAll(() => {
 
 const readJson: (file: string) => unknown = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
-describe('배관 — .gitignore (PL1 · 🔴RED)', () => {
+describe('배관 — .gitignore (PL1)', () => {
   it('PL1: `cache` 가 추가되고 `node_modules`·`logs` 는 **여전히** 있다', () => {
-    // 두 번째 단언이 "추가하면서 기존을 지웠다" 를 문다 — 생성물 3종(캐시·리포트·커버리지)이 전부
-    //   워킹트리를 더럽히면 §8.1 항목 8(`git status --porcelain` 이 비어 있어야 한다)이 깨진다.
+    // cache·node_modules·logs 항목을 함께 확인해 산출물 제외 규칙을 추가하면서 기존 항목을 지우는 회귀를 막는다.
     const lines = readFileSync(path.join(REPO_ROOT, '.gitignore'), 'utf8')
       .split('\n')
       .map((line) => line.trim())
@@ -41,7 +40,7 @@ describe('배관 — .gitignore (PL1 · 🔴RED)', () => {
   })
 })
 
-describe('배관 — summary 봉투 스키마 (PL2 · 🔴RED)', () => {
+describe('배관 — summary 봉투 스키마 (PL2)', () => {
   it('PL2: `env` 가 required 이고 domain 이 선언돼 있다', () => {
     const schema = readJson(path.join(SCHEMA_DIR, 'summary.schema.json'))
     assertObjectRecord(schema)
@@ -61,7 +60,7 @@ describe('배관 — summary 봉투 스키마 (PL2 · 🔴RED)', () => {
 
 describe('배관 — 사람용 스크립트 (PL4 · pin)', () => {
   it('PL4: `package.json` 의 `scripts.summary` 가 `node scripts/summary.ts` 그대로다', () => {
-    // `scripts/__tests__/cli.contract.test.ts` 의 T3 도 이 문자열을 정확 일치로 고정한다.
+    // CSCRIPT1 의 사람용 CLI 스크립트 계약도 이 문자열을 정확히 고정한다.
     const packageJson = readJson(path.join(REPO_ROOT, 'package.json'))
     assertObjectRecord(packageJson)
     const scripts = packageJson.scripts
@@ -75,10 +74,8 @@ describe('배관 — 산출물 경로 소유권 (PL5 · `--out` 계약)', () => 
     // ★ `logs`·`cache` 가 명시된 경로가 아니라 스크립트 리포 기준이면, 병렬 테스트가 실 리포의
     //   **고정명 파일 하나**를 두고 경합한다 — 서로의 산출물을 덮어써 무작위로 깨진다.
     //
-    // v3 P1(§4.10 「재작성」 · PL5): Task 7 이후 기본 summary 실행은 stdout payload 만 내고
-    //   파일을 쓰지 않으므로, 「실 리포가 안 더러워진다」만 보면 자동 참(공허)이 된다. 그러나
-    //   **「산출물 경로 소유권」은 지정한 출력 경로만 쓰는가라는
-    //   관측면으로 살아 있다** — 그래서 경로를 **명시적으로 tmp 안에** 준 실행으로 축을 옮긴다.
+    // 기본 summary 실행은 stdout 만 내므로 파일 오염 부재만 보면 공허하게 통과한다.
+    // tmp 안의 출력 경로를 명시해 지정한 경로에만 쓰는지 확인한다.
     //
     // **실 리포의 `cache/`·`logs/` 로 판정하지 않는다.** 그 둘은 공유 가변 상태다 — 기본 `--vault` 로
     //   도는 다른 스펙(`cli-contract` 의 cwd=repo 케이스)이 같은 스위트에서 그 파일을 정당하게 쓰므로,
@@ -112,9 +109,7 @@ describe('배관 — 산출물 경로 소유권 (PL5 · `--out` 계약)', () => 
     //   안 했다" 로 통과하는 것을 배제한다 — 깨끗한 vault 는 게이트를 통과해야 한다).
     expect(summaryRun.status, summaryRun.stderr).toBe(0)
 
-    // `--out` 은 **그 경로 하나**만 쓴다.
-    //   호출자가 지정하지 않은 파일이 함께 생기면 그것이 곧 경로 소유권 위반이다. 열거를 **정확
-    //   일치**로 두는 이유는 규범 N 과 같다 — "안에 들어 있다" 만 물면 잉여 산출물이 통과한다.
+    // --out 은 지정한 경로 하나만 쓴다. 파일 목록을 정확히 비교해 잉여 산출물도 잡는다.
     expect(readdirSync(outDir).toSorted(), summaryRun.stderr).toEqual(['summary.dev.json'])
     // 리포트 2형식은 `--out <dir>` 아래에만 생긴다(D5 · 파일명은 스크립트가 정한다).
     expect(readdirSync(reportDir)).toEqual([])

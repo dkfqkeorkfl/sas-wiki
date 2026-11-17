@@ -31,12 +31,8 @@ function writePlain(vault: string, text: string) {
 
 describe('CN3 — 위키 밖에서 삭제된 .md 가 문서 후보 게이트를 통과할 때의 계상 (잔여 pin)', () => {
   it('CN3: unresolved(시끄러움)가 아니라 prune(조용함)으로 계상한다 — 결정된 동작을 못박는다', () => {
-    // tdd §3.3 CN3 · plan F-5. 삭제 수집이 `.md` 전량으로 넓어지면 위키 **밖** 삭제 경로도
-    // `everDeletedPaths` 에 들어가고, 문서 후보 게이트(`everWikiPaths ∪ everDeletedPaths`)를 통과한다.
-    // 메인 세션 결정 = **(a) prune 으로 pin**(코드 변경 0). 근거: ① 실 리포에서 도달 불가능(기존 `feed:`
-    // 커밋 6건은 전부 위키 경로만 건드린다) ② 어차피 `docs.length === 0` 이면 피드가 드랍되므로 관측
-    // 차이는 통계 수치뿐 ③ 이 코드 경로 자체가 F-2(이중 빌더 통합)에서 소멸한다.
-    // **미정으로 두지 않는다** — 미정이면 나중에 누가 바꿔도 아무도 모른다.
+    // 위키 밖에서 삭제된 .md 도 everDeletedPaths 에 들어가 문서 후보 게이트를 통과한다.
+    // 이 피드는 살아 있는 위키 문서 참조를 유지하고, 위키 밖의 삭제된 참조는 unresolved 대신 prune 으로 계상한다.
     const vault = initVault()
     try {
       writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot: 'wiki' })

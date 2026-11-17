@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// P1 통합 · Task 3 — build 배선(단일 지점 적용) — tdd §3 Task 3 (mirror scripts/__tests__/build.vault.test.ts)
+// feeds 생성기의 억제 목록 배선과 문서·본문 보존을 확인한다.
 //
 // 명시한 억제 목록은 실제 feeds 생성기에 적용하고 문서·본문은 보존한다.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

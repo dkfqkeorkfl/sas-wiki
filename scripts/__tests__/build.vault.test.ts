@@ -31,10 +31,7 @@ interface BuildContext {
   vault: string
 }
 
-// RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
-// 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신 해석을
-// 런타임으로 미룬다. 실패는 "Cannot find module …" 로 명확히 드러나고, in-process 호출이므로
-// coverage 계측(vitest.config.ts:20)은 그대로 유지된다.
+// parsePayloads 를 in-process 로 호출해 payload 생성 경로를 커버리지에 포함한다.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 // scripts/__tests__
@@ -160,8 +157,8 @@ beforeEach(() => {
   if (initialized) return
   cleanupVault = prepareSeedRepo()
 
-  // in-process 호출 — 신규 lib(payloads·invariants)이 v8 커버리지에 잡히게 한다(tdd §11).
-  // validate 는 파일을 쓰지 않으므로 결정성은 in-memory payload 2회 조립으로 대조한다(구: out1·out2).
+  // in-process 호출로 생성 경로를 커버리지에 포함한다.
+  // 파일 쓰기 없이 인메모리 payload 를 두 번 조립해 결정성을 비교한다.
   const result = parsePayloads({ vault: cleanupVault })
   const result2 = parsePayloads({ vault: cleanupVault })
   ctx = { result, result2, vault: cleanupVault }
@@ -424,10 +421,8 @@ describe('실 vault ⑦ 전역 계약', () => {
   })
 
   it('schemaVersion 은 정수 1이고 body 봉투에는 generatedAt 이 없다', () => {
-    // §4 원장 ⑧ — 1 → 2(D-D (b)) → 3(P5 · D-G · §4 원장 ⑭) → **1 로 되돌리고 동결**(v3 P1 · D29 —
-    //   아직 배포 전이라 외부 소비자가 없고, 계속 올리면 "호환 가능한 점진적 계약 변경"으로 오해된다).
-    //   세 페이로드가 **함께** 움직인다: 쪼개면 소비자 `sameGeneration`(`src/api/news.ts:118`)이
-    //   영원히 false 가 되어 부팅 게이트가 막힌다(P2 확정).
+    // 세 페이로드의 계약 버전은 모두 정수 1이다. 서로 다른 버전으로 분리되지 않도록 함께 검사한다.
+    // body 봉투에는 generatedAt 을 싣지 않는다.
     const { body, feeds, summary } = ctx.result
 
     expect(Number.isSafeInteger(summary.schemaVersion)).toBe(true)

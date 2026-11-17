@@ -22,7 +22,7 @@ function comparePaths(a: string | undefined, b: string | undefined) {
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-/** feedId(=커밋 해시)를 **제외**한 비교 키 — 두 vault 는 해시가 반드시 다르다(tdd §6.4). */
+/** feedId 는 커밋 해시라 두 vault 에서 다르므로 비교 키에서 제외한다. */
 const tuplesOf = (items: readonly FeedItem[]) =>
   items.map((item) => ({
     docIds: item.docs.map((doc) => doc.id).toSorted(comparePaths),
@@ -100,7 +100,7 @@ describe('이관 등가 — 서빙 경로 walkFeeds (MV1)', () => {
     try {
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
 
-      // 규범 B: 카운트 하한이 **먼저** — 픽스처가 비면 아래 단언들이 공허해진다.
+      // 카운트 하한을 먼저 확인해 빈 픽스처의 공허 통과를 막는다.
       expect(items).toHaveLength(3)
       expect(titlesOf(items)).toEqual(['소식3', '소식2', '소식1'])
       // 제목만 살고 연결이 죽은 "반쪽 성공"을 통과시키지 않는다.
@@ -135,8 +135,7 @@ describe('이관 등가 — 검증 경로 parsePayloads (MV2·MV3)', () => {
   })
 
   it('MV3: 이관해도 created·id·breadcrumb 는 불변이고 **updated 만 이관일로 바뀐다**', () => {
-    // `updated` 변경은 **정상 동작**이다(HEAD 커밋 이력을 보고 있다는 증거). 명시적 기대값으로
-    // 못박아 두지 않으면 나중에 이 정상 동작이 회귀로 오인된다(plan Task 9 의 명시 사항).
+    // updated 는 HEAD 커밋 이력을 반영하므로 변경되는 것이 정상이다. 기대값을 명시해 회귀와 구별한다.
     const { vault } = seedMigratedVault()
     try {
       const result = parsePayloads({ env: 'dev', vault })
@@ -162,7 +161,7 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
         .split('\n')
         .filter(Boolean)
 
-      // 규범 B: 줄 수 하한이 먼저 — 0줄이면 "전량 R100"이 공허하게 참이 된다.
+      // 줄 수 하한을 먼저 확인해 0줄인 경우 전량 R100 이 공허하게 참이 되는 것을 막는다.
       expect(lines).toHaveLength(2)
       expect(lines.filter((line) => line.startsWith('R100\t'))).toHaveLength(2)
       expect(lines.map((line) => line.split('\t', 2)[1]).toSorted(comparePaths)).toEqual(
@@ -178,14 +177,14 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
 
   it('MV5: 이관한 vault 와 처음부터 새 루트인 vault 의 피드가 완전히 같다', () => {
     // "이관 전후 동일"의 헤르메틱 표현 — MV1 이 이관 경로에서만 우연히 맞는 것을 배제한다.
-    // feedId 는 커밋 해시라 두 vault 가 반드시 다르므로 비교 키에서 제외한다(tdd §6.4).
+    // feedId 는 커밋 해시라 두 vault 에서 다르므로 비교에서 제외한다.
     const { vault: migrated } = seedMigratedVault()
     const native = seedNativeVault()
     try {
       const migratedTuples = tuplesOf(walkFeeds(migrated, { count: 50, env: 'dev' }))
       const nativeTuples = tuplesOf(walkFeeds(native, { count: 50, env: 'dev' }))
 
-      // 규범 B: 양쪽 모두 카운트 하한을 먼저 통과해야 한다 — 없으면 `[] === []` 로 공허하게 통과한다.
+      // 양쪽 카운트 하한을 먼저 확인해 빈 배열끼리 비교하는 공허 통과를 막는다.
       expect(migratedTuples).toHaveLength(3)
       expect(nativeTuples).toHaveLength(3)
       expect(migratedTuples).toEqual(nativeTuples)
@@ -218,7 +217,7 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
   })
 
   it('DL2: 살아 있는 문서의 피드는 prune 되지 않는다(경로 단위 시간-무관 집합의 고전적 오류)', () => {
-    // "삭제 이력이 있으면 무조건 prune" 하는 과잉 구현을 red 로 만든다(scripts/lib/feed.ts:87-99 주석 참조).
+    // 삭제 이력만으로 현재 살아 있는 문서까지 prune 하는 과잉 구현을 잡는다.
     const vault = seedDeletionVault()
     try {
       const result = parsePayloads({ env: 'dev', vault })

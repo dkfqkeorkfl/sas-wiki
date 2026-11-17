@@ -14,7 +14,7 @@ describe('R3 build — frontmatter UUIDv7 id 가 산출물로 흐른다(git-hash
       writeDoc(vault, 'tech/HBM', { id: UUIDV7_A, title: 'HBM' })
       commit(vault, 'chore: HBM 문서 생성')
 
-      // 현행: candidate.id 가 git-hash 로 덮여 summary id = git-hash(12-hex) → UUIDV7_A 와 불일치 → RED.
+      // summary id 는 커밋 해시가 아니라 frontmatter 의 UUIDv7 이어야 한다.
       const { summary } = parsePayloads({ vault })
 
       const [doc] = summary.docs

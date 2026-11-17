@@ -1,13 +1,7 @@
 // @vitest-environment node
 //
-// P1 hidden verify · Task 4 — 우회불가(Complete Mediation) + 억제≠삭제 — tdd §3 Task 4
-//
-// GREEN 이 Task 3 visible 통합에 오버피팅(특정 배선만 통과)하지 못하게 **hidden** 으로 분리한다
-//   (`*.verify.test.ts`). GREEN 완료 후 실행한다.
-//
-// RED 사유: `scripts/lib/ignore.ts` 부재 → 아래 지연 import 가 throw → 모듈 수집 실패(전 케이스 RED).
-//   설사 모듈이 있어도 build 배선이 없으면 산출 feeds 가 필터를 안 거쳐 RED-A #2/#3 이 실패한다.
-//   정적 import 금지(import-x/no-unresolved 가 RED 커밋을 막음) → 런타임 지연 import.
+// 피드 출력의 우회불가(Complete Mediation)와 억제 후 문서·본문 보존을 확인한다.
+// IMCLEAR1 은 산출 피드가 필터 결과와 일치하는지, IMSURVIVE1 은 억제가 문서를 지우지 않는지 검사한다.
 //
 // **행동적 no-bypass**(source-grep 아님 — mutation 내성): 빈-억제 빌드(=raw, 필터 항등)와
 //   억제 빌드(=filtered)를 실 vault 로 뽑아, filtered 가 applyIgnoreFeeds(raw, entries) 와
@@ -102,7 +96,7 @@ afterAll(() => {
   cleanup(vault)
 })
 
-describe('RED-A 우회불가(Complete Mediation) — 빌드 피드 출력이 필터를 반드시 통과', () => {
+describe('IMCLEAR1: 우회불가(Complete Mediation) — 빌드 피드 출력이 필터를 반드시 통과', () => {
   it('raw(빈-억제) 산출에 억제 대상 id 가 존재한다 (#1 대조군)', () => {
     expect(ids(ctx.raw.feeds.items)).toContain(ctx.suppressId)
   })
@@ -121,7 +115,7 @@ describe('RED-A 우회불가(Complete Mediation) — 빌드 피드 출력이 필
   })
 })
 
-describe('RED-B 억제≠삭제 — 억제 피드가 가리킨 문서·본문은 생존', () => {
+describe('IMSURVIVE1: 억제≠삭제 — 억제 피드가 가리킨 문서·본문은 생존', () => {
   it('억제 피드의 대상 문서가 summary.docs 에 여전히 존재한다 (#4)', () => {
     expect(ids(ctx.filtered.summary.docs)).toContain(ctx.docId)
   })

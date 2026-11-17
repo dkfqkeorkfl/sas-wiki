@@ -49,7 +49,7 @@ const tuplesOf = (items: readonly FeedItem[]) =>
 
 /**
  * `-m` 이 아니라 **`-F <파일>`** 로 커밋한다 — NBSP(0xC2 0xA0) 같은 바이트가 셸 인용을 거치며
- * 보존되는지에 의존하지 않기 위해서다(tdd §3.6 PS 픽스처 실측 규약).
+ * 보존되는지에 의존하지 않기 위해서다.
  */
 function commitWithMessageFile(vault: string, message: string, date: string) {
   const messagePath = path.join(
@@ -69,7 +69,7 @@ function commitWithMessageFile(vault: string, message: string, date: string) {
   }
 }
 
-describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2 🔴RED(flip) · 원장 ②⑬⑭)', () => {
+describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2)', () => {
   it('BE1: dev 3건 · 폐기 소식 docs [] · prunedDocRefs 1 · prunedFeeds **정확히 0**', () => {
     const vault = seedSurvivalVault()
     try {
@@ -79,7 +79,7 @@ describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2 🔴RED(
       expect(titlesOf(feeds.items)).toEqual(['폐기 소식', '실험 소식', '공개 소식'])
       expect(docIdsOf(feeds.items, '폐기 소식')).toEqual([])
       expect(stats.prunedDocRefs).toBe(1) // 참조는 걷힌다(요약 줄 의미 보존)
-      // **정확 일치**(하한 아님) — "prune 으로 세면서 통과" 를 막는다(P1 CF5 가 실증한 조용한-skip 회귀형).
+      // 정확 일치로 확인해 prune 으로 계상하면서 통과시키는 조용한 skip 회귀를 잡는다.
       expect(stats.prunedFeeds).toBe(0)
     } finally {
       cleanup(vault)
@@ -116,7 +116,7 @@ describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2 🔴RED(
   })
 })
 
-describe('parsePayloads — off-convention 경고 제거 (PS1 🔴RED(flip) · 원장 ⑦ · D-D)', () => {
+describe('parsePayloads — off-convention 경고 제거 (PS1)', () => {
   it('PS1: 비-`feed:` 위키 커밋은 정상 저작이다 — offConventionCommits 키 자체가 없고 warning 도 없다', () => {
     const vault = initVault()
     try {
@@ -142,7 +142,7 @@ describe('parsePayloads — off-convention 경고 제거 (PS1 🔴RED(flip) · �
 })
 
 describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 · R2)', () => {
-  it('PS2: `feed:` 인데 헤드라인이 없는 커밋은 조용히 사라지지 않고 정확히 1건 리포트된다 (🔴RED)', () => {
+  it('PS2: `feed:` 인데 헤드라인이 없는 커밋은 조용히 사라지지 않고 정확히 1건 리포트된다', () => {
     const vault = initVault()
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
@@ -150,8 +150,7 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
       writeDoc(vault, 'company/공개', { body: '## 정의\n\n헤드라인 없는 갱신.\n', id: ID_A, wikiRoot: 'wiki' }) // prettier-ignore
       const sha = commit(vault, 'feed:')
 
-      // ★ 위험 실재 앵커: git 이 subject 를 **정확히 `feed:`** 로 보관했는지 먼저 본다. git 은 trailing
-      //   space 를 strip 하므로 subject 형태를 추측하지 않는다(tdd §3.6 실측표).
+      // git 이 trailing space 를 지우므로 subject 가 정확히 feed: 로 저장됐는지 먼저 확인한다.
       expect(git(vault, ['log', '-1', '--format=%s'])).toBe('feed:')
 
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
@@ -187,7 +186,7 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
     }
   })
 
-  it('PS5: 구분자 없는 `feed:제목붙임` 도 같은 불변식으로 잡힌다(두 번째 케이스) (🔴RED)', () => {
+  it('PS5: 구분자 없는 `feed:제목붙임` 도 같은 불변식으로 잡힌다(두 번째 케이스)', () => {
     // PS2 하나면 `subject === 'feed:'` 하드코딩으로 통과한다. 이 행이 판정을 **불일치 불변식**
     //   (`startsWith('feed:')` 인데 FEED_SUBJECT_RE 실패)으로 강제한다.
     const vault = initVault()
@@ -212,7 +211,7 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
   })
 })
 
-describe('parsePayloads — importance: fix 의 D9 예외 (IM4 🔴RED(flip))', () => {
+describe('parsePayloads — importance: fix 의 D9 예외 (IM4)', () => {
   it('IM4: 참조가 전멸한 fix 피드는 드랍되고, 같은 픽스처의 normal 피드는 생존한다', () => {
     // SV6·SV7 의 실 git 통합 대응. **짝 비교**라 "fix 는 항상 드랍"·"항상 생존" 둘 다 배제된다.
     const vault = initVault()

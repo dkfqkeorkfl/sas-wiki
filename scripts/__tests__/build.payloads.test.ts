@@ -23,10 +23,7 @@ interface BuildContext {
   result2: VaultPayloads
 }
 
-// RED 시점에 이 모듈은 존재하지 않는다. 정적 import 로 적으면 eslint 의 import-x/no-unresolved 가
-// 에러를 내고, pre-commit(lint-staged)이 **RED 커밋 자체를 막는다** — 규칙을 억제하는 대신 해석을
-// 런타임으로 미룬다. 실패는 "Cannot find module …" 로 명확히 드러나고, in-process 호출이므로
-// coverage 계측(vitest.config.ts:20)은 그대로 유지된다.
+// parsePayloads 를 in-process 로 호출해 payload 생성 경로를 커버리지에 포함한다.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 

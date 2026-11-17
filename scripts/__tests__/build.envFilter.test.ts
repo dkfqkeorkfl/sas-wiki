@@ -125,7 +125,7 @@ describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
     cleanupVault = seedVault(docs)
     const ids: Record<string, string | undefined> = {}
     for (const doc of docs) ids[doc.key] = doc.id
-    // 현행은 env 무시 → 두 빌드 모두 4문서를 낸다(throw 없음). GREEN 후 prod=1 / dev=4.
+    // 같은 5문서 입력에서 prod 는 keep·devPrefix 2문서를, dev 는 5문서 모두를 노출한다.
     const prodResult = parsePayloads({ env: 'prod', vault: cleanupVault })
     const devResult = parsePayloads({ env: 'dev', vault: cleanupVault })
     ctx = { ids, prodResult, devResult }
@@ -139,15 +139,15 @@ describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
     expect(docIds(ctx.prodResult)).toContain(ctx.ids.keep)
   })
 
-  it('prod: draft:true 플래그 문서(secretFlag)는 제외된다 (RED)', () => {
+  it('prod: draft:true 플래그 문서(secretFlag)는 제외된다', () => {
     expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.secretFlag)
   })
 
-  it('prod: dev/ 폴더 문서(devFolder)는 플래그 없어도 제외된다 (백스톱 — RED)', () => {
+  it('prod: dev/ 폴더 문서(devFolder)는 플래그 없어도 제외된다 (백스톱)', () => {
     expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.devFolder)
   })
 
-  it('prod: 플래그+dev/ 동시(both)도 제외된다 (OR 이중신호 — AND 반전 방지, RED)', () => {
+  it('prod: 플래그+dev/ 동시(both)도 제외된다 (OR 이중신호 — AND 반전 방지)', () => {
     expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.both)
   })
 
@@ -166,14 +166,14 @@ describe('draft 필터 — prod 제외 / dev 포함 (OR 이중신호)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// C. 빈 prod 빌드 — 전 문서 draft → 0문서 exit 0 + 유효 빈 payload (Task 4)
+// C. 빈 prod 빌드 — 전 문서 draft → 0문서 exit 0 + 유효 빈 payload
 // ────────────────────────────────────────────────────────────────────────────
 describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () => {
   let ctx: ProdContext
   let cleanupVault = ''
 
   beforeAll(() => {
-    // 전 문서 draft(유효 frontmatter) → 현행 prod 는 env 무시로 2문서를 낸다(throw 아님). GREEN 후 0문서.
+    // 유효한 draft 문서만 있는 vault 는 prod 에서 문서 0건을 낸다.
     cleanupVault = seedVault([
       { draft: true, rel: 'concept/draft-a' },
       { draft: true, rel: 'concept/draft-b' },
@@ -186,20 +186,20 @@ describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () =>
   })
 
   it('prod 빌드는 throw 하지 않는다 (0문서 exit 0)', () => {
-    // 현행도 valid draft 문서라 throw 하지 않는다(안정 가드). RED 는 아래 empties.
+    // 유효한 draft 문서를 제외하는 것은 오류가 아니므로 throw 하지 않는다.
     expect(ctx.prodResult).toBeDefined()
   })
 
-  it('prod summary.docs 가 빈 배열이다 (RED — 현행은 draft 2문서 잔존)', () => {
+  it('prod summary.docs 가 빈 배열이다 (전 문서 draft)', () => {
     expect(ctx.prodResult.summary.docs).toEqual([])
   })
 
-  it('prod feeds.items · body.docs 가 비어 있다 (RED)', () => {
+  it('prod feeds.items · body.docs 가 비어 있다', () => {
     expect(ctx.prodResult.feeds.items).toEqual([])
     expect(ctx.prodResult.body.docs).toEqual({})
   })
 
-  it('deriveGeneratedAt([]) 는 1970 epoch 다 (빈 산출물 경로 회귀 락 — P5 Task 1 · 1인자로 축소)', () => {
+  it('deriveGeneratedAt([]) 는 1970 epoch 다 (빈 산출물 경로 회귀 가드)', () => {
     // SOURCE_DATE_EPOCH 미설정 + 빈 산출물 → scripts/lib/parseVault.ts 의 deriveGeneratedAt 이 epoch 로 폴백한다.
     vi.stubEnv('SOURCE_DATE_EPOCH', undefined)
     expect(deriveGeneratedAt([])).toBe('1970-01-01T00:00:00.000Z')
@@ -228,7 +228,7 @@ describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재
     cleanup(cleanupVault)
   })
 
-  it('secret(draft) id 가 직렬화 prod payload(summary·feeds·body) 어디에도 없다 (정본 구조 단언 — RED)', () => {
+  it('secret(draft) id 가 직렬화 prod payload(summary·feeds·body) 어디에도 없다 (정본 구조 단언)', () => {
     const serialized = JSON.stringify({
       body: ctx.prodResult.body,
       feeds: ctx.prodResult.feeds,
@@ -276,7 +276,7 @@ describe('disable + draft 동시 — prod 완전 배제(제외 우선순위)', (
     cleanup(cleanupVault)
   })
 
-  it('prod: disable+draft 문서는 disable 스텁으로도 안 나온다 (draft 가 disable 처리보다 앞선다 — RED)', () => {
+  it('prod: disable+draft 문서는 disable 스텁으로도 안 나온다 (draft 가 disable 처리보다 앞선다)', () => {
     expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.disableDraft)
   })
 
@@ -333,7 +333,7 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
 // G. 이동한 draft 의 **과거경로** feed — rename-aware 역인덱스 좌표로 prune
 //    순수 git mv(R)라 concept/movable 은 삭제(D)가 아니다 → everDeletedPaths 에 없다.
 //    buildPathIndex(--follow) 가 rename 좌표를 담기에 이 과거경로 feed 를
-//    정상 배제로 분류할 수 있다(좌표 누락이면 unresolved → build 중단 = RED 회귀 감지).
+//    정상 배제로 분류한다. 좌표가 누락되어 unresolved 로 빌드가 중단되는 회귀를 잡는다.
 // ────────────────────────────────────────────────────────────────────────────
 describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () => {
   let ctx: ProdContext

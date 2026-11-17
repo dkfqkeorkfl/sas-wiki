@@ -1,22 +1,10 @@
 // @vitest-environment node
 //
-// P1 — sas-wiki CLI 계약 정비 (D3): `--vault` 필수→선택(기본값 = 스크립트 자기 리포 루트), 순수 함수
-//   `vault` 인자 필수 유지, package.json 사람용 스크립트. RED 운반체 — tdd.md(P1.cli-contract) 케이스
-//   매트릭스 C1~C6·V1·V2·T3 을 그대로 담는다.
+// CLI 의 `--vault` 는 선택이며 기본값은 스크립트 자기 리포 루트다.
+// 순수 함수의 `vault` 인자는 필수이고, package.json 스크립트는 사람이 바로 실행할 수 있어야 한다.
 //
-// 실행 대상은 **절대 스크립트 경로**(cwd 무관 재현). subprocess 는 CLI 계약 회귀에만 쓰고(runCli),
-//   순수 함수(C5)는 직접 import 로 격리 단언한다. 시딩은 helpers/tmp-git-vault(정상 원자만; 결함은
-//   각 스펙 본문에서 한 곳만 주입).
-//
-// RED/green 지도 (저작 시점) — 각 케이스 헤더에 재명시:
-//   RED 단계에서 실패했던 케이스: C1 · C4a · C6 · V1 · T3
-//        사유: 당시 main()/validate parseArgs 의 `if(!vault) throw '--vault is required'`(성공 경로도
-//        exit 1) · package.json 미추가. 첫 단언(status===0 / scripts.summary===…)이 clean assertion
-//        으로 실패했다(문법/셋업 오류 아님 = 유효 RED).
-//   당시에도 green 이던 회귀·대조 컨트롤: C2 · C3 · C4b · C5 · V2
-//
-// 비공허성(vacuity 방지): 각 단언은 tdd.md "무엇을 깨면 red" 를 반영한다 — status 만이 아니라
-//   페이로드 실질(docs.length>0 · id 포함/제외 · null · sourceCommit 동일 · throw)을 확인한다.
+// 절대 스크립트 경로로 실행해 cwd 와 무관하게 재현한다. CLI 는 runCli 로, 순수 함수는 직접 import 로
+// 격리해 검사한다. 종료 상태뿐 아니라 페이로드의 문서·id·sourceCommit·throw 도 확인해 공허 통과를 막는다.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -26,8 +14,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 // 순수 함수는 직접 import 로 격리 단언한다(C5) — vault 기본값이 없음을(= undefined 흡수 안 함) 확인.
 import { feeds } from '../feeds.ts'
-// summary 는 P4 에서 `scripts/lib/summaryEndpoint.ts` 로 옮겼다 — `scripts/summary.ts` 는 생성기 CLI 전용이 되고
-//   판정 경로가 렌더 툴체인을 정적 import 하지 않게 하려면 이 export 가 그 파일에 있으면 안 된다(D-A).
+// summary 는 summaryEndpoint 에서 가져온다. 생성기 CLI 를 import 하면 판정 경로까지
+// 렌더 툴체인을 정적으로 불러오므로 순수 조회 export 를 분리한다.
 import { summary } from '../lib/summaryEndpoint.ts'
 import {
   assertDocsPayload,
@@ -100,14 +88,9 @@ function runCli(
 }
 
 /**
- * 실 repo(REPO_ROOT) 를 spawn 하는 케이스 전용 타임아웃 — **OQ-P1-2 (c) 「케이스별 `{ timeout: N }`」**
- * 의 적용이다(plan 결정 ⑧ / tdd §2.6). 전역 상향은 **금지**다(모든 케이스의 hang 감지가 둔해진다),
- * 선제적으로도 올리지 않는다 — 대상은 **실측으로 확정**했다.
- *
- * ★ 원인은 구현 결함이 아니라 **실 repo 생성기 spawn 비용**이다. Task 5 가 skip 블록(`readFreshSet`·
- *   `--force`)을 없애 이제 매 실행이 vault 를 전량 재계산하므로, 이 컨테이너(9p 마운트)에서 1회
- *   **25~31초**가 든다. 기본 `testTimeout: 30000` 은 그 비용 **하나**를 겨우 담는 크기다.
- *   ☞ 테스트를 느슨하게 한 것이 아니다. 느슨해진 쪽이 있다면 그것은 **문턱이 아니라 워크로드**다.
+ * 실 repo(REPO_ROOT) 생성기를 spawn 하는 케이스 전용 타임아웃이다.
+ * 매 실행이 vault 를 전량 계산하므로 9p 마운트에서 1회 25~31초가 걸린다.
+ * 전역 상향은 다른 케이스의 hang 감지도 둔하게 하므로 실측된 케이스에만 적용한다.
  *
  * 실측(2026-08-01 · 기본 설정 1회 실행):
  *   | C1-summary | 30,975ms | 초과                                     |
@@ -143,15 +126,14 @@ afterAll(() => {
 })
 
 // ── C1: 2 스크립트 parametrize — --vault 생략 + --env dev(cwd=repo) → exit0 · 유효 JSON · 페이로드 실질.
-//    RED 단계에서는 `if(!vault) throw` 존치 → exit1 → status 단언 실패. (docs.length>0 는 REPO_ROOT
-//       오파생까지 잡는다 — 단순 exit0 이 아니다.)
+//    docs.length>0 도 확인해 REPO_ROOT 를 잘못 파생한 경우를 잡는다.
 const C1_CASES = [
   { assert: (p: unknown) => {
     assertDocsPayload(p)
     expect(p.docs.length).toBeGreaterThan(0)
   }, args: ['--env', 'dev'], name: 'summary', script: SUMMARY }, // prettier-ignore
-  // ★ v3 P2 · D15(§4.5-③ arm 갱신) — `--count` 는 CLI 필수다. 안 실으면 이 arm 의 red 사유가
-  //   「기본 vault 파생이 틀렸다」에서 「인자가 모자라다」로 조용히 바뀐다(규범 P).
+  // `--count` 는 필수다. 정상값을 실어 기본 vault 파생을 검사하는 arm 이
+  // 인자 누락 때문에 실패하지 않도록 한다.
   { assert: (p: unknown) => {
     assertItemsPayload(p)
     expect(Array.isArray(p.items)).toBe(true)
@@ -160,24 +142,23 @@ const C1_CASES = [
   // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
 ]
 
-describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략 (RED 단계 회귀 가드)', () => {
-  // timeout: OQ-P1-2 (c) — summary arm 실측 **30,975ms**(> 기본 30s). 사유·측정표는
-  //   `REAL_REPO_SPAWN_TIMEOUT` 주석 참조. arm 별 지정은 `it.each` API 상 불가능하다.
+describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략', () => {
+  // 전역 제한을 높이지 않고, 실 저장소 생성기를 호출하는 그룹에 REAL_REPO_SPAWN_TIMEOUT 을 적용한다.
   it.each(C1_CASES)(
     '$name: --env dev(cwd=repo) → exit0 · 1건 유효 JSON · 페이로드 계약',
     { timeout: REAL_REPO_SPAWN_TIMEOUT },
     ({ args, assert, script }) => {
       const result = runCli(script, args, { cwd: REPO_ROOT })
 
-      expect(result.status).toBe(0) // RED 단계 신호였던 단언. 아래 JSON.parse 전에 clean 실패했다.
+      expect(result.status).toBe(0) // JSON 을 파싱하기 전에 정상 종료를 확인한다.
       const payload: unknown = JSON.parse(result.stdout)
       assert(payload)
     },
   )
 })
 
-// ── C2: override 존중 — --vault <tmp seed(ID_A)> --env dev → docs 에 ID_A. 🟢 green(회귀).
-//    무엇을 깨면 red: GREEN 이 override 무시하고 REPO_ROOT 를 **과잉** 적용 → ID_A 부재 → red.
+// ── C2: --vault 로 지정한 임시 vault 의 ID_A 를 읽는다.
+//    override 를 무시하고 REPO_ROOT 를 적용하면 ID_A 가 사라지는 것을 잡는다.
 describe('C2 — --vault override 존중 (🟢 회귀)', () => {
   it('summary --vault <tmp seed(ID_A)> --env dev → exit0 · docs 에 ID_A', () => {
     const vault = makeVault()
@@ -192,7 +173,7 @@ describe('C2 — --vault override 존중 (🟢 회귀)', () => {
 })
 
 // ── C3: env 배선이 강등과 무관함 고정 — (a) --env 생략(=prod) → draft 제외, (b) --env dev → draft 포함.
-//    🟢 green(회귀). 무엇을 깨면 red: GREEN 이 env{default:'prod'} 를 훼손 → (a) 에서 draft 누출.
+//    기본 env 가 prod 가 아니면 미지정 arm 에 draft 가 누출되는 것을 잡는다.
 //    ID_A 존재도 함께 단언해 "docs 가 비어 not.toContain 이 공허히 통과" 하는 vacuity 를 막는다.
 describe('C3 — env 기본값(prod) 무변경 · draft 필터 (🟢 회귀)', () => {
   it('--env 생략 → draft 제외 · --env dev → draft 포함', () => {
@@ -213,8 +194,8 @@ describe('C3 — env 기본값(prod) 무변경 · draft 필터 (🟢 회귀)', (
   })
 })
 
-// ── C4a: 성공 경로 stdout = 정확히 1줄 JSON(선/후행 비-JSON 0). RED 단계에서는 exit1·stdout 0.
-//    무엇을 깨면 red(GREEN 후): main() 에 디버그 log 혼입 → 2줄 → lines 단언 실패 / 파싱 throw.
+// ── C4a: 성공 경로 stdout 은 선후행 비-JSON 없이 정확히 1줄 JSON 이다.
+//    main 에 디버그 로그가 섞이면 줄 수나 JSON 파싱 검사에서 실패한다.
 const C4A_CASES = [
   {
     args: ['--env', 'dev'],
@@ -222,23 +203,21 @@ const C4A_CASES = [
     script: SUMMARY,
     timeoutOverride: C4A_SUMMARY_TIMEOUT,
   },
-  // ★ v3 P2 · D15(§4.5-③ arm 갱신) — 같은 사유. 이 케이스가 무는 것은 stdout 순수성이지 인자 개수가 아니다.
+  // 정상 count 를 실어 인자 누락과 stdout 순수성 위반을 구별한다.
   { args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS },
   // wiki의 stdout 순수성과 파싱 가능성은 새 프로세스 계약을 직접 실행하는
   // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
 ]
 
-describe('C4a — stdout 순수(정확히 1줄 JSON) (RED 단계 회귀 가드)', () => {
-  // timeout: OQ-P1-2 (c) — summary arm 실측 **29,395ms** = 기본 30s 의 **98%**. 통과했지만 부하가
-  //   조금만 올라가면 넘는다(같은 일을 하는 C1-summary 는 같은 실행에서 30,975ms 로 실제 초과했다).
-  //   「선제적 상향 금지」가 막는 것은 *측정 없는* 상향이고, 98% 는 그 자체가 측정이다.
+describe('C4a — stdout 순수(정확히 1줄 JSON)', () => {
+  // 전체 vault 계산 비용을 감당하도록 summary 자식과 케이스 그룹에 C4A_SUMMARY_TIMEOUT 을 적용한다.
   it.each(C4A_CASES)(
     '$name: --env dev(--vault 생략) → stdout 은 단 1줄의 파싱 가능한 JSON',
     { timeout: C4A_SUMMARY_TIMEOUT },
     ({ args, script, timeoutOverride }) => {
       const result = runCli(script, args, { cwd: REPO_ROOT, timeoutOverride })
 
-      expect(result.status).toBe(0) // RED 단계 신호였던 단언.
+      expect(result.status).toBe(0) // 정상 종료와 출력 형식을 함께 확인한다.
       const lines = result.stdout.split('\n').filter((line) => line.length > 0)
       expect(lines).toHaveLength(1) // 선행/후행 비-JSON 로그 0
       expect(() => {
@@ -273,15 +252,11 @@ describe('C4b — 에러는 stderr, stdout 무오염 (🟢 회귀)', () => {
   )
 })
 
-// ── C5: 순수 함수 격리 불변식 — 직접 호출은 vault 기본값으로 흡수하지 않고 **throw**. 🟢 green(대조).
-//    무엇을 깨면 red: GREEN 이 순수 summary/feeds 에 `vault = vault ?? REPO_ROOT` 를 부여하면
-//    undefined 가 흡수돼 throw 안 함 → red. (기본값은 오직 main()/validate parseArgs 의 imperative shell.)
+// ── C5: 순수 summary/feeds 는 vault 누락을 기본값으로 흡수하지 않고 throw 한다.
+//    기본 vault 는 CLI 에서만 적용한다.
 describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격리 불변) (🟢 대조)', () => {
-  // **seam 가드 — 이 케이스는 실제로 한 번 조용히 공허해졌다.** P4 가 `summary` 를
-  //   `scripts/lib/summaryEndpoint.ts` 로 옮겼을 때 여기 import 경로가 낡은 채였고, Vite SSR 은 미존재
-  //   named export 를 link error 가 아니라 **`undefined`** 로 준다. 그래서 `summary(...)` 가
-  //   "undefined 를 호출해서" TypeError 를 냈고 `toThrow()` 는 **통과**했다 — collection error 조차
-  //   나지 않아 red 로 드러나지도 않았다. 아래 세 줄이 그 상태를 다시 만들 수 없게 한다.
+  // Vite SSR 이 없는 named export 를 undefined 로 주면 호출 자체가 TypeError 를 던져
+  // toThrow 가 공허하게 통과할 수 있다. 먼저 export 가 실제 함수인지 확인한다.
   it('두 순수 함수가 실제로 함수로 로드됐다 (import 드리프트 방지)', () => {
     expect(typeof summary).toBe('function')
     expect(typeof feeds).toBe('function')
@@ -304,9 +279,9 @@ describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격�
 })
 
 // ── C6: 기본값이 import.meta.url 파생(≠ cwd) 임을 증명 — cwd=os.tmpdir() 에서도 REPO_ROOT 를 읽는다.
-//    RED 단계에서는 exit1. 무엇을 깨면 red(GREEN 후): 기본값을 process.cwd() 파생으로 하면 tmpdir 에
-//    `wiki` 부재 → red. 두 cwd 의 sourceCommit 동일 = 같은 REPO_ROOT 확증.
-describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계 회귀 가드)', () => {
+//    process.cwd() 로 기본값을 파생하면 tmpdir 에 wiki 가 없어 실패한다.
+//    두 cwd 에서 sourceCommit 이 같은지도 확인해 동일 REPO_ROOT 를 읽었음을 보인다.
+describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생)', () => {
   // cwd=repo와 cwd=tmpdir에서 같은 생성기를 두 번 호출한다. 67문서 전체 순차 실행에서
   // 합계 122.8s가 걸렸다. 각 자식의 120s 제한은 유지하고, 사례 전체에는 두 호출분을 배정한다.
   it(
@@ -316,7 +291,7 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
       const inRepo = runCli(SUMMARY, ['--env', 'dev'], { cwd: REPO_ROOT })
       const inTmp = runCli(SUMMARY, ['--env', 'dev'], { cwd: tmpdir() })
 
-      expect(inTmp.status).toBe(0) // RED 단계 신호였던 단언. 아래 parse 전에 clean 실패했다.
+      expect(inTmp.status).toBe(0) // 파싱 전에 tmpdir 에서도 정상 종료했는지 확인한다.
       const tmpPayload = parseDocRecordsJson(inTmp.stdout)
       expect(tmpPayload.docs.length).toBeGreaterThan(0)
       // cwd 만 다르고 대상 리포는 같아야 한다 → HEAD sourceCommit 이 동일.
@@ -325,18 +300,16 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생) (RED 단계
   )
 })
 
-// ── T3: package.json 정적 드리프트 — 사람용 스크립트 추가 · validate 에서 `--vault` 제거.
-//    RED 단계에서는 scripts.summary undefined · validate 에 `--vault .` 잔존.
-describe('T3 — package.json 사람용 스크립트 (RED 단계 회귀 가드)', () => {
+// ── CSCRIPT1: package.json 의 사람용 CLI 스크립트 문자열을 고정한다.
+describe('CSCRIPT1: package.json 사람용 CLI 스크립트', () => {
   it('scripts.summary/feeds/wiki 는 node 직행 · validate 에 --vault 없음', () => {
     const pkg: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
     assertObjectRecord(pkg)
     assertObjectRecord(pkg.scripts)
 
     expect(pkg.scripts.summary).toBe('node scripts/summary.ts')
-    // ★ v3 P2 · D15 — `--count` 가 필수 인자가 됐다(§4.5-⑤ flip). 사람용 스크립트도 그것을 실어야
-    //   `pnpm run feeds` 가 exit 2 로 죽지 않는다. CQ4 가 「`--count` 를 싣는다」를 성질로 물고,
-    //   여기서는 **정확 문자열**로 못박는다(소비자가 파일명을 spawn 하므로 형태가 계약이다).
+    // `--count` 가 필수이므로 사람용 feeds 스크립트도 정상값을 싣는다.
+    // CQ4 는 count 포함 여부를 검사하고, 여기서는 실제 실행 문자열을 정확히 고정한다.
     expect(pkg.scripts.feeds).toBe('node scripts/feeds.ts --count 40')
     // wiki는 `--file` 하나만 받고 그 인자가 필수다. 사람용 스크립트도 파일을 명시해야
     // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가,

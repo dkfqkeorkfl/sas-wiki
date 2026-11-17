@@ -1,24 +1,21 @@
 // @vitest-environment node
 //
-// P5 · Task 10 — 배관 (F-17·F-29 · 경로 형태 고정) — tdd §3.12 (PL9~PL12)
+// 산출물 경로의 정확 형태와 CLI 스크립트 결속을 확인한다 (PL9~PL12).
 //
-// 이 파일이 **경로의 정확 형태를 고정하는 유일한 자리**다(P4 AR1↔㉖ 선례). FA1·FA9 는 *성질*만 물고
+// 경로의 정확 형태는 이 파일에서 고정한다. FA1·FA9 는 성질만 검사하고
 //   (env 로 갈린다 · `cache/` 하위다 · 공존한다) 여기서 한 번만 리터럴로 못박는다 — 둘이 같은 것을
 //   두 번 물면 이름을 바꿀 때 두 곳이 따로 논다.
 //
 // 이 파일의 앵커:
 //   · PL9 — `feedsArtifactPath`·`reportPath` 의 리터럴 경로를 고정한다.
 //   · PL11 — 리포트에 prune 진단 3키가 있고 `report.schema.json` 이 선언한다.
-//   · PL10 — `.gitignore` 가 이미 `cache`·`logs` 를 덮으므로 **오늘도 성립**한다. 그러나 "덮는다" 를
-//     추정하지 않고 **실측**하는 것이 이 케이스의 값이다 — 새 산출물이 그 규칙 밖으로 나가는 순간
-//     red 가 된다(예: `.cache/` 나 `reports/` 로 옮기는 구현).
+//   · PL10 — 실제 .gitignore 로 cache·logs 산출물이 무시되는지 확인한다.
+//     .cache 나 reports 등 규칙 밖 경로로 옮기면 실패한다.
 //   · PL12 — **pin**. `package.json` 의 CLI 엔트리 경로가 여기에 결속돼 있다.
 //
-// PL13(gitlink 일치)은 **자동 단언으로 만들지 않는다** — 커밋 주체가 다르고(메인 에이전트 전담)
-//   서브모듈 포인터는 테스트가 좌우할 값이 아니다. tdd §8-18 측정 항목으로 남는다.
-//
-// 규범 A: 경로 문자열·스크립트 문자열은 **리터럴**이다. 규범 B: "더럽히지 않는다" 앞에 **더럽혀지는
-//   경우**를, "값이 있다" 앞에 **prune 이 실제로 일어난 vault** 를 둔다. 규범 F: 실 vault 는 읽기만.
+// 서브모듈 포인터는 테스트가 결정하지 않으므로 gitlink 일치는 자동 단언 대상이 아니다.
+// 경로·스크립트 문자열은 리터럴로 둔다. 워킹트리 오염 부재에는 실제 변경 대조군을,
+// 진단 값 존재에는 실제 prune 이 일어난 vault 를 둔다. 실 vault 는 읽기만 한다.
 import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,11 +64,7 @@ describe('경로 정확 형태 고정 (PL9)', () => {
     expect(artifactModule.reportPath(vault, 'prod', 'txt')).toBe(
       path.join(vault, 'logs', 'summary.report.prod.txt'),
     )
-    // 기존 슬롯은 그대로다 — 새 산출물이 옛 것을 덮어쓰지 않는다.
-    // ★ v3 P4 · D27(tdd §4.3) — **축 교체**. 예전에는 `artifactModule.artifactPath(vault,'dev')` 의
-    //   반환을 리터럴과 대조했으나 그 함수가 사라졌다(summary 좌표는 이제 `--summary` 를 넘기는
-    //   **호출자**가 소유한다). 이 줄이 원래 무는 것은 「새 산출물이 summary 슬롯을 덮어쓰지
-    //   않는다」였고, 그 주장은 함수 없이 **리터럴 조립**(규범 A)만으로 그대로 선다.
+    // 호출자가 정하는 summary 슬롯을 리터럴로 조립해 다른 산출물이 덮어쓰지 않는지 확인한다.
     const summarySlot = path.join(vault, 'cache', 'summary.dev.json')
     expect(artifactModule.feedsArtifactPath(vault, 'dev')).not.toBe(summarySlot)
     expect(artifactModule.reportPath(vault, 'dev', 'json')).not.toBe(summarySlot)
@@ -111,7 +104,7 @@ describe('소비자 spawn 경로 결속 (PL12 · 🟢pin)', () => {
     assertObjectRecord(scripts)
 
     expect(scripts.summary).toBe('node scripts/summary.ts')
-    // ★ v3 P2 · D15(§4.5-⑤ flip) — `--count` 필수화의 귀결. 결속의 주제(파일명·경로)는 그대로다.
+    // 필수 count 를 실어 사람용 feeds 스크립트가 인자 누락으로 실패하지 않게 한다.
     expect(scripts.feeds).toBe('node scripts/feeds.ts --count 40')
     // wiki 는 `--file` 로 지정한 마크다운 하나를 읽는다. 사람용 스크립트도 그 절대·상대 경로
     // 인자를 싣고, summary 아티팩트나 환경 인자를 요구하지 않는다.

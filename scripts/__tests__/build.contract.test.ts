@@ -52,27 +52,23 @@ const errorsFor = (feeds: unknown) =>
   validateItem(feeds, loadSchema(FEEDS_SCHEMA_PATH), 'wiki_feeds.json')
 
 /**
- * AN2·AN3 이 **공유하는 한 payload** — 앵커 2필드를 단 docRef.
- *
- * 앵커 값은 그 문서 headings 에 **없는** 것(`'x'`)이고 라벨도 무관한 값(`'y'`)이다. 일부러 그렇게 둔다:
- *   · 현행 불변식 6(`checkAnchors`)은 이것을 "죽은 앵커" 로 보고 **throw** 한다 → AN3 이 지금 red 다.
- *   · P2 이후엔 그 불변식이 사라져 통과하고, 대신 **스키마 strict** 가 여분 필드로 잡는다(AN2).
- * 유효한 앵커를 넣으면 현행에서도 통과해 AN3 의 flip 이 공허해진다(첫 초안의 실측 함정).
+ * AN2 의 여분 필드 거부 입력 — anchor 와 anchorText 를 단 docRef.
+ * 앵커 값은 문서 headings 에 없는 x 이고 라벨은 무관한 y 다.
+ * 스키마의 additionalProperties: false 가 이 여분 필드를 거부하는지 확인한다.
  */
 const anchoredFeeds = () =>
   aFeeds()
     .withItem(aFeedItem().refs([{ anchor: 'x', anchorText: 'y', id: DOC_A.id }]))
     .build()
 
-describe('산출 docRef 는 정확히 1키다 (AN1 🔴RED(flip) · 원장 ⑬⑭)', () => {
+describe('산출 docRef 는 정확히 id 1키다 (AN1)', () => {
   it('AN1: docs 참조가 2건 이상이고, 전부 키가 정확히 ["id"] 다', () => {
     const vault = seedTwoDocFeedVault()
     try {
       const { feeds } = parsePayloads({ env: 'dev', vault })
       const refs = feeds.items.flatMap((item) => item.docs)
 
-      // ★ 위험 실재 앵커(규범 B): 개수 하한이 **먼저**다. D9 도입으로 `docs: []` 가 실제로 생기므로,
-      //   앵커가 없으면 "참조 0건 대 0건" 으로 공허 통과한다.
+      // docs 가 빈 배열이면 키 검사가 공허하게 통과하므로 참조 개수 하한을 먼저 확인한다.
       expect(refs.length).toBeGreaterThanOrEqual(2)
       for (const ref of refs) expect(Object.keys(ref).toSorted()).toEqual(['id'])
     } finally {
@@ -81,7 +77,7 @@ describe('산출 docRef 는 정확히 1키다 (AN1 🔴RED(flip) · 원장 ⑬�
   })
 })
 
-describe('스키마가 여분 앵커 필드를 거부한다 (AN2 🔴RED(flip) · 원장 ⑫)', () => {
+describe('스키마가 여분 앵커 필드를 거부한다 (AN2)', () => {
   it('AN2: `{anchor, anchorText, id}` docRef 는 스키마 위반이고 메시지가 anchor 를 가리킨다', () => {
     // strict(`additionalProperties: false`)가 그물이다 — 이 그물을 풀면(CX7) 여분 필드가 조용히 흘러간다.
     const errors = errorsFor(anchoredFeeds())
@@ -90,7 +86,7 @@ describe('스키마가 여분 앵커 필드를 거부한다 (AN2 🔴RED(flip) �
     expect(errors.join(' ')).toContain('anchor')
   })
 
-  it('AN2-pair: `{id}` 1키 docRef 는 스키마를 통과한다(과잉 차단 가드 · 지금은 required 라 red)', () => {
+  it('AN2-pair: `{id}` 1키 docRef 는 스키마를 통과한다(과잉 차단 가드)', () => {
     const feeds = aFeeds()
       .withItem(aFeedItem().refs([{ id: DOC_A.id }]))
       .build()
@@ -99,7 +95,7 @@ describe('스키마가 여분 앵커 필드를 거부한다 (AN2 🔴RED(flip) �
   })
 })
 
-describe('importance: fix (IM1·IM2·IM3 🔴RED)', () => {
+describe('importance: fix (IM1·IM2·IM3)', () => {
   it('IM1: `Importance: fix` 트레일러가 강등되지 않고 warning 도 남기지 않는다', () => {
     const vault = initVault()
     try {
