@@ -14,7 +14,7 @@
 //   우회해 파일을 직접 읽는 소비자**를 만든다. Track B 가 "캐시는 생산자 사적 자산" 을 근거로 반대했고,
 //   사용자 결정(파일 그대로 서빙)을 유지하는 **대가로 계약 3요소를 값으로 치른다**:
 //     (a) `schemaVersion` + 미지 버전 거동  (b) **경로는 단일 선언에서 파생**
-//     (c) 독자 전면 불신(→ `scripts/lib/__tests__/artifact.read.test.ts`)
+//     (c) 독자 전면 불신(→ `scripts/lib/__tests__/artifact.errors.test.ts`)
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,7 +56,7 @@ const LEGACY_FILENAME = 'summary.json'
 //   AR1 은 `artifactPath(vaultDir, env)` 의 env 분리 성질을 물었는데, 그 함수가 사라졌다: summary
 //   summary 아티팩트 좌표는 생성 CLI의 `--out`이 소유하고, wiki CLI는 파일을 직접 읽어 그 좌표를
 //   알지 못한다. 케이스를 남겨 둘 대상 자체가 없으므로 약화가 아니라 소멸이다. 살아남은 두 헬퍼(`feedsArtifactPath` ·
-//   `reportPath`)의 같은 성질은 **PL9**(`build.artifactPaths.test.ts`)가 정확 형태로 물고,
+//   `reportPath`)의 같은 성질은 **PL9**(`artifactPaths.build.test.ts`)가 정확 형태로 물고,
 //   `cache/summary.<env>.json` 이라는 슬롯 형태는 PL9 의 비충돌 단언과 README `contract:artifacts`
 //   표(`PT1`)가 함께 진다.
 

@@ -186,7 +186,7 @@ export function cleanup(...dirs: readonly (string | null | undefined | false)[])
  *
  * `wikiRoot` 는 **리터럴 기본값**이다 — `scripts/lib/parseVault.ts` 의 `WIKI_PREFIX` 를 import 하지 않는다
  * (자기참조 공허성 금지). 드리프트 감지는 트립와이어 스펙
- * `scripts/lib/__tests__/git.docPredicates.test.ts` 의 PR5 가 담당한다.
+ * `scripts/lib/__tests__/git.contract.test.ts` 의 PR5 가 담당한다.
  *
  * **기본값은 현행 루트(`'wiki'`)** 다.
  * 루트 이관을 다루는 신규 스펙은 새 루트든 옛 루트든 `wikiRoot` 를 항상 명시한다.

@@ -60,7 +60,7 @@ async function run(
 
 // D3: --vault 누락 시 기본값 = REPO_ROOT(실 repo). vitest 의 GIT_CONFIG_GLOBAL=/dev/null 로 전역
 //   safe.directory 예외가 사라져 9p/컨테이너에서 실 repo git 이 dubious-ownership 로 죽으므로 주입한다
-//   (build.uuidv7-e2e 관례). tmp vault 케이스엔 무해.
+//   (`exampleVault.identity.test.ts` 와 같은 방식). tmp vault 케이스엔 무해.
 // REPO_ROOT 를 기본 vault 로 쓰는 summary·feeds arm 의 git 소유권 방어만 남긴다. wiki 는 이제
 //   `--file` 로 tmp vault 문서를 직접 읽으므로 실 저장소 프리빌드 산출물을 소비하지 않는다.
 beforeEach(() => {
@@ -127,7 +127,7 @@ describe('feeds.ts CLI smoke', () => {
 
 describe('wiki.ts CLI smoke', () => {
   // 옛 「없는 path → null」 명부 조회와 「`--vault` 누락 → 기본값」은 그 개념이 사라졌고,
-  // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가 이어받았다.
+  // 「`--summary` 누락 → exit 2」의 인자 오류 분담은 `scripts/__tests__/wiki.options.test.ts` C-2가 이어받았다.
   it('wiki --file → 정확한 3키 JSON과 문서 본문', async () => {
     const file = path.join(vault, 'wiki', 'company', '삼성.md')
     const json: unknown = JSON.parse(await run(wikiMain, ['--file', file]))

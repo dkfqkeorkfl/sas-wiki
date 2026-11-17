@@ -177,7 +177,7 @@ const EXCEPTIONS: ScanException[] = [
     id: 'M-shell-contract',
     liveness: (lines) =>
       shellsExist() && lines.filter((line) => line.includes('legacy: new URL(')).length === 3,
-    path: 'scripts/__tests__/cli.legacyEntrypoints.test.ts',
+    path: 'scripts/__tests__/cli.migration.test.ts',
     why: '껍데기 경로가 부모 계약대로 동작하는지 검사하는 테스트라 그 경로를 이름으로 부른다.',
   },
   {

@@ -37,7 +37,7 @@
 //
 // ★ `prebuildArtifacts` 를 부르지 않는다 — `feeds()` 는 아티팩트를 읽지 않고 git 을
 //   라이브 워크한다. 필요한 전제는 「vault 가 커밋 1건 이상을 가진 git 저장소」뿐이다
-//   (`scripts/__tests__/feeds.countEnvValidation.test.ts` 가 같은 형태다).
+//   (`scripts/__tests__/feedsCount.options.test.ts` 가 같은 형태다).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 

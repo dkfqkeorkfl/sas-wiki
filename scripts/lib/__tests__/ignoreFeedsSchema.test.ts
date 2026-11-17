@@ -6,7 +6,7 @@
 //   ENOENT 로 throw → 모듈 수집 실패. 스키마는 **코드가 아니라 데이터**이므로 정적
 //   readFileSync 로 로드한다 — 존재하지 않는 *모듈* 이 아니라 존재하지 않는 *데이터 파일* 이라서
 //   지연 import 규약(import-x/no-unresolved) 대상이 아니다. 파일 부재 자체가 실패 신호다.
-//   (형식 계약 고립: scripts/lib/__tests__/schema.docIdFormat.test.ts 미러 — 산출물 착지 불필요.)
+//   (형식 계약 고립: scripts/lib/__tests__/docId.contract.test.ts 미러 — 산출물 착지 불필요.)
 //
 // 계약: top-level array. items = { id(^[0-9a-f]{12}$, required),
 //   when(RFC3339, required), reason?(string), by?(string), additionalProperties:false }.

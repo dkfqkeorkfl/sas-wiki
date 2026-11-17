@@ -1,7 +1,29 @@
 {
   "$schema": "../common-ts/dist/schemas/filename-tokens.schema.json",
-  "helpers": { "type": "name", "description": "같은 대상의 보조 함수를 모은 파일이다." },
-  "seam": { "type": "test", "description": "모듈 사이 연결 지점이 실제로 이어지는지 확인한다." },
+  "helpers": {
+    "type": "name",
+    "description": "같은 대상의 보조 함수를 모은 파일이다."
+  },
+  "identity": {
+    "type": "test",
+    "description": "문서 id 의 형식·유일성·불변성을 확인한다."
+  },
+  "visibility": {
+    "type": "test",
+    "description": "dev·prod 에서 draft 문서가 보이고 빠지는 동작을 확인한다."
+  },
+  "commits": {
+    "type": "test",
+    "description": "커밋 규약(feed 접두사·추가와 삭제 동시 금지·적용 범위)을 확인한다."
+  },
+  "suppression": {
+    "type": "test",
+    "description": "억제 목록(ignore-feeds)의 적용과 독립성을 확인한다."
+  },
+  "exclusion": {
+    "type": "test",
+    "description": "검증으로 제외된 문서가 산출물에서 빠지고 전파되는지 확인한다."
+  },
   "smoke": {
     "type": "restricted",
     "description": "범주가 아닌 점검 강도 낱말을 이름에 쓰지 않는다."
@@ -18,12 +40,18 @@
     "type": "restricted",
     "description": "모든 테스트가 회귀 방지이므로 구분력이 없는 낱말을 쓰지 않는다."
   },
-  "unit": { "type": "restricted", "description": "테스트 층위 낱말 대신 대상과 범주를 쓴다." },
+  "unit": {
+    "type": "restricted",
+    "description": "테스트 층위 낱말 대신 대상과 범주를 쓴다."
+  },
   "tests": {
     "type": "restricted",
     "description": "test 예약어의 복수형을 이름 조각으로 쓰지 않는다."
   },
-  "probe": { "type": "restricted", "description": "임시 탐침 낱말을 이름에 쓰지 않는다." },
+  "probe": {
+    "type": "restricted",
+    "description": "임시 탐침 낱말을 이름에 쓰지 않는다."
+  },
   "hardening": {
     "type": "restricted",
     "description": "작업 이력 낱말 대신 지금 동작을 이름에 쓴다."

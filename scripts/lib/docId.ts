@@ -5,7 +5,7 @@
  * 문서 id 형식(UUIDv7, 소문자) — 코드 쪽 단일 출처.
  *
  * `scripts/schema/*.schema.json` 의 doc-id `pattern` 은 JSON 이라 이 상수를 import 할 수 없어 같은
- * 문자열을 따로 적는다. 두 곳이 어긋나지 않도록 `scripts/lib/__tests__/schema.docIdFormat.test.ts` 가 문자열 일치를
+ * 문자열을 따로 적는다. 두 곳이 어긋나지 않도록 `scripts/lib/__tests__/docId.contract.test.ts` 가 문자열 일치를
  * 강제한다.
  */
 export const DOC_ID_PATTERN =

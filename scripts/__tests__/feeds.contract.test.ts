@@ -15,7 +15,7 @@
 //       `scripts/lib/feedCursor.ts`(`walkCursorPage`)로 옮겨간다.
 //     · FC6 — `from`/`to` 축은 **개념 소멸**(D6)이라 삭제하고 `count`·`after` 만 남긴다.
 //
-// 렌더 툴체인을 로드하지 않는 축과 git 프로파일은 `serving.costProfile.test.ts` 의 **TR3′·PU4** 가
+// 렌더 툴체인을 로드하지 않는 축과 git 프로파일은 `servingCostProfile.invariant.test.ts` 의 **TR3′·PU4** 가
 //   문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
 // 막아야 할 오동작:

@@ -2,8 +2,8 @@
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — "6건이어야 한다"·"중복이 0이어야 한다"·"exit 2 여야
 //   한다" 는 스펙 본문이 **리터럴로** 단언한다:
-//   `scripts/__tests__/feeds.cursorPaging.test.ts` WA·JS·QX ·
-//   `scripts/__tests__/cursor.cli.contract.test.ts` CR·CQ.
+//   `scripts/__tests__/feeds.flow.test.ts` WA·JS·QX ·
+//   `scripts/__tests__/feeds.options.test.ts` CR·CQ.
 //   여기서 판정하면 그 리터럴이 헬퍼로 숨어 독립적인 검증이 무너진다.
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //

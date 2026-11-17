@@ -5,7 +5,7 @@
 // 무엇이 생기는가: `cache/feeds.<env>.json`(내부 아티팩트)과 그 봉투 조립기·스키마, 그리고 리포트가
 //   `readArtifact` 를 탈 수 있게 하는 발행 표지 3종이다. 이 파일은 **파일시스템도 git 도 보지 않는다**
 //   — 경로 파생 함수와 봉투 조립 함수와 스키마 파일, 셋 다 순수하게 관측 가능하다.
-//   실제 발행(3종 · 순서 · 3중 신선도)은 `scripts/__tests__/summary.artifactSet.test.ts`(FA5~FA12)가 문다.
+//   실제 발행(3종 · 순서 · 3중 신선도)은 `scripts/__tests__/summaryArtifactSet.build.test.ts`(FA5~FA12)가 문다.
 //
 // 경로 함수의 export 존재도 명시적으로 검증한다:
 //   · FA1 — `scripts/lib/artifact.ts` 에 `feedsArtifactPath` 가 없다(오늘 `artifactPath` 하나뿐 · §2.5).

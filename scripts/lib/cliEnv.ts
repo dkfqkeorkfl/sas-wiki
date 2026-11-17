@@ -11,7 +11,7 @@
 //
 // ★ 무거운 것을 정적으로 끌어오지 않는다 — 이 모듈은 import 가 **하나도 없다**. `scripts/summary.ts` 의
 //   판정 경로가 이 파일을 정적으로 물기 때문이고, 그 경로에 파싱·렌더 툴체인이 들어오는 것을
-//   `serving.costProfile.test.ts`(IG1′·IG6′)가 인자 오류 실행의 로드 관측으로 막는다.
+//   `servingCostProfile.invariant.test.ts`(IG1′·IG6′)가 인자 오류 실행의 로드 관측으로 막는다.
 
 export type Env = 'dev' | 'prod'
 
@@ -26,7 +26,7 @@ export function isEnv(value: unknown): value is Env {
  * 열거에 없는 값이면 **표준 문구**를, 유효하면 `null` 을 돌려준다.
  *
  * ★ 이 함수 **자신**은 `undefined` 도 거절한다(`ALLOWED.includes(undefined)` 는 false 다) — "미지정은
- * fail-closed(prod)로 흡수한다"(`scripts/__tests__/cli.envEnum.test.ts` EV6)는 계약은 **이 함수가 아니라 호출부의
+ * fail-closed(prod)로 흡수한다"(`scripts/__tests__/cli.options.test.ts` EV6)는 계약은 **이 함수가 아니라 호출부의
  * 기본값**이 진다. 네 CLI 모두 `parseArgs` 의 `default` 로 `env` 를 먼저 채운 뒤에야 이 함수를 부르므로,
  * 실제로는 `undefined` 가 여기 도달할 일이 없다(그래서 EV6 는 green 이면서 이 함수를 직접 `undefined`
  * 로 부르면 거절 문구가 난다 — CLI 기본값이 그 차이를 가린다). 빈 문자열은 오타다(`--env=` 는 값을

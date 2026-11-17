@@ -24,7 +24,7 @@
 //   · **D-G ②** — 아티팩트 경로가 `cache/summary.json` → `cache/summary.<env>.json`(㉖).
 //
 // 관측 층 분리: 여기서는 **반환 객체와 파일**만 본다. exit code·stdout·stderr 는
-//   `scripts/__tests__/summary.cliExit.test.ts`(XC·PC)가 별도로 문다 — 두 층을 한 케이스에 섞으면 실패 원인이
+//   `scripts/__tests__/summary.errors.test.ts`(XC·PC)가 별도로 문다 — 두 층을 한 케이스에 섞으면 실패 원인이
 //   프로세스 경계인지 로직인지 구분되지 않는다.
 //
 // `artifactPath` 가 있을 때만 summary 아티팩트를 쓴다. 리포트는 validate 소유다.
@@ -157,7 +157,7 @@ describe('runSummaryGenerator — 캐시 발행 (GN1~GN3)', () => {
   })
 
   it('GN3: 정상 입력을 생성하고 감사 상태를 반환하지 않는다', async () => {
-    // ★ **IG 의 짝 가드**다. `serving.costProfile.test.ts`(IG1′·IG6′)는 "인자 오류 실행이 렌더 툴체인을
+    // ★ **IG 의 짝 가드**다. `servingCostProfile.invariant.test.ts`(IG1′·IG6′)는 "인자 오류 실행이 렌더 툴체인을
     //   로드하지 않는다" 만 문으므로, **아예 재생성을 못 하는** 구현도 거기서는 통과한다. 그 구멍을
     //   이 케이스가 막는다 — "IG 와 무관" 이라며 지우면 IG1′ 이 장식이 된다.
     const vault = freshClean()
@@ -283,7 +283,7 @@ describe('runSummaryGenerator — 부작용 없는 조회 · 전역 실패 (GN7�
 //   _"2회 다 갱신한다"_ 만 단언하면 **매번 다른 값을 만드는 구현**(비결정적 생성기)도 통과한다 —
 //   결정성 축(RG3)을 함께 물어야 "항상 생성 = 항상 같은 것을 생성" 이라는 진짜 계약이 선다.
 //   그것이 D3 의 `build` 가 성립하는 전제다.
-// ☞ 프로세스 층(RG4 stdout 결정성 · RG5 제거된 플래그 exit 2)은 **`scripts/__tests__/summary.cliExit.test.ts`** 가
+// ☞ 프로세스 층(RG4 stdout 결정성 · RG5 제거된 플래그 exit 2)은 **`scripts/__tests__/summary.errors.test.ts`** 가
 //   진다 — 이 파일은 헤더가 선언한 대로 **반환 객체와 파일만** 본다(GN6 ↔ PC3 가 이미 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────
 

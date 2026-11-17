@@ -53,13 +53,13 @@ const DELETED_BACKED_TITLE = '폐기예정 메모 관련 소식'
 /** 이 phase 가 신설하는 테스트 파일(§3.0) 중 **sas-wiki 소관 7건**. 경로는 리터럴이다. */
 const NEW_TEST_FILES = [
   'scripts/lib/__tests__/feedSurvival.test.ts',
-  'scripts/lib/__tests__/gitWalk.survivalReason.test.ts',
-  'harness/wiki-documents/__tests__/documentInvariants.commits.test.ts',
-  'scripts/__tests__/build.feedSurvival.test.ts',
+  'scripts/lib/__tests__/gitWalk.invariant.test.ts',
+  'harness/wiki-documents/__tests__/documentInvariantsCommitChanges.commits.test.ts',
+  'scripts/__tests__/feedLifecycle.invariant.test.ts',
   'scripts/__tests__/build.contract.test.ts',
-  'harness/wiki-documents/__tests__/documentIntegrity.deadlinks.test.ts',
-  'harness/wiki-documents/__tests__/documentInvariants.extraFields.test.ts',
-  'scripts/__tests__/feeds.envLeak.test.ts',
+  'harness/wiki-documents/__tests__/documentIntegrity.options.test.ts',
+  'harness/wiki-documents/__tests__/documentInvariants.contract.test.ts',
+  'scripts/__tests__/feedVisibility.visibility.test.ts',
 ]
 
 /**

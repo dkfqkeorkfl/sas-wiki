@@ -132,7 +132,7 @@ const artifactFile = (vault: string) => path.join(vault, 'cache', 'summary.dev.j
 
 describe('종료코드 — 성공 경로 (XC1·XC2)', () => {
   it('XC1: 정상 vault → exit 0 · stdout payload', () => {
-    // ★ **IG 의 짝 가드**다. `serving.costProfile.test.ts`(IG1′·IG6′)가 무는 것은 인자 오류 실행의
+    // ★ **IG 의 짝 가드**다. `servingCostProfile.invariant.test.ts`(IG1′·IG6′)가 무는 것은 인자 오류 실행의
     //   로드뿐이라, 판정 경로에서 렌더 툴체인을 뗀 나머지로 **아무것도 계산하지 못하는** 구현도
     //   거기서는 green 이다. 프로세스 경계에서 payload 를 실제로 계산해 냈음을 보는 이 케이스가
     //   그 짝이다.
@@ -292,7 +292,7 @@ describe('stdout 계약 (PC1·PC2)', () => {
 //   더 이상 파일을 만들지 않으므로 **공허해지고**(§4.6 ②), 그 자리를 아래 OT5 가 `--out` 기반으로
 //   승계한다. 파일 존재 여부는 명시 출력 경로를 준 실행에서만 단언한다.
 //
-// ☞ 함수 층 대응물은 `scripts/__tests__/summary.generator.test.ts` 의 RG1~RG3 다. 두 층을 한 케이스에 섞지 않는다 —
+// ☞ 함수 층 대응물은 `scripts/__tests__/summaryGenerator.build.test.ts` 의 RG1~RG3 다. 두 층을 한 케이스에 섞지 않는다 —
 //   in-process 는 통과하는데 spawn 은 깨지는 형태가 이 리포에 실재했다(GN6 ↔ PC3 가 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -422,7 +422,7 @@ describe('`--out` 이 승계하는 위험 실재 앵커 (OT5·OT6)', () => {
   it('OT6: `--out` 경로가 원자 쓰기(`lib/atomic.ts`)에 결속돼 있다 (D47 — 존치가 계약)', async () => {
     // ★ D47: `scripts/lib/atomic.ts` 는 **지우지 않는다**. `--out` 이 그 함수를 타야 쓰기 중 반쪽 파일이
     //   소비자에게 보이지 않는다. 여기서는 `--out` 실행의 로드 관측 + export 실재로 결속만 확인한다 —
-    //   경쟁 자체의 관측은 `scripts/lib/__tests__/atomic.concurrency.test.ts`(pin)가 이미 소유한다.
+    //   경쟁 자체의 관측은 `scripts/lib/__tests__/atomic.build.test.ts`(pin)가 이미 소유한다.
     const atomicModule = await import('../lib/atomic.ts')
 
     expect(typeof atomicModule.writeFileAtomic, 'writeFileAtomic export').toBe('function')

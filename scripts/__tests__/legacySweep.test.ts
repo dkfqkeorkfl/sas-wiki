@@ -95,7 +95,7 @@ const isProductionSource = (rel: string) =>
 /**
  * `it('<marker>…')` 블록의 줄 범위(1-based, 양끝 포함). 못 찾으면 `null`.
  *
- * 왜 텍스트가 아니라 **범위**인가: `harness/wiki-documents/__tests__/documentIntegrity.conventionScope.test.ts` 에는 CN1 밖에도
+ * 왜 텍스트가 아니라 **범위**인가: `harness/wiki-documents/__tests__/documentIntegrityConventionScope.commits.test.ts` 에는 CN1 밖에도
  * `commitAt(vault, '…: 삼성 생성', '2026-01-01T00:00:00Z')` 와 **바이트 동일한 줄이 5개 더** 있다
  * (실측 :101·:121·:153·:188·:213). 텍스트 술어로는 CN1 의 것만 고를 수 없고, 넓히면 H2 위반이다.
  */
@@ -126,7 +126,7 @@ function readLines(rel: string) {
 //   E5 의 liveness 는 "그 줄이 아직 있다" 가 아니라 **「실 히스토리에 legacy 접두사 커밋이 여전히
 //   있다」**(LS6)여야 한다 — 전자는 동어반복이고 후자는 예외의 **존재 이유**를 잰다.
 //
-// ★ 기존 LG1(`scripts/__tests__/feeds.envLeak.test.ts`)의 **술어형 예외**
+// ★ 기존 LG1(`scripts/__tests__/feedVisibility.visibility.test.ts`)의 **술어형 예외**
 //   (`/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/`)는 H2 위반이다 — 경로가 아니라 정규식이라 넓다.
 //   **그 형태를 복제하지 않는다**(§4.1-②).
 // ────────────────────────────────────────────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ const EXCEPTIONS: ScanException[] = [
     liveness: (lines) =>
       lines.some((line) => /it\(['"]CN1:/.test(line)) &&
       lines.some((line) => line.includes('inspectVault(')),
-    path: 'harness/wiki-documents/__tests__/documentIntegrity.conventionScope.test.ts',
+    path: 'harness/wiki-documents/__tests__/documentIntegrityConventionScope.commits.test.ts',
     why: 'grandfathering 케이스의 **정체가 legacy 접두사**다. 다른 접두사로 바꾸면 CN2 와 같은 케이스가 된다(D-C).',
   },
   {
@@ -169,14 +169,14 @@ const EXCEPTIONS: ScanException[] = [
       // 앞선 앵커 2줄이 살아 있어야 FO8 의 부재 단언이 공허하지 않다.
       lines.some((line) => line.includes('expect(message).not.toBeNull()')) &&
       lines.some((line) => line.includes('toMatch(/분리/)')),
-    path: 'harness/wiki-documents/__tests__/documentInvariants.commits.test.ts',
+    path: 'harness/wiki-documents/__tests__/documentInvariantsCommitChanges.commits.test.ts',
     why: '부재 단언은 표적을 이름으로 적을 수밖에 없다(FO8 — 진단 메시지가 없는 컨벤션을 안내하지 않는다).',
   },
   {
     covers: (hit) => hit.text.includes('const LEGACY_PREFIX_RE'),
     id: 'E4',
     liveness: (lines) => lines.filter((line) => line.includes("it('LG1:")).length === 2,
-    path: 'scripts/__tests__/feeds.envLeak.test.ts',
+    path: 'scripts/__tests__/feedVisibility.visibility.test.ts',
     why: 'P2 가 세운 **hidden 층 LG1 가드**의 표적 명명. 층이 다르므로 LS 로 흡수하지 않는다(§4.1-②).',
   },
   {
@@ -208,14 +208,14 @@ const EXCEPTIONS: ScanException[] = [
     covers: (hit) => hit.text.includes('const SUBJECTS'),
     id: 'E8-harness',
     liveness: (lines) => lines.some((line) => /it\(['"]FS4:/.test(line)),
-    path: 'harness/wiki-documents/__tests__/documentInvariants.prefix.test.ts',
+    path: 'harness/wiki-documents/__tests__/documentInvariantsPrefix.commits.test.ts',
     why: '접두사 무관성의 정책 회귀로 옮긴 동일한 입력이다. 실제 기능 FS2와 판정 FS4의 책임을 나눈다.',
   },
   {
     covers: (hit) => hit.text.includes('const SUBJECTS'),
     id: 'E8',
     liveness: (lines) => lines.some((line) => line.includes("it('FS2:")),
-    path: 'scripts/lib/__tests__/feed.prefixClosure.test.ts',
+    path: 'scripts/lib/__tests__/feed.commits.test.ts',
     why: '★ 접두사 **무관성**을 증명하려면 옛 접두사를 입력으로 쓸 수밖에 없다(FS2 — 치환 안전성의 근거). E1 과 같은 형태로 한 줄에 가뒀다.',
   },
 ]
@@ -432,7 +432,9 @@ describe('예외 양방향 — 죽은 예외는 실패다 (LS3 pair · CX-6E)', 
     //   직접 못박는다. 이게 없으면 파싱이 null 을 내도 "면제 0건" 이라는 간접 신호(위 dead 판정)로만
     //   드러나 itBlockRange 자체가 원인이라는 진단이 안 남는다.
     const cn1Range = itBlockRange(
-      readLines('harness/wiki-documents/__tests__/documentIntegrity.conventionScope.test.ts'),
+      readLines(
+        'harness/wiki-documents/__tests__/documentIntegrityConventionScope.commits.test.ts',
+      ),
       'CN1:',
     )
     expect(

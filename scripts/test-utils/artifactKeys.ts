@@ -2,7 +2,7 @@
 //
 // DAMP 경계: 이 파일은 **사실만** 돌려준다 — 키 집합이 옳은지, exit code 가 옳은지는 판정하지 않는다.
 //   "7키여야 한다"·"체인이 exit≠0 이어야 한다" 는 스펙 본문이 리터럴로 단언한다:
-//   `scripts/__tests__/deadValues.guard.test.ts` KY · `scripts/__tests__/build.chain.test.ts` BD.
+//   `scripts/__tests__/deadValues.guard.test.ts` KY · `scripts/__tests__/packageScripts.build.test.ts` BD.
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
 // ★ `runPackageScript` 는 **체인을 재구현하지 않는다.** `package.json` 의 스크립트 문자열을 읽어

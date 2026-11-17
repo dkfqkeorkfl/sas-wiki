@@ -8,9 +8,8 @@
 //   `WIKI_PREFIX`·`REASON_CODES`·`IMPORTANCE` 를 import 해 입력을 만들지 않는다. 드리프트 감지는
 //   트립와이어 스펙(PG9 · PL3)이 담당한다.
 //
-// 왜 5파일이 이 헬퍼를 공유하는가: POLLUTED-BASE 가 `build.doc-exclusion` ·
-//   `serving.exclusion` · `summary.generator` · `summary.cli-exit` · `validate.exclusion` 에서
-//   반복된다. 시딩은 기계이고 단언은 의미다 — 기계만 뽑는다(DRY), 의미는 각 스펙에 남긴다(DAMP).
+// 왜 여러 테스트가 이 헬퍼를 공유하는가: POLLUTED-BASE 시딩이 산출물·서빙·summary·문서 집행
+//   테스트에서 반복된다. 시딩은 기계이고 단언은 의미다 — 기계만 뽑는다(DRY), 의미는 각 스펙에 남긴다(DAMP).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 

@@ -38,7 +38,7 @@ const makeRepo = () => {
 }
 
 /**
- * 기존 격리 spawn 관례(scripts/__tests__/build.conventions.test.ts)를 계승한다.
+ * 기존 격리 spawn 관례(scripts/__tests__/feedPathReuse.invariant.test.ts)를 계승한다.
  * Spreading `...process.env` is the load-bearing part: it inherits whatever GIT_CONFIG_* the
  * Vitest config injects, so the hermeticity invariant propagates to every test for free.
  *

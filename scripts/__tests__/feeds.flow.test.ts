@@ -352,7 +352,7 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       // ★ 삭제된 문서를 가리키는 feed 를 페이지에서 제외하는 것은 생존 판정의 계약과 다르다. 이를
       //   페이지에서 **제외**된다"_ 로 적었으나 **그것은 `judgeFeedSurvival` 의 계약이 아니다** —
       //   `judgeFeedSurvival` 은 `deleted` 만 남은 ref 집합을 **생존**으로 판정하고 docs 만
-      //   비운다(_"피드는 살고 연결만 끊긴다"_ · `scripts/lib/__tests__/gitWalk.test.ts` GW6 · `serving.exclusion` SR4 ·
+      //   비운다(_"피드는 살고 연결만 끊긴다"_ · `scripts/lib/__tests__/gitWalk.test.ts` GW6 ·
       //   `scripts/lib/__tests__/feedSurvival.test.ts` 가 전부 그 극성을 pin 한다). 이 계약을
       //   그대로 검사한다 — 관측 가능성은 오히려
       //   강해진다: 「살아남되 docs 가 비었다」는 `judgeFeedSurvival` 을 **부르지 않으면** 재현할 수

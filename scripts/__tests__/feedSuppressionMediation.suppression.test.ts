@@ -35,7 +35,7 @@ const { applyIgnoreFeeds } = await import('../lib/ignore.ts')
 
 const WHEN = '2026-07-23T00:00:00Z'
 
-// ── 합성 시딩(scripts/__tests__/build.ignoreFeeds.test.ts 와 동형 — 각 파일 자기 vault 시딩으로 격리) ──
+// ── 합성 시딩(scripts/__tests__/feedSuppression.suppression.test.ts 와 동형 — 각 파일 자기 vault 시딩으로 격리) ──
 let idSeq = 0
 function nextValidId() {
   idSeq += 1

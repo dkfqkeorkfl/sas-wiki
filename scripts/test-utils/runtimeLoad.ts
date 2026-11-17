@@ -16,7 +16,7 @@
 //   **명시 override** 한다. ★ 케이스마다 **새 mkdtemp** 다 — 재사용하면 앞 케이스의 url 이 섞여 TR3 이
 //   조용히 공허해진다.
 //
-// **판정하지 않는다 — 사실만 센다.** "없다/있다" 는 전부 `scripts/__tests__/serving.costProfile.test.ts` 본문이 단언한다.
+// **판정하지 않는다 — 사실만 센다.** "없다/있다" 는 전부 `scripts/__tests__/servingCostProfile.invariant.test.ts` 본문이 단언한다.
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'

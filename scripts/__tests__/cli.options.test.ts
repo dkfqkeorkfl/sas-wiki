@@ -110,7 +110,7 @@ const VAULT = makeVault()
 
 describe('열거 오타는 즉시 비정상 종료한다 (EV1·EV7)', () => {
   // EV2의 wiki arm은 wiki CLI가 `--env` 개념을 잃어 대상 자체가 사라졌다. 새 wiki 계약에서 정상
-  // `--file`과 소멸한 `--env`의 거부는 `scripts/__tests__/wiki.fileArg.test.ts` C-1·C-4가 이어받는다.
+  // `--file`과 소멸한 `--env`의 거부는 `scripts/__tests__/wiki.options.test.ts` C-1·C-4가 이어받는다.
   it('EV1: `feeds.ts --env Dev` → exit 2 · stderr 가 **유효값을 제시**한다', () => {
     // stderr 의 dev·prod 어휘로 env 열거 거부임을 확인한다.
     // env 와 count 가 모두 무효인 경우는 CQ6 의 종료 사유 계약이 별도로 검사한다.
@@ -164,7 +164,7 @@ describe('정상값을 막지 않는다 (EV3 · 🟢pair)', () => {
     expect(Array.isArray(parseItemRecordsJson(result.stdout).items)).toBe(true)
   })
 
-  // EV4의 wiki 정상값 arm은 `--env` 자체가 사라졌고, 새 정상 호출은 `scripts/__tests__/wiki.fileArg.test.ts` C-1이 맡는다.
+  // EV4의 wiki 정상값 arm은 `--env` 자체가 사라졌고, 새 정상 호출은 `scripts/__tests__/wiki.options.test.ts` C-1이 맡는다.
 })
 
 // EV6의 wiki arm은 wiki가 `--env` 개념을 잃어 대상 자체가 사라졌다. feeds·summary의 미지정=prod

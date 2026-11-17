@@ -14,7 +14,7 @@
 //   · GA4 — `deriveGeneratedAt([])` 는 추가 인자 없이 동작해야 한다.
 //     `for (const item of items)` 처럼 전달하지 않은 입력을 순회하면 TypeError 가 된다.
 //     1인자 호출의 빈 집합 경계값을 명시적으로 검증한다.
-//     (`scripts/__tests__/build.envFilter.test.ts` 도 같은 빈 집합 경계값을 검증한다.)
+//     (`scripts/__tests__/vaultVisibility.visibility.test.ts` 도 같은 빈 집합 경계값을 검증한다.)
 //   · GA5 — "억제하면 값이 변한다" 만 검증하면 누출을 놓칠 수 있다.
 //     실측상 `parseVault` 의 items 는 **억제 전**이라 값이 변하지 않는다 → 그 형태로 쓰면 오늘도
 //     green 인 **공허 케이스**가 된다. 그래서 D-B 가 실제로 요구하는 속성 둘로 바꿔 문다:

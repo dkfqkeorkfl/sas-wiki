@@ -55,7 +55,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
   //   "`cwiki`/`uwiki` 는 정상이라 조용하다" 가 아니라 **`feed:` 가 아닌 전부가 조용하다**가 계약이다
   //   (저작/발행 분리 = 정상 워크플로). 입력은 임의 비-`feed:` 접두사다(LG1).
   //   `offConventionCommits` 집계는 D-D 가 제거하므로 여기서 단언하지 않는다 — 그 키의 **부재**는
-  //   `scripts/__tests__/build.feedSurvival.test.ts` 의 PS1 이 문다.
+  //   `scripts/__tests__/feedLifecycle.invariant.test.ts` 의 PS1 이 문다.
   it('`feed:` 가 아닌 subject 는 미발행(null)이며 warning 을 남기지 않는다', () => {
     // 정상 저작을 warning 으로 오염시키면 진짜 신호(발행 실패)가 묻힌다.
     const stats = emptyStats()

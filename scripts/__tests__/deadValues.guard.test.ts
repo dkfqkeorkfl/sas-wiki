@@ -553,7 +553,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     const { files } = listTracked(REPO_ROOT)
 
     // 앵커: 같은 목록에 살아남는 테스트가 **있다**(목록이 비어서 통과하는 것을 배제).
-    expect(files).toContain('scripts/lib/__tests__/artifact.read.test.ts')
+    expect(files).toContain('scripts/lib/__tests__/artifact.errors.test.ts')
 
     const orphans = [
       'scripts/lib/__tests__/fingerprint.test.mjs',

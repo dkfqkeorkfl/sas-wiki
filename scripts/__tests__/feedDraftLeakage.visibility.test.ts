@@ -3,9 +3,8 @@
 // ⚠️ **이 파일은 전 스위트에서 함께 실행하는 누출 가드다.** 별도 관리로 이
 //   파일을 빼 두었던 상태에서
 //   복원돼 지금은 다른 케이스들과 함께 추적되며 전 스위트에서 돈다 — 더 이상 숨어 있지 않다.
-//   리포에 이미 `*.verify.test.ts` = "가드의 가드" 관례가 있다(`feeds.verify` · `fail-closed.verify` ·
-//   `immutability.verify` · `feeds.env-leak.verify`). 다른 케이스를 전부 통과시키면서도 판정 범위를
-//   **A 로 오독해 prod 를 여는** 구현을 여기서 잡는다.
+//   다른 케이스를 전부 통과시키면서도 판정 범위를 **A 로 오독해 prod 를 여는** 구현을 여기서 잡는다
+//   (가드를 검증하는 가드 — `feedVisibility.visibility.test.ts` 와 같은 역할).
 //
 // (전역) 제외 누출 가드 (FDL1~FDL3)
 //
@@ -112,7 +111,7 @@ const REAL_VAULT_WALK_TIMEOUT = 180_000
 
 /**
  * dev 기대 건수 — **리터럴로 박지 않고 신원 목록에서 유도**한다(vault 히스토리 하드결합 금지).
- * `scripts/__tests__/feeds.envLeak.test.ts` 의 `EXPECTED_DEV_COUNT`(LK2)와 같은 처분이다 — shallow clone·
+ * `scripts/__tests__/feedVisibility.visibility.test.ts` 의 `EXPECTED_DEV_COUNT`(LK2)와 같은 처분이다 — shallow clone·
  * 기능 브랜치에서 이 실 vault 의 커밋 개수 자체가 달라져도, 신원 목록(위 상수)이 바뀌지 않는 한
  * 이 기대값은 함께 움직인다.
  */

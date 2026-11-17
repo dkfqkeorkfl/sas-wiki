@@ -15,7 +15,7 @@
 //   · FA10 — `SCHEMA_VERSION` 이 2 이고 리포트만 1 이다.
 //
 // 관측 층: 생성기 반환 객체, 프로세스 exit code, 발행된 파일 중 케이스별 소유 축만 본다.
-//   stdout payload 계약은 기존 `scripts/__tests__/summary.cliExit.test.ts` 가 문다.
+//   stdout payload 계약은 기존 `scripts/__tests__/summary.errors.test.ts` 가 문다.
 //
 // 경로 조각·버전·억제 엔트리는 **리터럴**이다. 정확 경로 형태의 고정은 **PL9**
 //   한 곳이 맡고, 여기서는 그 경로를 좌표로 쓴다(둘이 같은 것을 두 번 물지 않는다).

@@ -218,7 +218,7 @@ describe('walkFeeds — 억제 직교(SSOT 재사용) (GW7)', () => {
 //     · 커서 3단 검증(형식·해석·startsWith)·배치 argv·spawn 타임아웃 — `scripts/lib/__tests__/feedCursor.test.ts`
 //       (CR1~CR6·WA1~WA3·WA9·WA11)
 //   over-walk continuation(GW12)을 실 프로덕션 경로(`feeds()`)로 재현하려 시도한 결과(병합 커밋
-//   +`count`가 작은 반복 페이징 — `scripts/lib/__tests__/gitWalk.mergeTolerance.test.ts`의 舊 MG2 참조), 그 경로가
+//   +`count`가 작은 반복 페이징 — `scripts/lib/__tests__/gitWalk.integration.test.ts`의 舊 MG2 참조), 그 경로가
 //   실제로 페이지 도중 `nextCursor: null`(히스토리 끝)을 조기에 신고하며 나머지 항목을 소실하는
 //   현상을 발견했다 — `scripts/lib/feedCursor.ts`(walkCursorPage)의 실제 결함으로 보이나, 그 파일은 이
 //   배치의 편집 대상이 아니라서 여기서 고치지 않는다(별도 처리로 넘긴다). GW9~GW12 를 그 경로로

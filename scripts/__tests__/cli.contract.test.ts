@@ -54,7 +54,7 @@ function runCli(
     encoding: 'utf8',
     // vitest 가 GIT_CONFIG_GLOBAL=/dev/null 로 전역 safe.directory 예외를 지우므로, 9p/컨테이너에서
     //   기본 vault(=실 repo)가 러너와 다른 소유자면 자식 git 이 dubious-ownership 로 죽는다. safe.directory
-    //   를 자식 env 로 주입해 방어(scripts/__tests__/build.uuidv7.test.ts 관례). C1/C4a/C6/V1(실 repo) 필수·tmp 케이스 무해.
+    //   를 자식 env 로 주입해 방어(scripts/__tests__/exampleVault.identity.test.ts 관례). C1/C4a/C6/V1(실 repo) 필수·tmp 케이스 무해.
     //   ★ 값은 `'*'`(전 경로 허용)가 아니라 **이 파일이 실제로 spawn 하는 대상**(REPO_ROOT)이다 — tmp
     //   vault 는 mkdtemp 로 실행 유저 소유라 이 예외가 애초에 필요 없고(dubious-ownership 조건에 안
     //   걸린다), 실 repo(REPO_ROOT = root:root)만 이 예외가 필요하다. git 은 `safe.directory` 값을
@@ -149,7 +149,7 @@ const C1_CASES = [
     script: FEEDS,
   },
   // wiki에는 기본 vault가 없어 이 arm의 대상 자체가 사라졌다. 정상 `--file` 호출은
-  // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
+  // `scripts/__tests__/wiki.options.test.ts` C-1이 이어받는다.
 ]
 
 describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략', () => {
@@ -216,7 +216,7 @@ const C4A_CASES = [
   // 정상 count 를 실어 인자 누락과 stdout 순수성 위반을 구별한다.
   { args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS },
   // wiki의 stdout 순수성과 파싱 가능성은 새 프로세스 계약을 직접 실행하는
-  // `scripts/__tests__/wiki.fileArg.test.ts` C-1이 이어받는다.
+  // `scripts/__tests__/wiki.options.test.ts` C-1이 이어받는다.
 ]
 
 describe('C4a — stdout 순수(정확히 1줄 JSON)', () => {
@@ -244,7 +244,7 @@ const C4B_CASES = [
   { args: [], name: 'summary', script: SUMMARY },
   { args: ['--count', '5'], name: 'feeds', script: FEEDS },
   // wiki에는 `--vault` 오류 경로가 없다. 파일 부재의 exit 1·stderr·stdout 침묵은
-  // `scripts/__tests__/wiki.fileArg.test.ts` C-5가 이어받는다.
+  // `scripts/__tests__/wiki.options.test.ts` C-5가 이어받는다.
 ]
 
 describe('C4b — 에러는 stderr, stdout 무오염 (🟢 회귀)', () => {
@@ -285,7 +285,7 @@ describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격�
   })
 
   // wiki에는 vault 개념이 없어 `wiki(undefined, "dev", "")` 거부 케이스의 대상 자체가 사라졌다.
-  // 필수 `--file` 미지정의 프로세스 계약은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가 이어받는다.
+  // 필수 `--file` 미지정의 프로세스 계약은 `scripts/__tests__/wiki.options.test.ts` C-2가 이어받는다.
 })
 
 // ── C6: 기본값이 import.meta.url 파생(≠ cwd) 임을 증명 — cwd=os.tmpdir() 에서도 REPO_ROOT 를 읽는다.
@@ -322,7 +322,7 @@ describe('CSCRIPT1: package.json 사람용 CLI 스크립트', () => {
     // CQ4 는 count 포함 여부를 검사하고, 여기서는 실제 실행 문자열을 정확히 고정한다.
     expect(pkg.scripts.feeds).toBe('node scripts/feeds.ts --count 40')
     // wiki는 `--file` 하나만 받고 그 인자가 필수다. 사람용 스크립트도 파일을 명시해야
-    // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `scripts/__tests__/wiki.fileArg.test.ts` C-2가,
+    // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `scripts/__tests__/wiki.options.test.ts` C-2가,
     // 여기서는 소비자가 실제로 실행하는 package script의 정확 문자열이 계약을 고정한다.
     expect(pkg.scripts.wiki).toBe('node scripts/wiki.ts --file wiki/KOSPI/삼성전자/삼성전자.md')
   })

@@ -5,7 +5,7 @@
 //   되면서 그 가정의 하중이 3배가 됐다 — **주석은 회귀를 못 막는다**. `scripts/test-utils/atomicStress.ts`(AT6)의
 //   드라이버 형태를 계승해 자식 프로세스를 실제로 겹쳐 돌리고 **사실만** 돌려준다.
 //
-// 판정하지 않는다 — 하드 게이트(컨테이너 로컬 fs 는 찢어진 세트 0건)는 `scripts/__tests__/generator.multiWriter.test.ts`
+// 판정하지 않는다 — 하드 게이트(컨테이너 로컬 fs 는 찢어진 세트 0건)는 `scripts/__tests__/concurrentWriters.build.test.ts`
 //   가 결론을 내고, 9p 결과와 대조한다.
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
 //
@@ -84,7 +84,7 @@ const SCHEMA_VERSION = 1
  *
  * ★ MW2-b: 세대 좌표를 **`sourceCommit`** 으로 둔다. 그 값이 실제로 굴러야
  *   하므로 호출부는 라운드마다 **커밋**한다(미커밋 저장은 HEAD 를 움직이지 않는다 — 그 계약은
- *   `generator.multi-writer` 소유).
+ *   `concurrentWriters.build.test.ts` 소유).
  */
 const CONSUMER_SOURCE = `
 import { readFileSync, existsSync } from 'node:fs'
