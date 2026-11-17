@@ -1,0 +1,255 @@
+# sas-devc 공용 하네스 적용 (common-harness-adoption)
+
+## Problem Statement
+
+sas-wiki 는 엄격한 TypeScript 와 정본·보조 린트까지 갖췄지만(직전 PRD `ts-strict-lint-migration`), 이름·경로·주석·억제 승인 같은 규칙은 아직 sas-devc 공용 하네스(`@sas/eslint-plugin-common-ts`)로 집행되지 않는다. 시크릿·미사용 코드·중복 검사(secretlint·knip·jscpd)는 설치만 돼 있고 어떤 게이트에도 연결되지 않았다. 그대로 두면 규칙 위반과 근거 없는 억제가 계속 쌓이고, sas-devc 를 쓰는 다른 프로젝트와 규칙·도구 버전이 어긋난다.
+
+## Evidence
+
+- 직전 PRD 는 공용 하네스 결함(#44 오탐 등) 때문에 공용 ESLint 조각을 커밋 `ba25a07` 에서 빼고 이 PRD 로 넘겼다. 그 뒤 sas-devc main 이 #44·#58·#62·#64 등을 닫았다(2026-11-17 `c0a6e91`).
+- 2026-11-17 설치 직후 실측: 공용 규칙을 켜지 않은 상태에서 typecheck·lint 통과, `pnpm test` 111파일 1,449건, `test:harness` 36파일 307건 통과. 지난 측정에서 공용 규칙을 켜면 주석·제목 위반이 235/36건이었다(재측정 필요).
+- secretlint 13.0.7·knip 6.43.0·jscpd 5.4.2 는 devDependencies 에만 있고 설정·스크립트·훅·CI 단계가 없다(research.md 4.1).
+- 공용 `common-ts copy run` 은 서브모듈 `sas-devc` 때문에 exit 2 로 멈춘다(실측, research.md 첫머리 후속 확인).
+
+## Proposed Solution
+
+sas-devc main 을 설치 기준으로 삼아(서브모듈 `c0a6e91`, `install.sh typescript` 배치본) 공용 ESLint 설정 팩토리와 승인 파일·집행 테스트를 이 저장소에 연결하고, 공용 규칙 위반을 해소한 뒤 secretlint·knip·jscpd 를 훅과 CI 에 단계적으로 올린다. 공용 하네스는 결함이 있어도 적용하고 결함은 상류 이슈로 보고한다. 설정의 기준점은 sas-devc(훅·린트·도구 설정)와 sas-memo(CI)다. 자체 규칙을 새로 만들기보다 공용 하네스를 쓰는 것이 sas-devc 소비 프로젝트 사이의 규칙 일치와 유지 비용 면에서 낫다.
+
+## Key Hypothesis
+
+We believe 공용 하네스 집행과 시크릿·미사용·중복 게이트 will 규칙 위반과 근거 없는 억제가 커밋·푸시 단계에서 막히게 할 것이다 for 이 저장소에서 일하는 사용자와 코딩 에이전트.
+We'll know we're right when 공용 규칙을 켠 상태에서 lint·공용 check·집행 테스트가 0 위반으로 통과하고, knip·jscpd 가 error 모드로 pre-push·CI 에 들어가며, 기존 테스트 전량과 `cache/*.json` 산출물이 그대로일 때.
+
+## What We're NOT Building
+
+- 기능 변경, `cache/*.json` 산출물 형식 변경 — 이 PRD 는 품질 장치만 바꾼다.
+- `.claude/`·`.devcontainer/`·`.codex/` 의 내용 수정 — sas-devc 설치로 받는 상류 자산이며, 받은 것은 별도 chore 커밋으로만 남긴다.
+- sas-webfront 대응과 PR 생성 — sas-webfront 를 맞춘 뒤 사용자가 정한다.
+- 뮤테이션 실행 — PR 직전에만 한다.
+- 억제 승인 절차 문서(R6 문서화) — 공용 하네스가 억제를 막고 안내하므로 따로 적지 않는다(Decisions Log).
+- sas-devc 에만 있는 새 ESLint 플러그인(n·promise·jsonc 등)·stylelint·stryker 도입 — 범위 밖 후보.
+
+## Success Metrics
+
+| Metric         | Target                                                                     | How Measured                                                  |
+| -------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 공용 규칙 위반 | 0 (`eslint . --max-warnings=0` 공용 조각 포함)                             | `pnpm run lint`                                               |
+| 공용 CLI check | 사용하는 check 전부 exit 0                                                 | `common-ts <명령> check` (aliases, rule-decisions, grants 등) |
+| 기존 테스트    | 전량 통과, 건수 감소 없음(기준 1,449 / 307)                                | `pnpm test`, `pnpm run test:harness`                          |
+| 산출물 동일성  | `cache/*.json` 동일(가변 필드 제외)                                        | 전후 빌드 비교                                                |
+| coverage       | 하한 86/76/92/89 유지                                                      | `pnpm run test:coverage`                                      |
+| 게이트         | secretlint pre-commit·CI, knip·jscpd error 모드로 pre-push·CI, 시크릿 0 건 | 훅·CI 실행 결과                                               |
+| 타입·서식      | tsc 0, prettier 0                                                          | `pnpm run typecheck`, `pnpm run format:check`                 |
+
+## Open Questions
+
+- [ ] prettier-ignore 정책(U14): 금지(공용 comment-restrictions 로 강제)인가, 승인 대상처럼 운영하는가 — Phase 4 plan 에서 사용자 결정.
+- [ ] `lint:strict`(`import-x/no-cycle`) CI 도입 여부(U11) — Phase 6 에서 측정 뒤 결정. 집행 테스트를 CI 별도 단계로 둘지는 Phase 5 수집 방식에 따라 정한다. diff-cover·`pnpm audit`(#2 때문에 비차단만 가능)은 범위 밖 후보.
+- [ ] `copy run` 의 서브모듈 거부가 상류에서 언제 풀리는가 — 이 이슈는 다른 소비 프로젝트가 등록·검토한다(2026-11-17 확인 시 sas-devc 에 아직 없음). 등록되면 이 저장소의 재현 사례로 내용을 검토하고, Phase 7 에서 상류 상태를 보고 대체 여부를 정한다.
+- [ ] `no-unapproved-suppressions` 의 메시지가 고정이라 "사용자 승인 뒤 등록" 안내가 충분한가 — Phase 5 에서 실제 메시지로 확인하고, 부족하면 상류 이슈 후보로 보고한다.
+- [ ] Windows 호스트에서 pnpm 12·Vitest 5·공용 하네스가 동작하는가 — Phase 7 에서 사용자에게 한 번에 요청.
+
+---
+
+## Users & Context
+
+**Primary User**
+
+- **Who**: 이 저장소를 유지하는 1인 개발자와, 그 지시로 코드를 쓰는 코딩 에이전트(Claude Code·Codex).
+- **Current behavior**: 공용 규칙 대신 개별 린트 설정과 계약 테스트로 품질을 지키고, 시크릿·미사용·중복 검사는 하지 않는다.
+- **Trigger**: sas-devc 공용 하네스의 결함이 상류에서 해소됐고(#44 등), 공용 규칙 적용을 다음 PRD 로 미뤄 둔 상태다.
+- **Success state**: 에이전트가 규칙을 어기거나 억제를 쓰면 훅·린트가 막고 안내하며, 사용자는 승인표로만 예외를 연다.
+
+**Job to Be Done**
+When 에이전트가 코드를 바꿀 때, I want to 공용 규칙과 게이트가 위반을 자동으로 막고 예외는 승인으로만 열리게, so I can 규칙 감시를 사람이 하지 않고 sas-devc 소비 프로젝트들과 같은 기준을 쓸 수 있다.
+
+**Non-Users**
+sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌지 않으므로 영향이 없다.
+
+---
+
+## Solution Detail
+
+### Core Capabilities (MoSCoW)
+
+| Priority | Capability                                                                        | Rationale                                                         |
+| -------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Must     | R1 버전 통일(pnpm 12 완료, Vitest 5.0.5, 공용 도구 하한 정렬)                     | 공용 하네스가 sas-devc 의 pnpm 이상을 요구하고 도구 기준을 맞춘다 |
+| Must     | R2 sas-devc `c0a6e91` 설치본과 서브모듈 고정(완료)                                | 공용 하네스의 기준 리비전                                         |
+| Must     | R3 공용 ESLint 설정 팩토리 재적용(새 API)                                         | 이름·경로·주석·Vitest·억제 규칙 집행                              |
+| Must     | R4 `harness/enforce/` 승인 파일과 집행 테스트·수집                                | 공용 check 와 파일 간 대조 규칙 집행                              |
+| Must     | R5 공용 규칙 위반 해소                                                            | 0 위반이어야 게이트를 켤 수 있다                                  |
+| Must     | R6 억제 예외 원장 = 공용 grants(`inline.grants.json`), pre-commit·CI 검사         | 억제를 승인표 한곳으로 모은다                                     |
+| Must     | R7 secretlint·knip·jscpd 게이트                                                   | 직전 PRD 에서 미룬 검사                                           |
+| Must     | R9 공용 결함은 결함이 있어도 적용하고 상류 이슈로 보고                            | 사용자 방침                                                       |
+| Must     | R10 마무리: 커밋 품질 훅 복구 확인, Windows 호스트 검증                           | 직전 PRD 에서 미룬 항목                                           |
+| Must     | R11 동일성·안전망(기능 불변, 산출물 동일, 테스트 전량 통과)                       | 품질 장치만 바꾼다                                                |
+| Should   | R8 테스트 래퍼(`testSandbox`)를 공용 `copy run` 으로 대체                         | 서브모듈 때문에 막혀 마지막 phase 로 미룸                         |
+| Won't    | 억제 절차 별도 문서, sas-devc 전용 플러그인·stylelint·stryker 도입, 뮤테이션 실행 | Decisions Log·What We're NOT Building                             |
+
+### MVP Scope
+
+공용 ESLint 조각과 승인 파일이 켜진 상태에서 lint·공용 check·기존 테스트가 통과하는 것(Phase 1~4). 게이트 승격과 래퍼 대체는 그 위에 쌓는다.
+
+### User Flow
+
+에이전트가 코드를 고친다 → pre-commit(doc id, lint-staged: ESLint·Prettier·secretlint, grants pre-commit 검사)이 위반·억제를 막고 안내한다 → 억제가 필요하면 에이전트가 사용자에게 승인 등록을 요청한다 → pre-push(typecheck·lint·format·knip·jscpd·secretlint·test, v9fs 면 임시 클론)와 CI 가 최종 판정한다.
+
+---
+
+## Technical Approach
+
+**Feasibility**: HIGH — 설치·버전(pnpm 12)·기준선이 이미 통과했고, 공용 API 변경점이 확인됐다(research.md 2.5).
+
+**Architecture Notes**
+
+- 연결 방식: installer 배치(`install.sh typescript` → `harness/common-ts`, `"file:harness/common-ts"`) + 서브모듈 `sas-devc` 로 리비전 기록. 서브모듈은 유지한다(Decisions Log).
+- 공용 API 변경 대응: `createRepositoryScanConfig` 삭제, `createNamingConfig` 에 `folderFilenameCase`·`filenameTokens` 필수, 테스트 이름 옵션 제거(토큰 표로 표현), `explicit-rules.json` 의 `scope` 필드 제거. `commonPolicyConfig` 는 7857fd8 의 우리 배열 이름이다.
+- 승인 파일 컨벤션: `harness/enforce/` 최상위. `<기능>.json`(프로젝트 소유), `<기능>.project.json`(공용 기본에 병합), `<이름>.grants.json`(억제 승인표). `.local.*` 는 쓰지 않는다(sas-devc 에서 개인용·미추적 의미). 대체형 목록(explicit-rules·restricted-messages)은 공용 기본의 상위집합이어야 한다. 형식은 주석 없는 JSON·Prettier 서식, 첫 키 `$schema`(설치본 `dist/schemas/...`). 커스텀 계약 테스트로 파일 이름 문법, `.local.` 금지, `$schema` 실재·이름 일치, 상위집합 여부를 고정한다(Phase 5).
+- 게이트 배치: pre-commit 은 스테이징 파일만(시계 의존 grants 검사 포함), pre-push 는 저장소 전체(v9fs 면 `prePushSandbox`), CI 가 최종 판정. 같은 게이트 안에서 같은 검사는 한 번만, `|| true`·warn 강등 금지. CI action 40자 SHA 고정 유지.
+- 억제 강제 수단: `common-ts/no-unapproved-suppressions`, `@eslint-community/eslint-comments/require-description`·`no-unlimited-disable`, `@typescript-eslint/ban-ts-comment`, `suppression-grants check --forbidden-type secretlint`. secretlint 억제 주석을 켜는 `@secretlint/secretlint-rule-filter-comments` 는 설치하지 않는다.
+- 린트 정책: 정본 우선 — 겹치는 보조 규칙은 끄고 typescript-eslint 만 strict, 나머지는 recommended 에서 불필요한 것을 끈다(직전 PRD 방침 계승). 공용 하네스 규칙은 sas-devc 를 우선한다.
+- 스택 브랜치: `feat/ts-strict-lint-migration` 위에 쌓으므로 베이스 브랜치 쪽 파일 수정은 최소화한다.
+- 승격: knip 은 이슈 유형별 warn 래칫(0건 유형은 처음부터 error), jscpd 는 baseline(`--fail-on-new-clones`). 기간은 이 PRD 의 phase 안.
+- `harness/` 는 보호 훅이 잠근다. 승인 파일·집행 테스트를 쓰는 phase(3·4·5, 필요하면 6)에서만 사용자가 해제하고, 끝나면 복구·차단을 확인한다. `eslint.config.ts` 는 config-protection 대상이라 사용자가 변경안을 적용한다.
+- `/workspace` 는 Windows 9p 마운트라 전체 검증은 Linux 복사본(또는 v9fs 래퍼)에서 한다.
+
+**Technical Risks**
+
+| Risk                                                                                                          | Likelihood | Mitigation                                                                                             |
+| ------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| Vitest 5 coverage 수치 변동(glob 루트 상대 매칭, ast-v8-to-istanbul)                                          | M          | 하한 유지, 파일 목록·카운터 대조로 원인 분류 뒤 결정                                                   |
+| 새 공용 패턴(comment-restrictions 기본 3패턴 병합 등)으로 위반 증가                                           | M          | Phase 3 재측정, Phase 4 규모 확정                                                                      |
+| 테스트 이름 토큰(`seam`·`helpers`, 금지 패턴 `e2e`·`spec`·`integration`)과 공용 표 충돌                       | M          | 프로젝트 토큰 표(`filename-tokens.project.json`)에 추가, 금지 패턴 재설계                              |
+| `copy run` 서브모듈 거부가 풀리지 않음                                                                        | M          | `testSandbox` 유지, 상류 이슈 상태 확인                                                                |
+| 공용 하네스 결함으로 진행 불가                                                                                | L          | 그 phase 안에서 할 수 있는 데까지 하고 상류 이슈를 기다린다                                            |
+| `minimumReleaseAge`(1440분)로 갓 나온 버전 해석 불가                                                          | L          | 안정 버전 선택(secretlint 13.1.0)                                                                      |
+| #28: `listTrackedFiles` 가 인덱스 기준이라 `git add` 전 새 파일은 집행 테스트가 못 봐 로컬 통과·CI 실패       | M          | Phase 5 에서 집행 테스트가 추적 목록을 쓰는 곳을 확인하고 커밋 뒤 재실행                               |
+| 서브모듈 유지로 출처가 둘(서브모듈 SHA·설치본) — SHA 불일치를 감지 못하고 병합 설치 뒤 옛 파일이 남을 수 있음 | M          | 재설치 때 `harness/common-ts` 의 삭제 파일을 diff 로 확인, 출처 단일성 검사는 Phase 5 계약 테스트 후보 |
+| `install.sh` 재설치가 `AGENTS.md`·`.claude/` 를 덮음                                                          | M          | 재설치분은 별도 chore 커밋, 프로젝트 고유 내용은 README 등에 둔다                                      |
+
+---
+
+## Implementation Phases
+
+<!--
+  STATUS: pending | in-progress | complete
+  PARALLEL: phases that can run concurrently (e.g., "with 3" or "-")
+  DEPENDS: phases that must complete first (e.g., "1, 2" or "-")
+  PRP: link to generated plan file once created
+-->
+
+| #   | Phase                        | Description                                                                                  | Status  | Parallel | Depends | PRP Plan |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ------- | -------- | ------- | -------- |
+| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | pending | -        | -       | -        |
+| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | pending | with 3   | 1       | -        |
+| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending | with 2   | 1       | -        |
+| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending | -        | 3       | -        |
+| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending | -        | 4       | -        |
+| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending | -        | 2, 5    | -        |
+| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending | -        | 6       | -        |
+
+### Phase Details
+
+**Phase 0(완료, phase 표 밖): sas-devc 설치**
+
+- 2026-11-17 사용자가 `install.sh typescript` 를 실행하고, 서브모듈을 `c0a6e91` 로, `packageManager` 를 pnpm 12.16.1 로 올렸다. 커밋 `ba613fc`(에이전트 자산·공용 훅), `3055406`(서브모듈·common-ts·pnpm 12·락파일).
+- 기준선: typecheck·lint 통과, test 111파일 1,449건, test:harness 36파일 307건, format:check 통과(리서치 문서 서식 수정 뒤).
+
+**Phase 1: 버전 기반**
+
+- **Goal**: R1 의 남은 버전 통일을 끝내고 이후 phase 의 기준선을 잡는다.
+- **Scope**: Vitest·`@vitest/coverage-v8` 5.0.5. 양쪽이 쓰는 공용 도구(prettier, typescript-eslint, secretlint 13.1.0 등)를 sas-devc 선언 하한 이상으로, 표기는 정확 고정 유지. coverage 를 Vitest 4/5 에서 측정해 파일 목록·4지표를 대조한다. pnpm 12 의 `engineStrict`·`minimumReleaseAge` 영향 확인. `engines.node` 는 sas-devc 와 같은 값(현재 둘 다 `>=24.15.0`)을 유지한다. 강제 수단 `strictPeerDependencies`·`savePrefix: ''` 채택 여부는 이 phase plan 에서 정한다. 버전 단계마다 별도 커밋.
+- **Success signal**: typecheck·lint·format·test·test:harness·test:coverage 통과, coverage 하한 유지(떨어지면 원인 분류 뒤 사용자 결정).
+
+**Phase 2: secretlint·knip·jscpd 도입**
+
+- **Goal**: R7 의 도구를 연결하고 위반 규모를 잰다.
+- **Scope**: `.secretlintrc.json`(preset-recommend), `.secretlintignore`(`sas-devc/` 포함), `secretlint`·`secretlint:staged`(`--no-glob`) 스크립트, lint-staged `"*"` 블록, CI 단계. knip 설정(벤더 사본 `harness/common-*`·`sas-devc/` 제외)과 `.jscpd.json`(대상 `scripts` 와 프로젝트 소유 `harness/*`) — 측정만 하고 게이트 실패로 두지 않는다. 시크릿 이력 스캔은 gitleaks 일회성으로 한 번 확인한다.
+- **Success signal**: secretlint 0 건(위양성은 근거와 함께 제외), knip·jscpd 측정값 기록.
+
+**Phase 3: 공용 ESLint 조각과 승인 파일**
+
+- **Goal**: R3·R4(승인 파일)로 공용 규칙을 켠다.
+- **Scope**: 7857fd8 의 `eslint.config.ts` 를 출발점으로 새 API 에 맞춰 재작성한다. 그때의 `commonPolicyConfig` 배열과 `import-x/no-restricted-paths` zones 를 재적용하고, `eslint.untyped.config.ts` 의 `common-ts/filename-export-match`·`relative-near-import` 끔은 유지한다(`createRepositoryScanConfig` 제외, `createNamingConfig` 에 토큰 표, `filenameRoles.roleSuffixes` 는 토큰 표로 옮김, `import-x/no-nodejs-modules`·`common-ts/prefer-package-imports` 명시). 승인 파일: `explicit-rules.json`(scope 제거, 공용 기본의 상위집합), `restricted-messages.json`, `inline.grants.json`, `comment-restrictions.project.json`(`.local` 개명), `filename-tokens.project.json`(`seam`·`helpers` 추가, 금지 패턴 재설계), `folder-filename-case.project.json`(필요 시), `rule-decisions.json`, `case-ids.json`. `eslint.config.ts` 는 사용자 적용, `harness/enforce/` 는 보호 해제 필요.
+- **Success signal**: 공용 check(`rule-decisions`·`restricted-messages`·`suppression-grants`·`case-ids`) 실행 가능, 공용 규칙 위반 재측정표.
+
+**Phase 4: 공용 규칙 위반 해소**
+
+- **Goal**: R5 로 공용 규칙 위반을 0 으로 만든다.
+- **Scope**: `#scripts/*`·`#harness/*` 별칭과 먼 상대 import 치환, Vitest 수명 주기 설정과 직접 `process.env` 쓰기 등, 주석·제목 재작성, 사례 ID, prettier-ignore(정책은 U14 결정), test-targets. 기계 치환 커밋은 `.git-blame-ignore-revs` 에 넣는다.
+- **Success signal**: lint 0, 공용 check 통과, 테스트 건수 동일, `cache/*.json` 동일.
+
+**Phase 5: 집행 테스트·수집과 억제 승인**
+
+- **Goal**: R4(집행)·R6 으로 파일 간 대조 규칙과 억제 승인을 집행한다.
+- **Scope**: `harness/enforce/__tests__/` 집행 테스트, `createHarnessTestPatterns` 로 Vitest 수집(`projects` 와 Vitest 5 상속 기본값 확인), `vitest.harness.config.ts` 흡수 검토, grants 검사 pre-commit(`--mode pre-commit`)·CI(`--mode full`), 승인 파일 계약 테스트 4종. 억제가 막힐 때의 공용 메시지를 확인한다.
+- **Success signal**: 집행 테스트 녹색, 고의 위반을 넣으면 각각 붉어짐, 수집 집합 검증.
+
+**Phase 6: 게이트 승격**
+
+- **Goal**: R7 을 error 모드로 확정하고 훅·CI 를 정렬한다.
+- **Scope**: knip 유형별 warn→error, jscpd baseline 게이트, pre-push(typecheck → lint → format:check → knip → jscpd → secretlint → test), CI(sas-memo 순서: install → secretlint → format → lint → knip → jscpd → typecheck → test:coverage → 집행 테스트(Phase 5 수집 방식에 따라 test:coverage 에 포함되거나 별도 단계) → grants full → build → 산출물 검증). `lint:strict` 도입은 측정 뒤 결정(U11).
+- **Success signal**: knip·jscpd error 모드로 통과, 실제 push 의 게이트 통과.
+
+**Phase 7: 마무리**
+
+- **Goal**: 미룬 항목을 닫는다.
+- **Scope**: (1) `copy run` 대체(R8): 상류가 서브모듈을 허용했으면 sas-devc 를 다시 설치해 `testSandbox` 를 대체하고 `lib/sandbox.ts` 는 `prePushSandbox` 전용으로 축소한다(`prePushSandbox` 는 유지. 대체 전제: common-ts `46a9a4f` 이후, 오프라인 설치용 store, 1 GiB 한도, `--collect`·`--map-paths`), 아니면 `testSandbox` 유지를 기록. (2) 상류 이슈(R9): 결함은 드러난 phase 에서 바로 plan 에 기록하고, 진행을 막는 결함은 그 phase 에서 #12 형식(증상·원인·영향·제안·완료 조건, 열린·닫힌 이슈 중복 대조, 플랫폼 전용 제안 금지)으로 등록한다. 나머지 후보(research.md 6장)는 여기서 같은 형식으로 등록한다. 단 `copy run` 의 서브모듈 거부는 다른 소비 프로젝트가 등록하므로 이 저장소는 등록하지 않고 그 이슈를 검토만 한다. (3) `harness/` 보호 복구와 차단 확인. (4) 커밋 품질 훅(`pre:bash:commit-quality`) 복구 안내 뒤 임시 클론에서 문서·`.ts` 커밋 통과 확인. (5) Windows 호스트 검증을 사용자에게 한 번에 요청(node·pnpm 버전, `pnpm install`, `stat -f -c %T .`, typecheck·lint 시간, `pnpm test`·`test:harness`, 훅 시간; 알려진 위험: `GIT_CONFIG_GLOBAL=/dev/null` 단언, `sh` 로 훅을 띄우는 테스트, `uuid`).
+- **Success signal**: 각 항목 완료 또는 사유와 함께 미검증 표시.
+
+### Parallelism Notes
+
+Phase 2(게이트 도구 설정·측정)와 Phase 3(ESLint 조각·승인 파일)은 바꾸는 파일이 대부분 겹치지 않아 병렬로 할 수 있다(Phase 2 는 도구 설정·lint-staged·CI, Phase 3 는 `eslint.config.ts`·`harness/enforce/`). 둘 다 `package.json` 을 건드리면 순서를 맞춘다. Phase 4 이후는 앞 phase 의 결과(위반 0, 집행 테스트 녹색)를 전제하므로 순차다.
+
+---
+
+## Decisions Log
+
+| Decision                           | Choice                                                                                                                             | Alternatives                                         | Rationale                                                                                                                          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| PRD·브랜치 이름                    | `common-harness-adoption`, `feat/ts-strict-lint-migration` 위에 쌓음                                                               | `shared-harness-gates`                               | 사용자 결정 2026-11-17                                                                                                             |
+| 버전 통일 포함                     | 이 PRD 의 첫 단계에 포함                                                                                                           | 리서치 후 결정, 제외                                 | 사용자 결정 2026-11-17. pnpm 12 는 설치와 함께 완료, Vitest 5 는 Phase 1                                                           |
+| 버전 통일 순서                     | pnpm 12 → 공용 하네스 → Vitest 5, 단계마다 커밋                                                                                    | 동시 갱신                                            | 공용 문서가 `file:` 반영 때문에 sas-devc 의 pnpm 이상을 요구. 동시 갱신은 실패 원인을 가를 수 없다(research.md 3.4)                |
+| 설치 시점                          | PRD 전에 `/workspace` 에 바로 설치                                                                                                 | 임시 클론에서 설치·측정                              | 사용자 결정 2026-11-17 — 설치하고 상황을 본 뒤 계획                                                                                |
+| 설치 범위 밖 파일(.claude 등)      | 별도 chore 커밋으로 받음(`ba613fc`)                                                                                                | common-ts 만 남기고 되돌림                           | 사용자 결정 2026-11-17. 상류 지침 개정이고 프로젝트 고유 내용 손실 없음                                                            |
+| 서브모듈과 `copy run`              | 서브모듈 유지, `copy run` 대체는 마지막 phase 로 미룸                                                                              | 서브모듈 제거 + installer, archive(.tgz)             | 사용자 결정 2026-11-17. 상류 이슈는 다른 소비 프로젝트가 등록·검토하고 이 저장소는 등록된 이슈를 검토만 한다. 적용은 최대한 늦춘다 |
+| 억제 승인 절차 문서(R6)            | 별도 문서를 쓰지 않음                                                                                                              | README.md, `harness/enforce/README.md`, AGENTS.md    | 사용자 결정 2026-11-17. 공용 하네스가 억제를 막고 안내하므로 에이전트가 그때 사용자에게 승인을 요청한다                            |
+| Windows 호스트 검증                | Phase 7 에서 한 번에 요청                                                                                                          | 제외                                                 | 사용자 결정 2026-11-17                                                                                                             |
+| 승인 파일 이름                     | `comment-restrictions.project.json` 등 `.project.json`, `.local` 금지                                                              | `.local.json` 유지                                   | 리서치 권고 채택(사용자 2026-11-17, plan 에서 재확인). sas-devc 는 `*.local.*` 를 개인용·미추적으로 쓴다                           |
+| explicit-rules·restricted-messages | 프로젝트 규칙이 있으면 공용 기본의 상위집합 파일, `scope` 필드 제거                                                                | 공용 기본에 맡김                                     | 리서치 권고 채택(plan 에서 재확인). 프로젝트 파일이 공용 목록을 대체하기 때문                                                      |
+| 테스트 이름 토큰                   | 프로젝트 토큰 표에 `seam`·`helpers` 추가, 금지 패턴 재설계                                                                         | 공용 기본만 쓰고 파일 개명                           | 리서치 권고 채택(plan 에서 재확인). 변경량이 적다                                                                                  |
+| knip·jscpd 승격                    | knip 유형별 warn 래칫, jscpd baseline(새 중복만), 기간은 이 PRD 안. baseline 파일 위치와 갱신 승인 방식은 Phase 2 plan 에서 정한다 | 즉시 error, jscpd 비율 threshold                     | 리서치 권고 채택(plan 에서 재확인). knip 공식 adopt-gradually, jscpd 5.4.1+ baseline                                               |
+| secretlint                         | 13.1.0 유지(gitleaks 대신), 이력 스캔은 일회성                                                                                     | 14.x, gitleaks 상시                                  | 리서치 권고 채택(plan 에서 재확인). gitleaks 는 유지보수 모드, 14.x 는 `minimumReleaseAge` 에 걸림                                 |
+| devDependencies 정렬 범위          | 양쪽이 쓰는 공용 도구만 sas-devc 하한 이상, 정확 고정 유지                                                                         | lockfile 값과 정확 일치, sas-devc 전용 플러그인 도입 | 리서치 권고 채택(plan 에서 재확인). 새 플러그인 도입은 범위 밖 후보                                                                |
+| prePushSandbox                     | 정당한 예외로 유지                                                                                                                 | `copy run` 에 깨끗한 트리 전제                       | 리서치 권고 채택(plan 에서 재확인). 공용 도구는 커밋 스냅샷을 지원하지 않는다                                                      |
+| grants CI 모드                     | full 만                                                                                                                            | range 추가                                           | 리서치 권고 채택(plan 에서 재확인). rebase 로 committer 시각이 바뀌면 range 가 오탐할 수 있다                                      |
+| coverage 하한                      | 86/76/92/89 유지, 떨어지면 원인 분류 뒤 결정                                                                                       | 재측정값으로 재고정                                  | 리서치 권고 채택(plan 에서 재확인)                                                                                                 |
+| 린트 정본 우선                     | 겹치는 보조 규칙은 끄고 typescript-eslint 만 strict                                                                                | 보조 규칙 전부 유지                                  | 직전 PRD 방침 계승(사용자 결정 2026-11-06)                                                                                         |
+| 스택 브랜치                        | 베이스 브랜치 파일 수정 최소화                                                                                                     | 베이스에서 직접 수정                                 | rebase 충돌을 줄인다                                                                                                               |
+| untyped 설정의 공용 규칙 끔        | `eslint.untyped.config.ts` 의 `filename-export-match`·`relative-near-import` 끔 유지                                               | 켬                                                   | 리서치 권고 채택(plan 에서 재확인)                                                                                                 |
+| 공용 하네스 결함                   | 결함이 있어도 적용하고 #12 형식 상류 이슈로 보고, 진행 불가 시 그 phase 에서 대기                                                  | 범위 축소                                            | 사용자 방침(2026-11-06)                                                                                                            |
+
+---
+
+## Research Summary
+
+**Market Context**
+
+이 PRD 는 내부 품질 장치다. 기준 구현은 같은 사용자의 sas-devc(공용 하네스 생산자, 훅·린트·도구 설정)와 sas-memo(CI)다. 업계 관행으로는 knip 의 점진 도입(유형별 warn 에서 error 로), jscpd 의 baseline 으로 새 중복만 막는 방식, GitHub Actions 의 action SHA 고정, 시크릿 검사의 pre-commit + CI 이중 배치가 공식 문서로 권장된다.
+
+**Technical Context** (research.md 요약)
+
+- 공용 하네스는 빌드된 `dist` 로만 소비하며 공식 배치는 installer(`install.sh typescript` + `file:`)와 archive(.tgz) 둘이다. 서브모듈은 리비전 기록용이다.
+- 7857fd8 대비 API 변경: `createRepositoryScanConfig` 삭제, `createNamingConfig` 에 `folderFilenameCase`·`filenameTokens` 필수와 테스트 이름 옵션 제거, `explicit-rules.json` 의 `scope` 거부. 나머지 팩토리 4개(`createPathConfig`·`createCommentConfig`·`createVitestConfig`·`createSuppressionConfig`)와 로더는 유효하다.
+- 공용 CLI 는 `common-ts <명령> check`(exit 0/1/2)로 aliases·citations·test-targets·filename-tokens·case-ids·lint-bypass·rule-decisions·restricted-messages·suppression-*·copy 등을 제공한다. `--help` 는 불완전(#32)해 문서를 기준으로 쓴다.
+- `copy run` 은 서브모듈·중첩 저장소를 오류로 거부한다(문서·코드, 실측 확인). `prePushSandbox`(커밋 스냅샷)는 대체 대상이 아니다.
+- Vitest 5.0.5·pnpm 12.16.1 은 정식 릴리스다. Vitest 설정은 필수 수정이 없지만 coverage glob 매칭과 계측이 바뀌어 재측정이 필요하다. pnpm 12 는 `packageManager` 와 락파일을 함께 갱신해야 하고, `minimumReleaseAge` 1440분은 v11 부터의 기본값이다.
+- secretlint·knip·jscpd 는 설치만 돼 있다. sas-devc·sas-memo 는 knip·jscpd 를 처음부터 error 로 둔다. secretlint staged 검사에는 `--no-glob` 이 필요하다. gitleaks 는 유지보수 모드다.
+- 열린 sas-devc 이슈(#2·#28·#32·#57·#60·#63) 중 적용을 막는 것은 없다. #2 때문에 `pnpm audit` 은 비차단으로만 둘 수 있다.
+- 거버넌스 제안: 승인 파일 접미 3종(`.json`·`.project.json`·`.grants.json`), 게이트 책임 경계(pre-commit 스테이징·pre-push 전체·CI 최종), 버전 정렬은 sas-devc SHA 갱신과 같은 변경에서.
+
+---
+
+_Generated: 2026-11-17_
+_Status: DRAFT - needs validation_
