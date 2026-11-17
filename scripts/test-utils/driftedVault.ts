@@ -19,7 +19,7 @@
 //
 // ★ 본문을 **충분히 다르게** 쓴다: `getCommitDocStatuses`·`collectDeletedDocEvents` 가 `--find-renames`
 //   를 못박으므로 내용이 비슷하면 git 이 A+D 를 R(rename) 한 건으로 접어 버리고, 그러면 픽스처가
-//   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(FP4 와 같은 함정).
+//   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(WCV4 와 같은 함정).
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
 export interface TamperedVault {

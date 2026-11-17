@@ -86,7 +86,7 @@ describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
       feedCommit(vault, { date: T3, subject: '실험3 소식' })
 
       // ★ 위험 실재 앵커: dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
-      //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다(FP4 형).
+      //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다(WCV4 형).
       expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' })).toSorted()).toEqual(
         ['실험1 소식', '실험2 소식', '실험3 소식'].toSorted(),
       )
@@ -124,7 +124,7 @@ function withSafeDirectory<T>(run: () => T) {
  *   2회**(dev·prod). 이 컨테이너(9p 마운트)의 전체 스위트 부하에서 케이스가 기본 `testTimeout: 30000`
  *   을 넘는다. 단독 실행은 훨씬 빠르므로 **문턱이 아니라 워크로드가 늘어난 것**이다.
  *
- * §8-② 실측(전체 스위트 1회): LK2 **37.9s** · LX2 38.1s · LX3 39.7s — 셋 다 초과.
+ * §8-② 실측(전체 스위트 1회): LK2 **37.9s** · FDL2 38.1s · FDL3 39.7s — 셋 다 초과.
  *   커버리지 계측을 얹은 실행에서는 같은 케이스가 `Test timed out in 30000ms` 로 명시 실패했다.
  */
 // 전체 커버리지에서 LK2는 123,153ms가 걸려 기존 120초 예산을 초과했다. 이 실 vault 사례만

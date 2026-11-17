@@ -124,7 +124,7 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
 
   it('PR6c: 옵션 미지정이면 `--diff-merges` 를 **붙이지 않는다**(공유 함수 기본값 금지)', () => {
     // plan GOTCHA 를 구조로 고정한다: 공유 함수에 diffMerges 기본값을 박으면 병합이 브랜치 전체를
-    // 한 커밋의 저작으로 이중계상해 컨벤션 오탐이 난다(FP4 가 그 상황을 문다).
+    // 한 커밋의 저작으로 이중계상해 컨벤션 오탐이 난다(WCV4 가 그 상황을 문다).
     const calls: (readonly string[])[] = []
 
     gitModule.getCommitDocStatuses(recordingRunner(calls), 'abc123', () => true)

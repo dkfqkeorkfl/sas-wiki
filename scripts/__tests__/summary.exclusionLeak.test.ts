@@ -7,19 +7,19 @@
 //   `immutability.verify` · `feeds.env-leak.verify`). 다른 케이스를 전부 통과시키면서도 판정 범위를
 //   **A 로 오독해 prod 를 여는** 구현을 여기서 잡는다.
 //
-// (전역) 제외 누출 가드 (LX1~LX3)
+// (전역) 제외 누출 가드 (FDL1~FDL3)
 //
-// 왜 두 겹인가: **헤르메틱(LX1)은 *규칙*의 성질을, 실 vault(LX2·LX3)는 *예제 데이터*의 성질을 잡는다.**
+// 왜 두 겹인가: **헤르메틱(FDL1)은 *규칙*의 성질을, 실 vault(FDL2·FDL3)는 *예제 데이터*의 성질을 잡는다.**
 //   둘 다 필요하다 — 규칙이 맞아도 예제가 새면 상용에 뉴스가 뜨고, 예제가 안 새도 규칙이 틀리면
-//   미래 데이터가 샌다. 그리고 **현 vault 는 제외 0건**이라 LX2·LX3 는 draft 까지 판정하는 오류를 **탐지하지
-//   못한다** — LX1 이 유일한 탐지기다.
+//   미래 데이터가 샌다. 그리고 **현 vault 는 제외 0건**이라 FDL2·FDL3 는 draft 까지 판정하는 오류를 **탐지하지
+//   못한다** — FDL1 이 유일한 탐지기다.
 //
 // 케이스별 검증 대상:
-//   LX1 — 전량 draft → prod 0건이다. draft 를 잘못 분류해도 이 기대는 바뀌지 않는다.
+//   FDL1 — 전량 draft → prod 0건이다. draft 를 잘못 분류해도 이 기대는 바뀌지 않는다.
 //         전 문서를 판정하면 스키마 위반 draft 문서가 `allHeadIds` 에서 빠지고
 //         그 피드 사유가 `draft-excluded`(prod 미노출) → **`invalid-excluded`(env 무관 생존)** 로
 //         뒤집혀 prod 가 **1건**이 된다 = 예제 뉴스가 상용으로 새는 상태.
-//   LX2·LX3 — 누출 방어선(dev 6 · prod 1)이 유지되는지 본다.
+//   FDL2·FDL3 — 누출 방어선(dev 6 · prod 1)이 유지되는지 본다.
 //
 // 개수만 세지 않는다: **신원**을 본다. "1건이긴 한데 엉뚱한 1건" 을 잡으려면
 //   title 을 봐야 한다.
@@ -56,8 +56,8 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-describe('제외 누출 가드 — 헤르메틱 (LX1)', () => {
-  it('LX1: 전량 draft vault 에서 1건이 스키마 위반이어도 dev 3건 · **prod 0건**이다', () => {
+describe('제외 누출 가드 — 헤르메틱 (FDL1)', () => {
+  it('FDL1: 전량 draft vault 에서 1건이 스키마 위반이어도 dev 3건 · **prod 0건**이다', () => {
     // ★ draft 판정 오류의 최소 재현. 세 문서가 전부 `wiki/dev/`(draft)이고 그중 하나는 id 가 UUIDv7 이 아니다.
     //   B(확정) = prod 는 draft 를 **판정하지 않는다** → 깨진 문서도 `allHeadIds` 에 남아
     //   `draft-excluded` 유지 → prod 0건.
@@ -105,7 +105,7 @@ function withSafeDirectory<T>(run: () => T) {
 
 /**
  * 실 vault 를 **전량 훑는** 두 케이스만 적용한다. 67문서로 확장한 저장소에서
- * 전체 테스트를 순차 실행했을 때 LX3가 125.2s로 기존 120s 제한을 넘었다.
+ * 전체 테스트를 순차 실행했을 때 FDL3가 125.2s로 기존 120s 제한을 넘었다.
  * dev·prod 탐색을 모두 수행하는 작업량을 반영하며 전역 testTimeout은 유지한다.
  */
 const REAL_VAULT_WALK_TIMEOUT = 180_000
@@ -118,9 +118,9 @@ const REAL_VAULT_WALK_TIMEOUT = 180_000
  */
 const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length + 1 // draft 유래 5 + 삭제 유래 1
 
-describe('제외 누출 가드 — 실 vault 신원 고정 (LX2·LX3 · pin)', () => {
+describe('제외 누출 가드 — 실 vault 신원 고정 (FDL2·FDL3 · pin)', () => {
   it(
-    'LX2: dev 는 신원 목록 전건 · prod 는 **정확히 1건**이며 그 1건이 삭제 유래이고 docs 가 비어 있다',
+    'FDL2: dev 는 신원 목록 전건 · prod 는 **정확히 1건**이며 그 1건이 삭제 유래이고 docs 가 비어 있다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       const { dev, prod } = withSafeDirectory(() => ({
@@ -150,7 +150,7 @@ describe('제외 누출 가드 — 실 vault 신원 고정 (LX2·LX3 · pin)', (
   )
 
   it(
-    'LX3: 실 vault prod 결과에 draft 유래 5건이 **전부 부재**하다',
+    'FDL3: 실 vault prod 결과에 draft 유래 5건이 **전부 부재**하다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       // ★ 오분류(사유를 `invalid-excluded`·`deleted` 로 뭉갬)면 prod 가 신원 목록 전건이 되어 예제

@@ -23,7 +23,7 @@
 // 자기참조 공허성 방지: 경로·prefix·사유는 전부 **리터럴**이다(`WIKI_PREFIX` import 금지).
 //   `writeDoc(..., { wikiRoot: 'wiki' })` 를 항상 명시한다.
 // 위험 실재 앵커: "prod 에 없다" 단언 앞에 **dev 에는 있다**가 먼저 온다 — 픽스처가 그 피드를
-//   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(FP4 전례).
+//   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(WCV4 전례).
 import { describe, expect, it } from 'vitest'
 
 import { ID_A, ID_B, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
@@ -58,7 +58,7 @@ describe('walkFeeds — prod 는 삭제(생존)와 draft 배제(미노출)를 �
     const vault = seedSurvivalVault()
     try {
       // ★ 위험 실재 앵커: 부재 단언 전에 **dev 에서는 그 피드가 나온다**를 먼저 증명한다.
-      //   이게 없으면 "픽스처가 애초에 실험 소식을 안 만들었다" 와 구분되지 않는다(FP4 형).
+      //   이게 없으면 "픽스처가 애초에 실험 소식을 안 만들었다" 와 구분되지 않는다(WCV4 형).
       expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' }))).toContain('실험 소식')
 
       const items = walkFeeds(vault, { count: 50, env: 'prod' })

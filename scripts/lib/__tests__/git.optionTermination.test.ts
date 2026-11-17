@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// 오염된 리비전의 git 옵션 승격 차단 — `getCommitDocStatuses` (OT0~OT4)
+// 오염된 리비전의 git 옵션 승격 차단 — `getCommitDocStatuses` (GOPT0~GOPT4)
 //
 // 배경(자기완결): `getCommitDocStatuses` 는 `sha` 를 `git show` 의 **마지막 위치 인자**로 옵션 종료
 //   없이 붙인다. 그 자리에 `--output=<경로>` 가 오면 git 이 그것을 **옵션으로 해석**해 임의 경로에
@@ -18,16 +18,16 @@
 //   ③ 정상 sha 의 결과는 종전과 동일하다.
 //
 // 케이스별 검증 대상:
-//   OT0 — 🟢 seam 선단언. 모듈·export 부재가 collection error 로 접혀 "테스트 0건 = PASS" 로
+//   GOPT0 — 🟢 seam 선단언. 모듈·export 부재가 collection error 로 접혀 "테스트 0건 = PASS" 로
 //         오보고되는 것을 막는다.
-//   OT1 — 다음과 같이 옵션 종료가 없는 argv 를 차단한다:
+//   GOPT1 — 다음과 같이 옵션 종료가 없는 argv 를 차단한다:
 //         `['-c','core.quotepath=false','show','--find-renames','--name-status','--format=',sha]`
 //         로 `--end-of-options` 가 **아예 없다**.
-//   OT2 — 부재 단언(`--` 미사용)에 **존재 앵커**(`--end-of-options` 실재)를 짝지어 둔다.
+//   GOPT2 — 부재 단언(`--` 미사용)에 **존재 앵커**(`--end-of-options` 실재)를 짝지어 둔다.
 //         앵커 없이 부재만 물면 "둘 다 없는" 오늘 상태가 공허하게 green 이 된다.
-//   OT3 — `sha = '--output=<tmp 표적>'` 를 옵션으로 해석하면 **표적 파일이
+//   GOPT3 — `sha = '--output=<tmp 표적>'` 를 옵션으로 해석하면 **표적 파일이
 //         실제로 생성**된다(실측).
-//   OT4 — 🟢앵커. 정상 sha 판정은 오늘도 옳다. 부재 단언(OT3)이 "이 함수가 원래 아무 일도 안 한다"
+//   GOPT4 — 🟢앵커. 정상 sha 판정은 오늘도 옳다. 부재 단언(GOPT3)이 "이 함수가 원래 아무 일도 안 한다"
 //         로 공허해지는 것을 막는다.
 //
 // ★ **주석 앵커 규약**: `--end-of-options` 는 `gitcli(7)` 과
@@ -132,15 +132,15 @@ function collectArgv() {
   return calls
 }
 
-describe('seam 선단언 (OT0 · 🟢)', () => {
-  it('OT0: `git.ts` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
+describe('seam 선단언 (GOPT0 · 🟢)', () => {
+  it('GOPT0: `git.ts` 가 로드되고 관측 대상 export 가 함수다 (🟢)', () => {
     // 이 못이 없으면 모듈·export 부재가 collection error 로 접혀 **테스트 0건이 PASS 로 오보고**된다.
     expectSeamPresent()
   })
 })
 
-describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1)', () => {
-  it('OT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다', () => {
+describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (GOPT1)', () => {
+  it('GOPT1: `--end-of-options` 가 정확히 1회이고 **바로 뒤**가 sha 다', () => {
     expectSeamPresent()
     const calls = collectArgv()
     const [argv] = calls
@@ -173,8 +173,8 @@ describe('argv 는 옵션 종료 뒤에 리비전을 둔다 (OT1)', () => {
   })
 })
 
-describe('`--` 는 대체재가 아니다 (OT2)', () => {
-  it('OT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다', () => {
+describe('`--` 는 대체재가 아니다 (GOPT2)', () => {
+  it('GOPT2: 옵션 종료는 `--end-of-options` 이고 pathspec 구분자 `--` 를 쓰지 않는다', () => {
     expectSeamPresent()
     const [argv] = collectArgv()
     if (argv === undefined) throw new Error('git 호출 인자가 없다')
@@ -188,11 +188,11 @@ describe('`--` 는 대체재가 아니다 (OT2)', () => {
   })
 })
 
-describe('옵션 모양 리비전은 파일을 쓰지 못한다 (OT3)', () => {
-  it('OT3: `sha` 자리에 `--output=<표적>` 이 와도 표적 파일이 생기지 않는다', () => {
+describe('옵션 모양 리비전은 파일을 쓰지 못한다 (GOPT3)', () => {
+  it('GOPT3: `sha` 자리에 `--output=<표적>` 이 와도 표적 파일이 생기지 않는다', () => {
     expectSeamPresent()
     const { sha, vault } = seedVault()
-    const targetDir = mkdtempSync(path.join(tmpdir(), 'wiki-ot3-'))
+    const targetDir = mkdtempSync(path.join(tmpdir(), 'wiki-gopt3-'))
     tmps.push(targetDir)
     const target = path.join(targetDir, 'PWNED')
     const runGit = makeGitRunner(vault)
@@ -217,8 +217,8 @@ describe('옵션 모양 리비전은 파일을 쓰지 못한다 (OT3)', () => {
   })
 })
 
-describe('정상 sha 의 판정은 종전과 같다 (OT4 · 🟢앵커)', () => {
-  it('OT4: 문서 1건을 추가한 커밋은 그 경로를 `A` 로 낸다 (🟢앵커)', () => {
+describe('정상 sha 의 판정은 종전과 같다 (GOPT4 · 🟢앵커)', () => {
+  it('GOPT4: 문서 1건을 추가한 커밋은 그 경로를 `A` 로 낸다 (🟢앵커)', () => {
     expectSeamPresent()
     const { sha, vault } = seedVault()
 

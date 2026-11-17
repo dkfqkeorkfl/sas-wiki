@@ -137,7 +137,7 @@ describe('제외 전파 — 유령 노드 금지', () => {
   it('PG2: 제외 문서 2건이 docs·tree·tags·bodies **네 곳 모두**에서 부재한다', () => {
     // ★ "유령 노드 금지". 네 곳을 **각각** 단언한다 — `tree` 만 빼먹는 구현이 흔하다.
     //   각 단언은 **대조군 존재/제외 부재의 쌍**이다(대칭). 앵커 없이 부재만 보면 payload 가 통째로
-    //   빈 픽스처에서 공허 통과한다(FP4 형).
+    //   빈 픽스처에서 공허 통과한다(WCV4 형).
     const { wire } = mustParse(polluted.vault, 'dev')
 
     expect(idsOf(wire.docs)).toContain(ID_A)

@@ -9,7 +9,7 @@ const UUIDV7_B = '0192f0c0-8000-7000-9abc-0123456789ab'
 
 const UUIDV7_C = '0192f0c1-0000-7000-b000-000000000003'
 
-describe('V1 불변 게이트 경계 재단언(hidden verify)', () => {
+describe('WIH1 불변 게이트 경계 재단언(hidden verify)', () => {
   it('정상: id 를 한 번도 바꾸지 않았으면 build PASS', () => {
     const vault = initVault()
     const out = makeOut()
