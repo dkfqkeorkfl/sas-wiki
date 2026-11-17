@@ -8,6 +8,14 @@ nodeLinker: hoisted
 # stripping is stable since 24.12). Without this pnpm 11 only warns and installs anyway.
 engineStrict: true
 
+# Fail install when a peer dependency is missing or out of range (e.g. vitest and @vitest/coverage-v8 must
+# match exactly, common-ts pins typescript/eslint ranges). `pnpm peers check` reports nothing today.
+strictPeerDependencies: true
+
+# `pnpm add` writes exact versions; this repo pins every registry dependency. This is only a default:
+# hand-edited ranges are not rejected here.
+saveExact: true
+
 allowBuilds:
   # unrs-resolver's postinstall (napi-postinstall) only re-installs a missing native binding
   # for legacy npm. pnpm installs the platform binding from optionalDependencies, so it stays off.
