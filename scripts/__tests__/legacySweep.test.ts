@@ -74,7 +74,10 @@ const SELF_PATH = path.relative(REPO_ROOT, fileURLToPath(import.meta.url))
  *
  * `commits` 는 실 히스토리 실측(2026-08-01 · `git log HEAD --format=%s`)이고 LS6 이 그 값을 잰다.
  */
-const LEGACY_PREFIX_FACTS = [{ commits: 7, prefix: 'cwiki' }, { commits: 6, prefix: 'uwiki' }] // prettier-ignore
+const LEGACY_PREFIX_FACTS = Object.entries({ cwiki: 7, uwiki: 6 }).map(([prefix, commits]) => ({
+  commits,
+  prefix,
+}))
 
 const LEGACY_TOKENS = LEGACY_PREFIX_FACTS.map((fact) => fact.prefix)
 /** 스캔 패턴 — 단어 경계로 묶어 `cwikix` 같은 우연 매치를 배제한다. */
