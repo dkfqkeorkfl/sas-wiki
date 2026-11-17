@@ -576,6 +576,36 @@
       "content": "억제는 승인표에 등록한 줄 단위 eslint-disable-next-line 만 쓴다. 파일·범위 단위 억제 주석은 막는다."
     },
     {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/disable-enable-pair",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-aggregating-enable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-duplicate-disable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-unlimited-disable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-unused-enable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
       "scope": "sas-wiki/native-typescript-product",
       "rule": "@typescript-eslint/ban-ts-comment",
       "setting": "[\n        'error',\n        {\n          ...nativeTypeScriptOptions,\n          'ts-expect-error': {\n            descriptionFormat: String.raw`^\\s*(?::\\s*)?\\[approval:[^\\s\\[\\]]+\\][ \\t]+(?=\\S.{9,}$)\\S(?:.*\\S)?$`,\n          },\n        },\n      ]",
