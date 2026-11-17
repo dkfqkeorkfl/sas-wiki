@@ -1,9 +1,8 @@
 // @vitest-environment node
 //
-// P5 REFACTOR — 3 엔드포인트 CLI(summary/feeds/wiki) 얇은 셸 smoke (구 wiki-serve.smoke → 3파일 분리 반영).
+// 3 엔드포인트 CLI(summary/feeds/wiki)의 얇은 셸 smoke.
 //
-// 얇은 셸이라 로직은 endpoints 가 갖는다 — 이 smoke 는 각 CLI 의 argv 파싱·출력·에러 경로만 실 git
-//   시딩으로 1회 태워 "셸이 실제로 돈다"를 고정한다(0% 커버리지 → 셸 분기 커버).
+// 로직은 endpoints 가 갖는다. 이 smoke 는 실 git 시딩으로 CLI 의 argv 파싱·출력 경로를 확인한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fileURLToPath } from 'node:url'
@@ -26,7 +25,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 // 임시 vault의 기본 제한은 유지하고, 아래 두 실제 저장소 검사에만 적용한다.
 const REAL_VAULT_TIMEOUT = 120_000
 
-/** active 문서 1 + 그 문서를 가리키는 feed 1 (post-D1 — blob 에 id 존재). */
+/** active 문서 1 + 그 문서를 가리키는 feed 1 — 커밋 blob 에 id 가 존재한다. */
 function seed() {
   const vault = initVault()
   writeDoc(vault, 'company/삼성', { id: ID_A })
@@ -42,14 +41,19 @@ async function run(
   argv: readonly string[],
 ) {
   const chunks: (string | Uint8Array)[] = []
-  const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    chunks.push(chunk)
-    return true
-  })
+  const spy = vi.spyOn(process.stdout, 'write')
   try {
-    await main(argv)
+    await spy.withImplementation(
+      (chunk) => {
+        chunks.push(chunk)
+        return true
+      },
+      async () => {
+        await main(argv)
+      },
+    )
   } finally {
-    spy.mockRestore()
+    spy.mockReset()
   }
   return chunks.join('')
 }
