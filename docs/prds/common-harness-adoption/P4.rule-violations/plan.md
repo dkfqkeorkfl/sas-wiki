@@ -172,7 +172,7 @@ RED 없음: 이 phase 는 동작을 바꾸지 않는 정리(주석·제목·이�
 
 ### Task 5: prettier-ignore 제거 + 서식 (`refactor(P4)`, blame 무시 대상)
 
-- **IMPLEMENT**: 줄 끝 꼬리 196줄은 `sed -E 's/[[:space:]]*\/\/ prettier-ignore$//'`, 단독 줄 19줄은 줄째 지운다. `pnpm exec prettier --write` 를 바뀐 61파일에만. `legacySweep.test.ts` 의 `LEGACY_PREFIX_FACTS` 는 `Object.entries({ cwiki: 7, uwiki: 6 }).map(([prefix, commits]) => ({ commits, prefix }))` 로 재구성해 한 줄 술어를 유지한다(research.md 8.2).
+- **IMPLEMENT**: 줄 끝 꼬리 196줄은 `sed -E 's/[[:space:]]*\/\/ prettier-ignore$//'`, 단독 줄 19줄은 줄째 지운다. `pnpm exec prettier --write` 를 바뀐 61파일에만. `legacySweep.test.ts` 의 `LEGACY_PREFIX_FACTS` 는 `Object.entries({ <접두사>: <커밋 수>, … }).map(([prefix, commits]) => ({ commits, prefix }))` 형태(두 접두사 이름은 레거시 스윕 예외 레지스트리가 등록한 그 줄에만 둔다) 로 재구성해 한 줄 술어를 유지한다(research.md 8.2).
 - **GOTCHA**: 이 커밋에는 서식 외 변경을 섞지 않는다(blame 무시 목록 기준) — `legacySweep` 상수 재구성은 서식 커밋 직전의 별도 작은 커밋으로 둔다. 개명과 같은 커밋에 두지 않는다(rename 감지).
 - **VALIDATE**: `rg -n 'prettier-ignore' scripts harness --glob '!harness/common-*'` 0건, test 1,449·308.
 

@@ -365,7 +365,7 @@ async function run(main, argv) {
 | `vitest run --config vitest.harness.config.ts` | 308 통과                                                                                                                                                                               |
 
 - 꼬리 주석 196줄을 지웠을 때 서식이 바뀐 것으로 보아, Prettier 3.9.6 은 같은 줄 꼬리의 `// prettier-ignore` 도 그 문장을 건너뛰는 표지로 처리한다 [추론: 실측].
-- `legacySweep` 한 곳은 표지 없이도 표적 이름을 한 줄에 두는 형태로 바꿀 수 있다 [사실: 실측]. 같은 worktree 에서 상수를 `Object.entries({ cwiki: 7, uwiki: 6 }).map(([prefix, commits]) => ({ commits, prefix }))` 로 바꾸고 `prettier --write` 하면, 두 접두사가 상수 이름과 같은 첫 줄에 남고(뒤의 화살표 본문만 접힘) `legacySweep.test.ts` 11건이 모두 통과했다. 소비 코드(`for (const { prefix } of LEGACY_PREFIX_FACTS)` 등)는 그대로다. 이 재구성을 더한 상태에서 `vitest run` 전체가 **1,449 통과**했다(하네스 308 은 앞 실측에서 통과).
+- `legacySweep` 한 곳은 표지 없이도 표적 이름을 한 줄에 두는 형태로 바꿀 수 있다 [사실: 실측]. 같은 worktree 에서 상수를 `Object.entries({ <접두사>: <커밋 수>, … }).map(([prefix, commits]) => ({ commits, prefix }))` 형태(두 접두사 이름은 레거시 스윕 예외 레지스트리가 등록한 그 줄에만 둔다) 로 바꾸고 `prettier --write` 하면, 두 접두사가 상수 이름과 같은 첫 줄에 남고(뒤의 화살표 본문만 접힘) `legacySweep.test.ts` 11건이 모두 통과했다. 소비 코드(`for (const { prefix } of LEGACY_PREFIX_FACTS)` 등)는 그대로다. 이 재구성을 더한 상태에서 `vitest run` 전체가 **1,449 통과**했다(하네스 308 은 앞 실측에서 통과).
 - 공용 하네스: `no-unapproved-suppressions` 문서가 "Prettier ignore comments do not enter the grant census" 라고 적는다 → 승인표(grants) 대상이 아니다. 공용 기본 주석 패턴 3개에도 없다. 프로젝트 패턴(`comment-restrictions.project.json`)에 넣으면 주석으로 강제할 수 있다(`no-reference-patterns` 는 실제 주석만 본다) [사실: 공용 문서].
 
 ### 8.3 공식 문서·소스 [사실]
