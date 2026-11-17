@@ -109,7 +109,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 - 공용 API 변경 대응: `createRepositoryScanConfig` 삭제, `createNamingConfig` 에 `folderFilenameCase`·`filenameTokens` 필수, 테스트 이름 옵션 제거(토큰 표로 표현), `explicit-rules.json` 의 `scope` 필드 제거. `commonPolicyConfig` 는 7857fd8 의 우리 배열 이름이다.
 - 승인 파일 컨벤션: `harness/enforce/` 최상위. `<기능>.json`(프로젝트 소유), `<기능>.project.json`(공용 기본에 병합), `<이름>.grants.json`(억제 승인표). `.local.*` 는 쓰지 않는다(sas-devc 에서 개인용·미추적 의미). 대체형 목록(explicit-rules·restricted-messages)은 공용 기본의 상위집합이어야 한다. 형식은 주석 없는 JSON·Prettier 서식, 첫 키 `$schema`(설치본 `dist/schemas/...`). 커스텀 계약 테스트로 파일 이름 문법, `.local.` 금지, `$schema` 실재·이름 일치, 상위집합 여부를 고정한다(Phase 5).
 - 게이트 배치: pre-commit 은 스테이징 파일만(시계 의존 grants 검사 포함), pre-push 는 저장소 전체(v9fs 면 `prePushSandbox`), CI 가 최종 판정. 같은 게이트 안에서 같은 검사는 한 번만, `|| true`·warn 강등 금지. CI action 40자 SHA 고정 유지.
-- 억제 강제 수단: `common-ts/no-unapproved-suppressions`, `@eslint-community/eslint-comments/require-description`·`no-unlimited-disable`, `@typescript-eslint/ban-ts-comment`, `suppression-grants check --forbidden-type secretlint`. secretlint 억제 주석을 켜는 `@secretlint/secretlint-rule-filter-comments` 는 설치하지 않는다.
+- 억제 강제 수단: `common-ts/no-unapproved-suppressions`, `@eslint-community/eslint-comments/require-description`·`no-unlimited-disable`, `@typescript-eslint/ban-ts-comment`, `suppression-grants check --forbidden-type secretlint`. secretlint 13.1.0 의 preset-recommend 는 `filter-comments` 룰을 내장해 `secretlint-disable` 주석이 기본으로 동작한다(Phase 2 확인, 현재 0 건). 그래서 secretlint 억제 차단은 `suppression-grants check --forbidden-type secretlint`(Phase 5)가 맡는다.
 - 린트 정책: 정본 우선 — 겹치는 보조 규칙은 끄고 typescript-eslint 만 strict, 나머지는 recommended 에서 불필요한 것을 끈다(직전 PRD 방침 계승). 공용 하네스 규칙은 sas-devc 를 우선한다.
 - 스택 브랜치: `feat/ts-strict-lint-migration` 위에 쌓으므로 베이스 브랜치 쪽 파일 수정은 최소화한다.
 - 승격: knip 은 이슈 유형별 warn 래칫(0건 유형은 처음부터 error), jscpd 는 baseline(`--fail-on-new-clones`). 기간은 이 PRD 의 phase 안.
@@ -141,15 +141,15 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                        | Description                                                                                  | Status      | Parallel | Depends | PRP Plan                     |
-| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ---------------------------- |
-| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | complete    | -        | -       | `P1.version-base/plan.md`    |
-| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | in-progress | with 3   | 1       | `P2.secret-dup-scan/plan.md` |
-| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending     | with 2   | 1       | -                            |
-| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending     | -        | 3       | -                            |
-| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending     | -        | 4       | -                            |
-| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending     | -        | 2, 5    | -                            |
-| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending     | -        | 6       | -                            |
+| #   | Phase                        | Description                                                                                  | Status   | Parallel | Depends | PRP Plan                     |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- | -------- | ------- | ---------------------------- |
+| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | complete | -        | -       | `P1.version-base/plan.md`    |
+| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | complete | with 3   | 1       | `P2.secret-dup-scan/plan.md` |
+| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending  | with 2   | 1       | -                            |
+| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending  | -        | 3       | -                            |
+| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending  | -        | 4       | -                            |
+| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending  | -        | 2, 5    | -                            |
+| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending  | -        | 6       | -                            |
 
 ### Phase Details
 
@@ -170,6 +170,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 - **Goal**: R7 의 도구를 연결하고 위반 규모를 잰다.
 - **Scope**: `.secretlintrc.json`(preset-recommend), `.secretlintignore`(`sas-devc/` 포함), `secretlint`·`secretlint:staged`(`--no-glob`) 스크립트, lint-staged `"*"` 블록, CI 단계. knip 설정(벤더 사본 `harness/common-*`·`sas-devc/` 제외)과 `.jscpd.json`(대상 `scripts` 와 프로젝트 소유 `harness/*`) — 측정만 하고 게이트 실패로 두지 않는다. 시크릿 이력 스캔은 gitleaks 일회성으로 한 번 확인한다.
 - **Success signal**: secretlint 0 건(위양성은 근거와 함께 제외), knip·jscpd 측정값 기록.
+- **결과(완료)**: 커밋 `cef95d3`(계약 테스트, 사용자 적용), `8603134`(secretlint 연결), `adb1c03`(knip·jscpd 측정 설정), `175a689`(감사 수정). secretlint 13.1.0 은 pre-commit(lint-staged 마지막 `"*"` 블록, `secretlint:staged` = `--maskSecrets --no-glob --no-gitignore`)과 CI(Install 직후 `Secret scan (secretlint)`)에 연결됐고 작업 트리 0 건, 커밋 이력 gitleaks v8.30.1 일회성 스캔 0 건(ref 8·커밋 371). `--no-gitignore` 는 `git add -f` 로 넣은 무시 대상 파일이 스테이징 검사를 비켜 가는 것을 막는다(감사 지적, 재현 확인). 그래서 `.secretlintignore` 에는 서브모듈 `sas-devc` 만 둔다. 측정: knip exports 37(test-utils 36)·types 25(test-utils 16)·그 외 유형 0·설정 힌트 0, jscpd(테스트 제외) 8 클론 96 줄 0.71%. knip·jscpd 는 훅·CI 미연결. CI 계약 테스트에 `continue-on-error` 금지와 `if:` 는 산출물 저장 단계 하나뿐이라는 단언을 더했다. test 1,449·test:harness 308·coverage 91.08/85.37/95.67/91.99 로 기준선과 같다.
 
 **Phase 3: 공용 ESLint 조각과 승인 파일**
 
@@ -192,7 +193,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 **Phase 6: 게이트 승격**
 
 - **Goal**: R7 을 error 모드로 확정하고 훅·CI 를 정렬한다.
-- **Scope**: knip 유형별 warn→error, jscpd baseline 게이트, pre-push(typecheck → lint → format:check → knip → jscpd → secretlint → test), CI(sas-memo 순서: install → secretlint → format → lint → knip → jscpd → typecheck → test:coverage → 집행 테스트(Phase 5 수집 방식에 따라 test:coverage 에 포함되거나 별도 단계) → grants full → build → 산출물 검증). `lint:strict` 도입은 측정 뒤 결정(U11).
+- **Scope**: knip 유형별 warn→error, jscpd baseline 게이트, pre-push(typecheck → lint → format:check → knip → jscpd → secretlint → test), CI(sas-memo 순서: install → secretlint → format → lint → knip → jscpd → typecheck → test:coverage → 집행 테스트(Phase 5 수집 방식에 따라 test:coverage 에 포함되거나 별도 단계) → grants full → build → 산출물 검증). `lint:strict` 도입은 측정 뒤 결정(U11). Phase 2 에서 넘긴 것: jscpd baseline 은 `harness/enforce/jscpd.baseline.json` 에 두고 사용자만 갱신한다(`pnpm exec jscpd --config .jscpd.json --update-baseline` 을 사용자가 실행·승인, 커밋 메시지에 사유, `package.json` 에 갱신 스크립트 없음). knip 의 warn 은 종료 코드에 들어가지 않으므로 warn 건수 증가를 막을지(유형별 건수 비교 가드) 정한다. `treatTagHintsAsErrors` 여부. `Bash(*--update-baseline*)` 차단 규칙(사용자 설정). 설정 약화 가드(벤더 제외 목록의 파일 간 일치, `.secretlintignore` 범위, ignore 사유 주석, preset 유지, knip `ignore` 키 금지·`rules` 비약화, `.jscpd.json` 의 `failOnNewClones`·baseline 경로·ignore 범위)와 gitignore 대상 강제 추가 검사(`git ls-files -ci --exclude-standard` 가 비어 있음 — CI 전체 시크릿 스캔은 강제 추가된 무시 대상 추적 파일을 건너뛴다)의 위치(Phase 5 수집 방식에 따름).
 - **Success signal**: knip·jscpd error 모드로 통과, 실제 push 의 게이트 통과.
 
 **Phase 7: 마무리**
@@ -235,6 +236,10 @@ Phase 2(게이트 도구 설정·측정)와 Phase 3(ESLint 조각·승인 파일
 | 의존성 표기·pnpm 설정              | 레지스트리 의존성 전부 정확 고정(dependencies 포함), `strictPeerDependencies: true`, `saveExact: true`, `minimumReleaseAge` 기본   | devDependencies 만 고정, `savePrefix: ''`            | 사용자 결정 2026-11-17(권고 채택). `saveExact` 는 기본값일 뿐이라 강제는 Phase 3·5                                                 |
 | `pnpm dedupe`                      | 별도 커밋으로 포함                                                                                                                 | 하지 않음                                            | 사용자 결정 2026-11-17. 런타임 파서가 바뀌어 되돌리기 쉽게 분리. 출력 동일 확인                                                    |
 | 하한 정렬의 뜻                     | 이 저장소 정확 버전이 sas-devc 선언 범위를 semver 로 만족                                                                          | 하한 이상만                                          | 사용자 결정 2026-11-17(권고 채택). major 가 갈라지는 것도 막는다                                                                   |
+| jscpd baseline 위치·갱신           | `harness/enforce/jscpd.baseline.json`, 갱신은 사용자만, 갱신 스크립트 없음, 생성은 Phase 6                                         | 루트 `.jscpd/baseline.json`(에이전트 갱신 가능)      | 사용자 결정 2026-11-17. 승인 없는 중복 증가를 막는다. 간접 갱신·설정 약화는 Phase 6 가드로                                         |
+| jscpd 측정 범위                    | `scripts`·프로젝트 소유 `harness`, 테스트(`__tests__`·`*.test.ts`) 제외, test-utils 포함                                           | 테스트 포함(117 클론)                                | 사용자 결정 2026-11-17. 상류·공식 예시와 같다                                                                                      |
+| 보호 경로 계약 테스트 수정         | `blocked-edit-fallback` 변경안을 사용자가 적용                                                                                     | 해당 phase 에서 `harness/` 보호 해제                 | 사용자 결정 2026-11-17(Phase 2)                                                                                                    |
+| secretlint 스테이징 검사 범위      | `secretlint:staged` 에 `--no-gitignore`, `.secretlintignore` 에 gitignore 대상 폴더를 다시 적지 않음                               | `.gitignore` 존중(상류 sas-devc 와 같음)             | Phase 2 감사 지적. secretlint 는 `--no-glob` 파일에도 `.gitignore` 를 적용해 강제 스테이징 파일이 빠졌다                           |
 | 공용 하네스 결함                   | 결함이 있어도 적용하고 #12 형식 상류 이슈로 보고, 진행 불가 시 그 phase 에서 대기                                                  | 범위 축소                                            | 사용자 방침(2026-11-06)                                                                                                            |
 
 ---

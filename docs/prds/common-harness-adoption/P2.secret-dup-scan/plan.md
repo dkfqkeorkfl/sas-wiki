@@ -413,4 +413,41 @@ research.md(`P2.secret-dup-scan/research.md`) 요약:
 
 ## 구현 결과
 
-(sas-prp-task 가 채운다: 기준선, 커밋별 SHA, 측정값, gitleaks 결과, 특이사항)
+실행 환경: Node 24.22.1, pnpm 12.16.1. 검증은 `/tmp` 아래 Linux 클론에서 자체 설치(`--store-dir` 분리, `node_modules` 링크 없음)로 했다.
+
+**기준선(Task 0)**: plan 커밋(`3f64fbd`) 클론에 리서치 설정안을 두고 측정. secretlint 0 건, knip exports 37·types 25·devDependencies 2(스크립트가 없던 jscpd·secretlint)·hint 0, jscpd 8 클론 0.71%. 리서치와 같다.
+
+**커밋**
+
+| Task      | 커밋      | 내용                                                                                                         |
+| --------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| 1 (RED)   | `cef95d3` | 계약 테스트 두 개(사용자 적용). 새 단언 3 건만 실패, 22 건 통과                                              |
+| 2 (GREEN) | `8603134` | `.secretlintrc.json`·`.secretlintignore`, 스크립트 2 개, lint-staged `"*"`, CI 단계, README                  |
+| 3 (GREEN) | `adb1c03` | `knip.config.ts`·`.jscpd.json`, tsconfig include, 스크립트 2 개, README                                      |
+| 감사 수정 | `175a689` | `secretlint:staged --no-gitignore`, `.secretlintignore` 에서 토큰 폴더 제거, CI 계약 테스트 무력화 방지 단언 |
+
+**측정값(Task 3, 5)**
+
+- secretlint: 작업 트리 0 건(제외 항목 없음), `secretlint-disable` 주석 0 건(scripts·wiki·README).
+- gitleaks v8.30.1(사용자 실행, 체크섬·GitHub digest 일치): ref 8·커밋 371, 스캔 커밋 360, 발견 0 건. 360 은 gitleaks 가 diff 를 낸 커밋 수로 보인다(병합 커밋 등 제외, 추론).
+- knip: exports 37 건 7 파일(제품은 `scripts/lib/ignore.ts` 의 `IGNORE_FEEDS_FILE` 1 건, 나머지 test-utils), types 25 건 14 파일(test-utils 16), 그 외 유형·devDependencies·hint 0. `pnpm run knip` 은 exit 1.
+- jscpd(테스트 제외): 61 파일 13,537 줄, 8 클론 96 줄(0.71%), exit 0. 남은 8 건: checkDocIds↔wiki(17 줄)·checkDocIds↔feeds(10)·feeds↔wiki(11), generator 내부(18), gitWalk 내부(11), git↔test-utils/payloadBuilders(6)·git↔test-utils/vaultFacts(12), test-utils/driftedVault 내부(11).
+
+**검증**
+
+- 가짜 GitHub 토큰을 한글·괄호·대괄호 경로(`wiki/dev/시험 (가)/토큰 [1].md`)에 두고 스테이징하면 lint-staged 가 exit 1 로 막고 값을 가린다. `git add -f` 로 넣은 gitignore 대상 파일도 감사 수정 뒤에는 막힌다(수정 전에는 통과).
+- CI 계약 테스트: 시크릿 단계에 `continue-on-error: true`(일반·첫 키), `- if: false`, job 수준 `if: false` 를 넣은 변형이 모두 실패한다.
+- 회귀(HEAD 클론): test 111 파일 1,449 건, test:harness 36 파일 307 건(수정 뒤 308 건), coverage 91.08/85.37/95.67/91.99, build exit 0. typecheck·lint·format:check 통과.
+
+**감사**
+
+- GREEN 감사(Task 2·3 각각, mini, Codex gpt-6.1-sol xhigh): CLEAN.
+- phase 감사(mini + 단위·통합 회귀): 제품 코드 변경이 없고 설정 5 개·테스트 2 개뿐이며 영향이 훅·CI 배선에 한정돼 mini 를 골랐다. 지적 3 건: (Medium) 강제 스테이징한 gitignore 대상 파일을 secretlint 가 건너뜀 → 수정, (Medium) CI 계약 테스트가 `if:`·`continue-on-error` 무력화를 못 잡음 → 수정(1차 수정에서 첫 키 형태를 놓쳐 2차 수정), (Low) knip `treatConfigHintsAsErrors` → 유지(sas-devc 와 같음, 측정은 `--no-exit-code`, 감사자 수용). 재감사 CLEAN. CI 전체 스캔의 같은 사각지대는 Phase 6 가드로 넘겼다.
+
+**특이사항**
+
+- REFACTOR: 설정·스크립트 문자열·CI 단계·README·계약 테스트 단언만 바뀌어 정리할 코드 구조가 없어 생략했다(Phase 1 과 같은 판단).
+- `.secretlintignore` 의 토큰 폴더 항목은 plan(리서치 Q7 권고 채택)과 달리 감사 수정에서 뺐다. 스테이징 검사가 `--no-gitignore` 라 남겨 두면 그 폴더의 강제 스테이징 파일이 검사를 비켜 간다. 전체 스캔은 `.gitignore` 를 따라 그 폴더를 열지 않는다.
+- gitleaks 스크립트는 `/workspace` 의 소유자 검사(`dubious ownership`)로 첫 실행이 미러 복제에서 멈췄다. 복제 한 명령에만 `-c safe.directory='*'` 를 줘 다시 실행했다.
+- 커밋: 출력 압축 훅(rtk)이 `git commit` 을 `rtk git commit` 으로 바꾸면 auto 모드가 판정하지 못하고, 바뀐 형태는 커밋 사전 검사 훅이 거부해 일부 커밋은 사용자가 `!git commit -F` 로 실행했다. `harness/` 파일이 든 커밋은 보호 훅 때문에 스테이징부터 사용자가 했다.
+- `pnpm exec`·`pnpm run` 이 `/workspace` 에서 자동 설치(`Packages: +1 -100`)를 돌린다(Phase 1 과 같은 현상, 락파일 변화 없음).
