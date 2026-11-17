@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { checkFilenameExportMatch } from '#common-ts/core/pure/naming';
 import { loadCompiler } from '#common-ts/core/collect/compiler';
-import { collectExportFacts } from '../exportFacts.js';
+import { canSupplyFilenameExport, collectExportFacts, } from '../exportFacts.js';
 import { documentationUrl, isCodeFilename, physicalFilename, reportDiagnostics, } from '../rulePaths.js';
 function hasTypeServices(value) {
     if (typeof value !== 'object' ||
@@ -22,6 +22,16 @@ function hasTypeServices(value) {
         'get' in map &&
         typeof map.get === 'function');
 }
+function unresolvedDiagnostic(entry) {
+    const subject = entry.names === undefined
+        ? 'the names exported through this re-export'
+        : `the re-export of ${entry.names.join(', ')}`;
+    return {
+        code: 'common-ts/filename-export-match/unresolvedExport',
+        path: '',
+        message: `Cannot analyze ${subject}: TypeScript could not resolve its source module or export, so no filename match is claimed for it. If tsc accepts this import, the limit is in the rule's analysis, not in your code.`,
+    };
+}
 const rule = {
     meta: {
         type: 'suggestion',
@@ -30,7 +40,11 @@ const rule = {
             url: documentationUrl('filename-export-match'),
         },
         schema: [],
-        messages: { missingExport: '{{detail}}', mismatchedExport: '{{detail}}' },
+        messages: {
+            missingExport: '{{detail}}',
+            mismatchedExport: '{{detail}}',
+            unresolvedExport: '{{detail}}',
+        },
     },
     create(context) {
         const filename = physicalFilename(context);
@@ -46,14 +60,27 @@ const rule = {
         const facts = collectExportFacts({ program: services.program, sourceFile });
         if (!facts.ok)
             throw new Error(facts.diagnostics.map((diagnostic) => diagnostic.message).join('\n'));
+        const unresolved = facts.unresolved ?? [];
+        const stem = path.posix.basename(filename).split('.', 1).at(0) ?? '';
         return {
             Program(node) {
+                for (const entry of unresolved)
+                    reportDiagnostics(context, node, [unresolvedDiagnostic(entry)], 'unresolvedExport', {
+                        start: context.sourceCode.getLocFromIndex(entry.start),
+                        end: context.sourceCode.getLocFromIndex(entry.end),
+                    });
                 const result = checkFilenameExportMatch({
                     path: path.posix.basename(filename),
                     exports: facts.value,
                 });
-                if (!result.ok)
-                    reportDiagnostics(context, node, result.diagnostics, 'missingExport');
+                if (result.ok)
+                    return;
+                // An unresolved re-export may still supply the filename's export, so only that claim is held back.
+                const shouldHoldMissing = canSupplyFilenameExport(unresolved, stem);
+                const diagnostics = shouldHoldMissing
+                    ? result.diagnostics.filter((diagnostic) => !diagnostic.code.endsWith('/missingExport'))
+                    : result.diagnostics;
+                reportDiagnostics(context, node, diagnostics, 'missingExport');
             },
         };
     },

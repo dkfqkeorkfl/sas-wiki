@@ -8,35 +8,12 @@ import { isExactRepositoryPath, repositoryDiagnostic, repositoryResult, stringLi
 export const testTargetOptionsSchema = {
     type: 'object',
     additionalProperties: false,
-    required: ['tests', 'sourceExtensions', 'exclude', 'excludeKinds', 'e2ePatterns'],
+    required: ['tests', 'sourceExtensions', 'exclude', 'e2ePatterns'],
     properties: {
         tests: testFilenameOptionsSchema,
         sourceExtensions: { ...stringListSchema, minItems: 1, uniqueItems: true },
         exclude: stringListSchema,
-        excludeKinds: stringListSchema,
         e2ePatterns: stringListSchema,
-        mirrorRoots: {
-            type: 'array',
-            items: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['testRoot', 'sourceRoot'],
-                properties: { testRoot: { type: 'string' }, sourceRoot: { type: 'string' } },
-            },
-        },
-        targetOverrides: {
-            type: 'array',
-            items: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['test', 'targets', 'reason'],
-                properties: {
-                    test: { type: 'string' },
-                    targets: { ...stringListSchema, minItems: 1, uniqueItems: true },
-                    reason: { type: 'string' },
-                },
-            },
-        },
     },
 };
 const hasStructure = createValidator({
@@ -51,82 +28,37 @@ const hasStructure = createValidator({
     definitions: featureDefinitions,
 });
 const diagnostic = (kind, file, message) => repositoryDiagnostic('test-targets', kind, file, message);
+const testFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/iu;
 export function isTargetSource(file, options) {
-    return (!/\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(file) &&
+    return (!testFilePattern.test(file) &&
         !/\.d\.[cm]?tsx?$/iu.test(file) &&
         options.sourceExtensions.some((extension) => file.endsWith(`.${extension}`)));
 }
-function defaultTargets(file, options) {
-    if (selectPaths({ paths: [file], include: [...options.exclude, ...options.e2ePatterns] }).length > 0)
-        return emptyResult();
+function hasMatch(file, patterns) {
+    return selectPaths({ paths: [file], include: patterns }).length > 0;
+}
+// Selection exclusions are checked before parsing the test filename.
+function classifyTest(file, options) {
+    // A selected file that is not named like a test is neither checked nor skipped.
+    if (!testFilePattern.test(file))
+        return { ok: true, value: { notTest: true } };
+    if (hasMatch(file, options.exclude))
+        return { ok: true, value: { skipped: 'exclude' } };
+    if (hasMatch(file, options.e2ePatterns))
+        return { ok: true, value: { skipped: 'e2e' } };
     const parsed = parseTestFilename({ path: file, options: options.tests });
     if (!parsed.ok)
         return parsed;
-    if (!parsed.value || parsed.value.kinds.some((kind) => options.excludeKinds.includes(kind)))
-        return emptyResult();
-    const { targetStem } = parsed.value;
-    let directory = file.split('/').slice(0, -1).join('/');
-    if (options.tests.placement === 'testsDir')
-        directory = directory.split('/').slice(0, -1).join('/');
-    else {
-        const mapping = options.mirrorRoots?.find((row) => file.startsWith(`${row.testRoot}/`));
-        if (!mapping)
-            return {
-                ok: false,
-                diagnostics: [diagnostic('mirror', file, 'A mirror test needs an explicit root mapping.')],
-            };
-        directory = mapping.sourceRoot + directory.slice(mapping.testRoot.length);
-    }
+    if (!parsed.value)
+        return { ok: true, value: { notTest: true } };
+    if (parsed.value.sourceScan)
+        return { ok: true, value: { sourceScanExempt: true } };
+    return { ok: true, value: { targetStem: parsed.value.targetStem } };
+}
+function defaultTargets(file, options, targetStem) {
+    const directory = file.split('/').slice(0, -2).join('/');
     const prefix = directory ? directory + '/' : '';
-    return {
-        ok: true,
-        value: options.sourceExtensions.map((extension) => `${prefix}${targetStem}.${extension}`),
-    };
-}
-function mirrorDiagnostics(options) {
-    const diagnostics = [];
-    const mappings = options.mirrorRoots ?? [];
-    if (options.tests.placement === 'mirror' && mappings.length === 0)
-        diagnostics.push(diagnostic('mirror', '/options/mirrorRoots', 'Mirror placement requires explicit root mappings.'));
-    for (const [index, row] of mappings.entries()) {
-        if (![row.testRoot, row.sourceRoot].every(isExactRepositoryPath) ||
-            mappings.some((other, otherIndex) => index !== otherIndex &&
-                (row.testRoot === other.testRoot ||
-                    row.testRoot.startsWith(`${other.testRoot}/`) ||
-                    row.sourceRoot === other.sourceRoot ||
-                    row.sourceRoot.startsWith(`${other.sourceRoot}/`))))
-            diagnostics.push(diagnostic('mirror', row.testRoot, 'Mirror roots must be exact, unique, and nonoverlapping.'));
-    }
-    return diagnostics;
-}
-function hasInvalidOverride(row, seen) {
-    return (!isExactRepositoryPath(row.test) ||
-        !row.targets.every(isExactRepositoryPath) ||
-        !row.reason.trim() ||
-        /[\r\n\u{2028}\u{2029}]/u.test(row.reason) ||
-        seen.has(row.test));
-}
-function overrideDiagnostics(input) {
-    const { options } = input;
-    const diagnostics = [];
-    const seen = new Set();
-    const overrides = options.targetOverrides ?? [];
-    for (const row of overrides) {
-        if (hasInvalidOverride(row, seen))
-            diagnostics.push(diagnostic('override', row.test, 'Overrides need unique exact paths and a nonblank single-line reason.'));
-        seen.add(row.test);
-        const defaults = defaultTargets(row.test, options);
-        if (!defaults.ok)
-            diagnostics.push(...defaults.diagnostics);
-        else if (!input.testPaths.includes(row.test) || defaults.value === null)
-            diagnostics.push(diagnostic('override', row.test, 'An override must name a selected eligible test.'));
-        else if (row.targets.every((target) => defaults.value?.includes(target)))
-            diagnostics.push(diagnostic('override', row.test, 'An override must differ from the default target.'));
-        for (const target of row.targets)
-            if (!input.sourcePaths.includes(target) || !isTargetSource(target, options))
-                diagnostics.push(diagnostic('override-target', target, 'Every override target must be a selected source.'));
-    }
-    return diagnostics;
+    return options.sourceExtensions.map((extension) => `${prefix}${targetStem}.${extension}`);
 }
 export function validateTestTargetFacts(input) {
     if (!hasStructure(input))
@@ -152,24 +84,79 @@ export function validateTestTargetFacts(input) {
             diagnostics.push(diagnostic('path', file, 'Use an exact canonical relative POSIX path.'));
     if (options.sourceExtensions.some((extension) => !/^[a-z][a-z0-9]*$/u.test(extension)))
         diagnostics.push(diagnostic('extensions', '/options/sourceExtensions', 'Use source extensions without dots or separators.'));
-    diagnostics.push(...mirrorDiagnostics(options), ...overrideDiagnostics({ ...input, options }));
     return repositoryResult({ ...input, options }, diagnostics);
 }
 export function checkTestTargets(input) {
     const validated = validateTestTargetFacts(input);
+    return validated.ok
+        ? repositoryResult(emptyResult().value, findMisplacedTests(validated.value))
+        : validated;
+}
+function indexTargetSources({ sourcePaths, options }) {
+    const exactSources = new Set();
+    const sourcesByStem = new Map();
+    for (const source of sourcePaths) {
+        if (!isTargetSource(source, options))
+            continue;
+        exactSources.add(source);
+        const basename = source.split('/').at(-1) ?? '';
+        const stem = basename.slice(0, basename.lastIndexOf('.'));
+        const sources = sourcesByStem.get(stem) ?? [];
+        sources.push(source);
+        sourcesByStem.set(stem, sources);
+    }
+    return { exactSources, sourcesByStem };
+}
+function misplacedDiagnostic(file, sources) {
+    const folders = sources.map((source) => [...source.split('/').slice(0, -1), '__tests__'].join('/'));
+    return diagnostic('misplaced', file, `Place this test in a same-name source folder's __tests__: ${folders.join(', ')}. Same-name sources: ${sources.join(', ')}.`);
+}
+function findMisplacedTests(facts) {
+    const { exactSources, sourcesByStem } = indexTargetSources(facts);
+    const diagnostics = [];
+    for (const file of facts.testPaths) {
+        const classified = classifyTest(file, facts.options);
+        if (!classified.ok) {
+            diagnostics.push(...classified.diagnostics);
+            continue;
+        }
+        if (!('targetStem' in classified.value))
+            continue;
+        const { targetStem } = classified.value;
+        const targets = defaultTargets(file, facts.options, targetStem);
+        if (targets.some((target) => exactSources.has(target)))
+            continue;
+        const sources = sourcesByStem.get(targetStem) ?? [];
+        if (sources.length > 0)
+            diagnostics.push(misplacedDiagnostic(file, sources));
+    }
+    return diagnostics;
+}
+// Describes what `checkTestTargets` looked at and what it skipped, without judging anything.
+// Malformed and source-scan tests are counted as checked even without a target lookup.
+export function summarizeTestTargets(input) {
+    const validated = validateTestTargetFacts(input);
     if (!validated.ok)
         return validated;
-    const facts = validated.value;
-    const diagnostics = [];
-    const overrides = facts.options.targetOverrides ?? [];
-    for (const file of facts.testPaths) {
-        const targets = defaultTargets(file, facts.options);
-        if (!targets.ok)
-            diagnostics.push(...targets.diagnostics);
-        else if (targets.value &&
-            overrides.every((row) => row.test !== file) &&
-            targets.value.every((target) => !facts.sourcePaths.includes(target) || !isTargetSource(target, facts.options)))
-            diagnostics.push(diagnostic('missing-target', file, 'The test has no same-name source target.'));
+    const { testPaths, options } = validated.value;
+    const skipped = {
+        exclude: [],
+        e2e: [],
+    };
+    let checked = 0;
+    for (const file of testPaths) {
+        const classified = classifyTest(file, options);
+        if (!classified.ok) {
+            checked += 1;
+            continue;
+        }
+        if ('skipped' in classified.value) {
+            skipped[classified.value.skipped].push(file);
+            continue;
+        }
+        if ('notTest' in classified.value)
+            continue;
+        checked += 1;
     }
-    return repositoryResult(emptyResult().value, diagnostics);
+    return { ok: true, value: { checked, skipped } };
 }

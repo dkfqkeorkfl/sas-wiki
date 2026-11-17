@@ -14,14 +14,24 @@ const hasFacts = createValidator({
             items: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['scope', 'plugin', 'rule', 'blockCount', 'applicable', 'declared'],
+                required: ['plugin', 'rule', 'available', 'configured'],
                 properties: {
-                    scope: { type: 'string' },
                     plugin: { type: 'string' },
                     rule: { type: 'string' },
-                    blockCount: { type: 'integer', minimum: 0 },
-                    applicable: { type: 'boolean' },
-                    declared: { type: 'boolean' },
+                    available: { type: 'boolean' },
+                    configured: { type: 'boolean' },
+                    missing: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            additionalProperties: false,
+                            required: ['file', 'rule'],
+                            properties: {
+                                file: { type: 'string', minLength: 1 },
+                                rule: { type: 'string', minLength: 1 },
+                            },
+                        },
+                    },
                     limitation: { type: 'string', minLength: 1 },
                 },
             },
@@ -29,7 +39,7 @@ const hasFacts = createValidator({
     },
 });
 export function explicitRuleKey(entry) {
-    return JSON.stringify([entry.scope, entry.plugin, entry.rule]);
+    return JSON.stringify([entry.plugin, entry.rule]);
 }
 export function validateExplicitRulePolicy(input) {
     if (!hasPolicy(input))
@@ -43,9 +53,9 @@ export function validateExplicitRulePolicy(input) {
         const key = explicitRuleKey(entry);
         const rows = [];
         if (seen.has(key))
-            rows.push(explicitRuleDiagnostic('duplicate', path, 'Scope, provider and rule must be unique.'));
+            rows.push(explicitRuleDiagnostic('duplicate', path, 'Provider and rule must be unique.'));
         seen.add(key);
-        for (const field of ['tool', 'plugin', 'rule', 'scope', 'reason'])
+        for (const field of ['tool', 'plugin', 'rule', 'reason'])
             if (!entry[field].trim())
                 rows.push(explicitRuleDiagnostic('blank', `${path}/${field}`, 'Use a nonblank value.'));
         return rows;

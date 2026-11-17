@@ -1,11 +1,12 @@
 import { testTargetOptionsSchema } from '../core/pure/testTargets.js';
-import { featureDefinitions } from '../core/pure/featureSchemas.js';
+import { featureDefinitions, filenameTokenOptionsSchema } from '../core/pure/featureSchemas.js';
 import { lintBypassProperties } from '../core/pure/lintBypass.js';
 import { stringListSchema } from '../core/pure/repositoryValidation.js';
 import { validatePatterns } from '../core/pure/paths.js';
 import { createValidator } from '../core/pure/validation.js';
 export const repositoryCommands = [
     'test-targets',
+    'filename-tokens',
     'case-ids',
     'lint-bypass',
     'rule-decisions',
@@ -15,6 +16,7 @@ const repositoryCommandNames = new Set(repositoryCommands);
 export const repositoryArgumentOptions = {
     policy: { type: 'string' },
     options: { type: 'string' },
+    'filename-tokens': { type: 'string' },
     ledger: { type: 'string' },
     'eslint-config': { type: 'string' },
     'source-include': { type: 'string', multiple: true },
@@ -22,6 +24,10 @@ export const repositoryArgumentOptions = {
 };
 const hasTargetOptions = createValidator({
     ...testTargetOptionsSchema,
+    definitions: featureDefinitions,
+});
+const hasFilenameOptions = createValidator({
+    ...filenameTokenOptionsSchema,
     definitions: featureDefinitions,
 });
 const hasCaseOptions = createValidator({
@@ -54,7 +60,7 @@ function argumentFailure(command) {
                 {
                     code: 'common-ts/cli/arguments',
                     path: '',
-                    message: 'Use restricted-messages check with --policy <JSON file>, --eslint-config <relative file>, and --include <glob>.',
+                    message: 'Use restricted-messages check with optional --policy <JSON file>, --eslint-config <relative file>, and --include <glob>.',
                 },
             ],
         };
@@ -86,6 +92,9 @@ function selection(values) {
 function allowedOptions(command) {
     const common = ['base-path', 'format', 'options'];
     switch (command) {
+        case 'filename-tokens': {
+            return [...common, 'include', 'exclude', 'filename-tokens'];
+        }
         case 'restricted-messages': {
             return ['base-path', 'format', 'policy', 'eslint-config', 'include', 'exclude'];
         }
@@ -128,8 +137,28 @@ function targetArguments(common, values, options) {
         },
     };
 }
+function filenameTokenArguments(common, values, options) {
+    const selected = selection(values);
+    if (!selected.ok)
+        return selected;
+    if (!hasFilenameOptions(options) ||
+        (values['filename-tokens'] !== undefined && !values['filename-tokens'].trim()))
+        return argumentFailure('filename-tokens');
+    return {
+        ok: true,
+        value: {
+            ...common,
+            ...selected.value,
+            command: 'filename-tokens',
+            options,
+            ...(values['filename-tokens'] !== undefined && { filenameTokens: values['filename-tokens'] }),
+        },
+    };
+}
 function restrictedMessageArguments(common, values) {
-    if (!values.policy?.trim() || !values['eslint-config']?.trim() || !values.include?.length)
+    if ((values.policy !== undefined && !values.policy.trim()) ||
+        !values['eslint-config']?.trim() ||
+        !values.include?.length)
         return argumentFailure('restricted-messages');
     const selected = selection(values);
     if (!selected.ok)
@@ -140,7 +169,7 @@ function restrictedMessageArguments(common, values) {
             ...common,
             ...selected.value,
             command: 'restricted-messages',
-            policy: values.policy,
+            ...(values.policy !== undefined && { policy: values.policy }),
             eslintConfig: values['eslint-config'],
         },
     };
@@ -170,6 +199,8 @@ export function parseRepositoryArguments(command, common, values) {
     }
     if (command === 'test-targets')
         return targetArguments(common, values, options);
+    if (command === 'filename-tokens')
+        return filenameTokenArguments(common, values, options);
     const selected = selection(values);
     if (!selected.ok)
         return selected;

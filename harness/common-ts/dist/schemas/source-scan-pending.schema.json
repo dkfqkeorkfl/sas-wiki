@@ -16,7 +16,7 @@
                 "properties": {
                     "id": { "type": "string", "minLength": 1 },
                     "file": { "type": "string", "minLength": 1 },
-                    "rule": { "enum": ["missing-source-scan", "non-collecting-guard"] },
+                    "rule": { "enum": ["missing-source-scan", "unneeded-source-scan"] },
                     "reason": { "type": "string", "minLength": 1 }
                 }
             }

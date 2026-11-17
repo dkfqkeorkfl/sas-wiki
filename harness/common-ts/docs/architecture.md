@@ -3,18 +3,23 @@
 The private package `@sas/eslint-plugin-common-ts` contains four modules with one
 namespace, `common-ts`.
 
-| Entry                                      | Responsibility                                           |
-| ------------------------------------------ | -------------------------------------------------------- |
-| package root                               | ESLint plugin object and recommended/strict flat configs |
-| `/eslint/config`                           | Project-value naming and path configuration factories    |
-| `/core/pure`                               | Feature option validation, matching, ledger comparison   |
-| `/core`                                    | Pure exports plus explicit file/git collectors           |
-| `/stylelint`                               | Host-specific plugin array and config fragments          |
-| `/cli`                                     | Check APIs, rendering, arguments, exit-code mapping      |
-| `common-ts` binary                         | Command execution, output, process exit code             |
-| `/schemas/ledger.schema.json`              | Approval ledger JSON schema                              |
-| `/schemas/mutation-exceptions.schema.json` | File-level mutation exceptions                           |
-| `/schemas/source-scan-pending.schema.json` | Source-scan migration records                            |
+| Entry                                       | Responsibility                                                 |
+| ------------------------------------------- | -------------------------------------------------------------- |
+| package root                                | ESLint plugin object and recommended/strict flat configs       |
+| `/eslint/config`                            | Project-value naming and path configuration factories          |
+| `/core/pure`                                | Feature option validation, matching, ledger comparison         |
+| `/core`                                     | Pure exports plus explicit file/git collectors                 |
+| `/core/tracked-files`                       | Tracked file listing and path selection, no other collectors   |
+| `/stylelint`                                | Host-specific plugin array and config fragments                |
+| `/cli`                                      | Check APIs, rendering, arguments, exit-code mapping            |
+| `common-ts` binary                          | Command execution, output, process exit code, `copy` execution |
+| `/schemas/ledger.schema.json`               | Approval ledger JSON schema                                    |
+| `/schemas/mutation-exceptions.schema.json`  | File-level mutation exceptions                                 |
+| `/schemas/source-scan-pending.schema.json`  | Source-scan migration records                                  |
+| `/filename-tokens.json`                     | Shared filename roles, kinds, reserved tokens and restrictions |
+| `/schemas/filename-tokens.schema.json`      | Filename token table JSON schema                               |
+| `/folder-filename-case.json`                | Shared folder filename format defaults                         |
+| `/schemas/folder-filename-case.schema.json` | Folder filename format table JSON schema                       |
 
 Pure checks receive values, return discriminated results, and do not read files,
 launch processes, access the clock, or exit. Collectors own IO and expose errors
@@ -26,6 +31,23 @@ It parses NUL records and the first metadata TAB, preserving tabs and newlines
 inside paths. `listTrackedFiles` rejects unresolved index conflicts and projects
 regular files. Collection uses the index, including staged files before the first
 commit, and does not recursively scan submodules or include untracked files.
+
+Importing `/core` loads every collector. A consumer that only lists tracked files
+takes `listTrackedEntries`, `listTrackedFiles` and `selectPaths` from
+`/core/tracked-files`, which reaches no other collector. Pure modules compile each
+schema on the first validation, so importing an entry does not compile the schemas
+of features it never calls.
+
+Both functions accept the optional limits timeoutMs and maxBuffer for the Git calls.
+Omitted, they keep the earlier values of 10 seconds and 16 MiB; a value that is not a
+positive integer, a timeout above 2147483647 milliseconds that Node cannot honor, or a
+buffer longer than the longest string Node can build, is rejected before Git runs. A
+failure names its cause instead of one message: common-ts/git/buffer when the output
+exceeds the buffer, common-ts/git/timeout when Git does not finish in time,
+common-ts/git/missing when the executable cannot be found, and common-ts/git/options for
+an invalid limit. Any other failure, such as a nonexistent root, a directory that is not
+a repository, or an executable without permission to run, keeps the diagnostic
+common-ts/git/execute with its earlier message.
 
 `compareLedger` compares observed counts and registered counts in both directions.
 It reports missing, unused, duplicate, invalid-count, and count mismatch cases.
@@ -40,6 +62,26 @@ groups and nonempty file scopes from direct feature options. ESLint option schem
 use Draft-04, independently of the Draft-07 ledger schema validated by Ajv.
 Each consumer connects features through its existing tool configurations, CLI
 arguments or function calls; no project-wide configuration file is required.
+
+`loadFilenameTokens` combines the bundled table with an optional or required
+project table and returns sorted `{ names, tests, reserved, restricted }` values.
+It checks table shape, duplicate keys, restricted regex syntax and conflicts
+between restrictions and registered words. `createNamingConfig` receives those
+values without performing IO and maps them to rule options. Project `reserved`
+entries only block registration; the parser uses the shared reserved tokens for
+filename syntax. See [filename token tables](configuration.md#filename-token-tables).
+
+`loadFolderFilenameCase` loads the shared folder table and merges a required or
+optional project table, replacing whole entries with the same normalized key.
+Its successful value is the required folderFilenameCase input to
+`createNamingConfig`, even when no naming feature is enabled. The factory rejects
+conflicting basename patterns within one entry before creating configuration.
+`folderCaseEntries` and `resolveFolderCase` expose the pure entry conversion and
+matching functions. Folder globs are ranked by path segment count, literal segment
+count and lexical key order. The factory uses that order for ordinary-file
+Unicorn fragments and test/spec options. Specs retain their fixed kebab format;
+incompatible folder formats produce a file diagnostic. See
+[folder declarations](configuration.md#folder-declarations).
 
 Export matching collects plain export facts through the consumer's TypeScript
 program, then passes them to the pure checker. TypeScript is an optional peer,
@@ -62,18 +104,34 @@ compares selected tracked file sets without executing native tool settings.
 The binary alone handles an explicitly requested extraction output file; APIs
 return data and artifact text without writing them.
 
+The `copy` command is an execution helper that a consumer calls explicitly, not
+a check, and it is reachable only through the binary. It follows the same layers
+as the checks. `core/pure` holds the decisions: option validation and mode
+selection, the destination-to-source path relation, and the synchronization and
+prepare plans. `core/collect` holds the IO: the source listing, destination
+inspection, locking and applying a plan to the copy. `cli` owns the process
+work: argument parsing, preparing the environment, running the prepare and tool
+processes without a shell, collecting results and the result output. It reports
+only whether the copy and the tool ran; it never judges the code. See
+[copy](checks/copy.md).
+
 Self tests live directly in the tested module's `__tests__` directory and use
-`*.self.test.ts`. Tests that inspect actual source text or built artifacts use
-`*.self.source-scan.test.ts`; dedicated mutation measurement selects regular self
-tests only. Coverage includes both. Synthetic parser and configuration fixtures
-remain regular self tests.
+`target[.role][.kind][.source-scan].test.<ext>`. A direct call to a function
+tagged `@sourceScan` requires `.source-scan`; source inspection helpers carry
+that tag. Dedicated mutation measurement excludes source-scan tests. Coverage
+includes both. Synthetic parser and configuration fixtures remain regular self tests.
+
+`createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` selects
+tests by folders and returns `{ self, enforce, sourceScan }`. The two root lists
+must not overlap, including ancestor/descendant paths. This repository uses
+`selfRoots: ['harness']` and `enforceRoots: ['src/harness']`.
 
 Delivery self tests compile into separate temporary package directories. Each
 suite runs its own emitted CLI, declaration consumer, and package checks, then
 removes its fixture. Parallel suites never write or consume a shared build output.
 
 Consumer enforcement tests and gate composition belong to each consuming project.
-This repository keeps its own consumer checks under `src/harness`, outside
+This repository keeps its own consumer checks under [`src/harness`](../../../src/harness), outside
 the shared package. They exercise completed public checks against actual project
 files and are excluded from self coverage and mutation measurements.
 

@@ -1,6 +1,5 @@
 import type { TestFilenameOptions } from '../core/pure/naming.js';
 import type { ValidationResult } from '../core/pure/result.js';
-import type { SourceScanReaderContract } from '../core/pure/sourceScan.js';
 import { type StrykerConfigFacts } from '../core/pure/strykerConfigValidation.js';
 export declare const strykerCommands: readonly ["mutation-floor", "mutation-targets", "source-scan", "stryker-config"];
 export type StrykerCommand = (typeof strykerCommands)[number];
@@ -10,7 +9,6 @@ interface CommonArguments {
 }
 export interface SourceScanOptions {
     testFilenameOptions: TestFilenameOptions;
-    readerContracts: readonly SourceScanReaderContract[];
 }
 interface FloorOptions {
     floor: number;

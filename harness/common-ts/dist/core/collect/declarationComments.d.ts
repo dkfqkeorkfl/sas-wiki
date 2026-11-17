@@ -6,4 +6,7 @@ export interface DeclarationCommentInput {
     include: readonly string[];
     exclude: readonly string[];
 }
+/**
+@sourceScan
+*/
 export declare function collectDeclarationComments(input: DeclarationCommentInput): Promise<ValidationResult<CommentFact[]>>;

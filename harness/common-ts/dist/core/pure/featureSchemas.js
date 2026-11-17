@@ -1,5 +1,20 @@
 import commentSchema from '#common-ts/schemas/comment-restrictions.schema' with { type: 'json' };
+import folderCaseSchema from '#common-ts/schemas/folder-filename-case.schema' with { type: 'json' };
 export const featureDefinitions = {
+    nameCase: folderCaseSchema.definitions.nameCase,
+    folderFilenameCase: {
+        type: 'object',
+        additionalProperties: {
+            anyOf: [
+                { $ref: '#/definitions/nameCase' },
+                {
+                    type: 'object',
+                    minProperties: 1,
+                    additionalProperties: { $ref: '#/definitions/nameCase' },
+                },
+            ],
+        },
+    },
     documentation: {
         type: 'object',
         additionalProperties: false,
@@ -32,19 +47,6 @@ export const featureDefinitions = {
                     minLength: 1,
                 },
             },
-            historicalMarkers: {
-                type: 'array',
-                uniqueItems: true,
-                items: {
-                    type: 'string',
-                    minLength: 1,
-                },
-            },
-            historicalPrefixLength: {
-                type: 'integer',
-                minimum: 0,
-                maximum: 9_007_199_254_740_991,
-            },
         },
     },
     referencePatterns: {
@@ -68,6 +70,10 @@ export const featureDefinitions = {
             noTestUtils: {
                 type: 'boolean',
             },
+            testUtilsGuidance: {
+                type: 'string',
+                minLength: 1,
+            },
             aliases: {
                 $ref: '#/definitions/importAliases',
             },
@@ -89,6 +95,11 @@ export const featureDefinitions = {
             aliasHint: {
                 type: 'string',
                 minLength: 1,
+            },
+            guidance: {
+                type: 'string',
+                minLength: 1,
+                description: 'Project text appended to the diagnostic message.',
             },
         },
         required: ['zones', 'aliasHint'],
@@ -164,7 +175,7 @@ export const featureDefinitions = {
                     properties: {
                         kind: {
                             type: 'string',
-                            enum: ['node', 'typescript', 'vite', 'vitest', 'stryker'],
+                            enum: ['node', 'typescript', 'vite', 'vitest'],
                         },
                         file: {
                             type: 'string',
@@ -188,7 +199,7 @@ export const featureDefinitions = {
         uniqueItems: true,
         items: {
             type: 'string',
-            pattern: '^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$',
+            minLength: 1,
         },
     },
     filenameCase: {
@@ -233,69 +244,88 @@ export const featureDefinitions = {
                     minLength: 1,
                 },
             },
+            forbiddenGuidance: {
+                type: 'object',
+                additionalProperties: {
+                    type: 'string',
+                    minLength: 1,
+                },
+            },
         },
     },
     filenameRoles: {
         type: 'object',
         additionalProperties: false,
-        required: ['roleSuffixes'],
         properties: {
-            roleSuffixes: {
-                $ref: '#/definitions/tokens',
-            },
             allowFiles: {
                 $ref: '#/definitions/pathPatterns',
             },
         },
     },
-    testRoot: {
+    folderCaseEntry: {
         type: 'object',
         additionalProperties: false,
-        required: ['pattern', 'extensions', 'targetCase', 'selfTail', 'sourceScanTail'],
+        required: ['folder', 'pattern', 'format'],
         properties: {
-            pattern: {
-                type: 'string',
-            },
-            extensions: {
-                type: 'array',
-                minItems: 1,
-                uniqueItems: true,
-                items: {
-                    type: 'string',
-                    enum: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx'],
-                },
-            },
-            targetCase: {
-                type: 'string',
-                enum: ['identifier', 'kebabCase', 'mixed'],
-            },
-            selfTail: {
-                type: 'boolean',
-            },
-            sourceScanTail: {
-                type: 'boolean',
-            },
+            folder: { type: 'string', minLength: 1 },
+            pattern: { type: 'string', minLength: 1 },
+            format: { $ref: '#/definitions/nameCase' },
         },
     },
+};
+export const filenameTokensSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['names', 'tests', 'reserved', 'restricted'],
+    properties: {
+        names: { $ref: '#/definitions/tokens' },
+        tests: {
+            type: 'object',
+            propertyNames: { minLength: 1 },
+            additionalProperties: {
+                type: 'string',
+                minLength: 1,
+                pattern: '^[^\\r\\n\\u2028\\u2029]*\\S[^\\r\\n\\u2028\\u2029]*$',
+            },
+        },
+        reserved: { $ref: '#/definitions/tokens' },
+        restricted: { type: 'array', items: { type: 'string', minLength: 1 } },
+    },
+};
+const testFilenameProperties = {
+    extensions: {
+        type: 'array',
+        minItems: 1,
+        uniqueItems: true,
+        items: {
+            type: 'string',
+            enum: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx'],
+        },
+    },
+};
+export const testFilenameLayoutOptionsSchema = {
+    type: 'object',
+    additionalProperties: false,
+    properties: testFilenameProperties,
 };
 export const testFilenameOptionsSchema = {
     type: 'object',
     additionalProperties: false,
-    required: ['roots', 'placement', 'kinds', 'roleSuffixes'],
+    required: ['roleSuffixes'],
     properties: {
-        roots: {
+        ...testFilenameProperties,
+        nameCases: {
             type: 'array',
             minItems: 1,
+            uniqueItems: true,
             items: {
-                $ref: '#/definitions/testRoot',
+                type: 'string',
+                enum: ['camelCase', 'camelCaseWithAcronyms', 'pascalCase', 'kebabCase'],
             },
         },
-        placement: {
-            enum: ['testsDir', 'mirror'],
-            type: 'string',
-        },
-        kinds: {
-            $ref: '#/definitions/tokens',
+        folderCases: {
+            type: 'array',
+            items: { $ref: '#/definitions/folderCaseEntry' },
         },
         forbiddenPatterns: {
             type: 'array',
@@ -306,6 +336,26 @@ export const testFilenameOptionsSchema = {
         roleSuffixes: {
             $ref: '#/definitions/tokens',
         },
+    },
+};
+export const filenameTokenOptionsSchema = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+        ...testFilenameProperties,
+        nameCases: testFilenameOptionsSchema.properties.nameCases,
+        folderCases: testFilenameOptionsSchema.properties.folderCases,
+    },
+};
+export const specFilenameOptionsSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['roleSuffixes'],
+    properties: {
+        ...testFilenameProperties,
+        folderCases: testFilenameOptionsSchema.properties.folderCases,
+        roleSuffixes: testFilenameOptionsSchema.properties.roleSuffixes,
+        forbiddenPatterns: testFilenameOptionsSchema.properties.forbiddenPatterns,
     },
 };
 export const namingOptionsSchema = {

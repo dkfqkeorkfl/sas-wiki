@@ -14,7 +14,7 @@ versions and development dependencies installed.
 | ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Ordinary regression            | `pnpm test`                                                                            | Build and all configured unit/integration projects, without coverage           |
 | Shared self tests              | `pnpm run test:harness:self`                                                           | Build and synthetic `harness-self` project                                     |
-| Consumer enforcement           | `pnpm run test:harness:enforce`                                                        | Build and this repository's `src/harness` checks                               |
+| Consumer enforcement           | `pnpm run test:harness:enforce`                                                        | Build and this repository's [`src/harness`](../../../src/harness) checks       |
 | Self coverage measurement      | `pnpm exec vitest run --config vitest.config.strict-harness.ts --project harness-self` | Shared implementation measured through self tests, including source-scan tests |
 | Workspace mutation measurement | `pnpm run test:mutation`                                                               | Root Stryker scope: production files under src and harness                     |
 | Shared mutation measurement    | `pnpm run test:harness:mutation`                                                       | Existing Stryker harness scope and ordinary self tests                         |
@@ -31,7 +31,47 @@ shared scope uses logs/mutation-harness/. These are generated
 outputs, not tracked source references. Incremental state, if explicitly requested,
 is separate from the normal report.
 
+## Run location
+
+The producer's eight batch test and mutation scripts run through
+[`common-ts copy run`](checks/copy.md) (`test:watch` keeps running in the source because file watching does not follow a copy), which starts the tool in a copy of the
+working tree on the container's own disk when the source is on a slow `v9fs`
+bind mount. On any other filesystem the tool runs in the source folder, with no
+copy and nothing to collect. Each script first runs `build:harness` in the
+source, and the copy receives the fresh `harness/*/dist` output through `--also`.
+
+| Script                                                              | Copy folder                      | Returned to the source  |
+| ------------------------------------------------------------------- | -------------------------------- | ----------------------- |
+| `test`, `test:harness`, `test:harness:enforce`, `test:harness:self` | `/tmp/sas-devc/test`             | Nothing                 |
+| `test:strict`                                                       | `/tmp/sas-devc/test`             | `logs/coverage`         |
+| `test:harness:strict`                                               | `/tmp/sas-devc/test`             | `logs/coverage-harness` |
+| `test:mutation`                                                     | `/tmp/sas-devc/mutation`         | `logs/mutation`         |
+| `test:harness:mutation`                                             | `/tmp/sas-devc/mutation-harness` | `logs/mutation-harness` |
+
+What a run checks:
+
+- The copy holds the working tree at that moment, not a commit: tracked files
+  with uncommitted edits and untracked files that Git does not ignore. Other
+  ignored files are absent unless a script names them.
+- Dependencies are installed in the copy with `pnpm install --offline` from the
+  source's pnpm store, and only when `pnpm-lock.yaml` changes. The Stryker
+  sandbox inside the copy uses the same store through `pnpm_config_store_dir`
+  (see `stryker.config.mjs`).
+- Coverage and mutation reports return to the source paths above, so tools that
+  read them there keep working. `pnpm run mutation:floor` is still a separate
+  script that reads the returned mutation report. Absolute paths inside a
+  collected report may name the copy; see the constraints in
+  [copy](checks/copy.md#constraints).
+- The self coverage command in the table above calls `vitest` directly and runs
+  in the source folder, not in a copy.
+
+The runner never deletes a copy. Remove one yourself when it is no longer
+needed, for example `rm -rf /tmp/sas-devc/mutation`; the next run rebuilds it.
+
 ## Evidence record
+
+The measurements below record the state at revision `c09bec0`; producer-specific
+revisions are identified separately in the source revision column.
 
 | Evidence                            | Source revision / scope                                                                                     | Result                                                                                                                                                                                   |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

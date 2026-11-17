@@ -1,8 +1,10 @@
 import type { ESLint, Linter } from 'eslint';
 import type { Imports, ReferencePattern } from '../core/pure/featureTypes.js';
-import type { DirectoryNameOptions, FilenameRoleOptions, TestFilenameOptions } from '../core/pure/naming.js';
+import type { DirectoryNameOptions, FilenameRoleOptions, TestFilenameLayoutOptions } from '../core/pure/naming.js';
 import type { AliasSourceFacts } from '../core/pure/aliasSources.js';
 import type { ValidationResult } from '../core/pure/result.js';
+import type { FilenameTokens } from '../core/pure/filenameTokens.js';
+import { type FolderFilenameCase } from '../core/pure/folderFilenameCase.js';
 import { type SuppressionGrant } from '../core/pure/grants.js';
 export interface FeatureScope {
     basePath: string;
@@ -24,7 +26,6 @@ export interface VitestConfigOptions extends FeatureScope {
     vitestPlugin?: ESLint.Plugin;
 }
 export declare function createVitestConfig(input: VitestConfigOptions): ValidationResult<Linter.Config[]>;
-export declare function createRepositoryScanConfig(input: FeatureScope): ValidationResult<Linter.Config[]>;
 export interface CommentConfigOptions extends FeatureScope {
     patterns: ReferencePattern[];
     code?: boolean;
@@ -35,16 +36,16 @@ export interface CommentConfigOptions extends FeatureScope {
 export declare function createCommentConfig(input: CommentConfigOptions): ValidationResult<Linter.Config[]>;
 export interface NamingConfigOptions extends FeatureScope {
     productFiles?: string[];
-    tests?: Omit<TestFilenameOptions, 'forbiddenPatterns'> & {
-        forbiddenPatterns?: readonly string[];
-    };
+    folderFilenameCase: FolderFilenameCase;
+    filenameTokens?: FilenameTokens;
+    tests?: TestFilenameLayoutOptions;
     naming?: {
         filenameCase?: {
             cases: ('camelCase' | 'camelCaseWithAcronyms' | 'kebabCase' | 'pascalCase' | 'snakeCase')[];
             allowFiles?: string[];
         };
         directoryNames?: Pick<DirectoryNameOptions, 'roots'> & Partial<DirectoryNameOptions>;
-        filenameRoles?: Pick<FilenameRoleOptions, 'roleSuffixes'> & Partial<FilenameRoleOptions>;
+        filenameRoles?: Partial<Pick<FilenameRoleOptions, 'allowFiles'>>;
         checkExportMatch?: boolean;
     };
     unicornPlugin?: ESLint.Plugin;

@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
-import sharedPatterns from '#common-ts/schemas/comment-restrictions.default' with { type: 'json' };
+import sharedPatterns from '#common-ts/schemas/comment-restrictions' with { type: 'json' };
 import documentSchema from '#common-ts/schemas/comment-restrictions.schema' with { type: 'json' };
 import { validateReferencePatterns } from '../pure/commentValidation.js';
 import { createValidator, schemaDiagnostics } from '../pure/validation.js';
+import { loadJsonDocument } from './jsonDocument.js';
 const hasDocument = createValidator(documentSchema);
 function atFile(result, file, prefix = '') {
     return result.ok
@@ -14,12 +14,6 @@ function atFile(result, file, prefix = '') {
                 path: `${file}#${prefix}${item.path}`,
             })),
         };
-}
-function failure(file, message) {
-    return {
-        ok: false,
-        diagnostics: [{ code: 'common-ts/comments/configuration', path: file, message }],
-    };
 }
 function documentPatterns(input, file) {
     if (!hasDocument(input))
@@ -35,30 +29,16 @@ function documentPatterns(input, file) {
         : checked;
 }
 export function loadCommentPatterns(options = {}) {
-    const baseFile = new URL('../../schemas/comment-restrictions.default.json', import.meta.url).href;
+    const baseFile = new URL('../../schemas/comment-restrictions.json', import.meta.url).href;
     const defaults = documentPatterns(sharedPatterns, baseFile);
     if (!defaults.ok)
         return defaults;
-    if (options.additionalFile !== undefined && options.optionalAdditionalFile !== undefined)
-        return failure('/additionalFile', 'Choose either a required or an optional additional file.');
-    const file = options.additionalFile ?? options.optionalAdditionalFile;
-    if (file === undefined)
+    const loaded = loadJsonDocument(options, 'common-ts/comments/configuration', 'comment pattern');
+    if (!loaded.ok)
+        return loaded;
+    if (loaded.value === undefined)
         return defaults;
-    const location = String(file);
-    let document;
-    try {
-        document = JSON.parse(readFileSync(file, 'utf8'));
-    }
-    catch (error) {
-        if (options.optionalAdditionalFile !== undefined &&
-            error instanceof Error &&
-            'code' in error &&
-            error.code === 'ENOENT')
-            return defaults;
-        return failure(location, error instanceof SyntaxError
-            ? 'Use valid JSON in the comment pattern file.'
-            : 'Cannot read the comment pattern file. Check that the path exists and is readable.');
-    }
+    const { file: location, document } = loaded.value;
     const addition = documentPatterns(document, location);
     if (!addition.ok)
         return addition;

@@ -30,10 +30,29 @@ export class AliasFiles {
         this.relative(absolute);
         return absolute;
     }
+    isTracked(file) {
+        const relative = this.relative(file);
+        return this.entries.some((entry) => entry.path === relative);
+    }
+    // An untracked file installed under a node_modules directory belongs to a dependency. A
+    // tracked file is part of the project wherever it lives.
+    isDependencyFile(file) {
+        return (this.relative(file).split('/').slice(0, -1).includes('node_modules') && !this.isTracked(file));
+    }
+    // Dependency files are read only while following a TypeScript `extends`; they are never
+    // tracked, so they must be regular files that stay inside the repository.
+    readDependency(file) {
+        const relative = this.relative(file);
+        if (!this.isDependencyFile(file))
+            throw new Error(`Alias configuration ${relative} is not a dependency package file.`);
+        if (!lstatSync(file).isFile() || !isWithin(this.root, realpathSync(file)))
+            throw new Error(`Alias configuration ${relative} must be a regular file inside repoRoot.`);
+        return readFileSync(file, 'utf8');
+    }
     read(file) {
         const relative = this.relative(file);
         const selected = new Set([relative]);
-        if (this.entries.every((entry) => entry.path !== relative))
+        if (!this.isTracked(file))
             throw new Error(`Alias configuration ${relative} must be tracked.`);
         const diagnostics = selectedEntryDiagnostics(this.entries, selected);
         if (diagnostics.length > 0)

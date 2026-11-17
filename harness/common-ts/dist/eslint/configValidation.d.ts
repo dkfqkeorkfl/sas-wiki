@@ -1,7 +1,6 @@
 import type { ValidationResult } from '../core/pure/result.js';
-import type { CommentConfigOptions, FeatureScope, NamingConfigOptions, PathConfigOptions, SuppressionConfigOptions, VitestConfigOptions } from './config.js';
+import type { FeatureScope, SuppressionConfigOptions } from './config.js';
 declare const scopes: {
-    repositoryScan: {};
     vitest: {
         globals: {
             type: string;
@@ -41,33 +40,52 @@ declare const scopes: {
         productFiles: {
             $ref: string;
         };
+        folderFilenameCase: {
+            $ref: string;
+        };
         tests: {
+            type: string;
+            additionalProperties: boolean;
+            properties: {
+                extensions: {
+                    type: string;
+                    minItems: number;
+                    uniqueItems: boolean;
+                    items: {
+                        type: string;
+                        enum: string[];
+                    };
+                };
+            };
+        };
+        filenameTokens: {
             type: string;
             additionalProperties: boolean;
             required: string[];
             properties: {
-                roots: {
-                    type: string;
-                    minItems: number;
-                    items: {
-                        $ref: string;
-                    };
-                };
-                placement: {
-                    enum: string[];
-                    type: string;
-                };
-                kinds: {
+                names: {
                     $ref: string;
                 };
-                forbiddenPatterns: {
+                tests: {
+                    type: string;
+                    propertyNames: {
+                        minLength: number;
+                    };
+                    additionalProperties: {
+                        type: string;
+                        minLength: number;
+                        pattern: string;
+                    };
+                };
+                reserved: {
+                    $ref: string;
+                };
+                restricted: {
                     type: string;
                     items: {
                         type: string;
+                        minLength: number;
                     };
-                };
-                roleSuffixes: {
-                    $ref: string;
                 };
             };
         };
@@ -137,12 +155,10 @@ declare const scopes: {
         };
     };
 };
-type FactoryOptions = FeatureScope & Partial<NamingConfigOptions & PathConfigOptions & CommentConfigOptions & VitestConfigOptions>;
 export declare function validateSuppressionFactoryOptions(input: unknown): ValidationResult<SuppressionConfigOptions & {
     ignores: string[];
     testFiles: string[];
 }>;
-export declare function hasFactoryOptions(input: unknown, kind: keyof typeof scopes): input is FactoryOptions;
 interface NormalizedScope extends FeatureScope {
     ignores: string[];
     productFiles?: string[];

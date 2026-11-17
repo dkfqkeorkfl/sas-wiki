@@ -17,14 +17,19 @@ const rule = {
                     basePath: basePathSchema,
                     roleSuffixes: stringArraySchema,
                     allowFiles: stringArraySchema,
+                    forbiddenPatterns: {
+                        ...stringArraySchema,
+                        description: 'Unicode regular expressions forbidden as whole target or role fragments.',
+                    },
                 },
             },
         ],
-        defaultOptions: [{ basePath: '', roleSuffixes: [], allowFiles: [] }],
+        defaultOptions: [{ basePath: '', roleSuffixes: [], allowFiles: [], forbiddenPatterns: [] }],
         messages: {
             bareHelperName: '{{detail}}',
             joinedHelperName: '{{detail}}',
             unknownRoleSuffix: '{{detail}}',
+            forbiddenFragment: '{{detail}}',
             multipleRoleSuffixes: '{{detail}}',
             helpersInTestUtils: '{{detail}}',
         },
@@ -35,12 +40,13 @@ const rule = {
         if (!validated.ok)
             throw ruleOptionsError('filename-role-suffix', validated.diagnostics);
         const options = validated.value;
+        const compiledPatterns = (options.forbiddenPatterns ?? []).map((pattern) => new RegExp(`^(?:${pattern})$`, 'u'));
         return {
             Program(node) {
                 const filename = relativeFilename(context, basePath);
                 if (filename === undefined)
                     return;
-                const result = checkFilenameRoleSuffix({ path: filename, options });
+                const result = checkFilenameRoleSuffix({ path: filename, options, compiledPatterns });
                 if (!result.ok)
                     reportDiagnostics(context, node, result.diagnostics, 'unknownRoleSuffix');
             },

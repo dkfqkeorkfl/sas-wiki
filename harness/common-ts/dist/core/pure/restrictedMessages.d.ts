@@ -18,8 +18,8 @@ export interface RestrictedMessageFacts {
     files: RestrictedMessageFile[];
 }
 export declare function restrictedRuleId(target: RestrictedMessageTarget): string;
-export declare function validateRestrictedMessagePolicy(input: unknown): ValidationResult<RestrictedMessagePolicy>;
-export declare function isRestrictedRuleActive(setting: unknown): boolean;
+export declare function resolveRestrictedMessagePolicy(input?: unknown): ValidationResult<RestrictedMessagePolicy>;
+export declare function isRestrictedRuleDisabled(setting: unknown): boolean;
 export declare function restrictedProviderDiagnostics(file: RestrictedMessageFile, policy: RestrictedMessagePolicy): Diagnostic[];
 export declare function checkRestrictedMessages(input: unknown): ValidationResult<{
     checked: true;

@@ -30,24 +30,10 @@ const hasFloorOptions = createValidator({
 export const hasSourceScanOptions = createValidator({
     type: 'object',
     additionalProperties: false,
-    required: ['testFilenameOptions', 'readerContracts'],
+    required: ['testFilenameOptions'],
     definitions: featureDefinitions,
     properties: {
         testFilenameOptions: testFilenameOptionsSchema,
-        readerContracts: {
-            type: 'array',
-            items: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['module', 'exportName', 'textRead', 'collectsFiles'],
-                properties: {
-                    module: { type: 'string', pattern: '\\S' },
-                    exportName: { type: 'string', pattern: '\\S' },
-                    textRead: { type: 'boolean' },
-                    collectsFiles: { type: 'boolean' },
-                },
-            },
-        },
     },
 });
 const hasConfigOptions = createValidator({

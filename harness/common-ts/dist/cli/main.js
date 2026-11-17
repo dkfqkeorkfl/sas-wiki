@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { repositoryCommands } from './repositoryArguments.js';
@@ -9,32 +10,55 @@ import { executeStrykerCommand } from './strykerExecution.js';
 import { suppressionToolCommands } from './suppressionToolArguments.js';
 import { executeSuppressionToolCommand } from './suppressionToolExecution.js';
 import { exitCodeFor, parseCliArguments, renderCheckResult, runAliasCheck, runDeclarationCheck, runCitationCheck, } from './index.js';
+import { requestedCommand } from './arguments.js';
+import { argumentsBeforeTerminator, copyResultArguments } from './copyArguments.js';
+import { executeCopyCommand, renderCopyResult } from './copyCliExecution.js';
+import { newOutputFile } from './outputFiles.js';
 const executeFile = promisify(execFile);
 const arguments_ = process.argv.slice(2);
+const resultArguments = argumentsBeforeTerminator(arguments_);
 const parsed = parseCliArguments(arguments_);
-const isJsonRequested = arguments_.some((argument, index) => argument === '--format=json' || (argument === '--format' && arguments_[index + 1] === 'json'));
+const isJsonRequested = resultArguments.some((argument, index) => argument === '--format=json' ||
+    (argument === '--format' && resultArguments[index + 1] === 'json'));
 const fallbackFormat = isJsonRequested ? 'json' : 'text';
 const format = parsed.ok ? parsed.value.format : fallbackFormat;
+const isCopyRequested = requestedCommand(resultArguments) === 'copy';
+const copyRouting = isCopyRequested ? copyResultArguments(resultArguments) : undefined;
 function commandId() {
     if (parsed.ok)
         return `common-ts/${parsed.value.command}`;
-    for (const command of [
+    const command = requestedCommand(resultArguments);
+    const knownCommands = [
         'aliases',
         'declarations',
         'citations',
+        'copy',
         ...repositoryCommands,
         ...strykerCommands,
         'suppression-grants',
         ...suppressionToolCommands,
-    ])
-        if (arguments_.includes(command))
-            return `common-ts/${command}`;
-    return 'common-ts/cli';
+    ];
+    return command !== undefined && knownCommands.includes(command)
+        ? `common-ts/${command}`
+        : 'common-ts/cli';
+}
+function outputFailure() {
+    return {
+        checkId: 'common-ts/copy',
+        status: 'error',
+        diagnostics: [
+            {
+                code: 'common-ts/copy/output',
+                path: copyRouting?.output ?? '',
+                message: 'Cannot create a new output file inside basePath without symlinks or overwrites.',
+            },
+        ],
+    };
 }
 async function execute() {
     const checkId = commandId();
-    if (!parsed.ok)
-        return { checkId, status: 'error', diagnostics: parsed.diagnostics };
+    if (!parsed.ok && copyRouting?.output === undefined)
+        return { result: { checkId, status: 'error', diagnostics: parsed.diagnostics } };
     const cwd = process.cwd();
     let repositoryRoot;
     try {
@@ -48,22 +72,42 @@ async function execute() {
     }
     catch {
         return {
-            checkId,
-            status: 'error',
-            diagnostics: [
-                {
-                    code: `${checkId}/repository`,
-                    path: cwd,
-                    message: 'Cannot determine the Git repository root.',
-                },
-            ],
+            result: {
+                checkId,
+                status: 'error',
+                diagnostics: [
+                    {
+                        code: `${checkId}/repository`,
+                        path: cwd,
+                        message: 'Cannot determine the Git repository root.',
+                    },
+                ],
+            },
         };
     }
     const input = {
         repoRoot: repositoryRoot,
-        basePath: path.resolve(cwd, parsed.value.basePath ?? '.'),
+        basePath: path.resolve(cwd, (parsed.ok ? parsed.value.basePath : copyRouting?.basePath) ?? '.'),
     };
+    let output;
+    if (copyRouting?.output !== undefined) {
+        try {
+            await newOutputFile(input, copyRouting.output);
+            output = { ...input, file: copyRouting.output };
+        }
+        catch {
+            return { result: outputFailure() };
+        }
+    }
+    return { result: await executeCommand(input), output };
+}
+async function executeCommand(input) {
+    if (!parsed.ok)
+        return { checkId: commandId(), status: 'error', diagnostics: parsed.diagnostics };
     switch (parsed.value.command) {
+        case 'copy': {
+            return executeCopyCommand(input.repoRoot, parsed.value.options);
+        }
         case 'suppression-grants': {
             const { runSuppressionGrantCheck } = await import('./suppressionChecks.js');
             const flags = parsed.value;
@@ -97,6 +141,7 @@ async function execute() {
             return executeStrykerCommand(parsed.value, input);
         }
         case 'test-targets':
+        case 'filename-tokens':
         case 'case-ids':
         case 'lint-bypass':
         case 'rule-decisions': {
@@ -125,6 +170,22 @@ async function execute() {
         }
     }
 }
-const result = await execute();
-process.stdout.write(renderCheckResult(result, format));
+const execution = await execute();
+let result = execution.result;
+let copyOutput = execution.output;
+if (copyOutput !== undefined) {
+    try {
+        const output = await newOutputFile(copyOutput, copyOutput.file);
+        await writeFile(output, renderCopyResult(result, format), { encoding: 'utf8', flag: 'wx' });
+    }
+    catch {
+        copyOutput = undefined;
+        result = outputFailure();
+    }
+}
+if (copyOutput === undefined) {
+    // Keep stdout available for the tool's own output, including machine-readable reports.
+    const stream = isCopyRequested && arguments_[1] === 'run' ? process.stderr : process.stdout;
+    stream.write(isCopyRequested ? renderCopyResult(result, format) : renderCheckResult(result, format));
+}
 process.exitCode = exitCodeFor(result);

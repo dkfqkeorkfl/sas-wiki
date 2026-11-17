@@ -1,7 +1,8 @@
 import type { TestTargetOptions } from '../core/pure/testTargets.js';
+import type { FilenameTokenInput } from '../core/pure/filenameTokens.js';
 import { type LintCaller } from '../core/pure/lintBypass.js';
 import type { ValidationResult } from '../core/pure/result.js';
-export declare const repositoryCommands: readonly ["test-targets", "case-ids", "lint-bypass", "rule-decisions", "restricted-messages"];
+export declare const repositoryCommands: readonly ["test-targets", "filename-tokens", "case-ids", "lint-bypass", "rule-decisions", "restricted-messages"];
 export type RepositoryCommand = (typeof repositoryCommands)[number];
 interface CommonArguments {
     basePath?: string;
@@ -21,6 +22,10 @@ export interface LintBypassOptions {
     callers: LintCaller[];
 }
 export type RepositoryCliArguments = CommonArguments & ((SelectionArguments & {
+    command: 'filename-tokens';
+    options: FilenameTokenInput['testFilenameOptions'];
+    filenameTokens?: string;
+}) | (SelectionArguments & {
     command: 'test-targets';
     sourceInclude: string[];
     sourceExclude: string[];
@@ -35,7 +40,7 @@ export type RepositoryCliArguments = CommonArguments & ((SelectionArguments & {
     eslintConfig: string;
 }) | (SelectionArguments & {
     command: 'restricted-messages';
-    policy: string;
+    policy?: string;
     eslintConfig: string;
 }) | {
     command: 'rule-decisions';
@@ -47,6 +52,9 @@ export declare const repositoryArgumentOptions: {
         readonly type: "string";
     };
     readonly options: {
+        readonly type: "string";
+    };
+    readonly 'filename-tokens': {
         readonly type: "string";
     };
     readonly ledger: {
@@ -67,6 +75,7 @@ export declare const repositoryArgumentOptions: {
 interface RepositoryArgumentValues {
     policy?: string;
     options?: string;
+    'filename-tokens'?: string;
     ledger?: string;
     'eslint-config'?: string;
     include?: string[];

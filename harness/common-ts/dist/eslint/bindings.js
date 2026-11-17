@@ -59,7 +59,7 @@ function valueDefinitions(variable) {
                 node.importKind === 'type'));
     });
 }
-export function isUnshadowed(sourceCode, identifier) {
+function isUnshadowed(sourceCode, identifier) {
     const variable = variableFor(sourceCode, identifier);
     return !variable || valueDefinitions(variable).length === 0;
 }
@@ -129,7 +129,7 @@ function importedOrigin(variable) {
     }
     return undefined;
 }
-export function identifierBindingOrigin(sourceCode, node, seen, resolveInitializer) {
+function identifierBindingOrigin(sourceCode, node, seen, resolveInitializer) {
     const variable = variableFor(sourceCode, node);
     if (!variable || seen.has(variable))
         return undefined;

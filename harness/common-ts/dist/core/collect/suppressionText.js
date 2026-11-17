@@ -1,10 +1,13 @@
 import { inspectRawSuppressionOccurrences, } from '../pure/suppressionMarkers.js';
-import { coverageIgnorePrefixes } from '../pure/suppressionTypes.js';
+import { coverageIgnorePrefixes, unknownSuppressionPrefixes } from '../pure/suppressionTypes.js';
 const sourceExtension = /\.(?:[cm]?[jt]sx?|css)$/u;
 const textExtension = /\.(?:md|markdown|ya?ml|json|txt|text|env)$/u;
+function escapeRegExpText(text) {
+    return text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw `\$&`);
+}
 const secretlintDirective = /secretlint-(?:disable-next-line|disable-line|disable|enable)/gu;
 const coverageRangeDirective = new RegExp(String.raw `(?:${coverageIgnorePrefixes.join('|')})\s+ignore\s+(?:start|stop)(?=\W|$)`, 'gu');
-const unknownDirective = /^[ \t]*(?:>[ \t]*|<!--[ \t]*)?(?:biome-ignore|oxlint-disable)\b/gmu;
+const unknownDirective = new RegExp(String.raw `^[ \t]*(?:>[ \t]*|<!--[ \t]*)?(?:${unknownSuppressionPrefixes.map((name) => escapeRegExpText(name)).join('|')})\b`, 'gmu');
 const jscpdDirective = /jscpd:ignore-(?:start|end)\b/gu;
 export function isSupportedSuppressionTextFile(file) {
     return (sourceExtension.test(file) ||

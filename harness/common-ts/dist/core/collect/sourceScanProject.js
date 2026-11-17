@@ -94,7 +94,7 @@ function validateModules(project, source, options, host, moduleResolutionCache) 
     for (const statement of source.statements) {
         const literal = moduleSpecifier(compiler, statement);
         if (!literal ||
-            /\.(?:json|css|html|md)$|\?raw$/u.test(literal.text) ||
+            /\.(?:json|css|html|md)$|\?/u.test(literal.text) ||
             !isProjectSpecifier(literal.text, options))
             continue;
         const mode = compiler.getModeForUsageLocation(source, literal, options);
@@ -111,7 +111,9 @@ function validateSources(project, input, host, moduleResolutionCache) {
     const { compiler, program } = project;
     for (const [filename, text] of input.sources) {
         const source = program.getSourceFile(filename);
-        if (!source || source.text !== text)
+        if (!source)
+            return failure('program', filename, 'The compiler program does not include this file. Check that the tsconfig selects it; JavaScript files also need allowJs.');
+        if (source.text !== text)
             return failure('snapshot', filename, 'Compiler source differs from the selected worktree snapshot.');
         const diagnostics = program.getSyntacticDiagnostics(source);
         if (diagnostics.length > 0)

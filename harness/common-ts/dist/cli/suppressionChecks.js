@@ -11,6 +11,9 @@ const violationCodes = new Set([
     `${checkId}/introduction`,
     `${checkId}/baseline`,
 ]);
+/**
+@sourceScan
+*/
 export async function runSuppressionGrantCheck(options) {
     const checked = await collectSuppressionGit(options);
     if (checked.ok)
@@ -36,6 +39,9 @@ export function runSuppressionInvocationCheck(options) {
         diagnostics: checked.diagnostics,
     };
 }
+/**
+@sourceScan
+*/
 export async function runSuppressionArtifactCheck(options) {
     const artifactCheckId = 'common-ts/suppression-artifacts';
     try {

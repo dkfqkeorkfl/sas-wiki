@@ -6,12 +6,13 @@ Existing aliases, declarations and citations commands continue to use their exis
 
 ## Public entries
 
-| Check          | Pure function in `/core/pure` | Collector in `/core`   | Runner in `/cli`       |
-| -------------- | ----------------------------- | ---------------------- | ---------------------- |
-| Test targets   | `checkTestTargets`            | `collectTestTargets`   | `runTestTargetCheck`   |
-| Case IDs       | `checkCaseIds`                | `collectCaseIds`       | `runCaseIdCheck`       |
-| Lint bypass    | `checkLintBypass`             | `collectLintBypass`    | `runLintBypassCheck`   |
-| Rule decisions | `checkRuleDecisions`          | `collectRuleDecisions` | `runRuleDecisionCheck` |
+| Check           | Pure function in `/core/pure` | Collector in `/core`    | Runner in `/cli`        |
+| --------------- | ----------------------------- | ----------------------- | ----------------------- |
+| Test targets    | `checkTestTargets`            | `collectTestTargets`    | `runTestTargetCheck`    |
+| Filename tokens | `checkFilenameTokens`         | `collectFilenameTokens` | `runFilenameTokenCheck` |
+| Case IDs        | `checkCaseIds`                | `collectCaseIds`        | `runCaseIdCheck`        |
+| Lint bypass     | `checkLintBypass`             | `collectLintBypass`     | `runLintBypassCheck`    |
+| Rule decisions  | `checkRuleDecisions`          | `collectRuleDecisions`  | `runRuleDecisionCheck`  |
 
 Pure functions accept facts without filesystem access. File collectors accept an absolute `repoRoot`
 and an absolute `basePath` inside that repository. Selected paths and ledger owner paths are
@@ -24,22 +25,25 @@ the configuration or require a Git repository through the API.
 Runners are silent and return `{ checkId, status, diagnostics }`. CLI exit codes are `0` for
 `pass`, `1` for a policy `violation`, and `2` for invalid input or collection `error`. JSON output
 is exactly one result followed by a newline; text output starts with the check ID and status.
+Text diagnostics show `path:line` when the line is known, otherwise just the path.
 
 ## Command arguments
 
 Each command uses `check`, optional `--base-path <directory>`, and `--format json|text`.
-Commands other than rule decisions also use `--options '<JSON>'` as an inline feature object,
+The test targets, filename tokens, case IDs and lint bypass commands require
+`--options '<JSON>'` as an inline feature object,
 not a filename or a project-config
 loader. It cannot replace repository paths, selection arguments, ledgers or the ESLint host.
 `--base-path` resolves from the invocation's current working directory; the CLI discovers the
 containing Git root independently.
 
-| Command                | Required separate arguments     | Repeatable optional arguments                                    |
-| ---------------------- | ------------------------------- | ---------------------------------------------------------------- |
-| `test-targets check`   | `--include`, `--source-include` | `--include`, `--exclude`, `--source-include`, `--source-exclude` |
-| `case-ids check`       | `--include`, `--ledger`         | `--include`, `--exclude`                                         |
-| `lint-bypass check`    | `--include`, `--eslint-config`  | `--include`, `--exclude`                                         |
-| `rule-decisions check` | `--ledger`, `--eslint-config`   | None                                                             |
+| Command                 | Required separate arguments     | Repeatable optional arguments                                    |
+| ----------------------- | ------------------------------- | ---------------------------------------------------------------- |
+| `test-targets check`    | `--include`, `--source-include` | `--include`, `--exclude`, `--source-include`, `--source-exclude` |
+| `filename-tokens check` | `--include`                     | `--include`, `--exclude`                                         |
+| `case-ids check`        | `--include`, `--ledger`         | `--include`, `--exclude`                                         |
+| `lint-bypass check`     | `--include`, `--eslint-config`  | `--include`, `--exclude`                                         |
+| `rule-decisions check`  | `--ledger`, `--eslint-config`   | None                                                             |
 
 Ledger and ESLint configuration paths are exact regular files inside `basePath`. Their physical
 paths must remain inside that directory. Unused command arguments are errors. Loading an ESLint
@@ -50,66 +54,116 @@ Source syntax collection loads the optional TypeScript peer only when needed.
 
 ## Test target ownership
 
-`test-targets` options contain `tests` (the existing test filename options), `sourceExtensions`,
-`exclude`, `excludeKinds`, `e2ePatterns`, and optional `mirrorRoots` and `targetOverrides`.
-The filename parser supplies the target stem, including a role suffix. Ordinary `testsDir`
-placement requires the source beside the parent of `__tests__`; topics do not change that stem.
-Test files and declaration files are never sources. Self and source-scan markers do not exempt
-tests from ownership judgment. Guard tests are checked unless the consumer explicitly lists
-their kind in `excludeKinds`. Explicit path and E2E exclusions remain consumer policy.
-The same-name source in the test's own parent directory determines ownership; same-name
-sources elsewhere do not make that relationship ambiguous. No ancestor search or automatic
-root-folder exception is provided.
+`test-targets` options contain `tests` (the test filename options), `sourceExtensions`,
+`exclude` and `e2ePatterns`. The filename grammar is
+`name[.role][.kind][.source-scan].test.<ext>`, with at most one kind.
+The parser supplies the target stem, including a role suffix. Tests must live
+directly inside one `__tests__` directory; the expected source is in its parent.
+A kind does not change the target stem or exempt the test. The `source-scan`
+marker exempts same-name ownership, while the filename grammar still applies.
+Specs are not checked for target ownership. Explicit path and E2E exclusions
+remain consumer policy.
+Test files and declaration files are never sources.
 
-For `mirror` placement, provide exact `{ testRoot, sourceRoot }` mappings. Duplicate or overlapping
-roots are rejected. Individual external targets use
-`{ test, targets: ["scripts/tool.mjs"], reason }`; both test and targets must be selected tracked
-files with exact case. All targets must exist. Empty reasons, globs, repeated correspondence,
-stale tests and unnecessary default correspondence fail. No camel-to-kebab conversion is inferred.
+A test with no matching source passes. There is no missing-target failure,
+`targetOverrides`, or `excludeKinds`. If the expected source is absent but the same
+target stem exists elsewhere in the selected sources,
+`common-ts/test-targets/misplaced` reports a violation. Its message lists same-name
+sources and their expected `__tests__` folders. If several sources share the stem,
+the test may live beside any one of them. No ancestor search or camel-to-kebab
+conversion is inferred.
+Misspelled targets with no matching source are not detected; stricter ownership
+checks belong to the consumer.
+
+The runner's optional `summary` is `{ checked, skipped: { exclude, e2e } }`.
+Each skip list contains test paths set aside for that reason, tried in that order,
+so a test counts once. `checked` includes malformed `.test` candidates and marked
+source-scan tests, even when no target lookup occurs. Ordinary files and specs
+are counted nowhere unless a test candidate matched an explicit exclusion first.
+Text output prints checked and skipped counts. The summary describes selection;
+the diagnostics determine the verdict. Collection errors have no summary.
+Invalid filename grammar can fail even though an unmatched target is allowed.
 
 ```ts
 import { runTestTargetCheck } from '@sas/eslint-plugin-common-ts/cli';
+import { loadFilenameTokens } from '@sas/eslint-plugin-common-ts/core';
+
+const filenameTokens = loadFilenameTokens({
+  additionalFile: new URL('./src/harness/filename-tokens.project.json', import.meta.url),
+});
+if (!filenameTokens.ok) throw new Error(JSON.stringify(filenameTokens.diagnostics));
 
 const result = await runTestTargetCheck({
   repoRoot,
   basePath,
-  include: ['source/**/__tests__/*.test.ts'],
+  include: ['src/**/__tests__/*.test.ts'],
   exclude: [],
-  sourceInclude: ['source/**/*.ts'],
+  sourceInclude: ['src/**/*.ts'],
   sourceExclude: [],
   options: {
     tests: {
-      roots: [
-        {
-          pattern: 'source',
-          extensions: ['ts'],
-          targetCase: 'mixed',
-          selfTail: true,
-          sourceScanTail: true,
-        },
-      ],
-      placement: 'testsDir',
-      kinds: ['guard'],
-      roleSuffixes: ['helpers'],
-      forbiddenPatterns: [],
+      extensions: ['ts'],
+      nameCases: ['camelCase', 'pascalCase'],
+      roleSuffixes: filenameTokens.value.names,
+      forbiddenPatterns: filenameTokens.value.restricted,
     },
     sourceExtensions: ['ts'],
     exclude: [],
-    excludeKinds: [],
     e2ePatterns: [],
   },
 });
 ```
 
 Pass the same options object as JSON to `common-ts test-targets check --options '<JSON>'
---include 'source/**/__tests__/*.test.ts' --source-include 'source/**/*.ts' --format json`.
+--include 'src/**/__tests__/*.test.ts' --source-include 'src/**/*.ts' --format json`.
+
+## Filename tokens and kind registration
+
+`filename-tokens check` takes the optional `extensions`, `nameCases` and `folderCases`
+directly in `--options`, not under `tests`. `nameCases` and `folderCases` mean what they
+mean in the [test-filename-kind](rules/test-filename-kind.md) rule: pass the values the
+ESLint configuration gives that rule so both read a test name the same way. Roles, kinds
+and restricted patterns come from the shared
+[`filename-tokens.json`](../schemas/filename-tokens.json) and optional `--filename-tokens <path>` project table.
+That file must exist when supplied and is an exact regular file
+inside `basePath`, without symlinked paths. The result uses check ID
+`common-ts/filename-tokens`. For this repository's TypeScript source tests:
+
+```sh
+common-ts filename-tokens check --include 'src/**/*.test.ts' \
+  --filename-tokens src/harness/filename-tokens.project.json \
+  --options '{"extensions":["ts"]}' \
+  --format json
+```
+
+`loadFilenameTokens` from `/core` supports required `additionalFile` or optional
+`optionalAdditionalFile` for API and ESLint consumers. Both use `{ type, description }`
+entries and validate duplicates, restrictions and cross-table conflicts. See
+[filename token tables](configuration.md#filename-token-tables) for the four types,
+their mapping to rule options and diagnostic codes, and
+[test-filename-kind](rules/test-filename-kind.md) for JSON and configuration examples.
+The collector accepts `{ repoRoot, basePath, include, exclude, options, filenameTokens? }`
+and returns `{ paths, tokens, testFilenameOptions }` for the pure check.
+The registration check skips malformed filenames; use test-filename or the
+target check to validate grammar. Kind descriptions do not enforce test content,
+target mapping, or mutation selection.
 
 ## Static case ID ownership
 
 Case options are `{ idPattern: "^REG-[0-9]+", callNames: ["describe", "it", "test", "suite"] }`.
 The pattern must begin with `^`, remain anchored across alternatives and consume characters in
 every actual match. Include an end boundary in the supplied expression when the ID format requires
-one. The collector supports a closed table of bare call roots and their modifier chains, including
+one.
+
+The ID is the value of the named group `id` when the pattern defines one, otherwise the first
+capture group, otherwise the whole match. A group lets titles that differ only in notation share
+one ID: `^\s*([A-Z]+-[0-9]+)` and `^\[?([A-Z]+-[0-9]+)\]?` read ` FIXCASE-01: a`, `FIXCASE-01: b`
+and `[FIXCASE-01] c` as the same `FIXCASE-01`. Noncapturing groups `(?:...)` do not count. A
+pattern may repeat the name `id` in different alternatives. When the selected group did not take
+part in a match or captured nothing, the collector reports an `empty-match` error instead of
+skipping the title.
+
+The collector supports a closed table of bare call roots and their modifier chains, including
 `.each`, tagged `.each`, `.skipIf` and `.runIf`. Imports are not resolved to discover aliases; add
 the bare alias explicitly to `callNames`. Unrelated member roots, comments, ordinary strings and
 non-head IDs do not count.
@@ -142,7 +196,8 @@ single-line text. The schema is exported at
 ## Lint bypass observations
 
 Options contain `blockedRuleIds`, `blockedRulePrefixes` and explicit
-`callers: [{ file, text, cwd }]`. API consumers additionally provide their ESLint instance as
+`callers: [{ file, text, cwd, site? }]`. The optional `site` names the script or task within the
+caller file for diagnostic messages. API consumers additionally provide their ESLint instance as
 `eslint`; CLI consumers use `--eslint-config`. Existing host ignore decisions and parser options
 define the observed source set. An independent probe uses disabled inline configuration and does
 not apply bulk suppressions or depend on the original host's lint rules, fixes or cache.
@@ -167,13 +222,20 @@ The CLI runs under native Node and loads the explicit `--eslint-config` file its
 approach changes the configured parser, rules or ignored paths.
 
 Disable/enable directives affecting protected rules or all rules, and inline rule configuration,
-are violations. Directives affecting only unrelated rules are allowed. Ordinary comments and
-strings are distinct from directives. Missing source APIs, probe execution or parsed source is
-an error. Tracked [eslint-suppressions.json](https://eslint.org/docs/latest/use/suppressions)
+are violations. Directive diagnostics carry the comment's 1-based start `line` when known.
+Violation messages include how to fix the problem. Directives affecting only unrelated rules are
+allowed. Ordinary comments and strings are distinct from directives. Unparsable sources or malformed
+directive comments produce collection errors for each affected file, with guidance on fixing them.
+Missing source APIs, an unusable probe configuration or other probe execution failures are errors
+that are not tied to a file; they are reported together with the per-file diagnostics found
+before them.
+Tracked [eslint-suppressions.json](https://eslint.org/docs/latest/use/suppressions)
 names anywhere in the repository are checked without
 case sensitivity; untracked local defaults are checked only at the explicit caller directories.
-Supplied caller text is checked for suppression flags. This does not interpret arbitrary shell
-expansion, follow every program entry point, or search arbitrary untracked directories. Text-only
+Supplied caller text is checked for suppression flags. A flag is recognized at the start of the
+text or after whitespace, a quote or a shell separator (`;`, `|`, `&`, `(`, `)`), and ends before
+whitespace, `=`, a quote, a separator or the end of the text. This does not interpret arbitrary
+shell expansion, follow every program entry point, or search arbitrary untracked directories. Text-only
 flag detection can also match explanatory text supplied as a caller; consumers own that boundary.
 
 ## Direct rule decisions
@@ -182,7 +244,7 @@ This is a selective explanation journal for reviewed choices such as overlapping
 conflicts and false positives. It does not duplicate every project rule or require an explanation
 for ordinary defaults. The collection and runner API accept `{ ledger, source, fileName? }`.
 `source` is the ESLint configuration's source text; `fileName` identifies its JavaScript or
-TypeScript syntax and defaults to `eslint.config.mjs`. Recorded scopes refer to the actual `name`
+TypeScript syntax and defaults to [`eslint.config.mjs`](../../../eslint.config.mjs). Recorded scopes refer to the actual `name`
 of directly written configuration objects. No independent scope list or representative-file map
 is needed.
 

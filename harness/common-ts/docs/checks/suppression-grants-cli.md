@@ -18,7 +18,7 @@ The collector performs a complete inline census only. Set `completeKinds` to `['
 
 `--forbidden-type secretlint` additionally rejects Secretlint suppression controls. It does not make Secretlint an approvable inline analyzer. The API option is `forbiddenTypes: ['secretlint']`. `assignedTypes: []` is valid when this forbidden-only check is selected. Other unsupported analyzer selectors remain input errors.
 
-Inline comments carry `[approval:<id>]` immediately before the human reason. The collector compares the ID, file, analyzer, targets, exact reason, lines, and current usage count with the approval. It accepts ID-less historical baseline evidence while requiring IDs in current source. Native ESLint, TypeScript, and Stylelint form policies remain the consumer responsibility. The collector does not infer approval from a comment's native form or from the age of a grant.
+Inline comments carry `[approval:<id>]` immediately before the human reason. The collector compares the ID, file, analyzer, targets, exact reason, lines, and current usage count with the approval. Historical baseline evidence requires an approval ID, as does current source. Grant tables in every snapshot must conform to [`grants.schema.json`](../../schemas/grants.schema.json). Native ESLint, TypeScript, and Stylelint form policies remain the consumer responsibility. The collector does not infer approval from a comment's native form or from the age of a grant.
 
 ## Collection boundaries
 

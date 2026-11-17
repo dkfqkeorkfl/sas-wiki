@@ -1,6 +1,8 @@
-import { featureDefinitions, namingOptionsSchema, testFilenameOptionsSchema, } from '../core/pure/featureSchemas.js';
+import { featureDefinitions, filenameTokensSchema, namingOptionsSchema, testFilenameLayoutOptionsSchema, } from '../core/pure/featureSchemas.js';
 import { normalizedPatterns } from '../core/pure/paths.js';
-import { createValidator, schemaDiagnostics, sortDiagnostics } from '../core/pure/validation.js';
+import { filenameTokenDiagnostics } from '../core/pure/filenameTokens.js';
+import { folderCaseEntries, folderCaseDiagnostics, validateFolderCaseEntries, } from '../core/pure/folderFilenameCase.js';
+import { createValidator, jsonPointerPath, schemaDiagnostics, sortDiagnostics, } from '../core/pure/validation.js';
 const scopeProperties = {
     basePath: { type: 'string', minLength: 1 },
     files: { $ref: '#/definitions/pathPatterns' },
@@ -8,7 +10,6 @@ const scopeProperties = {
 };
 const hostSchema = { type: 'object' };
 const scopes = {
-    repositoryScan: {},
     vitest: {
         globals: { type: 'boolean' },
         restrictedMethods: {
@@ -27,7 +28,9 @@ const scopes = {
     },
     naming: {
         productFiles: { $ref: '#/definitions/pathPatterns' },
-        tests: testFilenameOptionsSchema,
+        folderFilenameCase: { $ref: '#/definitions/folderFilenameCase' },
+        tests: testFilenameLayoutOptionsSchema,
+        filenameTokens: filenameTokensSchema,
         naming: namingOptionsSchema,
         unicornPlugin: hostSchema,
     },
@@ -59,13 +62,17 @@ function scopeValidator(kind) {
     return createValidator({
         type: 'object',
         additionalProperties: false,
-        required: ['basePath', 'files', ...(kind === 'comments' ? ['patterns'] : [])],
+        required: [
+            'basePath',
+            'files',
+            ...(kind === 'comments' ? ['patterns'] : []),
+            ...(kind === 'naming' ? ['folderFilenameCase'] : []),
+        ],
         properties: { ...scopeProperties, ...scopes[kind] },
         definitions: featureDefinitions,
     });
 }
 const validators = {
-    repositoryScan: scopeValidator('repositoryScan'),
     vitest: scopeValidator('vitest'),
     comments: scopeValidator('comments'),
     naming: scopeValidator('naming'),
@@ -100,8 +107,38 @@ export function validateSuppressionFactoryOptions(input) {
         ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
         : { ok: true, value: { ...input, files, ignores, testFiles } };
 }
-export function hasFactoryOptions(input, kind) {
-    return validators[kind](input);
+function testNameCaseDiagnostics(input) {
+    if (input.tests === undefined)
+        return [];
+    const diagnostics = [];
+    const cases = input.naming?.filenameCase?.cases ?? [];
+    for (const [index, format] of cases.entries())
+        if (format === 'snakeCase')
+            diagnostics.push({
+                code: 'common-ts/config/options',
+                path: `/naming/filenameCase/cases/${String(index)}`,
+                message: 'Test filename targets support camelCase, pascalCase, or kebabCase; snakeCase is incompatible.',
+            });
+    return diagnostics;
+}
+function folderFilenameCaseDiagnostics(input) {
+    const diagnostics = [];
+    for (const entry of folderCaseEntries(input)) {
+        const checked = validateFolderCaseEntries([entry]);
+        if (!checked.ok)
+            diagnostics.push(...checked.diagnostics.map((diagnostic) => ({
+                ...diagnostic,
+                code: 'common-ts/config/options',
+                path: jsonPointerPath('/folderFilenameCase', entry.folder),
+            })));
+    }
+    if (diagnostics.length > 0)
+        return diagnostics;
+    return folderCaseDiagnostics(input).map((diagnostic) => ({
+        ...diagnostic,
+        code: 'common-ts/config/options',
+        path: `/folderFilenameCase${diagnostic.path}`,
+    }));
 }
 export function validateFactoryOptions(input, kind) {
     const validator = validators[kind];
@@ -111,6 +148,24 @@ export function validateFactoryOptions(input, kind) {
             diagnostics: schemaDiagnostics(validator.errors, 'common-ts/config/options'),
         };
     const diagnostics = [];
+    if (kind === 'naming')
+        diagnostics.push(...testNameCaseDiagnostics(input));
+    if (kind === 'naming' && input.folderFilenameCase !== undefined)
+        diagnostics.push(...folderFilenameCaseDiagnostics(input.folderFilenameCase));
+    if (kind === 'naming' &&
+        (input.tests !== undefined || input.naming?.filenameRoles !== undefined) &&
+        input.filenameTokens === undefined)
+        diagnostics.push({
+            code: 'common-ts/config/options',
+            path: '/filenameTokens',
+            message: 'Provide filenameTokens when configuring tests or filename roles.',
+        });
+    if (kind === 'naming' && input.filenameTokens !== undefined)
+        diagnostics.push(...filenameTokenDiagnostics(input.filenameTokens).map((diagnostic) => ({
+            ...diagnostic,
+            code: 'common-ts/config/options',
+            path: `/filenameTokens${diagnostic.path}`,
+        })));
     const value = {
         basePath: input.basePath,
         files: normalizedPatterns(input.files, '/files', diagnostics),

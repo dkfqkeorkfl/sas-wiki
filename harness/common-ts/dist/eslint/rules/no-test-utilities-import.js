@@ -13,18 +13,26 @@ const rule = {
                 type: 'object',
                 additionalProperties: false,
                 required: ['basePath'],
-                properties: { basePath: basePathSchema },
+                properties: {
+                    basePath: basePathSchema,
+                    guidance: {
+                        type: 'string',
+                        minLength: 1,
+                        description: 'Project text appended to the diagnostic message.',
+                    },
+                },
             },
         ],
         defaultOptions: [{ basePath: '' }],
         messages: { testUtilsImport: '{{detail}}' },
     },
     create(context) {
-        const importer = relativeFilename(context, context.options[0].basePath);
+        const { basePath, guidance } = context.options[0];
+        const importer = relativeFilename(context, basePath);
         if (importer === undefined)
             return {};
         return moduleSpecifierVisitor(context.sourceCode, ({ specifier, node }) => {
-            const result = checkTestUtilitiesImport({ importer, specifier });
+            const result = checkTestUtilitiesImport({ importer, specifier, guidance });
             if (!result.ok)
                 for (const diagnostic of result.diagnostics)
                     context.report({

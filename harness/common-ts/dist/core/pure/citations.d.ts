@@ -37,9 +37,7 @@ export interface CitationFacts {
     }[];
     patterns: ReferencePattern[];
 }
-export declare function pathCandidates(files: readonly string[]): string[];
 export declare function localTarget(citation: CitationFact): string | undefined;
-export declare function resolveTarget(citation: CitationFact, candidates: readonly string[]): string[] | undefined;
 export declare function isCitationIdentifier(value: string): boolean;
 export declare function isSupportedCitationSymbol(symbol: string): boolean;
 export declare function hasUnsupportedCitationLanguage(citation: CitationFact, targets: readonly string[]): boolean;

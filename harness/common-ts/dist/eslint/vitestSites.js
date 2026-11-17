@@ -1,6 +1,6 @@
 import { AST_NODE_TYPES } from '@typescript-eslint/types';
-import { isSyntaxNode, staticProperty, syntaxNodes } from './bindings.js';
-import { collectExecutionContexts, vitestMethod } from './vitestContexts.js';
+import { immutableDeclaration, isSyntaxNode, staticProperty, syntaxNodes, unwrapExpression, variableFor, } from './bindings.js';
+import { collectExecutionContexts, vitestHookCallbackArgument, vitestMethod, } from './vitestContexts.js';
 import { restoredSpy } from './vitestProvenance.js';
 import { untrackedWrite } from './vitestWrites.js';
 export function collectHoistedImportSites(sourceCode, file, isGlobalsEnabled) {
@@ -72,6 +72,33 @@ function restorationFact(sourceCode, node, file, options) {
         return { file, kind: 'unsupportedRestore', api: 'mockRestore' };
     return undefined;
 }
+function restorationReferenceMethod(sourceCode, argument, isGlobalsEnabled) {
+    const visited = new Set();
+    let current = argument;
+    while (!visited.has(current)) {
+        visited.add(current);
+        const node = unwrapExpression(current);
+        const api = vitestMethod(sourceCode, node, isGlobalsEnabled);
+        if (api)
+            return api;
+        if (node.type === AST_NODE_TYPES.CallExpression &&
+            !node.optional &&
+            node.callee.type === AST_NODE_TYPES.MemberExpression &&
+            !node.callee.optional &&
+            staticProperty(node.callee.property, node.callee.computed) === 'bind') {
+            current = node.callee.object;
+        }
+        else if (node.type === AST_NODE_TYPES.Identifier) {
+            const variable = variableFor(sourceCode, node);
+            const declaration = variable && immutableDeclaration(variable);
+            if (!declaration?.init || declaration.id.type !== AST_NODE_TYPES.Identifier)
+                return;
+            current = declaration.init;
+        }
+        else
+            return;
+    }
+}
 export function collectFakeLifecycleSites(sourceCode, file, options) {
     const nodes = syntaxNodes(sourceCode);
     const execution = collectExecutionContexts(sourceCode, nodes, options.globals);
@@ -91,6 +118,14 @@ export function collectFakeLifecycleSites(sourceCode, file, options) {
         const restore = restorationFact(sourceCode, node, file, options);
         if (restore)
             sites.push({ node, fact: restore });
+        const argument = vitestHookCallbackArgument(sourceCode, node, options.globals);
+        if (!argument)
+            continue;
+        const reference = restorationReferenceMethod(sourceCode, argument, options.globals);
+        if (reference === 'restoreAllMocks' ||
+            reference === 'unstubAllEnvs' ||
+            reference === 'unstubAllGlobals')
+            sites.push({ node: argument, fact: { file, kind: 'manualRestore', api: reference } });
     }
     return sites;
 }

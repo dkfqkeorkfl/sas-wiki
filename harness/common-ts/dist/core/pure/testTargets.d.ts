@@ -1,21 +1,10 @@
 import { type TestFilenameOptions } from './naming.js';
 import { type ValidationResult } from './result.js';
-export interface TargetOverride {
-    test: string;
-    targets: readonly string[];
-    reason: string;
-}
 export interface TestTargetOptions {
     tests: TestFilenameOptions;
     sourceExtensions: readonly string[];
     exclude: readonly string[];
-    excludeKinds: readonly string[];
     e2ePatterns: readonly string[];
-    mirrorRoots?: readonly {
-        testRoot: string;
-        sourceRoot: string;
-    }[];
-    targetOverrides?: readonly TargetOverride[];
 }
 export interface TestTargetFacts {
     testPaths: readonly string[];
@@ -32,19 +21,20 @@ export declare const testTargetOptionsSchema: {
             additionalProperties: boolean;
             required: string[];
             properties: {
-                roots: {
+                nameCases: {
                     type: string;
                     minItems: number;
+                    uniqueItems: boolean;
+                    items: {
+                        type: string;
+                        enum: string[];
+                    };
+                };
+                folderCases: {
+                    type: string;
                     items: {
                         $ref: string;
                     };
-                };
-                placement: {
-                    enum: string[];
-                    type: string;
-                };
-                kinds: {
-                    $ref: string;
                 };
                 forbiddenPatterns: {
                     type: string;
@@ -54,6 +44,15 @@ export declare const testTargetOptionsSchema: {
                 };
                 roleSuffixes: {
                     $ref: string;
+                };
+                extensions: {
+                    type: string;
+                    minItems: number;
+                    uniqueItems: boolean;
+                    items: {
+                        type: string;
+                        enum: string[];
+                    };
                 };
             };
         };
@@ -73,13 +72,6 @@ export declare const testTargetOptionsSchema: {
                 minLength: number;
             };
         };
-        excludeKinds: {
-            type: string;
-            items: {
-                type: string;
-                minLength: number;
-            };
-        };
         e2ePatterns: {
             type: string;
             items: {
@@ -87,49 +79,14 @@ export declare const testTargetOptionsSchema: {
                 minLength: number;
             };
         };
-        mirrorRoots: {
-            type: string;
-            items: {
-                type: string;
-                additionalProperties: boolean;
-                required: string[];
-                properties: {
-                    testRoot: {
-                        type: string;
-                    };
-                    sourceRoot: {
-                        type: string;
-                    };
-                };
-            };
-        };
-        targetOverrides: {
-            type: string;
-            items: {
-                type: string;
-                additionalProperties: boolean;
-                required: string[];
-                properties: {
-                    test: {
-                        type: string;
-                    };
-                    targets: {
-                        minItems: number;
-                        uniqueItems: boolean;
-                        type: string;
-                        items: {
-                            type: string;
-                            minLength: number;
-                        };
-                    };
-                    reason: {
-                        type: string;
-                    };
-                };
-            };
-        };
     };
 };
 export declare function isTargetSource(file: string, options: TestTargetOptions): boolean;
+export type TestSkipReason = 'exclude' | 'e2e';
+export interface TestTargetSummary {
+    checked: number;
+    skipped: Record<TestSkipReason, string[]>;
+}
 export declare function validateTestTargetFacts(input: unknown): ValidationResult<TestTargetFacts>;
 export declare function checkTestTargets(input: unknown): ValidationResult<null>;
+export declare function summarizeTestTargets(input: unknown): ValidationResult<TestTargetSummary>;

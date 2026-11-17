@@ -45,17 +45,12 @@ function normalizeDocumentation(input, patterns, diagnostics) {
     for (const id of input.patternIds)
         if (!known.has(id))
             diagnostics.push(configDiagnostic('/documentation/patternIds', `Unknown shared reference pattern ID: ${id}.`));
-    const historicalMarkers = [...(input.historicalMarkers ?? [])].toSorted(compareText);
-    if (historicalMarkers.some((marker) => !marker.trim() || marker.includes('\0')))
-        diagnostics.push(configDiagnostic('/documentation/historicalMarkers', 'Historical markers must be nonblank and contain no NUL.'));
     return {
         documents,
         configComments,
         exclude: normalizedPatterns(input.exclude, '/documentation/exclude', diagnostics),
         headingRoots: [...headingRoots].toSorted(compareText),
         patternIds: [...input.patternIds].toSorted(compareText),
-        historicalMarkers,
-        historicalPrefixLength: input.historicalPrefixLength ?? 0,
     };
 }
 const textSchema = { type: 'string' };

@@ -20,10 +20,17 @@ Allowed: ../contest-utils/value.ts, ../test-utilsKit/value.ts, ../test-utils.ts
 | Name       | Description                                                   | Type   | Default | Required |
 | :--------- | :------------------------------------------------------------ | :----- | :------ | :------- |
 | `basePath` | The absolute configuration directory used as the path origin. | String | ``      | Yes      |
+| `guidance` | Project text appended to the diagnostic message.              | String |         |          |
 
 <!-- end auto-generated rule options list -->
 
 Pass one object with absolute `basePath`, the configuration directory.
+
+`guidance` is optional project text appended after the standard sentence, for
+example why product code must not import test support and where shared code
+belongs. It must be nonblank single-line text. Without it the message is
+unchanged. `createPathConfig` accepts the same text as `imports.testUtilsGuidance`
+and requires `imports.noTestUtils` to be true.
 
 ## Project values
 
@@ -42,8 +49,9 @@ The check inspects the written module specifier, not its resolved filesystem
 target. An alias that hides a test-support directory is outside this rule's
 guarantee. Query and fragment text are not directory segments.
 
-The rule shares the module-site collector with `docs/rules/no-far-relative-import.md`, including
-official `createRequire` loaders and supported Vitest mock methods. It does not
+The rule shares the module-site collector with [`docs/rules/no-far-relative-import.md`](./no-far-relative-import.md), including
+the resolver calls `require.resolve` and `import.meta.resolve`, official
+`createRequire` loaders, and supported Vitest mock methods. It does not
 evaluate dynamic expressions or infer arbitrary loader call graphs.
 
 ## When not to use

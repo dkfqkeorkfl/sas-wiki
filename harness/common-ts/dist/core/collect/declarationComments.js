@@ -94,6 +94,9 @@ async function collectWithinRepository(input, repositoryRoot) {
         ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
         : { ok: true, value: comments };
 }
+/**
+@sourceScan
+*/
 export async function collectDeclarationComments(input) {
     try {
         return await collectWithinRepository(input, await realpath(input.repoRoot));

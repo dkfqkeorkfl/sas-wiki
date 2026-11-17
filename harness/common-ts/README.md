@@ -1,8 +1,9 @@
 # common-ts
 
-Private shared checks for TypeScript and Node projects. The package provides pure
-checks, ESLint rules, configuration helpers, and a CLI. Projects supply their own
-paths, naming vocabulary, ledgers, and enforcement tests.
+Private shared checks and explicitly invoked execution helpers for TypeScript and
+Node projects. The package provides pure checks, ESLint rules, configuration
+helpers, and a CLI. Projects supply their own paths, naming vocabulary, ledgers,
+and enforcement tests.
 
 Pass feature options in existing tool configurations, CLI arguments or function
 calls. No shared project configuration file or standard project layout is required.
@@ -20,20 +21,22 @@ evidence and its limits.
 
 🔧 Automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/user-guide/command-line-interface#--fix).
 
-| Name                                                                   | Description                                                                                  | 🔧  |
-| :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- | :-- |
-| [directory-name-case](docs/rules/directory-name-case.md)               | Require directory names and test-support placement.                                          |     |
-| [filename-export-match](docs/rules/filename-export-match.md)           | Match filename identity to TypeScript value exports.                                         |     |
-| [filename-role-suffix](docs/rules/filename-role-suffix.md)             | Require explicit filename role suffixes.                                                     |     |
-| [no-far-relative-import](docs/rules/no-far-relative-import.md)         | Use aliases for distant relative imports and imports across zones.                           |     |
-| [no-reference-patterns](docs/rules/no-reference-patterns.md)           | Reject injected reference patterns in actual source comments.                                |     |
-| [no-repository-enumeration](docs/rules/no-repository-enumeration.md)   | Use tracked repository paths instead of filesystem or glob enumeration in repository checks. |     |
-| [no-test-utilities-import](docs/rules/no-test-utilities-import.md)     | Prevent product imports of test-utils module segments.                                       |     |
-| [no-unapproved-suppressions](docs/rules/no-unapproved-suppressions.md) | Require a reviewed grant for each supported inline suppression.                              |     |
-| [relative-near-import](docs/rules/relative-near-import.md)             | Use nearby relative imports when type and runtime resolution preserve the target.            | 🔧  |
-| [test-filename](docs/rules/test-filename.md)                           | Require the configured test filename grammar.                                                |     |
-| [vitest-fake-lifecycle](docs/rules/vitest-fake-lifecycle.md)           | Install spies and environment or global stubs only within their restored test lifetime.      |     |
-| [vitest-no-hoisted-imports](docs/rules/vitest-no-hoisted-imports.md)   | Keep imports and async factories outside vi.hoisted callbacks.                               |     |
+| Name                                                                   | Description                                                                             | 🔧  |
+| :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :-- |
+| [directory-name-case](docs/rules/directory-name-case.md)               | Require directory names, test-support placement, and only .test files in **tests**.     |     |
+| [filename-export-match](docs/rules/filename-export-match.md)           | Match filename identity to TypeScript value exports.                                    |     |
+| [filename-role-suffix](docs/rules/filename-role-suffix.md)             | Require explicit filename role suffixes.                                                |     |
+| [no-far-relative-import](docs/rules/no-far-relative-import.md)         | Use aliases for distant relative imports and imports across zones.                      |     |
+| [no-reference-patterns](docs/rules/no-reference-patterns.md)           | Reject injected reference patterns in actual source comments.                           |     |
+| [no-test-utilities-import](docs/rules/no-test-utilities-import.md)     | Prevent product imports of test-utils module segments.                                  |     |
+| [no-unapproved-suppressions](docs/rules/no-unapproved-suppressions.md) | Require a reviewed grant for each supported inline suppression.                         |     |
+| [prefer-package-imports](docs/rules/prefer-package-imports.md)         | Prefer package.json imports over TypeScript paths for internal aliases.                 |     |
+| [relative-near-import](docs/rules/relative-near-import.md)             | Use nearby relative imports when type and runtime resolution preserve the target.       | 🔧  |
+| [spec-filename](docs/rules/spec-filename.md)                           | Require the configured spec filename grammar.                                           |     |
+| [test-filename](docs/rules/test-filename.md)                           | Require the configured test filename grammar.                                           |     |
+| [test-filename-kind](docs/rules/test-filename-kind.md)                 | Report test filename kinds missing from the configured table.                           |     |
+| [vitest-fake-lifecycle](docs/rules/vitest-fake-lifecycle.md)           | Install spies and environment or global stubs only within their restored test lifetime. |     |
+| [vitest-no-hoisted-imports](docs/rules/vitest-no-hoisted-imports.md)   | Keep imports and async factories outside vi.hoisted callbacks.                          |     |
 
 <!-- end auto-generated rules list -->
 
@@ -48,14 +51,57 @@ evidence and its limits.
 
 <!-- end auto-generated configs list -->
 
-`recommended` and `strict` contain only rules that can run without project values
-or additional parser prerequisites. Use the `eslint/config` export to assemble
+`recommended` and `strict` include
+[prefer-package-imports](docs/rules/prefer-package-imports.md) as a warning on
+ESLint configuration files. It checks the adjacent [`tsconfig.json`](../../tsconfig.json) by default;
+reading an existing configuration requires the optional TypeScript peer, but no
+typed parser services. Select split tsconfigs in the rule options when needed.
+Use the `eslint/config` export to assemble
 project-specific naming and path rules. The optional [filename case fragment](docs/configs/filename-case.md)
 uses the consumer's Unicorn plugin.
+The naming factory always requires folderFilenameCase; load the shared defaults
+and any project overrides with `loadFolderFilenameCase` from `/core`. See the
+[filename policy](docs/configuration.md#filename-policy) for folder glob precedence,
+validation and examples.
 
-Synthetic `.self` tests verify check behavior. A consumer's enforcement tests
+Synthetic self tests verify check behavior. A consumer's enforcement tests
 invoke these APIs, ESLint, or the CLI against that consumer's actual repository.
 Repository enforcement and hooks are not installed by this package.
+
+Test filenames use `target[.role][.kind][.source-scan].test.<ext>`, with at
+most one kind. [test-filename](docs/rules/test-filename.md) checks shape and direct
+`__tests__` placement. [spec-filename](docs/rules/spec-filename.md) checks
+`name[.role].spec.<ext>`, always with a kebab-case name, and reports incompatible
+folder formats. [test-filename-kind](docs/rules/test-filename-kind.md) checks registration against
+the shared filename token table and optional project extensions. Load
+[`filename-tokens.json`](./schemas/filename-tokens.json) through `loadFilenameTokens` from `/core` and pass its
+validated value as filenameTokens to `createNamingConfig`. With `tests`
+configured as `tests: { extensions: ['ts'] }`, both grammar rules run at `error`
+and the kind rule runs at `warn`. Omit `extensions` to permit all eight source
+extensions. The [table](schemas/filename-tokens.json)
+supplies roles, shared kinds, reserved tokens and restricted patterns. See the
+[token types and rule options](docs/configuration.md#filename-token-tables)
+and the [project table example](docs/rules/test-filename-kind.md#project-values).
+Kinds do not impose test-content requirements or change mutation selection.
+
+The [test target check](docs/repository-checks.md#test-target-ownership) permits
+unmatched tests. Same-stem sources elsewhere produce a
+`common-ts/test-targets/misplaced` violation. Marked source-scan tests and specs
+are exempt from ownership; marked tests still require `__tests__`.
+The [source-scan check](docs/checks/source-scan.md) requires
+`.source-scan` exactly for direct calls to functions with a standalone JSDoc
+`@sourceScan` tag. It does not inspect called bodies, arguments, or path origins.
+Tagged shared wrappers such as `/core`'s `readTrackedFile` are recommended for
+repository reads. Plain filesystem and Git APIs remain allowed in any test.
+
+The [explicit rule check](docs/explicit-rules.md) supplies a shared decision list
+through `@sas/eslint-plugin-common-ts/explicit-rules.json`. Consumer enforcement
+tests pass their project directory; the collector discovers the active ESLint
+configuration and checks each actual file's effective rule settings through the
+ESLint API when a registered plugin provides the listed rule. Presets and shared
+settings count; settings confined to another area do not. It does not analyze
+configuration source declarations. The list has no project scopes or expected
+severities.
 
 The consuming workspace owns the Vitest configuration and selects self tests
 in a Node project. When testing source files, enable the `sas-harness-source`
@@ -64,9 +110,11 @@ or source files. The TypeScript build configuration remains local to this packag
 
 The [restriction-message check](docs/checks/restricted-messages.md) validates each
 selected active ESLint restriction item's nonblank `message` using effective
-per-file configurations. Consumers supply an independent JSON policy and ESLint
-host through `restricted-messages check` or `runRestrictedMessageCheck`; the pure
-and collector APIs are also public. It does not lint source or enforce activation.
+per-file configurations. The shared list is exported as
+`@sas/eslint-plugin-common-ts/restricted-messages.json` and used by default.
+Consumers connect their ESLint host through `restricted-messages check` or
+`runRestrictedMessageCheck`; a custom policy is optional. The pure and collector
+APIs are also public. It does not lint source or enforce activation.
 
 Path policies use explicit project zones and an alias owner. Nearby-import fixes
 require the consumer's existing typed analysis and proof that execution targets
@@ -86,17 +134,26 @@ to tracked declaration files through `declarations check` or
 collectors. These collectors load the optional TypeScript peer only when called
 and use syntax analysis without reading a client project or dependency graph.
 
-The [documentation citation check](docs/checks/citations.md) preserves custom
-local path, direct lexical symbol and section references in selected Markdown
-and JS/TS comments. `citations check` and `runCitationCheck` share one result
-protocol. `/core` collects the facts and `/core/pure` checks them; Markdown-only
-use does not require the optional TypeScript or lint hosts.
+The [documentation citation check](docs/checks/citations.md) verifies that the
+local files, direct lexical symbols and sections cited by explicit notation still
+exist: Markdown links in selected documents and `@fileRef`, `@symbolRef` and
+`@headingRef` tags in JS/TS comments. Nothing else is inferred to be a citation.
+`citations check` and `runCitationCheck` share one result protocol. `/core`
+collects the facts and `/core/pure` checks them; Markdown-only use does not
+require the optional TypeScript or lint hosts.
 
 The [Stryker checks](docs/stryker-checks.md) provide file-level mutation floors,
 source-reading test classification, configuration agreement and exact mutation
 target extraction. Consumers retain their native configurations and connect
 report checks after successful mutation execution. Source classification loads
 the optional TypeScript peer; report checks do not require it.
+
+The [copy command](docs/checks/copy.md) is an execution helper, not a check. A
+consumer calls `common-ts copy run` in a script to run its test or mutation tool
+in a synchronized copy of the working tree on the container's disk when the
+source sits on a slow host bind mount (`v9fs`). It runs the tool in place on other
+filesystems. It does not run unless the consumer calls it, is not part of any
+default configuration or gate, and reports only whether the copy and the tool ran.
 
 The [suppression grant checks](docs/checks/suppression-grants.md) validate ID-linked
 inline approvals and fixed baseline evidence without reading a clock in the pure
@@ -108,17 +165,17 @@ The [tool observation checks](docs/checks/suppression-tools.md) compare native
 settings, invocation arguments and explicit reports with consumer-supplied policy.
 They provide separate API and CLI functions without managing project configurations.
 
-The `/vitest` entry provides `createHarnessTestPatterns` for explicit harness
-roots. It derives self, enforcement and source-scan patterns without loading
+The `/vitest` entry provides
+`createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` for explicit,
+nonoverlapping folder lists. It returns `{ self, enforce, sourceScan }` without loading
 Vitest or lint hosts. See [test selection](docs/configuration.md) for project
 composition, supported formats and module-loader limits.
+
+The `/vitest/change-detector` entry provides `changeDetectorTest`, which marks a
+test that pins a value on purpose and records why in the test's `meta`. See
+[marking pinned-value tests](docs/configuration.md#marking-pinned-value-tests).
 
 The optional Vitest profile combines hoisted-setup and fake-lifecycle rules with
 the supplied official plugin's restoration restrictions. Configure the runner's
 automatic cleanup from the same policy and compose title patterns through
 `createCommentConfig`; see [configuration](docs/configuration.md).
-
-The optional repository-scan profile limits directory/glob enumeration in
-explicitly selected tests. Consumers reuse public `listTrackedFiles` for fresh
-Git-index membership and keep temporary filesystem fixtures outside that scope.
-See [the enumeration rule](docs/rules/no-repository-enumeration.md).

@@ -1,8 +1,12 @@
-import { SELF_TEST_MARKER, SOURCE_SCAN_TEST_MARKER } from './testGlobs.js';
+import { restrictedPatternDiagnostics } from './restrictedPatterns.js';
+import { sharedReservedTokens } from './sharedReservedTokens.js';
+import { validateFolderCaseEntries } from './folderFilenameCase.js';
 import { normalizedPatterns } from './paths.js';
 import { compareText, sortDiagnostics } from './validation.js';
-const reservedTokens = new Set([SELF_TEST_MARKER, SOURCE_SCAN_TEST_MARKER, 'test', 'spec', 'e2e']);
-const tokenPattern = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/u;
+const reservedTokens = new Set(sharedReservedTokens());
+export function isReservedTestFilenameToken(token) {
+    return reservedTokens.has(token);
+}
 function normalizedTokens(values, field, diagnostics, shouldCheckReserved) {
     const seen = new Set();
     for (const [index, token] of values.entries()) {
@@ -10,14 +14,13 @@ function normalizedTokens(values, field, diagnostics, shouldCheckReserved) {
             token === '..' ||
             !token.trim() ||
             /[/\\\0]/u.test(token) ||
-            (shouldCheckReserved && !tokenPattern.test(token)) ||
             seen.has(token))
             diagnostics.push({
                 code: 'common-ts/config/invalid-token',
                 path: `${field}/${String(index)}`,
                 message: 'Use unique, nonblank names without path separators or traversal.',
             });
-        if (shouldCheckReserved && reservedTokens.has(token))
+        if (shouldCheckReserved && isReservedTestFilenameToken(token))
             diagnostics.push({
                 code: 'common-ts/config/reserved-token',
                 path: `${field}/${String(index)}`,
@@ -28,23 +31,40 @@ function normalizedTokens(values, field, diagnostics, shouldCheckReserved) {
     return [...values].toSorted(compareText);
 }
 function normalizedRegexes(values, diagnostics) {
-    const normalized = [];
+    diagnostics.push(...restrictedPatternDiagnostics(values.map((pattern, index) => ({ pattern, path: `/forbiddenPatterns/${String(index)}` })), 'common-ts/config/forbidden-pattern'));
+    const seen = new Set();
     for (const [index, pattern] of values.entries()) {
-        try {
-            if (!pattern.trim() || normalized.includes(pattern))
-                throw new Error('Invalid pattern');
-            new RegExp(`^(?:${pattern})$`, 'u');
-            normalized.push(pattern);
-        }
-        catch {
+        if (seen.has(pattern))
             diagnostics.push({
                 code: 'common-ts/config/forbidden-pattern',
                 path: `/forbiddenPatterns/${String(index)}`,
-                message: 'Forbidden patterns must be nonblank, unique regular expressions.',
+                message: 'Forbidden patterns must be unique.',
             });
-        }
+        seen.add(pattern);
     }
-    return normalized.toSorted(compareText);
+    return [...values].toSorted(compareText);
+}
+function normalizedGuidanceMap(values, diagnostics) {
+    if (values === undefined)
+        return undefined;
+    const entries = [];
+    for (const [name, text] of Object.entries(values)) {
+        const field = `/forbiddenGuidance/${name}`;
+        if (name === '.' || name === '..' || !name.trim() || /[/\\\0]/u.test(name))
+            diagnostics.push({
+                code: 'common-ts/config/invalid-token',
+                path: field,
+                message: 'Use a directory name without path separators or traversal as the guidance key.',
+            });
+        if (!text.trim() || /[\0\r\n]/u.test(text))
+            diagnostics.push({
+                code: 'common-ts/config/guidance',
+                path: field,
+                message: 'Guidance must be nonblank single-line text without NUL.',
+            });
+        entries.push([name, text.trim()]);
+    }
+    return Object.fromEntries(entries.toSorted(([left], [right]) => compareText(left, right)));
 }
 function resultFor(value, diagnostics) {
     return diagnostics.length > 0
@@ -52,44 +72,47 @@ function resultFor(value, diagnostics) {
         : { ok: true, value };
 }
 // Structural schemas run at public configuration and ESLint boundaries before semantic checks.
+export function validateTestFilenameOptionsWithDefaults(options) {
+    return validateTestFilenameOptions({
+        ...options,
+        forbiddenPatterns: options.forbiddenPatterns ?? [],
+    });
+}
 export function validateTestFilenameOptions(options) {
     const diagnostics = [];
-    normalizedPatterns(options.roots.map((root) => root.pattern), '/roots', diagnostics);
-    const roots = options.roots
-        .map((root) => ({
-        pattern: root.pattern
-            .split('/')
-            .filter((part) => part && part !== '.')
-            .join('/'),
-        extensions: [...root.extensions].toSorted(compareText),
-        targetCase: root.targetCase,
-        selfTail: root.selfTail,
-        sourceScanTail: root.sourceScanTail,
-    }))
-        .toSorted((left, right) => compareText(left.pattern, right.pattern));
-    const kinds = normalizedTokens(options.kinds, '/kinds', diagnostics, true);
+    if (options.extensions !== undefined)
+        normalizedTokens(options.extensions, '/extensions', diagnostics, false);
+    if (options.nameCases !== undefined)
+        normalizedTokens(options.nameCases, '/nameCases', diagnostics, false);
+    const folderCases = validateFolderCaseEntries(options.folderCases ?? []);
+    if (!folderCases.ok)
+        diagnostics.push(...folderCases.diagnostics.map((item) => ({
+            ...item,
+            path: `/folderCases${item.path}`,
+        })));
     const roleSuffixes = normalizedTokens(options.roleSuffixes, '/roleSuffixes', diagnostics, true);
-    for (const kind of kinds)
-        if (roleSuffixes.includes(kind))
-            diagnostics.push({
-                code: 'common-ts/config/kind-role-collision',
-                path: '/kinds',
-                message: `A kind and a role must not share the token ${kind}.`,
-            });
     return resultFor({
-        roots,
-        placement: options.placement,
-        kinds,
+        ...(options.extensions !== undefined && {
+            extensions: [...options.extensions].toSorted(compareText),
+        }),
+        ...(options.nameCases !== undefined && { nameCases: [...options.nameCases] }),
+        ...(options.folderCases !== undefined &&
+            folderCases.ok && { folderCases: folderCases.value }),
         roleSuffixes,
         forbiddenPatterns: normalizedRegexes(options.forbiddenPatterns, diagnostics),
     }, diagnostics);
 }
+export function validateSpecFilenameOptions(options) {
+    return validateTestFilenameOptions(options);
+}
 export function validateDirectoryNameOptions(options) {
     const diagnostics = [];
+    const forbiddenGuidance = normalizedGuidanceMap(options.forbiddenGuidance, diagnostics);
     return resultFor({
         roots: normalizedPatterns(options.roots, '/roots', diagnostics),
         allowTestUtils: normalizedPatterns(options.allowTestUtils, '/allowTestUtils', diagnostics),
         forbiddenNames: normalizedTokens(options.forbiddenNames, '/forbiddenNames', diagnostics, false),
+        ...(forbiddenGuidance !== undefined && { forbiddenGuidance }),
     }, diagnostics);
 }
 export function validateFilenameRoleOptions(options) {
@@ -97,5 +120,6 @@ export function validateFilenameRoleOptions(options) {
     return resultFor({
         roleSuffixes: normalizedTokens(options.roleSuffixes, '/roleSuffixes', diagnostics, true),
         allowFiles: normalizedPatterns(options.allowFiles, '/allowFiles', diagnostics),
+        forbiddenPatterns: normalizedRegexes(options.forbiddenPatterns ?? [], diagnostics),
     }, diagnostics);
 }

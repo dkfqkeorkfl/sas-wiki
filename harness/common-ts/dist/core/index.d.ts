@@ -1,4 +1,8 @@
 export * from './pure/index.js';
+export { validateFilenameTokens, type FilenameTokens } from './pure/filenameTokens.js';
+export { jsonMemberNames } from './pure/jsonMemberNames.js';
+export { loadFolderFilenameCase, type FolderFilenameCaseOptions, } from './collect/folderFilenameCase.js';
+export { loadFilenameTokens, collectFilenameTokens, type FilenameTokensOptions, type FilenameTokenCollectionInput, } from './collect/filenameTokens.js';
 export { collectSuppressionInvocations, type SuppressionCaller, type SuppressionCallerInput, } from './collect/suppressionInvocations.js';
 export { collectSuppressionArtifacts, type SuppressionArtifactCollectionInput, } from './collect/suppressionArtifacts.js';
 export { collectSuppressionGit, type SuppressionGitOptions } from './collect/suppressionGit.js';
@@ -8,6 +12,7 @@ export { collectSourceScanFacts, type SourceScanCollectionInput, } from './colle
 export { collectStrykerConfigFacts, type StrykerConfigCollectionInput, } from './collect/strykerConfig.js';
 export { collectMutationReport, type MutationCollectionInput, type MutationCollected, } from './collect/mutationReport.js';
 export { collectTestTargets, type TargetCollectionInput } from './collect/testTargets.js';
+export { collectTsconfigPaths, type TsconfigPathsInput } from './collect/tsconfigPaths.js';
 export { collectCaseIds, type CaseCollectionInput } from './collect/caseIds.js';
 export { collectLintBypass, type LintBypassInput } from './collect/lintBypass.js';
 export { collectRuleDecisions, type RuleDecisionInput } from './collect/ruleDecisions.js';
@@ -21,3 +26,4 @@ export { listTrackedEntries, listTrackedFiles, type TrackedEntry } from './colle
 export { collectAliasSource, collectAliasSources, type AliasSourceInput, type AliasCollectionInput, } from './collect/aliasSources.js';
 export { loadCommentPatterns, type CommentPolicyOptions } from './collect/commentPolicy.js';
 export { collectExplicitRules, loadExplicitRulePolicy, type ExplicitRuleInput, } from './collect/explicitRules.js';
+export { readTrackedFile, type ReadTrackedFileInput } from './collect/readTrackedFile.js';

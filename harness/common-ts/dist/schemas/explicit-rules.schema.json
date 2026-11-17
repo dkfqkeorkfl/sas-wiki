@@ -12,12 +12,11 @@
             "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["tool", "plugin", "rule", "scope", "reason"],
+                "required": ["tool", "plugin", "rule", "reason"],
                 "properties": {
                     "tool": { "const": "eslint" },
                     "plugin": { "type": "string", "minLength": 1 },
                     "rule": { "type": "string", "minLength": 1, "pattern": "^[^/\\s]+$" },
-                    "scope": { "type": "string", "minLength": 1 },
                     "reason": { "type": "string", "minLength": 1 }
                 }
             }

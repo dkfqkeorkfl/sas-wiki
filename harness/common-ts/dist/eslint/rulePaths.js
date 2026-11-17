@@ -1,8 +1,8 @@
 import path from 'node:path';
-export function reportDiagnostics(context, node, diagnostics, fallbackMessageId) {
+export function reportDiagnostics(context, node, diagnostics, fallbackMessageId, loc) {
     for (const diagnostic of diagnostics)
         context.report({
-            node,
+            ...(loc ? { loc } : { node }),
             messageId: diagnostic.code.split('/').at(-1) ?? fallbackMessageId,
             data: { detail: diagnostic.message },
         });

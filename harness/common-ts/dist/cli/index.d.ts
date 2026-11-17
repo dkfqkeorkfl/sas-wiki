@@ -8,7 +8,8 @@ export { runSuppressionGrantCheck, runSuppressionInvocationCheck, runSuppression
 export { runSuppressionSettingsCheck } from './suppressionToolChecks.js';
 export type { SuppressionCliArguments } from './suppressionArguments.js';
 export type { RepositoryCliArguments, RepositoryCommand, CaseIdOptions, LintBypassOptions, } from './repositoryArguments.js';
-export { runTestTargetCheck, runCaseIdCheck } from './repositoryChecks.js';
+export { runTestTargetCheck, runCaseIdCheck, type TestTargetResult } from './repositoryChecks.js';
+export { runFilenameTokenCheck } from './filenameTokenChecks.js';
 export { runMutationFloorCheck, runMutationTargetExtraction, runSourceScanCheck, runStrykerConfigCheck, type SourceScanCheckOptions, type MutationFloorOptions, type MutationTargetOptions, type MutationFloorResult, type MutationTargetResult, } from './strykerChecks.js';
 export type { TargetCollectionInput } from '../core/collect/testTargets.js';
 export type { CaseCollectionInput } from '../core/collect/caseIds.js';
@@ -20,8 +21,17 @@ export interface CheckResult {
     status: 'pass' | 'violation' | 'error';
     diagnostics: Diagnostic[];
 }
+/**
+@sourceScan
+*/
 export declare function runCitationCheck(options: CitationCollectionInput): Promise<CheckResult>;
+/**
+@sourceScan
+*/
 export declare function runDeclarationCheck(options: DeclarationCheckOptions): Promise<CheckResult>;
+/**
+@sourceScan
+*/
 export declare function runAliasCheck(options: AliasCollectionInput): Promise<CheckResult>;
 export declare function exitCodeFor(result: CheckResult): 0 | 1 | 2;
 export declare function renderCheckResult(result: CheckResult, format: 'json' | 'text'): string;

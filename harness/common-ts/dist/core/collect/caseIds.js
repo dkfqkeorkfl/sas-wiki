@@ -43,6 +43,11 @@ function callTitleHead(node, compiler, callNames) {
         return title.head.text;
     return undefined;
 }
+function selectedCaseId(matched) {
+    if (matched.groups && Object.hasOwn(matched.groups, 'id'))
+        return matched.groups.id;
+    return matched.length > 1 ? matched[1] : matched[0];
+}
 function collectOccurrences(syntax, input, pattern, file) {
     const { compiler, sourceFile } = syntax;
     const occurrences = [];
@@ -52,10 +57,13 @@ function collectOccurrences(syntax, input, pattern, file) {
             const head = callTitleHead(node, compiler, input.callNames);
             const matched = head === undefined ? undefined : pattern.exec(head);
             if (matched) {
+                const id = selectedCaseId(matched);
                 if (matched[0].length === 0)
                     diagnostics.push(repositoryDiagnostic('case-ids', 'empty-match', file, 'The ID pattern must consume at least one character of a matched title.'));
+                else if (id === undefined || id.length === 0)
+                    diagnostics.push(repositoryDiagnostic('case-ids', 'empty-match', file, 'The captured ID is empty.'));
                 else
-                    occurrences.push({ id: matched[0], file });
+                    occurrences.push({ id, file });
             }
         }
         compiler.forEachChild(node, visit);
@@ -63,6 +71,9 @@ function collectOccurrences(syntax, input, pattern, file) {
     visit(sourceFile);
     return repositoryResult(occurrences, diagnostics);
 }
+/**
+@sourceScan
+*/
 export async function collectCaseIds(input) {
     if (!hasStructure(input))
         return { ok: false, diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/case-ids') };

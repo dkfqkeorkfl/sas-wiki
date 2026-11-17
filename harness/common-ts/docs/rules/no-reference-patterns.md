@@ -45,6 +45,17 @@ project planning and memory-document paths. The pattern shape is `{ id, regex, m
 the former `source` field is no longer accepted by rules, factories or CLI pattern
 arguments. Regular expressions use Unicode matching without configurable flags.
 
+The work-history marker reports standalone numbered labels: a phase, step or
+task word followed by a number, a single P, W or T letter followed by digits,
+and the names of the red, green and refactor cycle written in capitals. It
+accepts a letter-digit token that is part of a URL host or a hyphenated name, so
+`https://www.w3.org/TR/WCAG22/` and `display-p3` are not reported. A token
+joined to a preceding letter by a dot or a hyphen, or placed directly after two
+slashes, is treated as part of that name. A token that follows a digit, such as
+the second label in a range of two labels, and a token in a URL path whose last
+segment is such a label, are still reported. Public specification URLs cannot be reworded, which is why the
+distributed pattern, not each project, makes this distinction.
+
 Keep project additions in a separate JSON file:
 
 ```json

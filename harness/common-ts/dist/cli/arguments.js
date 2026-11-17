@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { parseCopyArguments } from './copyArguments.js';
 import { validateReferencePatterns } from '../core/pure/commentValidation.js';
 import { validateDocumentation } from '../core/pure/citationValidation.js';
 import { createValidator } from '../core/pure/validation.js';
@@ -19,7 +20,7 @@ export const hasAliasTool = createValidator({
     additionalProperties: false,
     required: ['kind', 'file'],
     properties: {
-        kind: { enum: ['node', 'typescript', 'vite', 'vitest', 'stryker'] },
+        kind: { enum: ['node', 'typescript', 'vite', 'vitest'] },
         file: fileSchema,
     },
 });
@@ -41,30 +42,45 @@ function json(text) {
 function hasOnlyOptions(values, allowed) {
     return Object.keys(values).every((key) => ['format', 'base-path', ...allowed].includes(key));
 }
+const argumentOptions = {
+    ...repositoryArgumentOptions,
+    ...strykerArgumentOptions,
+    ...suppressionArgumentOptions,
+    format: { type: 'string', default: 'text' },
+    'base-path': { type: 'string' },
+    source: { type: 'string' },
+    tool: { type: 'string', multiple: true },
+    include: { type: 'string', multiple: true },
+    exclude: { type: 'string', multiple: true },
+    pattern: { type: 'string', multiple: true },
+    document: { type: 'string', multiple: true },
+    'config-comment': { type: 'string', multiple: true },
+    'heading-root': { type: 'string', multiple: true },
+};
 function readArguments(arguments_) {
     return parseArgs({
         args: arguments_,
         allowPositionals: true,
         strict: true,
         tokens: true,
-        options: {
-            ...repositoryArgumentOptions,
-            ...strykerArgumentOptions,
-            ...suppressionArgumentOptions,
-            format: { type: 'string', default: 'text' },
-            'base-path': { type: 'string' },
-            source: { type: 'string' },
-            tool: { type: 'string', multiple: true },
-            include: { type: 'string', multiple: true },
-            exclude: { type: 'string', multiple: true },
-            pattern: { type: 'string', multiple: true },
-            document: { type: 'string', multiple: true },
-            'config-comment': { type: 'string', multiple: true },
-            'heading-root': { type: 'string', multiple: true },
-            'historical-marker': { type: 'string', multiple: true },
-            'historical-prefix-length': { type: 'string' },
-        },
+        options: argumentOptions,
     });
+}
+// The command word for failure reporting: the first positional under the same
+// option table, without strict validation. Undefined when the arguments cannot be parsed.
+export function requestedCommand(arguments_) {
+    try {
+        const { positionals } = parseArgs({
+            args: arguments_,
+            allowPositionals: true,
+            strict: false,
+            options: argumentOptions,
+        });
+        return positionals[0];
+    }
+    catch {
+        return undefined;
+    }
 }
 function aliasArguments(common, values) {
     if (!hasOnlyOptions(values, ['source', 'tool']) || !values.source || !values.tool?.length)
@@ -96,21 +112,7 @@ function declarationArguments(common, values, patterns) {
     };
 }
 function citationArguments(common, values, patterns) {
-    if (!hasOnlyOptions(values, [
-        'document',
-        'config-comment',
-        'exclude',
-        'heading-root',
-        'historical-marker',
-        'historical-prefix-length',
-        'pattern',
-    ]))
-        return usage();
-    const prefix = values['historical-prefix-length'] ?? '0';
-    if (!/^(?:0|[1-9]\d*)$/u.test(prefix))
-        return usage();
-    const historicalPrefixLength = Number(prefix);
-    if (!Number.isSafeInteger(historicalPrefixLength) || historicalPrefixLength < 0)
+    if (!hasOnlyOptions(values, ['document', 'config-comment', 'exclude', 'heading-root', 'pattern']))
         return usage();
     const documentation = validateDocumentation({
         documents: values.document ?? [],
@@ -118,8 +120,6 @@ function citationArguments(common, values, patterns) {
         exclude: values.exclude ?? [],
         headingRoots: values['heading-root'] ?? ['.'],
         patternIds: patterns.map((pattern) => pattern.id),
-        historicalMarkers: values['historical-marker'] ?? [],
-        historicalPrefixLength,
     }, patterns);
     return documentation.ok
         ? {
@@ -151,7 +151,7 @@ function parseSuppressionCommand(command, common, values) {
         return parseSuppressionToolArguments(command, common, values);
     return undefined;
 }
-export function parseCliArguments(arguments_) {
+function parseStandardArguments(arguments_) {
     try {
         const parsed = readArguments(arguments_);
         if (hasDuplicateScalarOptions(parsed))
@@ -189,4 +189,9 @@ export function parseCliArguments(arguments_) {
         // Argument failures use the same result envelope as check failures.
         return usage();
     }
+}
+export function parseCliArguments(arguments_) {
+    return arguments_[0] === 'copy'
+        ? parseCopyArguments(arguments_)
+        : parseStandardArguments(arguments_);
 }

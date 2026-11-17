@@ -5,7 +5,7 @@ const rule = {
     meta: {
         type: 'suggestion',
         docs: {
-            description: 'Require directory names and test-support placement.',
+            description: 'Require directory names, test-support placement, and only .test files in __tests__.',
             url: documentationUrl('directory-name-case'),
         },
         schema: [
@@ -22,6 +22,11 @@ const rule = {
                     },
                     allowTestUtils: stringArraySchema,
                     forbiddenNames: stringArraySchema,
+                    forbiddenGuidance: {
+                        type: 'object',
+                        description: 'Per-name guidance appended to a forbidden directory message.',
+                        additionalProperties: { type: 'string', minLength: 1 },
+                    },
                 },
             },
         ],

@@ -1,6 +1,6 @@
 import { lstat, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { probeLintDirectives } from '#common-ts/eslint/lintBypassProbe';
+import { LintSourceError, probeLintDirectives } from '#common-ts/eslint/lintBypassProbe';
 import { lintBypassProperties, validateLintBypassFacts, } from '../pure/lintBypass.js';
 import { createValidator, schemaDiagnostics, compareText } from '../pure/validation.js';
 import { repositoryDiagnostic } from '../pure/repositoryValidation.js';
@@ -29,29 +29,58 @@ const failure = (kind, file, message) => ({
     ok: false,
     diagnostics: [repositoryDiagnostic('lint-bypass', kind, file, message)],
 });
+const probeFailure = () => failure('probe', '', 'Cannot calculate ESLint configuration or complete the independent directive probe.');
+function withDiagnostics(result, earlier) {
+    return result.ok ? result : { ok: false, diagnostics: [...earlier, ...result.diagnostics] };
+}
+async function probeSourceDirectives(probe) {
+    try {
+        return { ok: true, value: await probeLintDirectives(probe) };
+    }
+    catch (error) {
+        // Only a source problem is the user's to fix; anything else is an environment failure.
+        if (!(error instanceof LintSourceError))
+            throw error;
+        return failure('probe', probe.relativeFile, 'Cannot inspect lint directives in this file. Fix the syntax error or malformed directive comment.');
+    }
+}
 async function collectDirectives(input, files, selected) {
     const directives = [];
+    const diagnostics = [];
     let inspected = 0;
-    for (const file of selected) {
-        const absolute = path.join(files.root, file);
-        if (await input.eslint.isPathIgnored(absolute))
-            continue;
-        const read = await files.read(file);
-        if (!read.ok)
-            return read;
-        const config = await calculateRepositoryConfig(input.eslint, absolute);
-        if (config === undefined)
-            return failure('config', relativeRepositoryFile(files, file), 'No ESLint configuration applies to the selected source.');
-        const found = await probeLintDirectives({
-            cwd: files.root,
-            file: absolute,
-            relativeFile: relativeRepositoryFile(files, file),
-            text: read.value,
-            config,
-        });
-        directives.push(...found);
-        inspected++;
+    try {
+        for (const file of selected) {
+            const absolute = path.join(files.root, file);
+            if (await input.eslint.isPathIgnored(absolute))
+                continue;
+            const read = await files.read(file);
+            if (!read.ok)
+                return withDiagnostics(read, diagnostics);
+            const relativeFile = relativeRepositoryFile(files, file);
+            const config = await calculateRepositoryConfig(input.eslint, absolute);
+            if (config === undefined)
+                return withDiagnostics(failure('config', relativeFile, 'No ESLint configuration applies to the selected source.'), diagnostics);
+            const probed = await probeSourceDirectives({
+                cwd: files.root,
+                file: absolute,
+                relativeFile,
+                text: read.value,
+                config,
+            });
+            if (!probed.ok) {
+                diagnostics.push(...probed.diagnostics);
+                continue;
+            }
+            directives.push(...probed.value);
+            inspected++;
+        }
     }
+    catch {
+        // Keep what earlier files already reported next to the environment failure.
+        return withDiagnostics(probeFailure(), diagnostics);
+    }
+    if (diagnostics.length > 0)
+        return { ok: false, diagnostics };
     return inspected === 0
         ? failure('empty-selection', '', 'Select at least one source that ESLint does not ignore.')
         : { ok: true, value: directives };
@@ -111,6 +140,9 @@ async function collectBulkFiles(files, callers) {
     }
     return { ok: true, value: [...bulk].toSorted(compareText) };
 }
+/**
+@sourceScan
+*/
 export async function collectLintBypass(input) {
     if (!hasStructure(input))
         return {
@@ -153,6 +185,6 @@ export async function collectLintBypass(input) {
         };
     }
     catch {
-        return failure('probe', '', 'Cannot calculate ESLint configuration or complete the independent directive probe.');
+        return probeFailure();
     }
 }

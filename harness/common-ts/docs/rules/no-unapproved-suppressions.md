@@ -4,7 +4,7 @@
 
 <!-- end auto-generated rule header -->
 
-The ESLint rule reads parser supplied JS and TS comments. The Stylelint rule reads tokenizer supplied comments from raw standard CSS, including selectors and declaration values. Each rule reports a forbidden or unapproved occurrence at its source span. Ordinary prose, strings, URLs, and Prettier ignore comments do not enter the grant census. JS and TS directives do not become CSS exemptions, and Stylelint directives do not become JS or TS exemptions.
+The ESLint rule reads parser supplied JS and TS comments. The Stylelint rule reads tokenizer supplied comments from raw standard CSS, including selectors and declaration values. Each rule reports a forbidden or unapproved occurrence at its source span. Ordinary prose, strings, URLs, and Prettier ignore comments do not enter the grant census. A tool without a dedicated form is recognized only by its directive prefix, currently `oxlint-disable` and `biome-ignore`, and is reported as an unknown form; other words that merely end in `-disable` or `-ignore`, such as a plain note naming a plugin, are ordinary comments. JS and TS directives do not become CSS exemptions, and Stylelint directives do not become JS or TS exemptions.
 
 ## Approval syntax and matching
 

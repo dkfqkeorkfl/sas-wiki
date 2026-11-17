@@ -6,4 +6,7 @@ export interface TargetCollectionInput extends RepositorySelectionInput {
     sourceExclude: readonly string[];
     options: TestTargetOptions;
 }
+/**
+@sourceScan
+*/
 export declare function collectTestTargets(input: unknown): Promise<ValidationResult<TestTargetFacts>>;

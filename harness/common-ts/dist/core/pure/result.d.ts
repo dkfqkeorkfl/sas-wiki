@@ -1,6 +1,7 @@
 export interface Diagnostic {
     code: string;
     path: string;
+    line?: number;
     message: string;
 }
 export type ValidationResult<T> = {

@@ -8,4 +8,7 @@ export interface LintBypassInput extends RepositorySelectionInput {
     callers: LintCaller[];
     eslint: RepositoryLintHost;
 }
+/**
+@sourceScan
+*/
 export declare function collectLintBypass(input: unknown): Promise<ValidationResult<LintBypassFacts>>;

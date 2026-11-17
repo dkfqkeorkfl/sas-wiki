@@ -11,7 +11,8 @@ parent directory within the same configured zone. Apply an automatic fix only
 when both TypeScript resolution and the declared runtime select the same target
 before and after the change.
 
-Example adjacent target and executable spelling:
+Example adjacent target and executable spelling for a raw TypeScript runtime
+whose compiler options allow TypeScript extensions:
 
 ```text
 Node package import: #local/value
@@ -20,8 +21,35 @@ Possible replacement: ./value.ts
 ```
 
 The replacement requires proof under the selected runtime. TypeScript selecting
-one source file does not by itself prove that an emitted `.js` path executes the
+one source file does not by itself prove that an emitted JavaScript path executes the
 same code.
+
+## Spelling in the diagnostic
+
+The spelling in the message must compile under the project's own compiler
+options, so the rule reads them from the Program it already receives. A
+relative path that ends in a TypeScript extension is suggested only when
+`rewriteRelativeImportExtensions` is set, or `allowImportingTsExtensions` is set
+together with `noEmit` or `emitDeclarationOnly`; otherwise TypeScript reports
+TS5097 for it.
+
+In every other case the rule asks the TypeScript resolver for the first
+spelling that resolves to the same file and does not use a TypeScript
+extension: the extensionless path, then the path with the emitted JavaScript
+extension (js, mjs or cjs). Under `NodeNext` the extensionless path fails for
+ES modules, and `.mts` and `.cts` files can never be extensionless, so the
+emitted extension is chosen. The emitted extension assumes the bundler maps it
+back to the TypeScript source. It is guidance only and never an automatic fix.
+
+For a raw TypeScript runtime without those options no spelling of a value
+import satisfies both `tsc` and Node, so the rule reports nothing. That also
+holds back reports for type-only imports, which `tsc` would accept with a
+TypeScript extension.
+
+The spelling is verified with the TypeScript resolver, and no report is made
+when no candidate verifies. Two layouts are known to defeat the candidates: a
+ts file next to a tsx file of the same name under `jsx: preserve`, and
+`moduleSuffixes` that rename the file.
 
 ## Options
 
@@ -80,6 +108,10 @@ to build merely to make this rule run.
 External targets, nested package boundaries, unsupported assets or virtual
 modules, and unverified resolution conditions are not rewritten. Custom loaders
 and arbitrary bundler plugins are outside the default runtime proof.
+
+The rule judges the same module sites as [`docs/rules/no-far-relative-import.md`](./no-far-relative-import.md).
+A `require.resolve` call and a `createRequire(...)` result called inline are
+reported without a fix, because only the origin of a named loader is verified.
 
 ## When not to use
 

@@ -8,7 +8,7 @@ function citationDiagnostic(citation, kind, message) {
         message,
     };
 }
-export function pathCandidates(files) {
+function pathCandidates(files) {
     const candidates = new Set(files);
     for (const file of files) {
         const parts = file.split('/');
@@ -37,18 +37,11 @@ export function localTarget(citation) {
     }
     return parts.length > 0 ? parts.join('/') : undefined;
 }
-export function resolveTarget(citation, candidates) {
+function resolveTarget(citation, candidates) {
     const target = localTarget(citation);
     if (target === undefined)
         return undefined;
-    if (candidates.includes(target))
-        return [target];
-    const isExplicit = citation.target.startsWith('./') || citation.target.startsWith('../');
-    const hasExtension = /\.[^/.]+$/u.test(target);
-    return candidates.filter((candidate) => {
-        const comparable = hasExtension ? candidate : candidate.replace(/\.[^/.]+$/u, '');
-        return comparable === target || (!isExplicit && comparable.endsWith(`/${target}`));
-    });
+    return candidates.includes(target) ? [target] : [];
 }
 const identifier = /^[$_\p{ID_Start}][$\u{200C}\u{200D}\p{ID_Continue}]*$/u;
 export function isCitationIdentifier(value) {
@@ -117,8 +110,6 @@ function checkCitation(citation, candidates, facts) {
         return undefined;
     if (targets.length === 0)
         return citationDiagnostic(citation, 'missing-path', `No tracked path matches ${citation.target}.`);
-    if (targets.length > 1)
-        return citationDiagnostic(citation, 'ambiguous-path', `Multiple tracked paths match ${citation.target}.`);
     const target = targets[0];
     if (citation.kind === 'symbol')
         return checkSymbol(citation, target, facts);

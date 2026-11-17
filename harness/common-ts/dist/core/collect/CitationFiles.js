@@ -30,8 +30,11 @@ export class CitationFiles {
         }
         return { ok: true, value: [...selected].toSorted(compareText) };
     }
-    inspectIndex(paths) {
-        const indexDiagnostics = selectedEntryDiagnostics(this.entries, new Set(paths));
+    inspectIndex(paths, canIncludeGitlinks = false) {
+        const entries = canIncludeGitlinks
+            ? this.entries.filter((entry) => entry.kind !== 'gitlink' || entry.stage !== 0)
+            : this.entries;
+        const indexDiagnostics = selectedEntryDiagnostics(entries, new Set(paths));
         return indexDiagnostics.length > 0
             ? {
                 ok: false,

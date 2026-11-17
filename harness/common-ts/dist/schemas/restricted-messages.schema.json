@@ -29,7 +29,7 @@
                     {
                         "type": "object",
                         "additionalProperties": false,
-                        "required": ["provider", "namespace", "rule"],
+                        "required": ["provider", "rule"],
                         "properties": {
                             "provider": { "enum": ["eslint-plugin-import", "eslint-plugin-import-x"] },
                             "namespace": { "type": "string", "minLength": 1, "pattern": "^\\S+$" },

@@ -6,9 +6,20 @@ export interface TrackedEntry {
     stage: number;
     kind: 'file' | 'symlink' | 'gitlink';
 }
-export declare function listTrackedEntries(options: {
+/**
+ * `timeoutMs` and `maxBuffer` bound the Git calls. Omitted, they keep the defaults of
+ * `defaultGitLimits`; raise them for a very large repository or a slow file system.
+ */
+export interface TrackedListOptions {
     repoRoot: string;
-}): Promise<ValidationResult<TrackedEntry[]>>;
-export declare function listTrackedFiles(options: {
-    repoRoot: string;
-}): Promise<ValidationResult<string[]>>;
+    timeoutMs?: number;
+    maxBuffer?: number;
+}
+/**
+@sourceScan
+*/
+export declare function listTrackedEntries(options: TrackedListOptions): Promise<ValidationResult<TrackedEntry[]>>;
+/**
+@sourceScan
+*/
+export declare function listTrackedFiles(options: TrackedListOptions): Promise<ValidationResult<string[]>>;

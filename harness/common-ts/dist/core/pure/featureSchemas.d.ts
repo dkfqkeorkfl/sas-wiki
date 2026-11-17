@@ -1,4 +1,26 @@
 export declare const featureDefinitions: {
+    nameCase: {
+        type: string;
+        enum: string[];
+    };
+    folderFilenameCase: {
+        type: string;
+        additionalProperties: {
+            anyOf: ({
+                $ref: string;
+                type?: undefined;
+                minProperties?: undefined;
+                additionalProperties?: undefined;
+            } | {
+                type: string;
+                minProperties: number;
+                additionalProperties: {
+                    $ref: string;
+                };
+                $ref?: undefined;
+            })[];
+        };
+    };
     documentation: {
         type: string;
         additionalProperties: boolean;
@@ -30,19 +52,6 @@ export declare const featureDefinitions: {
                     type: string;
                     minLength: number;
                 };
-            };
-            historicalMarkers: {
-                type: string;
-                uniqueItems: boolean;
-                items: {
-                    type: string;
-                    minLength: number;
-                };
-            };
-            historicalPrefixLength: {
-                type: string;
-                minimum: number;
-                maximum: number;
             };
         };
     };
@@ -85,6 +94,10 @@ export declare const featureDefinitions: {
             noTestUtils: {
                 type: string;
             };
+            testUtilsGuidance: {
+                type: string;
+                minLength: number;
+            };
             aliases: {
                 $ref: string;
             };
@@ -106,6 +119,11 @@ export declare const featureDefinitions: {
             aliasHint: {
                 type: string;
                 minLength: number;
+            };
+            guidance: {
+                type: string;
+                minLength: number;
+                description: string;
             };
         };
         required: string[];
@@ -205,7 +223,7 @@ export declare const featureDefinitions: {
         uniqueItems: boolean;
         items: {
             type: string;
-            pattern: string;
+            minLength: number;
         };
     };
     filenameCase: {
@@ -250,47 +268,85 @@ export declare const featureDefinitions: {
                     minLength: number;
                 };
             };
+            forbiddenGuidance: {
+                type: string;
+                additionalProperties: {
+                    type: string;
+                    minLength: number;
+                };
+            };
         };
     };
     filenameRoles: {
         type: string;
         additionalProperties: boolean;
-        required: string[];
         properties: {
-            roleSuffixes: {
-                $ref: string;
-            };
             allowFiles: {
                 $ref: string;
             };
         };
     };
-    testRoot: {
+    folderCaseEntry: {
         type: string;
         additionalProperties: boolean;
         required: string[];
         properties: {
+            folder: {
+                type: string;
+                minLength: number;
+            };
             pattern: {
                 type: string;
+                minLength: number;
             };
-            extensions: {
+            format: {
+                $ref: string;
+            };
+        };
+    };
+};
+export declare const filenameTokensSchema: {
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: {
+        names: {
+            $ref: string;
+        };
+        tests: {
+            type: string;
+            propertyNames: {
+                minLength: number;
+            };
+            additionalProperties: {
                 type: string;
-                minItems: number;
-                uniqueItems: boolean;
-                items: {
-                    type: string;
-                    enum: string[];
-                };
+                minLength: number;
+                pattern: string;
             };
-            targetCase: {
+        };
+        reserved: {
+            $ref: string;
+        };
+        restricted: {
+            type: string;
+            items: {
+                type: string;
+                minLength: number;
+            };
+        };
+    };
+};
+export declare const testFilenameLayoutOptionsSchema: {
+    type: string;
+    additionalProperties: boolean;
+    properties: {
+        extensions: {
+            type: string;
+            minItems: number;
+            uniqueItems: boolean;
+            items: {
                 type: string;
                 enum: string[];
-            };
-            selfTail: {
-                type: string;
-            };
-            sourceScanTail: {
-                type: string;
             };
         };
     };
@@ -300,19 +356,20 @@ export declare const testFilenameOptionsSchema: {
     additionalProperties: boolean;
     required: string[];
     properties: {
-        roots: {
+        nameCases: {
             type: string;
             minItems: number;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                enum: string[];
+            };
+        };
+        folderCases: {
+            type: string;
             items: {
                 $ref: string;
             };
-        };
-        placement: {
-            enum: string[];
-            type: string;
-        };
-        kinds: {
-            $ref: string;
         };
         forbiddenPatterns: {
             type: string;
@@ -322,6 +379,76 @@ export declare const testFilenameOptionsSchema: {
         };
         roleSuffixes: {
             $ref: string;
+        };
+        extensions: {
+            type: string;
+            minItems: number;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                enum: string[];
+            };
+        };
+    };
+};
+export declare const filenameTokenOptionsSchema: {
+    type: string;
+    additionalProperties: boolean;
+    properties: {
+        nameCases: {
+            type: string;
+            minItems: number;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                enum: string[];
+            };
+        };
+        folderCases: {
+            type: string;
+            items: {
+                $ref: string;
+            };
+        };
+        extensions: {
+            type: string;
+            minItems: number;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                enum: string[];
+            };
+        };
+    };
+};
+export declare const specFilenameOptionsSchema: {
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: {
+        folderCases: {
+            type: string;
+            items: {
+                $ref: string;
+            };
+        };
+        roleSuffixes: {
+            $ref: string;
+        };
+        forbiddenPatterns: {
+            type: string;
+            items: {
+                type: string;
+            };
+        };
+        extensions: {
+            type: string;
+            minItems: number;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                enum: string[];
+            };
         };
     };
 };

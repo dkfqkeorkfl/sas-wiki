@@ -23,6 +23,9 @@ const hasStructure = createValidator({
     },
     definitions: featureDefinitions,
 });
+/**
+@sourceScan
+*/
 export async function collectTestTargets(input) {
     if (!hasStructure(input))
         return {
@@ -32,7 +35,7 @@ export async function collectTestTargets(input) {
     const optionValidation = validateTestTargetFacts({
         testPaths: [],
         sourcePaths: [],
-        options: { ...input.options, targetOverrides: [] },
+        options: input.options,
     });
     if (!optionValidation.ok)
         return optionValidation;

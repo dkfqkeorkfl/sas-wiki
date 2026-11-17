@@ -8,5 +8,11 @@ export interface AliasSourceInput {
 export interface AliasCollectionInput extends AliasSourceInput {
     tools: AliasTool[];
 }
+/**
+@sourceScan
+*/
 export declare function collectAliasSource(input: AliasSourceInput): Promise<ValidationResult<AliasSourceFacts>>;
+/**
+@sourceScan
+*/
 export declare function collectAliasSources(input: AliasCollectionInput): Promise<ValidationResult<AliasFacts>>;

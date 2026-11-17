@@ -75,12 +75,39 @@ export function collectCitationSymbols(file, source) {
                 known.add(name);
         members.set(statement.name.text, known);
     }
+    function collectFunctionBodyMembers(owner, body) {
+        if (!body || !compiler.isBlock(body))
+            return;
+        const declared = body.statements.flatMap((statement) => statementNames(statement));
+        if (declared.length === 0)
+            return;
+        const known = members.get(owner) ?? new Set();
+        for (const name of declared)
+            known.add(name);
+        members.set(owner, known);
+    }
+    function collectExpressionName(initializer) {
+        if (initializer &&
+            (compiler.isFunctionExpression(initializer) || compiler.isClassExpression(initializer)) &&
+            initializer.name)
+            names.add(initializer.name.text);
+    }
+    function collectVariableDeclarationMembers(declaration) {
+        if (!compiler.isIdentifier(declaration.name))
+            return;
+        const initializer = declaration.initializer;
+        if (initializer &&
+            (compiler.isFunctionExpression(initializer) || compiler.isArrowFunction(initializer)))
+            collectFunctionBodyMembers(declaration.name.text, initializer.body);
+        else if (declaration.type && compiler.isTypeLiteralNode(declaration.type))
+            addMembers(declaration.name.text, declaration.type.members);
+        else if (initializer && compiler.isObjectLiteralExpression(initializer))
+            addMembers(declaration.name.text, initializer.properties);
+    }
     function collectVariableMembers(statement) {
         for (const declaration of statement.declarationList.declarations) {
-            if (compiler.isIdentifier(declaration.name) &&
-                declaration.initializer &&
-                compiler.isObjectLiteralExpression(declaration.initializer))
-                addMembers(declaration.name.text, declaration.initializer.properties);
+            collectExpressionName(declaration.initializer);
+            collectVariableDeclarationMembers(declaration);
         }
     }
     function collectStatement(statement) {
@@ -92,10 +119,15 @@ export function collectCitationSymbols(file, source) {
             if (statement.name)
                 addMembers(statement.name.text, statement.members);
         }
+        else if (compiler.isTypeAliasDeclaration(statement) &&
+            compiler.isTypeLiteralNode(statement.type))
+            addMembers(statement.name.text, statement.type.members);
         else if (compiler.isModuleDeclaration(statement))
             collectNamespaceMembers(statement);
         else if (compiler.isVariableStatement(statement))
             collectVariableMembers(statement);
+        else if (compiler.isFunctionDeclaration(statement) && statement.name)
+            collectFunctionBodyMembers(statement.name.text, statement.body);
     }
     for (const statement of sourceFile.statements)
         collectStatement(statement);

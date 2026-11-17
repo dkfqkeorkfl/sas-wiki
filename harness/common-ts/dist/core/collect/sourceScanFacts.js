@@ -14,20 +14,6 @@ const hasStructure = createValidator({
         helperInclude: { type: 'array', items: { type: 'string', minLength: 1 } },
         helperExclude: { type: 'array', items: { type: 'string', minLength: 1 } },
         tsconfig: { type: 'string', minLength: 1 },
-        readerContracts: {
-            type: 'array',
-            items: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['module', 'exportName', 'textRead', 'collectsFiles'],
-                properties: {
-                    module: { type: 'string', minLength: 1, pattern: '\\S' },
-                    exportName: { type: 'string', minLength: 1, pattern: '\\S' },
-                    textRead: { type: 'boolean' },
-                    collectsFiles: { type: 'boolean' },
-                },
-            },
-        },
     },
 });
 function failure(kind, file, message) {
@@ -35,6 +21,7 @@ function failure(kind, file, message) {
 }
 /**
 A single Git snapshot selects both tests and helpers; Compiler APIs stay private to collection.
+@sourceScan
 */
 export async function collectSourceScanFacts(input) {
     if (!hasStructure(input))
@@ -93,7 +80,6 @@ export async function collectSourceScanFacts(input) {
             basePath: path.resolve(repository.root, repository.prefix),
             sourceFile,
             file,
-            readerContracts: input.readerContracts ?? [],
         });
         if (!scanned.ok)
             return scanned;

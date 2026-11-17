@@ -6,7 +6,7 @@ export declare const stringListSchema: {
         minLength: number;
     };
 };
-export declare function repositoryDiagnostic(check: string, kind: string, path: string, message: string): Diagnostic;
+export declare function repositoryDiagnostic(check: string, kind: string, path: string, message: string, line?: number): Diagnostic;
 export declare function repositoryResult<T>(value: T, diagnostics: Diagnostic[]): ValidationResult<T>;
 export declare function isExactRepositoryPath(file: string): boolean;
 export declare function validateRepositoryPatterns(groups: Readonly<Record<string, readonly string[]>>): Diagnostic[];

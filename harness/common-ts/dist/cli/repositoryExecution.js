@@ -6,9 +6,10 @@ import { createValidator } from '../core/pure/validation.js';
 import { isWithin } from '../core/collect/isWithin.js';
 import { isExactRepositoryPath } from '../core/pure/repositoryValidation.js';
 import { runTestTargetCheck, runCaseIdCheck } from './repositoryChecks.js';
+import { runFilenameTokenCheck } from './filenameTokenChecks.js';
 import { runLintBypassCheck, runRuleDecisionCheck } from './lintDecisionChecks.js';
 import { runRestrictedMessageCheck } from './restrictedMessages.js';
-import { validateRestrictedMessagePolicy } from '../core/pure/restrictedMessages.js';
+import { resolveRestrictedMessagePolicy } from '../core/pure/restrictedMessages.js';
 const hasCaseLedger = createValidator(caseLedgerSchema);
 const hasDecisionLedger = createValidator(decisionLedgerSchema, false);
 function inputError(checkId, file, message) {
@@ -60,22 +61,28 @@ async function eslintHost(basePath, config) {
 }
 async function executeRestrictedMessages(arguments_, location, checkId) {
     let value;
-    try {
-        value = JSON.parse(await readFile(await insideFile(location.basePath, arguments_.policy), 'utf8'));
+    const policyFile = arguments_.policy;
+    if (policyFile !== undefined) {
+        try {
+            value = JSON.parse(await readFile(await insideFile(location.basePath, policyFile), 'utf8'));
+        }
+        catch {
+            return inputError(checkId, policyFile, 'Provide a readable regular policy file inside basePath and check that it contains valid JSON.');
+        }
     }
-    catch {
-        return inputError(checkId, arguments_.policy, 'Provide a readable regular policy file inside basePath and check that it contains valid JSON.');
-    }
-    const policy = validateRestrictedMessagePolicy(value);
+    const policy = resolveRestrictedMessagePolicy(value);
     if (!policy.ok)
         return {
             checkId,
             status: 'error',
-            diagnostics: policy.diagnostics.map((diagnostic) => ({
-                ...diagnostic,
-                path: arguments_.policy + (diagnostic.path === '' ? '' : `#${diagnostic.path}`),
-                message: `Check the policy rules and supported target fields: ${diagnostic.message}`,
-            })),
+            diagnostics: policy.diagnostics.map((diagnostic) => {
+                const pointer = diagnostic.path === '' ? '' : `#${diagnostic.path}`;
+                return {
+                    ...diagnostic,
+                    path: policyFile === undefined ? diagnostic.path : policyFile + pointer,
+                    message: `Check the policy rules and supported target fields: ${diagnostic.message}`,
+                };
+            }),
         };
     let eslint;
     try {
@@ -107,6 +114,17 @@ export async function executeRepositoryCommand(arguments_, location) {
     const checkId = `common-ts/${arguments_.command}`;
     try {
         switch (arguments_.command) {
+            case 'filename-tokens': {
+                return await runFilenameTokenCheck({
+                    ...location,
+                    include: arguments_.include,
+                    exclude: arguments_.exclude,
+                    options: arguments_.options,
+                    ...(arguments_.filenameTokens !== undefined && {
+                        filenameTokens: arguments_.filenameTokens,
+                    }),
+                });
+            }
             case 'restricted-messages': {
                 return await executeRestrictedMessages(arguments_, location, checkId);
             }

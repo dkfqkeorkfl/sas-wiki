@@ -1,45 +1,144 @@
 # source-scan
 
-Check that source-reading tests use the source-scan filename marker and guard tests collect files. Reading source text and collecting files are separate facts.
+Require `.source-scan` exactly when a test file directly calls a function tagged
+with `@sourceScan` in its JSDoc. Only the called function's tag is examined.
+The marker identifies tests to exclude from mutation runs; consumers keep them in
+normal and strict runs through their native runner configuration.
 
 ## Options
 
 ```sh
 common-ts source-scan check --include 'source/**/*.test.ts' \
   --helper-include 'helpers/**/*.ts' --tsconfig tsconfig.json \
-  --options '<feature JSON>' --format json
+  --options '{"testFilenameOptions":{"extensions":["ts"],"nameCases":["camelCase","pascalCase"],"folderCases":[],"roleSuffixes":[],"forbiddenPatterns":[]}}' --format json
 ```
 
-The options JSON contains `testFilenameOptions` using the existing test-filename options and `readerContracts`. Include/exclude and helper-include/helper-exclude flags repeat. `--ledger` optionally selects an independent pending-migration JSON ledger. Common `--base-path` and `--format` retain their normal meaning.
+The options JSON contains only `testFilenameOptions`, using the
+[test-filename grammar](../rules/test-filename.md):
+`target[.role][.kind][.source-scan].test.<ext>`, with at most one kind.
+`testFilenameOptions` accepts optional `extensions`, `nameCases` and `folderCases`,
+required `roleSuffixes`, and optional `forbiddenPatterns` (default `[]`).
+Omitted extensions permit all eight source extensions; omitted name cases permit
+camelCase, PascalCase and kebabCase. Folder entries are normalized
+`{ folder, pattern, format }` values derived with `folderCaseEntries` from a
+loaded folder table. Reuse the grammar rule's options so lint and source-scan
+checks agree. Every selected test must be a `.test` file directly inside one
+`__tests__` directory; selected specs produce `common-ts/source-scan/filename`.
+Include/exclude and helper-include/helper-exclude flags repeat. `--ledger`
+optionally selects an independent pending-migration JSON ledger. Common
+`--base-path` and `--format` retain their normal meaning.
 
-`collectSourceScanFacts` from `/core` accepts absolute `repoRoot`, `basePath`, test and helper include/exclude arrays, an explicit TypeScript configuration path and `readerContracts`. It returns `{files: [{file, textReadReasons, collectsFiles}]}`. `checkSourceScan({facts, testFilenameOptions, pending})` from `/core/pure` performs policy checks. CLI exit 0 means policy pass, 1 violation, 2 invalid input or collection error.
+`collectSourceScanFacts` from `/core` accepts absolute `repoRoot` and `basePath`,
+test include/exclude arrays, optional helper include/exclude arrays, and an
+explicit tsconfig path relative to `basePath`. It returns
+`{ files: [{ file, repositoryReadReasons }] }`. Each reason identifies a directly
+called tagged function and its declaration location.
+`checkSourceScan({ facts, testFilenameOptions, pending })` from `/core/pure`
+performs policy checks. CLI exit 0 means policy pass, 1 violation, and 2 invalid
+input or collection error.
 
 `runSourceScanCheck` from `/cli` combines collection and policy checking. Pass the collection fields together with `testFilenameOptions` and optional `pending`. Omitting `pending` supplies an empty migration ledger. The runner returns the result without printing or changing the process exit state.
 
 ## Project values
 
-The consumer supplies its real test domain, helper domain, filename options and TypeScript configuration. A reader contract is `{module, exportName, textRead, collectsFiles}` for an opaque dependency whose effect the consumer has established. Normal import aliases and re-exports are followed using module and export identity.
+Supply the real test domain, helper domain, filename options, and TypeScript
+configuration. Add the following tag to a function's declaration when its calls
+should classify a test as a repository scan:
 
-Each collection creates a fresh compiler project. Module resolutions and successful symbol lookups are reused only within that collection, so a later call reads the current configuration and source snapshot.
+```ts
+/**
+ * Reads repository file state.
+ * @sourceScan
+ */
+export function readRepositoryState() {
+  // Project-owned implementation.
+}
+```
 
-Filesystem path literals use the validated physical `basePath`; relative data imports use their module directory. Resolved JSON imports and filesystem observations share the same file identity, so observing one file in two ways does not prove collection of multiple files.
+The tag must start its JSDoc line after optional whitespace and the usual `*`.
+It takes no arguments or trailing description. A mention inside prose, a string,
+or a line comment does not count. Supported declarations include function
+declarations, variables holding arrow or function expressions, object literal
+methods, and class static or instance methods. Callable variable declarations,
+method declarations, and method signatures in `.d.ts` files are also supported.
+Published declarations must retain the tag. A wrapper needs its own tag: the
+collector does not follow its body.
 
-Pending migrations use `$schema` and `items` containing `{id, file, rule, reason}`. Rules are missing-source-scan or non-collecting-guard. Exact file/rule matches temporarily permit a registered policy violation. Missing, duplicate and resolved entries fail the bidirectional comparison. Invalid filename grammar and collection errors cannot be waived by a migration entry.
+Use tags for functions that read repository file contents or lists. Functions
+that only process supplied values do not need a tag. Review functions that only
+sometimes read project files individually; `loadFilenameTokens`, for example, has no
+tag because it can use only the bundled table.
+
+For runner selection, use
+`createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` from
+`/vitest`. Its `{ self, enforce, sourceScan }` result separates self and
+enforcement tests by nonoverlapping folders; `sourceScan` covers marked tests
+in both lists. Use that selection as a mutation exclusion. See
+[test selection](../configuration.md#test-selection) for the repository wiring.
+
+Using the tagged shared wrappers for repository reads is a **recommendation**,
+never an enforced restriction. `/core` exports tagged `listTrackedFiles` and
+`listTrackedEntries` for file lists, and `readTrackedFile({ repoRoot, file })` for
+UTF-8 contents. `file` is an exact Git-tracked path relative to `repoRoot`;
+`readTrackedFile` returns a `ValidationResult<string>` and rejects symlinked paths.
+Plain APIs such as `readdirSync`, `readFileSync`, `glob`, and Git commands are
+allowed in any test, including alongside tagged calls in a `.source-scan` file.
+They do not themselves create a source-scan reason.
+
+Pending migrations use `$schema` and `items` containing `{ id, file, rule, reason }`.
+The two rules are `missing-source-scan` (a tagged call without the marker) and
+`unneeded-source-scan` (the marker without a tagged call). Exact file/rule matches
+temporarily permit a registered violation. Missing, duplicate, and resolved
+entries fail the bidirectional comparison. Invalid filename grammar and
+collection errors cannot be waived by a migration entry. The schema is exported
+at `/schemas/source-scan-pending.schema.json`.
 
 ## Prerequisites
 
-Install the optional TypeScript peer for source collection. The explicit project configuration must resolve runtime value imports in their actual module mode. A helper module or requested value export that cannot be resolved is a collection error. Type-only correctness remains the project's type-checking responsibility.
+Install the optional TypeScript peer. The explicit project configuration must
+resolve runtime value imports in their actual module mode. Unresolved project
+helper modules or requested value exports cause collection errors. A project
+specifier with a bundler query, such as `icon.png?asset` or `worker.ts?worker`,
+and a JSON, CSS, HTML or Markdown file are not resolved as helper modules. A
+selected file that the tsconfig does not put in the compiler program, for example
+a JavaScript file without `allowJs`, is reported as a `program` error, separate
+from a worktree text that differs from the compiler's text, which is a `snapshot`
+error. Type-only correctness remains the project's type-checking responsibility.
 
-Tests and helpers come from the Git index and must resolve to regular files inside the selected repository boundary. The test selection cannot be empty; helper patterns may match no files. Consumers keep source-scan tests in normal and strict runs and exclude them from mutation runs using their native runner configuration.
+Tests and selected helpers come from the Git index and must resolve to regular
+files inside the repository boundary. Include project helper sources needed to
+resolve called declarations in the validated snapshot. Declarations that come from
+installed packages, including JavaScript read through `allowJs`, are not project
+helpers and need not be in the snapshot. The test selection cannot
+be empty; helper patterns may match no files. Each collection creates a fresh
+compiler project, so a later call reads the current configuration and sources.
 
 ## Known limitations
 
-The collector analyzes static syntax and bindings. It recognizes supported fs imports and aliases, text reads, raw imports, file collection, Git output modes and supported transparent argv forwarding, including directly called exported helpers. Unknown arguments and escaped function values retain conservative read classification. It does not execute shell commands or arbitrary program dataflow to discover behavior. Comments and string examples are not executable read evidence.
+Imports, import aliases, namespace imports, and re-exports are followed to the
+called declaration. Local `const` aliases of functions and `Reflect.get` are not
+followed. Namespace casts that replace the module identity with a structural
+type are not followed either; a cast preserving `typeof namespace` still resolves.
+Passing a function as a value, such as `items.map(readRepositoryState)`, is not a
+direct call. A call written inside a callback or local function in the test file
+does count.
 
-An unknown-path read passed directly into an unshadowed `JSON.parse` is treated as structured data. A known source-code path remains a text read even inside that parser. Raw results, custom parsers and intermediate-variable flows retain the normal conservative handling.
+The collector does not follow called function bodies, arguments, path origins,
+or calls inside other helper files. Temporary directories and real repository
+paths are treated alike. A tagged call using only a temporary directory still
+requires `.source-scan` and is excluded when the runner excludes that marker.
+Use plain APIs for temporary-directory behavior tests that must stay in mutation
+runs.
 
-The collector follows supported helper imports and re-exports by exact module/export identity. A pure import from a barrel does not acquire the effects of unrelated collector exports. Resolved JSON data imports are not executable helpers, including when reached through an import alias. Uncertain Git text-output candidates retain conservative reasons; uncertainty alone does not prove file collection. This check does not automatically load a test runner configuration or reproduce arbitrary bundler plugins.
+A missing tag, an untagged helper wrapping a tagged call, or a repository read
+through a plain API is not detected. Such tests remain in mutation runs unless
+excluded separately. An incorrect tag is also not detected. Review tags and
+mutation results to find these cases. Kind names such as `guard` impose no
+collection requirements. The collector does not execute tests or load a test
+runner configuration.
 
 ## When not to use
 
-The feature is useful when source-text tests must be separated from mutation execution. Projects that have no such test-layer policy can use the other common-ts features independently. The static checker does not certify that a test executes every possible branch.
+Use this check when tagged repository-reading tests need a separate mutation
+selection. Projects without that policy can use other common-ts features
+independently. The checker does not certify runtime behavior or branch coverage.

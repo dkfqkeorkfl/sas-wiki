@@ -1,6 +1,6 @@
 import { AST_NODE_TYPES } from '@typescript-eslint/types';
 import { isSyntaxNode, variableFor } from './bindings.js';
-function isCreateRequireFactory(sourceCode, identifier) {
+export function isCreateRequireFactory(sourceCode, identifier) {
     return (variableFor(sourceCode, identifier)?.defs.some((definition) => definition.type === 'ImportBinding' &&
         (definition.parent.source.value === 'node:module' ||
             definition.parent.source.value === 'module') &&

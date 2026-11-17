@@ -7,6 +7,12 @@ export interface SuppressionCheckResult {
     status: 'pass' | 'violation' | 'error';
     diagnostics: Diagnostic[];
 }
+/**
+@sourceScan
+*/
 export declare function runSuppressionGrantCheck(options: SuppressionGitOptions): Promise<SuppressionCheckResult>;
 export declare function runSuppressionInvocationCheck(options: SuppressionInvocationInput): SuppressionCheckResult;
+/**
+@sourceScan
+*/
 export declare function runSuppressionArtifactCheck(options: SuppressionArtifactCollectionInput): Promise<SuppressionCheckResult>;

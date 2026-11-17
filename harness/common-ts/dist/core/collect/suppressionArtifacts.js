@@ -24,6 +24,9 @@ async function isRegularWithin(root, file, isDirectory) {
     const metadata = await lstat(file);
     return isDirectory ? metadata.isDirectory() : metadata.isFile();
 }
+/**
+@sourceScan
+*/
 export async function collectSuppressionArtifacts(input) {
     if (!isPlainRecord(input) ||
         typeof input.repoRoot !== 'string' ||

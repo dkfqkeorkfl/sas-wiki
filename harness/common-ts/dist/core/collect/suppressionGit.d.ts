@@ -17,4 +17,7 @@ export interface SuppressionGitOptions {
     projectKind?: 'app' | 'library';
     previousGrantFiles?: string[];
 }
+/**
+@sourceScan
+*/
 export declare function collectSuppressionGit(options: SuppressionGitOptions): Promise<ValidationResult<undefined>>;

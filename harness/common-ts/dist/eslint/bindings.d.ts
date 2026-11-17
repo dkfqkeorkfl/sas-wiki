@@ -6,7 +6,6 @@ export type SourceVariable = NonNullable<ReturnType<typeof variableFor>>;
 export type LocalFunction = TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression;
 export declare function unwrapExpression(node: TSESTree.Node): TSESTree.Node;
 export declare function staticProperty(node: TSESTree.Node, isComputed: boolean): string | undefined;
-export declare function isUnshadowed(sourceCode: SourceCode, identifier: TSESTree.Identifier): boolean;
 export declare function hasReassignment(variable: SourceVariable): boolean;
 export declare function variableDeclaration(variable: SourceVariable): TSESTree.VariableDeclarator | undefined;
 export declare function immutableDeclaration(variable: SourceVariable): TSESTree.VariableDeclarator | undefined;
@@ -15,7 +14,6 @@ export interface BindingOrigin {
     module: string;
     path: string[];
 }
-export declare function identifierBindingOrigin(sourceCode: SourceCode, node: TSESTree.Identifier, seen: Set<SourceVariable>, resolveInitializer: (initializer: TSESTree.Node) => BindingOrigin | undefined): BindingOrigin | undefined;
 export declare function bindingOrigin(sourceCode: SourceCode, expression: TSESTree.Node, isGlobalsEnabled: boolean, seen?: Set<import("eslint").Scope.Variable>): BindingOrigin | undefined;
 export declare function localFunction(sourceCode: SourceCode, expression: TSESTree.Node, seen?: Set<import("eslint").Scope.Variable>): LocalFunction | undefined;
 export declare function syntaxNodes(sourceCode: SourceCode): TSESTree.Node[];

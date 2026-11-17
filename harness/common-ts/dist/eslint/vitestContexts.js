@@ -99,6 +99,18 @@ function callbackArgument(sourceCode, call, context, isHoisted) {
     const callback = call.arguments.at(1);
     return callback && localFunction(sourceCode, callback) ? callback : call.arguments.at(2);
 }
+export function vitestHookCallbackArgument(sourceCode, call, isGlobalsEnabled) {
+    const path = registrationPath(sourceCode, call.callee, isGlobalsEnabled);
+    const context = registrationContext(path);
+    if (context !== 'beforeEach' &&
+        context !== 'beforeAll' &&
+        context !== 'afterEach' &&
+        context !== 'afterAll')
+        return undefined;
+    if (path && isBuilderCall(call, path))
+        return undefined;
+    return call.arguments.at(0);
+}
 function isDescendant(node, parent) {
     let current = node;
     while (current) {

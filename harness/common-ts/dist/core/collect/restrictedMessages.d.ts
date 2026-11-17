@@ -3,7 +3,10 @@ import type { ValidationResult } from '../pure/result.js';
 import { type RepositorySelectionInput } from './repositoryFiles.js';
 import type { RepositoryLintHost } from './repositoryLintHost.js';
 export interface RestrictedMessageInput extends RepositorySelectionInput {
-    policy: RestrictedMessagePolicy;
+    policy?: RestrictedMessagePolicy;
     eslint: RepositoryLintHost;
 }
+/**
+@sourceScan
+*/
 export declare function collectRestrictedMessageFacts(input: unknown): Promise<ValidationResult<RestrictedMessageFacts>>;

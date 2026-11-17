@@ -5,6 +5,7 @@ import { validateFactoryOptions, validateSuppressionFactoryOptions } from './con
 import { projectTitlePatterns } from '../core/pure/commentPatterns.js';
 import { validateReferencePatterns } from '../core/pure/commentValidation.js';
 import { compareText } from '../core/pure/validation.js';
+import { folderCaseEntries, } from '../core/pure/folderFilenameCase.js';
 import plugin from './index.js';
 import { validateSuppressionGrants } from '../core/pure/grants.js';
 function basePathError() {
@@ -155,29 +156,6 @@ export function createVitestConfig(input) {
         ],
     };
 }
-export function createRepositoryScanConfig(input) {
-    const valid = validateFactoryOptions(input, 'repositoryScan');
-    if (!valid.ok)
-        return valid;
-    if (!path.isAbsolute(input.basePath))
-        return basePathError();
-    const scope = valid.value;
-    if (scope.files.length === 0)
-        return { ok: true, value: [] };
-    return {
-        ok: true,
-        value: [
-            {
-                name: 'common-ts/repository-scan',
-                basePath: scope.basePath,
-                files: [...scope.files],
-                ignores: [...scope.ignores],
-                plugins: { 'common-ts': plugin },
-                rules: { 'common-ts/no-repository-enumeration': 'error' },
-            },
-        ],
-    };
-}
 export function createCommentConfig(input) {
     const valid = validateFactoryOptions(input, 'comments');
     if (!valid.ok)
@@ -226,14 +204,22 @@ export function createCommentConfig(input) {
     }
     return { ok: true, value: fragments };
 }
-function normalizeNamingFeatures(input) {
-    const checkedTests = input.tests
-        ? validateTestFilenameOptions({
-            ...input.tests,
-            forbiddenPatterns: input.tests.forbiddenPatterns ?? [],
-        })
-        : undefined;
-    if (checkedTests && !checkedTests.ok)
+function normalizeNamingTests(input, folderCases) {
+    if (!input.tests || !input.filenameTokens)
+        return { ok: true, value: undefined };
+    const cases = input.naming?.filenameCase?.cases ?? ['camelCase', 'pascalCase'];
+    const nameCases = cases.filter((format) => format !== 'snakeCase');
+    return validateTestFilenameOptions({
+        ...input.tests,
+        nameCases: [...new Set(nameCases)],
+        folderCases,
+        roleSuffixes: input.filenameTokens.names,
+        forbiddenPatterns: input.filenameTokens.restricted,
+    });
+}
+function normalizeNamingFeatures(input, folderCases) {
+    const checkedTests = normalizeNamingTests(input, folderCases);
+    if (!checkedTests.ok)
         return checkedTests;
     const checkedDirectories = input.naming?.directoryNames
         ? validateDirectoryNameOptions({
@@ -244,9 +230,11 @@ function normalizeNamingFeatures(input) {
         : undefined;
     if (checkedDirectories && !checkedDirectories.ok)
         return checkedDirectories;
-    const checkedRoles = input.naming?.filenameRoles
+    const checkedRoles = input.naming?.filenameRoles && input.filenameTokens
         ? validateFilenameRoleOptions({
             ...input.naming.filenameRoles,
+            roleSuffixes: input.filenameTokens.names,
+            forbiddenPatterns: input.filenameTokens.restricted,
             allowFiles: input.naming.filenameRoles.allowFiles ?? [],
         })
         : undefined;
@@ -255,7 +243,7 @@ function normalizeNamingFeatures(input) {
     return {
         ok: true,
         value: {
-            ...(checkedTests && { tests: checkedTests.value }),
+            ...(checkedTests.value && { tests: checkedTests.value }),
             naming: {
                 filenameCase: input.naming?.filenameCase,
                 checkExportMatch: input.naming?.checkExportMatch,
@@ -265,13 +253,93 @@ function normalizeNamingFeatures(input) {
         },
     };
 }
+function filenameCaseRules(cases) {
+    return {
+        'unicorn/filename-case': [
+            'error',
+            {
+                cases: Object.fromEntries(cases.map((name) => [name, true])),
+                checkDirectories: false,
+                multipleFileExtensions: true,
+            },
+        ],
+    };
+}
+function testFilenameRules(basePath, tests, testKinds) {
+    return {
+        'common-ts/test-filename': ['error', { ...tests, basePath }],
+        'common-ts/test-filename-kind': [
+            'warn',
+            {
+                extensions: tests.extensions,
+                nameCases: tests.nameCases,
+                folderCases: tests.folderCases,
+                roleSuffixes: tests.roleSuffixes,
+                forbiddenPatterns: tests.forbiddenPatterns,
+                basePath,
+                testKinds: { ...testKinds },
+            },
+        ],
+    };
+}
+function specFilenameRules(basePath, tests, folderCases) {
+    return {
+        'common-ts/spec-filename': [
+            'error',
+            {
+                extensions: tests.extensions,
+                folderCases,
+                roleSuffixes: tests.roleSuffixes,
+                forbiddenPatterns: tests.forbiddenPatterns,
+                basePath,
+            },
+        ],
+    };
+}
+function namingFilenameCaseConfigs(input, productFiles, ignores, folderCases) {
+    const filenameCase = input.naming?.filenameCase;
+    if (!filenameCase || productFiles.length === 0)
+        return { ok: true, value: [] };
+    if (!input.unicornPlugin?.rules?.['filename-case'])
+        return {
+            ok: false,
+            diagnostics: [
+                {
+                    code: 'common-ts/config/unicorn',
+                    path: '/naming/filenameCase',
+                    message: 'Filename casing requires the supplied Unicorn filename-case plugin.',
+                },
+            ],
+        };
+    const filenameCaseConfig = {
+        name: 'common-ts/naming/filename-case',
+        basePath: input.basePath,
+        files: productFiles,
+        ignores,
+        plugins: { unicorn: input.unicornPlugin },
+        rules: filenameCaseRules(filenameCase.cases),
+    };
+    return {
+        ok: true,
+        value: [
+            filenameCaseConfig,
+            ...folderCases.map(({ folder, pattern, format }) => ({
+                ...filenameCaseConfig,
+                name: `common-ts/naming/folder-case/${folder}/${pattern}`,
+                files: productFiles.map((files) => [files, `${folder}/**/${pattern}`]),
+                rules: filenameCaseRules([format]),
+            })),
+        ],
+    };
+}
 export function createNamingConfig(input) {
     const valid = validateFactoryOptions(input, 'naming');
     if (!valid.ok)
         return valid;
     if (!path.isAbsolute(input.basePath))
         return basePathError();
-    const features = normalizeNamingFeatures(input);
+    const folderCases = folderCaseEntries(input.folderFilenameCase);
+    const features = normalizeNamingFeatures(input, folderCases);
     if (!features.ok)
         return features;
     const scope = valid.value;
@@ -280,7 +348,8 @@ export function createNamingConfig(input) {
     const fragments = [];
     const allFiles = [...scope.files];
     const productFiles = [...new Set(scope.productFiles ?? scope.files)];
-    const codeIgnores = ['**/*.{test,spec}.{js,mjs,cjs,jsx,ts,mts,cts,tsx}', '**/*.d.{ts,mts,cts}'];
+    const testFilenamePattern = '**/*.{test,spec}.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
+    const codeIgnores = [testFilenamePattern, '**/*.d.{ts,mts,cts}'];
     function add(name, files, rules, ignores = []) {
         if (files.length === 0)
             return;
@@ -293,16 +362,10 @@ export function createNamingConfig(input) {
             rules,
         });
     }
-    if (tests)
-        add('tests', allFiles, {
-            'common-ts/test-filename': [
-                'error',
-                {
-                    ...tests,
-                    basePath,
-                },
-            ],
-        });
+    if (tests) {
+        add('tests', allFiles, testFilenameRules(basePath, tests, input.filenameTokens?.tests));
+        add('specs', allFiles, specFilenameRules(basePath, tests, folderCases));
+    }
     if (naming.directoryNames)
         add('directories', allFiles, {
             'common-ts/directory-name-case': ['error', { ...naming.directoryNames, basePath }],
@@ -313,31 +376,23 @@ export function createNamingConfig(input) {
         }, codeIgnores);
     if (naming.checkExportMatch)
         add('exports', productFiles, { 'common-ts/filename-export-match': 'error' }, codeIgnores);
-    if (naming.filenameCase && productFiles.length > 0) {
-        if (!input.unicornPlugin?.rules?.['filename-case'])
-            return {
-                ok: false,
-                diagnostics: [
-                    {
-                        code: 'common-ts/config/unicorn',
-                        path: '/naming/filenameCase',
-                        message: 'Filename casing requires the supplied Unicorn filename-case plugin.',
-                    },
-                ],
-            };
-        const cases = Object.fromEntries(naming.filenameCase.cases.map((name) => [name, true]));
+    const filenameCases = namingFilenameCaseConfigs(input, productFiles, [
+        ...scope.ignores,
+        ...codeIgnores.filter((pattern) => !pattern.includes('.d.')),
+        ...scope.filenameCaseAllowFiles,
+    ], folderCases);
+    if (!filenameCases.ok)
+        return filenameCases;
+    fragments.push(...filenameCases.value);
+    if (tests && naming.filenameCase && input.unicornPlugin && allFiles.length > 0) {
+        // test-filename and spec-filename check these names, so a preset's Unicorn default must not apply.
         fragments.push({
-            name: 'common-ts/naming/filename-case',
+            name: 'common-ts/naming/test-filename-case',
             basePath,
-            files: productFiles,
-            ignores: [...scope.ignores, ...codeIgnores, ...scope.filenameCaseAllowFiles],
+            files: allFiles.map((files) => [files, testFilenamePattern]),
+            ignores: [...scope.ignores],
             plugins: { unicorn: input.unicornPlugin },
-            rules: {
-                'unicorn/filename-case': [
-                    'error',
-                    { cases, checkDirectories: false, multipleFileExtensions: true },
-                ],
-            },
+            rules: { 'unicorn/filename-case': 'off' },
         });
     }
     return { ok: true, value: fragments };
@@ -422,7 +477,15 @@ export function createPathConfig(input) {
             files: [...(scope.productFiles ?? scope.files)],
             ignores: [...scope.ignores, ...(scope.testFiles ?? []), ...(scope.testSupportFiles ?? [])],
             plugins: { 'common-ts': plugin },
-            rules: { 'common-ts/no-test-utilities-import': ['error', { basePath }] },
+            rules: {
+                'common-ts/no-test-utilities-import': [
+                    'error',
+                    {
+                        basePath,
+                        ...(imports.testUtilsGuidance !== undefined && { guidance: imports.testUtilsGuidance }),
+                    },
+                ],
+            },
         });
     return { ok: true, value: fragments };
 }

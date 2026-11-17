@@ -13,6 +13,9 @@ const hasStructure = createValidator({
         ...strykerValueProperties,
     },
 });
+/**
+@sourceScan
+*/
 export async function collectStrykerConfigFacts(input) {
     if (!hasStructure(input))
         return {

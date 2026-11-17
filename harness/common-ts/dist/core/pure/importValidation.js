@@ -38,6 +38,17 @@ function normalizedPath(value, field, diagnostics) {
         });
     return canonical;
 }
+function normalizedGuidance(value, field, diagnostics) {
+    if (value === undefined)
+        return undefined;
+    if (!value.trim() || /[\0\r\n]/u.test(value))
+        diagnostics.push({
+            code: 'common-ts/config/guidance',
+            path: field,
+            message: 'Guidance must be nonblank single-line text without NUL.',
+        });
+    return value.trim();
+}
 function normalizedZones(zones, field, diagnostics) {
     const seen = new Set();
     for (const [index, zone] of zones.entries()) {
@@ -67,7 +78,8 @@ function normalizeBoundaries(input, field, diagnostics) {
             path: `${field}/aliasHint`,
             message: 'The alias hint must be nonblank and contain no NUL.',
         });
-    return { zones, aliasHint: input.aliasHint };
+    const guidance = normalizedGuidance(input.guidance, `${field}/guidance`, diagnostics);
+    return { zones, aliasHint: input.aliasHint, ...(guidance !== undefined && { guidance }) };
 }
 export function validateImportBoundaryOptions(input) {
     const diagnostics = [];
@@ -82,6 +94,16 @@ function normalizeImports(input, diagnostics) {
         result.boundaries = normalizeBoundaries(input.boundaries, '/imports/boundaries', diagnostics);
     if (input.noTestUtils !== undefined)
         result.noTestUtils = input.noTestUtils;
+    const testUtilitiesGuidance = normalizedGuidance(input.testUtilsGuidance, '/imports/testUtilsGuidance', diagnostics);
+    if (testUtilitiesGuidance !== undefined) {
+        result.testUtilsGuidance = testUtilitiesGuidance;
+        if (input.noTestUtils !== true)
+            diagnostics.push({
+                code: 'common-ts/config/guidance-owner',
+                path: '/imports/testUtilsGuidance',
+                message: 'testUtilsGuidance applies only when noTestUtils is true.',
+            });
+    }
     if (input.near) {
         const conditions = [...input.near.runtime.conditions];
         if (conditions.some((condition) => !condition.trim() || condition.includes('\0')))

@@ -3,6 +3,10 @@ export interface Imports {
     boundaries?: ImportBoundaries;
     near?: NearImports;
     noTestUtils?: boolean;
+    /**
+     * Project text appended to the no-test-utilities-import message; requires noTestUtils.
+     */
+    testUtilsGuidance?: string;
     aliases?: ImportAliases;
 }
 interface ImportBoundaries {
@@ -11,6 +15,10 @@ interface ImportBoundaries {
      */
     zones: string[];
     aliasHint: string;
+    /**
+     * Project text appended to the diagnostic message.
+     */
+    guidance?: string;
 }
 interface NearImports {
     /**
@@ -31,7 +39,7 @@ interface ImportAliases {
         file: string;
     };
     tools?: {
-        kind: 'node' | 'typescript' | 'vite' | 'vitest' | 'stryker';
+        kind: 'node' | 'typescript' | 'vite' | 'vitest';
         file: string;
     }[];
 }
@@ -52,7 +60,5 @@ export interface Documentation {
      * @minItems 1
      */
     patternIds: string[];
-    historicalMarkers?: string[];
-    historicalPrefixLength?: number;
 }
 export {};

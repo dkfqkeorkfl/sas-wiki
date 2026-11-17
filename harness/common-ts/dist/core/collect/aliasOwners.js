@@ -13,13 +13,37 @@ function isJsonValue(value) {
         return value.every((entry) => isJsonValue(entry));
     return isRecord(value) && Object.values(value).every((entry) => isJsonValue(entry));
 }
+// A declaration is a nonempty `paths` table. An empty table only clears what was inherited and
+// declares no alias, so it is not a place where alias values live.
 function hasAliasDeclarations(text, filename) {
     const compiler = loadCompiler('Alias source collection');
     const parsed = compiler.parseConfigFileTextToJson(filename, text);
     const document = parsed.config;
     return (isRecord(document) &&
         isRecord(document.compilerOptions) &&
-        Object.hasOwn(document.compilerOptions, 'paths'));
+        isRecord(document.compilerOptions.paths) &&
+        Object.keys(document.compilerOptions.paths).length > 0);
+}
+function describeDiagnostic(compiler, files, diagnostic) {
+    const message = compiler.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+    if (!diagnostic.file)
+        return message;
+    let name = diagnostic.file.fileName;
+    try {
+        name = files.relative(name);
+    }
+    catch {
+        // A file outside the repository keeps the name the compiler reported.
+    }
+    return `${name}: ${message}`;
+}
+// A dependency package supplies shared compiler options. It cannot own aliases, because the
+// project cannot edit it, so a `paths` declaration there is an error rather than a second owner.
+function readDependencyConfig(files, filename) {
+    const text = files.readDependency(filename);
+    if (hasAliasDeclarations(text, filename))
+        throw new Error(`The dependency package configuration ${files.relative(filename)} declares paths; declare aliases in the project instead.`);
+    return text;
 }
 export function readTsconfig(files, file) {
     const compiler = loadCompiler('Alias source collection');
@@ -31,13 +55,17 @@ export function readTsconfig(files, file) {
         // This collector inspects options, never the project's source-file graph.
         readDirectory: () => [],
         readFile: (filename) => {
+            // The selected configuration itself must be tracked; only files it extends may come
+            // from a dependency package.
+            if (path.resolve(filename) !== path.resolve(file) && files.isDependencyFile(filename))
+                return readDependencyConfig(files, filename);
             const text = files.read(filename);
             if (hasAliasDeclarations(text, filename))
                 declarationFiles.add(files.relative(filename));
             return text;
         },
         onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-            diagnostics.push(compiler.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+            diagnostics.push(describeDiagnostic(compiler, files, diagnostic));
         },
     });
     if (!parsed)
@@ -45,7 +73,7 @@ export function readTsconfig(files, file) {
     // An options-only host deliberately supplies no inputs. All other diagnostics remain errors.
     diagnostics.push(...parsed.errors
         .filter((diagnostic) => diagnostic.code !== 18_003)
-        .map((diagnostic) => compiler.flattenDiagnosticMessageText(diagnostic.messageText, '\n')));
+        .map((diagnostic) => describeDiagnostic(compiler, files, diagnostic)));
     if (diagnostics.length > 0)
         throw new Error(diagnostics.join('\n'));
     return {
@@ -79,14 +107,17 @@ function isValidTarget(value) {
         return false;
     return Object.entries(value).every(([condition, target]) => !condition.startsWith('.') && !/^\d+$/u.test(condition) && isValidTarget(target));
 }
-export function readPackageImports(files, file) {
+function packageDocument(files, file) {
     if (path.basename(file) !== 'package.json')
         throw new Error('Node imports must belong to package.json.');
     const document = JSON.parse(files.read(file));
-    if (!isRecord(document) || !isRecord(document.imports))
-        throw new Error('The package owner must declare an imports object.');
+    if (!isRecord(document))
+        throw new Error('A package manifest must be a JSON object.');
+    return document;
+}
+function importAliases(imports) {
     const aliases = {};
-    for (const [key, value] of Object.entries(document.imports)) {
+    for (const [key, value] of Object.entries(imports)) {
         if (key === '#' ||
             !key.startsWith('#') ||
             key.startsWith('#/') ||
@@ -95,10 +126,28 @@ export function readPackageImports(files, file) {
             throw new Error('The package imports declaration contains an invalid key or target.');
         aliases[key] = value;
     }
+    return aliases;
+}
+function packageFacts(files, file, aliases) {
     return {
         kind: 'packageImports',
         file: files.relative(file),
         aliases,
         declarationFiles: Object.keys(aliases).length > 0 ? [files.relative(file)] : [],
     };
+}
+export function readPackageImports(files, file) {
+    const document = packageDocument(files, file);
+    if (!isRecord(document.imports))
+        throw new Error('The package owner must declare an imports object.');
+    return packageFacts(files, file, importAliases(document.imports));
+}
+// A package manifest that is only a consumer may declare no imports at all.
+export function readConsumerImports(files, file) {
+    const { imports } = packageDocument(files, file);
+    if (imports === undefined)
+        return packageFacts(files, file, {});
+    if (!isRecord(imports))
+        throw new Error('The package imports declaration must be an object.');
+    return packageFacts(files, file, importAliases(imports));
 }

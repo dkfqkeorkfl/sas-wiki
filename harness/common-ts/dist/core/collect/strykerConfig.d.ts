@@ -4,4 +4,7 @@ export interface StrykerConfigCollectionInput extends Omit<StrykerConfigFacts, '
     repoRoot: string;
     basePath: string;
 }
+/**
+@sourceScan
+*/
 export declare function collectStrykerConfigFacts(input: unknown): Promise<ValidationResult<StrykerConfigFacts>>;

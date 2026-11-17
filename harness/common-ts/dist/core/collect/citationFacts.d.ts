@@ -8,4 +8,7 @@ export interface CitationCollectionInput {
     documentation: NormalizedDocumentation;
     patterns: readonly ReferencePattern[];
 }
+/**
+@sourceScan
+*/
 export declare function collectCitationFacts(input: CitationCollectionInput): Promise<ValidationResult<CitationFacts>>;

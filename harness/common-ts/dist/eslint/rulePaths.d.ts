@@ -1,7 +1,7 @@
-import type { JSRuleDefinition } from 'eslint';
+import type { AST, JSRuleDefinition } from 'eslint';
 import type { Diagnostic } from '../core/pure/result.js';
 type RuleContext = Parameters<JSRuleDefinition['create']>[0];
-export declare function reportDiagnostics(context: Pick<RuleContext, 'report'>, node: RuleContext['sourceCode']['ast'], diagnostics: readonly Diagnostic[], fallbackMessageId: string): void;
+export declare function reportDiagnostics(context: Pick<RuleContext, 'report'>, node: RuleContext['sourceCode']['ast'], diagnostics: readonly Diagnostic[], fallbackMessageId: string, loc?: AST.SourceLocation): void;
 export declare function ruleOptionsError(ruleId: string, diagnostics: readonly Diagnostic[]): Error;
 export declare function physicalFilename(context: {
     filename: string;

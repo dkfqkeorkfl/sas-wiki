@@ -1,3 +1,6 @@
+function withGuidance(message, guidance) {
+    return guidance === undefined ? message : `${message} ${guidance}`;
+}
 function normalizedSegments(value) {
     const segments = [];
     for (const segment of value.split('/')) {
@@ -10,14 +13,20 @@ function normalizedSegments(value) {
     }
     return segments;
 }
+function isRelativeSpecifier(specifier) {
+    return (specifier === '.' ||
+        specifier === '..' ||
+        specifier.startsWith('./') ||
+        specifier.startsWith('../'));
+}
 function containingZone(filename, zones) {
     return zones
-        .filter((zone) => filename.startsWith(`${zone}/`))
+        .filter((zone) => filename === zone || filename.startsWith(`${zone}/`))
         .toSorted((left, right) => right.length - left.length)[0];
 }
 export function checkFarRelativeImport(input) {
     const { importer, specifier, options } = input;
-    if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    if (isRelativeSpecifier(specifier)) {
         const segments = normalizedSegments(specifier);
         const directory = importer.split('/').slice(0, -1).join('/');
         const target = normalizedSegments(`${directory}/${specifier}`).join('/');
@@ -30,7 +39,7 @@ export function checkFarRelativeImport(input) {
                     {
                         code: 'common-ts/no-far-relative-import/farRelativeImport',
                         path: importer,
-                        message: `Use ${options.aliasHint} for imports across zones or two or more parent directories.`,
+                        message: withGuidance(`Use ${options.aliasHint} for imports across zones or two or more parent directories.`, options.guidance),
                     },
                 ],
             };
@@ -48,7 +57,7 @@ export function checkTestUtilitiesImport(input) {
                 {
                     code: 'common-ts/no-test-utilities-import/testUtilsImport',
                     path: input.importer,
-                    message: 'Product files must not import a test-utils module segment.',
+                    message: withGuidance('Product files must not import a test-utils module segment.', input.guidance),
                 },
             ],
         }

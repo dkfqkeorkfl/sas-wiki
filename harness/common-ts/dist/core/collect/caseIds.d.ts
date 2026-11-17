@@ -6,4 +6,7 @@ export interface CaseCollectionInput extends RepositorySelectionInput {
     callNames: readonly string[];
     ledger: CaseLedger;
 }
+/**
+@sourceScan
+*/
 export declare function collectCaseIds(input: unknown): Promise<ValidationResult<CaseIdFacts>>;

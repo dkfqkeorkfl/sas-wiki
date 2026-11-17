@@ -1,6 +1,6 @@
 import pendingSchema from '#common-ts/schemas/source-scan-pending.schema' with { type: 'json' };
 import { featureDefinitions, testFilenameOptionsSchema } from './featureSchemas.js';
-import { validateTestFilenameOptions } from './namingValidation.js';
+import { validateTestFilenameOptionsWithDefaults } from './namingValidation.js';
 import { isExactRepositoryPath, repositoryDiagnostic, repositoryResult, } from './repositoryValidation.js';
 import { createValidator, schemaDiagnostics } from './validation.js';
 const hasStructure = createValidator({
@@ -20,11 +20,10 @@ const hasStructure = createValidator({
                     items: {
                         type: 'object',
                         additionalProperties: false,
-                        required: ['file', 'textReadReasons', 'collectsFiles'],
+                        required: ['file', 'repositoryReadReasons'],
                         properties: {
                             file: { type: 'string', minLength: 1 },
-                            textReadReasons: { type: 'array', items: { type: 'string', minLength: 1 } },
-                            collectsFiles: { type: 'boolean' },
+                            repositoryReadReasons: { type: 'array', items: { type: 'string', minLength: 1 } },
                         },
                     },
                 },
@@ -41,17 +40,14 @@ export function validateSourceScanInput(input) {
             diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/source-scan/input'),
         };
     const diagnostics = [];
-    const options = validateTestFilenameOptions({
-        ...input.testFilenameOptions,
-        forbiddenPatterns: input.testFilenameOptions.forbiddenPatterns ?? [],
-    });
+    const options = validateTestFilenameOptionsWithDefaults(input.testFilenameOptions);
     if (!options.ok)
         return options;
     const files = new Set();
     for (const fact of input.facts.files) {
         if (!isExactRepositoryPath(fact.file) ||
             files.has(fact.file) ||
-            fact.textReadReasons.some((reason) => !reason.trim()))
+            fact.repositoryReadReasons.some((reason) => !reason.trim()))
             diagnostics.push(repositoryDiagnostic('source-scan', 'input', fact.file, 'Use unique exact file paths and nonblank read reasons.'));
         files.add(fact.file);
     }

@@ -1,12 +1,12 @@
 import path from 'node:path';
-import { validateRestrictedMessagePolicy, restrictedRuleId, restrictedProviderDiagnostics, isRestrictedRuleActive, } from '../pure/restrictedMessages.js';
+import { resolveRestrictedMessagePolicy, restrictedRuleId, restrictedProviderDiagnostics, isRestrictedRuleDisabled, } from '../pure/restrictedMessages.js';
 import { createValidator, schemaDiagnostics } from '../pure/validation.js';
 import { repositoryFiles, repositorySelectionProperties, relativeRepositoryFile, } from './repositoryFiles.js';
 import { calculateRepositoryConfig } from './eslintConfig.js';
 const hasInput = createValidator({
     type: 'object',
     additionalProperties: false,
-    required: [...Object.keys(repositorySelectionProperties), 'policy', 'eslint'],
+    required: [...Object.keys(repositorySelectionProperties), 'eslint'],
     properties: {
         ...repositorySelectionProperties,
         policy: { type: 'object' },
@@ -19,15 +19,24 @@ const failure = (kind, message, file = '') => ({
 });
 function selectedMessageFile(config, policy, file) {
     const fact = { file, rules: {}, providers: {} };
-    for (const target of policy.rules) {
-        const id = restrictedRuleId(target);
-        if (config.rules !== undefined && Object.hasOwn(config.rules, id))
-            fact.rules[id] = config.rules[id];
-        if (target.namespace === undefined || !isRestrictedRuleActive(fact.rules[id]))
+    const settings = Object.entries(config.rules ?? {});
+    for (const [id, setting] of settings) {
+        const isSelected = policy.rules.some((target) => {
+            if (target.provider === 'eslint' || target.namespace !== undefined)
+                return id === restrictedRuleId(target);
+            const slash = id.lastIndexOf('/');
+            return slash > 0 && id.slice(slash + 1) === target.rule;
+        });
+        if (!isSelected)
             continue;
-        const name = config.plugins?.[target.namespace]?.meta?.name;
+        fact.rules[id] = setting;
+        const slash = id.lastIndexOf('/');
+        if (slash < 1 || isRestrictedRuleDisabled(setting))
+            continue;
+        const namespace = id.slice(0, slash);
+        const name = config.plugins?.[namespace]?.meta?.name;
         if (typeof name === 'string')
-            fact.providers[target.namespace] = name;
+            fact.providers[namespace] = name;
     }
     return fact;
 }
@@ -57,13 +66,16 @@ async function collectSelectedFiles(input, repository, selected) {
         ? failure('empty-selection', 'Select at least one tracked file that ESLint does not ignore.')
         : { ok: true, value: { policy: input.policy, files } };
 }
+/**
+@sourceScan
+*/
 export async function collectRestrictedMessageFacts(input) {
     if (!hasInput(input))
         return {
             ok: false,
             diagnostics: schemaDiagnostics(hasInput.errors, 'common-ts/restricted-messages'),
         };
-    const policy = validateRestrictedMessagePolicy(input.policy);
+    const policy = resolveRestrictedMessagePolicy(input.policy);
     if (!policy.ok)
         return policy;
     if (typeof input.eslint.isPathIgnored !== 'function' ||
@@ -76,5 +88,7 @@ export async function collectRestrictedMessageFacts(input) {
     if (!selected.ok)
         return selected;
     const indexed = opened.value.inspectIndex(selected.value);
-    return indexed.ok ? collectSelectedFiles(input, opened.value, selected.value) : indexed;
+    return indexed.ok
+        ? collectSelectedFiles({ ...input, policy: policy.value }, opened.value, selected.value)
+        : indexed;
 }

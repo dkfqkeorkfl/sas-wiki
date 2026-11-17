@@ -15,10 +15,10 @@ function scanObservations(files, testFilenameOptions, diagnostics) {
             diagnostics.push(repositoryDiagnostic('source-scan', 'filename', fact.file, 'Every selected file must be a configured test filename.'));
             continue;
         }
-        if (fact.textReadReasons.length > 0 && !parsed.value.sourceScan)
+        if (fact.repositoryReadReasons.length > 0 && !parsed.value.sourceScan)
             observations.push({ file: fact.file, rule: 'missing-source-scan' });
-        if (parsed.value.kinds.includes('guard') && !fact.collectsFiles)
-            observations.push({ file: fact.file, rule: 'non-collecting-guard' });
+        if (parsed.value.sourceScan && fact.repositoryReadReasons.length === 0)
+            observations.push({ file: fact.file, rule: 'unneeded-source-scan' });
     }
     return observations;
 }
@@ -39,9 +39,9 @@ export function checkSourceScan(input) {
         for (const item of observations)
             if (!pendingKeys.has(JSON.stringify([item.file, item.rule])))
                 diagnostics.push(repositoryDiagnostic('source-scan', item.rule, item.file, item.rule === 'missing-source-scan'
-                    ? 'Text source readers require the source-scan filename marker.'
-                    : 'Guard tests must collect multiple files.'));
-        diagnostics.push(...ledger.diagnostics);
+                    ? 'Repository readers require the source-scan filename marker.'
+                    : 'Tests without repository reads must omit the source-scan filename marker.'));
+        diagnostics.push(...ledger.diagnostics.filter((item) => item.code !== 'common-ts/ledger/missing'));
     }
     return repositoryResult(emptyResult().value, diagnostics);
 }

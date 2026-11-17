@@ -3,11 +3,13 @@ export interface LintCaller {
     file: string;
     text: string;
     cwd: string;
+    site?: string;
 }
 export interface LintDirective {
     file: string;
     kind: 'disable' | 'enable' | 'inline-config';
     rules: string[];
+    line?: number;
 }
 export interface LintBypassFacts {
     directives: LintDirective[];
@@ -38,6 +40,10 @@ export declare const lintBypassProperties: {
                         minLength: number;
                     };
                 };
+                line: {
+                    type: string;
+                    minimum: number;
+                };
             };
         };
     };
@@ -63,6 +69,10 @@ export declare const lintBypassProperties: {
                     type: string;
                 };
                 cwd: {
+                    type: string;
+                    minLength: number;
+                };
+                site: {
                     type: string;
                     minLength: number;
                 };

@@ -65,6 +65,9 @@ async function collectExceptions(base, file) {
     const loaded = await readJson(base, file);
     return loaded.ok ? validateMutationExceptions(loaded.value) : loaded;
 }
+/**
+@sourceScan
+*/
 export async function collectMutationReport(input) {
     if (!hasStructure(input))
         return {

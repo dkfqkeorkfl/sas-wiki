@@ -1,5 +1,5 @@
 import { sortDiagnostics } from './validation.js';
-export function isAliasMap(value) {
+function isAliasMap(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 function isJsonArray(value) {
@@ -44,9 +44,7 @@ export function checkAliasSources(facts) {
         report(facts.source.file, 'At least one explicit alias consumer is required.');
     for (const tool of facts.tools) {
         if (Object.keys(tool.definitions).length > 0)
-            report(tool.file, 'The consumer independently declares aliases; reference the owner instead.');
-        if (!tool.references.includes(facts.source.file))
-            report(tool.file, 'The consumer does not reference the selected alias owner.');
+            report(tool.file, 'The consumer independently declares aliases; remove them and keep aliases only in the alias owner.');
         if (tool.evidence === 'effective' &&
             (!tool.effectiveAliases || !hasSameAliases(facts.source, tool.effectiveAliases)))
             report(tool.file, 'The observed effective aliases do not match the selected owner.');

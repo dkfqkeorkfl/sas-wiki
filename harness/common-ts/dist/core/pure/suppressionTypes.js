@@ -8,6 +8,7 @@ const supportedInlineTypes = new Set([
     'knip',
 ]);
 export const coverageIgnorePrefixes = ['v8', 'c8', 'istanbul', 'node:coverage'];
+export const unknownSuppressionPrefixes = ['oxlint-disable', 'biome-ignore'];
 export function isSupportedInlineSuppressionType(type) {
     return supportedInlineTypes.has(type);
 }

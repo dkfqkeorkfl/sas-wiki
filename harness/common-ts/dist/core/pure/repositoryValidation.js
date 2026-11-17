@@ -1,8 +1,13 @@
 import { validatePatterns } from './paths.js';
 import { sortDiagnostics } from './validation.js';
 export const stringListSchema = { type: 'array', items: { type: 'string', minLength: 1 } };
-export function repositoryDiagnostic(check, kind, path, message) {
-    return { code: `common-ts/${check}/${kind}`, path, message };
+export function repositoryDiagnostic(check, kind, path, message, line) {
+    return {
+        code: `common-ts/${check}/${kind}`,
+        path,
+        message,
+        ...(line !== undefined && { line }),
+    };
 }
 export function repositoryResult(value, diagnostics) {
     return diagnostics.length > 0

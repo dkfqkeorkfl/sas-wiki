@@ -11,4 +11,7 @@ export interface MutationCollected {
     report: MutationReport;
     exceptions: MutationExceptions;
 }
+/**
+@sourceScan
+*/
 export declare function collectMutationReport(input: unknown): Promise<ValidationResult<MutationCollected>>;

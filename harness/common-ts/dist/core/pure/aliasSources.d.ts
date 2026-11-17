@@ -5,7 +5,7 @@ export interface AliasOwner {
     file: string;
 }
 export interface AliasTool {
-    kind: 'node' | 'typescript' | 'vite' | 'vitest' | 'stryker';
+    kind: 'node' | 'typescript' | 'vite' | 'vitest';
     file: string;
 }
 export interface AliasSourceFacts extends AliasOwner {
@@ -13,7 +13,6 @@ export interface AliasSourceFacts extends AliasOwner {
     declarationFiles: string[];
 }
 export interface AliasToolFacts extends AliasTool {
-    references: string[];
     definitions: Record<string, JsonValue>;
     evidence: 'static' | 'effective';
     effectiveAliases?: Record<string, JsonValue>;
@@ -22,7 +21,6 @@ export interface AliasFacts {
     source: AliasSourceFacts;
     tools: AliasToolFacts[];
 }
-export declare function isAliasMap(value: JsonValue): value is Record<string, JsonValue>;
 export declare function checkAliasSources(facts: AliasFacts): ValidationResult<{
     assurance: 'static' | 'effective';
 }>;

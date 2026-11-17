@@ -1,9 +1,6 @@
-import type { JSRuleDefinition } from 'eslint';
-import { type TestFilenameOptions } from '#common-ts/core/pure/naming';
-type Options = TestFilenameOptions & {
-    basePath: string;
-};
-declare const rule: JSRuleDefinition<{
-    RuleOptions: [Options];
+declare const rule: import("eslint").JSRuleDefinition<{
+    RuleOptions: [import("#common-ts/core/pure/naming").TestFilenameOptions & {
+        basePath: string;
+    }];
 }>;
 export default rule;

@@ -1,6 +1,6 @@
 import { AST_NODE_TYPES } from '@typescript-eslint/types';
 import { variableFor } from './bindings.js';
-import { isNodeRequireBinding } from './nodeRequire.js';
+import { isCreateRequireFactory, isNodeRequireBinding } from './nodeRequire.js';
 const mockMethods = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock']);
 function isVitestBinding(sourceCode, identifier) {
     const variable = variableFor(sourceCode, identifier);
@@ -10,18 +10,35 @@ function isVitestBinding(sourceCode, identifier) {
         definition.node.imported.type === 'Identifier' &&
         definition.node.imported.name === 'vi') ?? false);
 }
+function memberCallUsage(sourceCode, callee) {
+    if (callee.computed || callee.property.type !== AST_NODE_TYPES.Identifier)
+        return undefined;
+    const object = callee.object;
+    if (object.type === AST_NODE_TYPES.MetaProperty)
+        return callee.property.name === 'resolve' &&
+            object.meta.name === 'import' &&
+            object.property.name === 'meta'
+            ? 'import'
+            : undefined;
+    if (object.type !== AST_NODE_TYPES.Identifier)
+        return undefined;
+    if (callee.property.name === 'resolve' && isNodeRequireBinding(sourceCode, object))
+        return 'require';
+    return mockMethods.has(callee.property.name) && isVitestBinding(sourceCode, object)
+        ? 'import'
+        : undefined;
+}
 function callUsage(sourceCode, node) {
     const callee = node.callee;
     if (callee.type === AST_NODE_TYPES.Identifier && isNodeRequireBinding(sourceCode, callee))
         return 'require';
-    if (callee.type === AST_NODE_TYPES.MemberExpression &&
-        !callee.computed &&
-        callee.object.type === AST_NODE_TYPES.Identifier &&
-        callee.property.type === AST_NODE_TYPES.Identifier &&
-        mockMethods.has(callee.property.name) &&
-        isVitestBinding(sourceCode, callee.object))
-        return 'import';
-    return undefined;
+    if (callee.type === AST_NODE_TYPES.CallExpression &&
+        callee.callee.type === AST_NODE_TYPES.Identifier &&
+        isCreateRequireFactory(sourceCode, callee.callee))
+        return 'require';
+    return callee.type === AST_NODE_TYPES.MemberExpression
+        ? memberCallUsage(sourceCode, callee)
+        : undefined;
 }
 // ESLint's JavaScript visitor declarations omit TypeScript nodes. The host parser owns
 // node construction; narrowing that boundary keeps all syntax handling on its official AST.

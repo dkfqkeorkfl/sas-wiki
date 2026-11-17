@@ -2,19 +2,12 @@ import type { TestFilenameOptions } from './naming.js';
 import type { ValidationResult } from './result.js';
 export interface SourceScanFact {
     file: string;
-    textReadReasons: readonly string[];
-    collectsFiles: boolean;
+    repositoryReadReasons: readonly string[];
 }
 export interface SourceScanFacts {
     files: readonly SourceScanFact[];
 }
-export interface SourceScanReaderContract {
-    module: string;
-    exportName: string;
-    textRead: boolean;
-    collectsFiles: boolean;
-}
-export type SourceScanRule = 'missing-source-scan' | 'non-collecting-guard';
+export type SourceScanRule = 'missing-source-scan' | 'unneeded-source-scan';
 export interface SourceScanPending {
     $schema: string;
     items: readonly {

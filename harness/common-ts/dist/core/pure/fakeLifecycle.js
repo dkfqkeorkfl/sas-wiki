@@ -92,7 +92,9 @@ export function checkFakeLifecycle(input) {
         };
     switch (input.kind) {
         case 'manualRestore': {
-            return violation(input.file, 'manualRestore', `Use configured automatic cleanup instead of ${input.api}.`);
+            return violation(input.file, 'manualRestore', input.api === 'mockRestore'
+                ? 'Use configured automatic cleanup instead of mockRestore. To return to the original implementation within the same test, use mockReset() while keeping the spy installed; leave spy restoration to automatic cleanup.'
+                : `Use configured automatic cleanup instead of ${input.api}.`);
         }
         case 'unsupportedRestore': {
             return violation(input.file, 'unsupported', 'Cannot prove that this mockRestore receiver is always a Vitest spy.');

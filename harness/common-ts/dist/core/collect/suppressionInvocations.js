@@ -1,5 +1,6 @@
 import { sourceScanShellWords } from './sourceScanGit.js';
 import { parseSourceSyntax } from './sourceSyntax.js';
+import { collectCopyWrapperInvocations, copyWrapperArguments } from './suppressionCopy.js';
 import { isPlainRecord } from '../pure/grants.js';
 import { repositoryDiagnostic, repositoryResult } from '../pure/repositoryValidation.js';
 const executables = {
@@ -68,58 +69,124 @@ function invocation(caller, argv, failurePropagation) {
         failurePropagation,
     };
 }
-function packageExecInvocation(caller, words, isSwallowed) {
-    if (words[2] !== executables[caller.analyzer])
-        return repositoryResult([], [diagnostic(caller.file, 'Unsupported package execution wrapper.')]);
-    return repositoryResult([invocation(caller, words.slice(3), isSwallowed ? 'swallowed' : 'proven')], []);
+function analyzerInvocation(caller, argv, isSwallowed) {
+    return repositoryResult([invocation(caller, argv, isSwallowed ? 'swallowed' : 'proven')], []);
 }
-function unsupportedPackageCommand(caller, name, words) {
+function appendInvocationResult(result, invocations, diagnostics) {
+    if (result.ok) {
+        for (const row of result.value)
+            invocations.push(row);
+    }
+    else {
+        for (const row of result.diagnostics)
+            diagnostics.push(row);
+    }
+}
+function packageExecInvocation(caller, words, isSwallowed) {
+    return words[2] === executables[caller.analyzer]
+        ? analyzerInvocation(caller, words.slice(3), isSwallowed)
+        : repositoryResult([], [diagnostic(caller.file, 'Unsupported package execution wrapper.')]);
+}
+function unsupportedPackageCommand(caller, name, words, seen, budget) {
     if (isRelatedAnalyzerLiteral(words, caller.analyzer))
+        return repositoryResult([], [diagnostic(caller.file, 'Related execution wrapper is unsupported.')]);
+    const related = wrappedPackageInvocation(caller, words, seen, budget);
+    if (!related.ok)
+        return related;
+    if (related.value.length > 0)
         return repositoryResult([], [diagnostic(caller.file, 'Related execution wrapper is unsupported.')]);
     if (!name || !packageManagers.has(name) || ['--version', '--help', '-v', '-h'].includes(words[1]))
         return repositoryResult([], []);
     return repositoryResult([], [diagnostic(caller.file, 'Unsupported package command wrapper.')]);
 }
+function wrappedPackageInvocation(caller, words, seen, budget) {
+    if (['echo', 'printf'].includes(words[0]?.split('/').at(-1) ?? ''))
+        return repositoryResult([], []);
+    for (let index = 1; index < words.length; index++) {
+        const command = words.slice(index);
+        if (!isPackageCommand(command[0]?.split('/').at(-1), command, 'run'))
+            continue;
+        const result = wordsInvocation(caller, command, false, new Set(seen), budget);
+        if (!result.ok || result.value.length > 0)
+            return result;
+    }
+    return repositoryResult([], []);
+}
 function packageRunScript(caller, words) {
     if (words.length !== 3)
-        return repositoryResult('', [
-            diagnostic(caller.file, 'Package run requires one script name without extra arguments.'),
-        ]);
+        return {
+            ok: false,
+            diagnostics: [
+                diagnostic(caller.file, 'Package run requires one script name without extra arguments.'),
+            ],
+        };
     const script = caller.scripts && Object.hasOwn(caller.scripts, words[2])
         ? caller.scripts[words[2]]
         : undefined;
-    return typeof script === 'string'
-        ? repositoryResult(script, [])
-        : repositoryResult('', [diagnostic(caller.file, 'Provide the static package script text.')]);
+    if (typeof script !== 'string')
+        return {
+            ok: false,
+            diagnostics: [diagnostic(caller.file, 'Provide the static package script text.')],
+        };
+    const { words: scriptWords, isSwallowed } = shellWords(script);
+    return scriptWords
+        ? repositoryResult({ words: scriptWords, isSwallowed }, [])
+        : {
+            ok: false,
+            diagnostics: [
+                diagnostic(caller.file, 'Related shell command contains dynamic or unsupported syntax.'),
+            ],
+        };
 }
 function shellWords(text) {
     const isSwallowed = /\s\|\|\s(?:true|:)\s*$/u.test(text);
     const command = isSwallowed ? text.replace(/\s\|\|\s(?:true|:)\s*$/u, '') : text;
     return { words: sourceScanShellWords(command.trim()), isSwallowed };
 }
-function shellInvocation(caller) {
-    let text = caller.text;
-    let isWrapperSwallowed = false;
-    const seen = new Set();
-    while (!seen.has(text)) {
-        seen.add(text);
-        const { words, isSwallowed } = shellWords(text);
-        isWrapperSwallowed ||= isSwallowed;
-        if (!words)
-            return repositoryResult([], [diagnostic(caller.file, 'Related shell command contains dynamic or unsupported syntax.')]);
+function copyWrapperInvocation(caller, words, isSwallowed, seen, budget) {
+    return collectCopyWrapperInvocations(caller.file, words, (command, isPreparation) => 
+    // Preparations and the tool share ancestors, but each needs its own cycle tracking.
+    wordsInvocation(caller, command, isSwallowed, new Set(seen), budget, isPreparation), !words.includes('--') && isRelatedAnalyzerLiteral(words, caller.analyzer));
+}
+function isInstallationPreparation(words) {
+    const name = words[0]?.split('/').at(-1);
+    if (name === 'pnpm')
+        return words[1] === 'install' || words[1] === 'i';
+    if (name === 'npm')
+        return words[1] === 'install' || words[1] === 'ci';
+    return name === 'yarn' && words[1] === 'install';
+}
+function wordsInvocation(caller, initialWords, isWrapperSwallowed, seen, budget, isPreparation = false) {
+    if (isPreparation && isInstallationPreparation(initialWords))
+        return repositoryResult([], []);
+    let words = initialWords;
+    while (!seen.has(JSON.stringify(words))) {
+        if (--budget.remaining < 0)
+            return repositoryResult([], [diagnostic(caller.file, 'Analyzer command expansion limit exceeded.')]);
+        seen.add(JSON.stringify(words));
         const name = words.at(0)?.split('/').at(-1);
         if (name === executables[caller.analyzer])
-            return repositoryResult([invocation(caller, words.slice(1), isWrapperSwallowed ? 'swallowed' : 'proven')], []);
+            return analyzerInvocation(caller, words.slice(1), isWrapperSwallowed);
+        const copyArguments = copyWrapperArguments(words);
+        if (copyArguments)
+            return copyWrapperInvocation(caller, copyArguments, isWrapperSwallowed, seen, budget);
         if (isPackageCommand(name, words, 'exec'))
             return packageExecInvocation(caller, words, isWrapperSwallowed);
         if (!isPackageCommand(name, words, 'run'))
-            return unsupportedPackageCommand(caller, name, words);
+            return unsupportedPackageCommand(caller, name, words, seen, budget);
         const script = packageRunScript(caller, words);
         if (!script.ok)
             return script;
-        text = script.value;
+        isWrapperSwallowed ||= script.value.isSwallowed;
+        words = script.value.words;
     }
     return repositoryResult([], [diagnostic(caller.file, 'Package scripts contain a cycle.')]);
+}
+function shellInvocation(caller, budget) {
+    const { words, isSwallowed } = shellWords(caller.text);
+    return words
+        ? wordsInvocation(caller, words, isSwallowed, new Set(), budget)
+        : repositoryResult([], [diagnostic(caller.file, 'Related shell command contains dynamic or unsupported syntax.')]);
 }
 function isChildProcessApi(name) {
     return ['execFileSync', 'execSync', 'spawnSync'].includes(name);
@@ -305,7 +372,7 @@ function unsupportedNodeExecutable(compiler, node, executable, caller) {
         ? [diagnostic(caller.file, 'Related Node execution wrapper is unsupported.')]
         : []);
 }
-function nodeFact(compiler, node, imports, caller) {
+function nodeFact(compiler, node, imports, caller, budget) {
     if (!compiler.isIdentifier(node.expression))
         return repositoryResult([], []);
     const api = imports.get(node.expression.text);
@@ -315,7 +382,7 @@ function nodeFact(compiler, node, imports, caller) {
     if (!executable || !compiler.isStringLiteral(executable))
         return repositoryResult([], [diagnostic(caller.file, 'Node analyzer executable is dynamic.')]);
     if (api === 'execSync') {
-        const shell = shellInvocation({ ...caller, text: executable.text });
+        const shell = shellInvocation({ ...caller, text: executable.text }, budget);
         if (!shell.ok)
             return shell;
         if (shell.value.length === 0)
@@ -345,7 +412,7 @@ function nodeFact(compiler, node, imports, caller) {
         : failurePropagation(compiler, node, true);
     return repositoryResult([invocation(caller, argv, propagation)], []);
 }
-function nodeInvocations(caller) {
+function nodeInvocations(caller, budget) {
     const parsed = parseSourceSyntax({ file: caller.file, source: caller.text });
     if (!parsed.ok)
         return repositoryResult([], [
@@ -359,15 +426,14 @@ function nodeInvocations(caller) {
     const facts = [];
     const diagnostics = [];
     const visit = (node) => {
+        if (budget.remaining < 0)
+            return;
         if (compiler.isCallExpression(node)) {
             if (isChildProcessRequire(compiler, node))
                 diagnostics.push(diagnostic(caller.file, 'CommonJS child_process caller is unsupported.'));
             else {
-                const result = nodeFact(compiler, node, imports, caller);
-                if (result.ok)
-                    facts.push(...result.value);
-                else
-                    diagnostics.push(...result.diagnostics);
+                const result = nodeFact(compiler, node, imports, caller, budget);
+                appendInvocationResult(result, facts, diagnostics);
             }
         }
         compiler.forEachChild(node, visit);
@@ -380,6 +446,7 @@ export function collectSuppressionInvocations(input) {
     const invocations = [];
     if (!isPlainRecord(input) || !Array.isArray(input.callers))
         return repositoryResult({ invocations }, [diagnostic('', 'Provide callers.')]);
+    const budget = { remaining: 1024 };
     for (const caller of input.callers) {
         if (!isPlainRecord(caller) ||
             typeof caller.analyzer !== 'string' ||
@@ -397,15 +464,14 @@ export function collectSuppressionInvocations(input) {
         }
         let result;
         if (/\.[cm]?[jt]s$/u.test(caller.file))
-            result = nodeInvocations(caller);
+            result = nodeInvocations(caller, budget);
         else if (caller.file.endsWith('package.json') || /\.(?:sh|bash)$/u.test(caller.file))
-            result = shellInvocation(caller);
+            result = shellInvocation(caller, budget);
         else
             result = repositoryResult([], []);
-        if (result.ok)
-            invocations.push(...result.value);
-        else
-            diagnostics.push(...result.diagnostics);
+        appendInvocationResult(result, invocations, diagnostics);
+        if (budget.remaining < 0)
+            break;
     }
     return repositoryResult({ invocations }, diagnostics);
 }

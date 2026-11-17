@@ -33,8 +33,42 @@ the merged method map before selecting this ownership mode.
 The official rule owns supported direct calls. Namespace, extracted alias,
 wrapped calls and references shadowed by type-only declarations outside its
 tested coverage remain this rule's responsibility.
+
+Vitest의 `beforeEach`, `beforeAll`, `afterEach`, `afterAll` 훅에 복구 메서드를
+콜백으로 전달하면 수동 복구로 보고합니다. 예를 들어
+`afterEach(vi.restoreAllMocks)`와 `afterEach(vi.restoreAllMocks.bind(vi))`를
+감지하며, `unstubAllEnvs`, `unstubAllGlobals`, 불변 메서드 별칭도 지원합니다.
+일반 함수에 값을 전달하거나 메서드를 관찰하는 사용은 보고하지 않습니다. 기존
+직접 호출은 공식 룰과 공용 룰 사이의 소유권을 유지해 중복 보고하지 않습니다.
+
 An individual `mockRestore` is reported only for a proven spy; mixed known and
-unknown writes report unsupported provenance instead of claiming certainty.
+unknown writes report unsupported provenance instead of claiming certainty. A
+proven spy is the result of `vi.spyOn(...)` or `vi.mocked(...)`, or of a chain of
+the mock methods that return the same mock (`mockImplementation`, `mockReturnValue`,
+`mockResolvedValue`, `mockRejectedValue`, `mockReturnThis`, `mockThrow`, their
+`Once` forms, `mockName`, `mockClear` and `mockReset`), reached directly or through
+an immutable alias. A TypeScript assertion or non-null mark on the method or its
+computed name does not change that.
+
+## Returning to the real implementation inside a test
+
+Restoring a spy in the middle of a test removes it, so the rest of that test runs
+the unmocked code and the automatic restoration has nothing left to undo. To inject
+a failure and then continue with the real behavior, keep the spy and call
+`mockReset()`. Vitest resets a `vi.spyOn` spy to the original implementation while
+it stays installed and under automatic restoration, and this rule allows
+`mockReset`. For a failure that applies to one block only,
+`spy.withImplementation(implementation, callback)` swaps the implementation while
+the callback runs and puts the previous one back afterwards.
+
+```js
+const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {
+  throw new Error('disk full');
+});
+expect(() => store.save()).toThrow();
+spy.mockReset(); // the real writeFileSync runs from here on
+store.save();
+```
 
 ## Project values
 
@@ -72,7 +106,10 @@ fixtures report unsupported execution.
 Spy provenance covers immutable aliases, static arrays and for-of bindings, and
 mutable bindings whose actual writes all produce spies. An uninitialized
 declaration is not a foreign write. Arbitrary escaped or mutated graphs are not
-proved safe.
+proved safe. `vi.mocked(x)` is always read as a spy, even when `x` comes from
+`vi.fn()`, so `vi.mocked(vi.fn()).mockRestore()` is reported although the same call
+on the `vi.fn()` mock itself is not (on a `vi.fn()` mock `mockRestore` is identical
+to `mockReset`).
 
 Known direct writes to actual environment/global targets are reported as outside
 automatic stub tracking. This includes assignment, update, delete and the

@@ -10,6 +10,9 @@ import { checkStrykerConfig } from '../core/pure/strykerConfig.js';
 import { hasSourceScanOptions } from './strykerArguments.js';
 import { runCollectedCheck } from './runCollectedCheck.js';
 import { escapeTextField } from './text.js';
+/**
+@sourceScan
+*/
 export async function runStrykerConfigCheck(input) {
     const checkId = 'common-ts/stryker-config';
     const result = await runCollectedCheck(checkId, () => collectStrykerConfigFacts(input), checkStrykerConfig);
@@ -21,13 +24,15 @@ export async function runStrykerConfigCheck(input) {
             : result.status,
     };
 }
+/**
+@sourceScan
+*/
 export async function runSourceScanCheck(input) {
     const checkId = 'common-ts/source-scan';
     try {
         const values = optionsObject(input);
         if (!hasSourceScanOptions({
             testFilenameOptions: values.testFilenameOptions,
-            readerContracts: values.readerContracts ?? [],
         }))
             return {
                 checkId,
@@ -36,19 +41,12 @@ export async function runSourceScanCheck(input) {
                     {
                         code: `${checkId}/options`,
                         path: '',
-                        message: 'Provide test filename options and reader contracts.',
+                        message: 'Provide test filename options.',
                     },
                 ],
             };
         const collected = await collectSourceScanFacts({
-            repoRoot: values.repoRoot,
-            basePath: values.basePath,
-            include: values.include,
-            exclude: values.exclude,
-            helperInclude: values.helperInclude,
-            helperExclude: values.helperExclude,
-            tsconfig: values.tsconfig,
-            readerContracts: values.readerContracts,
+            ...Object.fromEntries(Object.entries(values).filter(([key]) => !['testFilenameOptions', 'pending'].includes(key))),
         });
         if (!collected.ok)
             return { checkId, status: 'error', diagnostics: collected.diagnostics };
@@ -69,7 +67,7 @@ export async function runSourceScanCheck(input) {
             return { checkId, status: 'pass', diagnostics: [] };
         const policyCodes = new Set([
             `${checkId}/missing-source-scan`,
-            `${checkId}/non-collecting-guard`,
+            `${checkId}/unneeded-source-scan`,
             'common-ts/ledger/missing',
             'common-ts/ledger/unused',
             'common-ts/ledger/count',
@@ -96,6 +94,9 @@ const hasOptions = createValidator({ type: 'object' });
 function optionsObject(input) {
     return hasOptions(input) ? { ...input } : {};
 }
+/**
+@sourceScan
+*/
 export async function runMutationFloorCheck(input) {
     const checkId = 'common-ts/mutation-floor';
     const collected = await collectMutationReport(input);
@@ -149,6 +150,9 @@ function artifactLines(file) {
         `  topMutators: ${topMutators}`,
     ];
 }
+/**
+@sourceScan
+*/
 export async function runMutationTargetExtraction(input) {
     const checkId = 'common-ts/mutation-targets';
     const collected = await collectMutationReport(input);

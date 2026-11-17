@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { compareText } from '../pure/validation.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
+import { describeGitFailure, resolveGitLimits, } from './gitFailure.js';
 const executeFile = promisify(execFile);
 function entryKind(mode) {
     if (mode === '100644' || mode === '100755')
@@ -52,15 +53,35 @@ function malformedIndex() {
         ],
     };
 }
+function gitDiagnostic(code, repositoryRoot, message) {
+    return { ok: false, diagnostics: [{ code, path: path.resolve(repositoryRoot), message }] };
+}
+// What the caller can do about a limit that was reached.
+const limitRemedies = {
+    buffer: ' Pass a larger maxBuffer.',
+    timeout: ' Pass a larger timeoutMs or check the repository disk.',
+};
+function gitFailureResult(error, limits, repositoryRoot) {
+    const failure = describeGitFailure(error, limits, { cwd: path.resolve(repositoryRoot) });
+    return failure
+        ? gitDiagnostic(`common-ts/git/${failure.kind}`, repositoryRoot, failure.message + (limitRemedies[failure.kind] ?? ''))
+        : gitDiagnostic('common-ts/git/execute', repositoryRoot, 'Cannot read the Git index. Verify the repository root and Git installation.');
+}
+/**
+@sourceScan
+*/
 export async function listTrackedEntries(options) {
+    const limits = resolveGitLimits(options);
+    if (!limits)
+        return gitDiagnostic('common-ts/git/options', options.repoRoot, 'timeoutMs and maxBuffer must be positive integers.');
     try {
         const repositoryRoot = await realpath(options.repoRoot);
         const executionOptions = {
             cwd: repositoryRoot,
             env: gitExecutionEnvironment(),
             encoding: 'utf8',
-            timeout: 10_000,
-            maxBuffer: 16 * 1024 * 1024,
+            timeout: limits.timeoutMs,
+            maxBuffer: limits.maxBuffer,
         };
         const root = await executeFile('git', ['rev-parse', '--show-toplevel'], executionOptions);
         const reportedRoot = root.stdout.endsWith('\n') ? root.stdout.slice(0, -1) : root.stdout;
@@ -78,19 +99,13 @@ export async function listTrackedEntries(options) {
         const index = await executeFile('git', ['ls-files', '--cached', '--stage', '--full-name', '-z'], executionOptions);
         return parseIndex(index.stdout);
     }
-    catch {
-        return {
-            ok: false,
-            diagnostics: [
-                {
-                    code: 'common-ts/git/execute',
-                    path: path.resolve(options.repoRoot),
-                    message: 'Cannot read the Git index. Verify the repository root and Git installation.',
-                },
-            ],
-        };
+    catch (error) {
+        return gitFailureResult(error, limits, options.repoRoot);
     }
 }
+/**
+@sourceScan
+*/
 export async function listTrackedFiles(options) {
     const result = await listTrackedEntries(options);
     if (!result.ok)

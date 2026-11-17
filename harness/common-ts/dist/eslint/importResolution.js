@@ -182,6 +182,42 @@ function isEligibleAliasSpecifier(specifier, keys) {
     const pathname = specifier.startsWith('#') ? specifier.slice(1) : specifier;
     return !isPathSpecifier(specifier) && isAliasMatch(specifier, keys) && !/[?#]/u.test(pathname);
 }
+const tsSourceExtension = /\.[cm]?tsx?$/u;
+const outputExtensions = new Map([
+    ['.ts', '.js'],
+    ['.tsx', '.js'],
+    ['.mts', '.mjs'],
+    ['.cts', '.cjs'],
+]);
+// TS5097 rejects a TypeScript extension unless one of these combinations is set (TS5096 otherwise).
+function canImportTsExtension(options) {
+    return (options.rewriteRelativeImportExtensions === true ||
+        (options.allowImportingTsExtensions === true &&
+            (options.noEmit === true || options.emitDeclarationOnly === true)));
+}
+// The wording must compile under the project's own options, so the compiler resolver decides.
+function guidanceSpelling(input) {
+    const { candidate, canFix, runtimeKind, options, isSameTarget } = input;
+    if (canFix || !tsSourceExtension.test(candidate) || canImportTsExtension(options))
+        return candidate;
+    // Node needs the .ts spelling that tsc rejects here, so no wording satisfies both.
+    if (runtimeKind === 'rawNodeTS')
+        return undefined;
+    const extension = path.extname(candidate);
+    const stem = candidate.slice(0, -extension.length);
+    const emitted = `${stem}${outputExtensions.get(extension) ?? extension}`;
+    return [stem, emitted].find((spelling) => isSameTarget(spelling));
+}
+function runtimePaths(program, importer, target, kind, compiler) {
+    const source = { runtimeImporter: importer, expected: target };
+    if (kind !== 'nodeEmitted')
+        return { ...source, hasOutput: true };
+    const emittedImporter = emittedFile(program, importer, compiler);
+    const emittedTarget = emittedFile(program, target, compiler);
+    return emittedImporter === undefined || emittedTarget === undefined
+        ? { ...source, hasOutput: false }
+        : { runtimeImporter: emittedImporter, expected: emittedTarget, hasOutput: true };
+}
 export function resolveNearImport(input) {
     const { program, sourceFile, specifier, options, compiler } = input;
     if (!isEligibleAliasSpecifier(specifier, options.aliasKeys))
@@ -213,18 +249,7 @@ export function resolveNearImport(input) {
         !isWithin(realRoot, realImporter) ||
         packageScope(importer) !== packageScope(target))
         return undefined;
-    let runtimeImporter = importer;
-    let expected = target;
-    let hasOutput = true;
-    if (options.runtime.kind === 'nodeEmitted') {
-        const emittedImporter = emittedFile(program, importer, compiler);
-        const emittedTarget = emittedFile(program, target, compiler);
-        hasOutput = emittedImporter !== undefined && emittedTarget !== undefined;
-        if (emittedImporter && emittedTarget) {
-            runtimeImporter = emittedImporter;
-            expected = emittedTarget;
-        }
-    }
+    const { runtimeImporter, expected, hasOutput } = runtimePaths(program, importer, target, options.runtime.kind, compiler);
     const candidate = relativeSpecifier(runtimeImporter, expected);
     const resolvedCandidate = resolve(candidate);
     const candidateTarget = resolvedCandidate && physicalPath(resolvedCandidate.resolvedFileName);
@@ -253,10 +278,24 @@ export function resolveNearImport(input) {
                 runtime.original === runtime.candidate &&
                 runtime.candidate === expectedRuntime;
     }
+    const spelling = guidanceSpelling({
+        candidate,
+        canFix,
+        runtimeKind: options.runtime.kind,
+        options: compilerOptions,
+        isSameTarget: (name) => {
+            const resolved = resolve(name);
+            return (resolved !== undefined &&
+                !resolved.resolvedUsingTsExtension &&
+                physicalPath(resolved.resolvedFileName) === realTarget);
+        },
+    });
+    if (spelling === undefined)
+        return undefined;
     return {
         importer: path.relative(options.basePath, importer).replaceAll(path.sep, '/'),
         target: path.relative(options.basePath, target).replaceAll(path.sep, '/'),
-        candidate,
+        candidate: spelling,
         canFix,
     };
 }

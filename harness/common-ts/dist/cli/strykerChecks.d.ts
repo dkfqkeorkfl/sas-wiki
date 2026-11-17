@@ -20,11 +20,23 @@ export type MutationTargetResult = CheckResult & {
     data?: MutationTargetData;
     artifact?: string;
 };
-export interface SourceScanCheckOptions extends Omit<SourceScanCollectionInput, 'readerContracts'>, SourceScanOptions {
+export interface SourceScanCheckOptions extends SourceScanCollectionInput, SourceScanOptions {
     pending?: SourceScanPending;
 }
+/**
+@sourceScan
+*/
 export declare function runStrykerConfigCheck(input: unknown): Promise<CheckResult>;
+/**
+@sourceScan
+*/
 export declare function runSourceScanCheck(input: unknown): Promise<CheckResult>;
+/**
+@sourceScan
+*/
 export declare function runMutationFloorCheck(input: unknown): Promise<MutationFloorResult>;
 export declare function renderStrykerDetails(result: CheckResult): string[];
+/**
+@sourceScan
+*/
 export declare function runMutationTargetExtraction(input: unknown): Promise<MutationTargetResult>;

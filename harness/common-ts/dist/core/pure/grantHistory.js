@@ -58,14 +58,9 @@ function isCheckedObservation(value, path, diagnostics) {
     return diagnostics.length === 0;
 }
 function anchorScope(item, path, commit) {
-    if (!isPlainRecord(item))
-        return failure(observationDiagnostics(item, path));
-    const normalized = item.kind === 'inline' && item.approvalId === undefined
-        ? { ...item, approvalId: 'historical' }
-        : item;
     const diagnostics = [];
-    return isCheckedObservation(normalized, path, diagnostics)
-        ? { ok: true, value: JSON.stringify([commit, grantIdentityKey(normalized)]) }
+    return isCheckedObservation(item, path, diagnostics)
+        ? { ok: true, value: JSON.stringify([commit, grantIdentityKey(item)]) }
         : failure(diagnostics);
 }
 function anchoredScopes(anchors) {
@@ -78,6 +73,8 @@ function anchoredScopes(anchors) {
             diagnostics.push(diagnostic('anchor', `/anchors/${String(index)}/commit`, 'Anchor must be a unique fixed commit OID.'));
         seen.add(commit);
         for (const [position, item] of anchor.observations.entries()) {
+            if (isPlainRecord(item) && item.kind === 'inline' && item.approvalId === undefined)
+                continue;
             const path = `/anchors/${String(index)}/observations/${String(position)}`;
             const checked = anchorScope(item, path, commit);
             if (checked.ok)

@@ -1,6 +1,6 @@
 import { minimatch } from 'minimatch';
 import { ConfigCommentParser } from '@eslint/plugin-kit';
-import { coverageIgnorePrefixes } from './suppressionTypes.js';
+import { coverageIgnorePrefixes, unknownSuppressionPrefixes } from './suppressionTypes.js';
 import { compareText } from './validation.js';
 const coverageAffectedDirective = new RegExp(String.raw `^(?:${coverageIgnorePrefixes.join('|')}) ignore (?:next|if|else)\b`, 'u');
 const coverageRangeCandidate = new RegExp(String.raw `^(?:${coverageIgnorePrefixes.join('|')})\s+ignore\s+(?:start|stop)(?=\W|$)`, 'u');
@@ -322,7 +322,7 @@ function knipDirective(input, comment, raw, rawOffset) {
         : forbidden;
 }
 function isUnknownPrefix(raw) {
-    return /^(?:oxlint-disable|biome-ignore|\S+[-:]ignore(?:-start)?\b|\S+-disable\b)/u.test(raw);
+    return unknownSuppressionPrefixes.some((name) => raw.startsWith(name));
 }
 function classifyCss(input, comment, pair, raw) {
     if (raw.startsWith('stylelint-disable'))

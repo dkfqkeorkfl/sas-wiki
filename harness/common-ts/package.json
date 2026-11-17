@@ -35,6 +35,10 @@
       "types": "./dist/core/pure/testGlobs.d.ts",
       "default": "./dist/core/pure/testGlobs.js"
     },
+    "./vitest/change-detector": {
+      "types": "./dist/core/pure/changeDetectorTest.d.ts",
+      "default": "./dist/core/pure/changeDetectorTest.js"
+    },
     ".": {
       "types": "./dist/eslint/index.d.ts",
       "default": "./dist/eslint/index.js"
@@ -50,6 +54,10 @@
     "./core/pure": {
       "types": "./dist/core/pure/index.d.ts",
       "default": "./dist/core/pure/index.js"
+    },
+    "./core/tracked-files": {
+      "types": "./dist/core/tracked-files/index.d.ts",
+      "default": "./dist/core/tracked-files/index.js"
     },
     "./stylelint": {
       "types": "./dist/stylelint/index.d.ts",
@@ -68,7 +76,13 @@
     "./schemas/source-scan-pending.schema.json": "./dist/schemas/source-scan-pending.schema.json",
     "./schemas/explicit-rules.schema.json": "./dist/schemas/explicit-rules.schema.json",
     "./schemas/comment-restrictions.schema.json": "./dist/schemas/comment-restrictions.schema.json",
-    "./comment-restrictions.json": "./dist/schemas/comment-restrictions.default.json"
+    "./comment-restrictions.json": "./dist/schemas/comment-restrictions.json",
+    "./filename-tokens.json": "./dist/schemas/filename-tokens.json",
+    "./schemas/filename-tokens.schema.json": "./dist/schemas/filename-tokens.schema.json",
+    "./folder-filename-case.json": "./dist/schemas/folder-filename-case.json",
+    "./schemas/folder-filename-case.schema.json": "./dist/schemas/folder-filename-case.schema.json",
+    "./explicit-rules.json": "./dist/schemas/explicit-rules.json",
+    "./restricted-messages.json": "./dist/schemas/restricted-messages.json"
   },
   "main": "./dist/eslint/index.js",
   "bin": {
@@ -81,12 +95,14 @@
   "dependencies": {
     "@csstools/css-tokenizer": "^4.0.2",
     "@eslint-community/regexpp": "^4.12.2",
+    "@eslint/config-array": "^0.23.5",
     "@eslint/plugin-kit": "^0.7.3",
     "@typescript-eslint/types": "^8.72.1",
     "ajv": "^8.20.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-to-string": "^4.0.0",
     "minimatch": "^11.0.3",
+    "scslre": "^0.3.0",
     "unrs-resolver": "^1.12.2"
   },
   "devDependencies": {

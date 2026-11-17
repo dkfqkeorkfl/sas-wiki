@@ -4,12 +4,12 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { selectPaths, validatePatterns } from '../pure/paths.js';
 import { checkSuppressionBaseline, checkSuppressionGrantWindow } from '../pure/grantHistory.js';
-import { compareExactGrantTimestamps, grantIdentityKey, isPlainRecord, mergeSuppressionGrantTables, parseExactGrantTimestamp, parseGrantWindow, reconcileSuppressionGrants, validateSuppressionGrants, } from '../pure/grants.js';
+import { grantIdentityKey, isPlainRecord, mergeSuppressionGrantTables, parseExactGrantTimestamp, parseGrantWindow, reconcileSuppressionGrants, validateSuppressionGrants, } from '../pure/grants.js';
 import { isSupportedInlineSuppressionType } from '../pure/suppressionTypes.js';
 import { collectSuppressionText, isSupportedSuppressionTextFile } from './suppressionText.js';
-import { decodeLegacySuppressionTable, } from './suppressionLegacy.js';
 import { collectCssComments } from './cssComments.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
+import { defaultGitLimits, describeGitFailure, GitCauseError } from './gitFailure.js';
 import { isWithin } from './isWithin.js';
 import { collectSourceComments } from './sourceComments.js';
 import { parseSourceSyntax } from './sourceSyntax.js';
@@ -23,14 +23,23 @@ const issue = (code, file, message) => ({
 });
 const fail = (diagnostics) => ({ ok: false, diagnostics });
 async function git(root, arguments_) {
-    const { stdout } = await executeFile('git', arguments_, {
-        cwd: root,
-        env: gitExecutionEnvironment(),
-        encoding: 'utf8',
-        timeout: 10_000,
-        maxBuffer: 16 * 1024 * 1024,
-    });
-    return stdout;
+    try {
+        const { stdout } = await executeFile('git', arguments_, {
+            cwd: root,
+            env: gitExecutionEnvironment(),
+            encoding: 'utf8',
+            timeout: defaultGitLimits.timeoutMs,
+            maxBuffer: defaultGitLimits.maxBuffer,
+        });
+        return stdout;
+    }
+    catch (error) {
+        // The reported message names the cause; other failures keep their original error.
+        const failure = describeGitFailure(error, defaultGitLimits, { cwd: root });
+        if (failure)
+            throw new GitCauseError(failure, error);
+        throw error;
+    }
 }
 async function oid(root, reference) {
     if (!reference ||
@@ -49,11 +58,26 @@ async function oid(root, reference) {
         throw new Error('Invalid commit OID.');
     return value.toLowerCase();
 }
+// Reading and parsing share one failure message, except a named Git cause, which must reach
+// the caller instead of being replaced by it.
+async function parseGrantTable(snapshot, file) {
+    try {
+        return { ok: true, value: JSON.parse(await snapshot.read(file)) };
+    }
+    catch (error) {
+        if (error instanceof GitCauseError)
+            throw error;
+        return fail([issue('grant-file', file, 'Cannot read or parse the grant table.')]);
+    }
+}
 async function headOrUnborn(root) {
     try {
         return await oid(root, 'HEAD');
     }
     catch (error) {
+        // A timeout or overflow says nothing about whether HEAD exists, so it is not an unborn branch.
+        if (error instanceof GitCauseError)
+            throw error;
         const branchOutput = await git(root, ['symbolic-ref', '-q', 'HEAD']);
         const branch = branchOutput.trim();
         if (!branch.startsWith('refs/heads/'))
@@ -228,7 +252,8 @@ function selected(snapshot, prefix, include, exclude) {
         ? fail(bad.map((entry) => issue('selection', entry.path, 'Selected file must be a resolved regular file.')))
         : { ok: true, value: names };
 }
-async function tables(snapshot, prefix, patterns) {
+// Current tables must match a file; historical snapshots may predate every table.
+async function tables(snapshot, prefix, patterns, { allowEmpty = false } = {}) {
     const files = selected(snapshot, prefix, patterns, []);
     if (!files.ok)
         return files;
@@ -236,181 +261,25 @@ async function tables(snapshot, prefix, patterns) {
         return fail([
             issue('grant-file', '', 'Grant tables must use the .grants.json filename suffix.'),
         ]);
-    if (files.value.length === 0)
+    if (!allowEmpty && files.value.length === 0)
         return fail([issue('grant-files', patterns.join(','), 'No grant table matched.')]);
     const found = [];
     for (const file of files.value) {
-        let value;
-        try {
-            value = JSON.parse(await snapshot.read(file));
-        }
-        catch {
-            return fail([issue('grant-file', file, 'Cannot read or parse the grant table.')]);
-        }
-        const checked = validateSuppressionGrants(value);
+        const checked = await readGrantTable(snapshot, file);
         if (!checked.ok)
-            return fail(checked.diagnostics.map((entry) => ({ ...entry, path: `${file}${entry.path}` })));
+            return checked;
         found.push(checked.value);
     }
     return mergeSuppressionGrantTables(found);
 }
-function modernHistoryTable(table) {
-    return { items: table.items, legacyTimed: [] };
-}
-function legacyBaseline(item, batches) {
-    if (item.mode !== 'baseline')
-        throw new Error('Expected a legacy baseline.');
-    const commit = batches?.find((batch) => batch.id === item.baselineId)?.commit;
-    if (!commit)
-        throw new Error('Legacy baseline has no fixed commit.');
-    const common = {
-        id: item.id,
-        reason: item.reason,
-        ...(item.rechallenge && { rechallenge: item.rechallenge }),
-        baseline: { commit: commit.toLowerCase() },
-    };
-    if (item.kind === 'inline')
-        return {
-            ...common,
-            kind: 'inline',
-            type: item.type,
-            file: item.file,
-            targets: item.targets,
-            lines: item.lines,
-            count: item.count,
-        };
-    if (item.kind === 'config')
-        return {
-            ...common,
-            kind: 'config',
-            type: item.type,
-            file: item.file,
-            setting: item.setting,
-            value: item.value,
-        };
-    return {
-        ...common,
-        kind: 'pathClass',
-        types: item.types,
-        class: item.class,
-        paths: item.paths,
-    };
-}
-function isLegacyTableShape(value) {
-    return (isPlainRecord(value) &&
-        (Object.hasOwn(value, 'baselineBatches') ||
-            (Array.isArray(value.items) &&
-                value.items.some((item) => isPlainRecord(item) && Object.hasOwn(item, 'mode')))));
-}
-async function historicalFile(snapshot, file) {
-    let value;
-    try {
-        value = JSON.parse(await snapshot.read(file));
-    }
-    catch {
-        return fail([issue('grant-file', file, 'Cannot read or parse the grant table.')]);
-    }
-    if (isLegacyTableShape(value)) {
-        const checked = decodeLegacySuppressionTable(value);
-        return checked.ok
-            ? { ok: true, value: { kind: 'legacy', table: checked.value } }
-            : fail(checked.diagnostics.map((entry) => ({ ...entry, path: `${file}${entry.path}` })));
-    }
-    const checked = validateSuppressionGrants(value);
+async function readGrantTable(snapshot, file) {
+    const parsed = await parseGrantTable(snapshot, file);
+    if (!parsed.ok)
+        return parsed;
+    const checked = validateSuppressionGrants(parsed.value);
     return checked.ok
-        ? { ok: true, value: { kind: 'current', table: checked.value } }
+        ? checked
         : fail(checked.diagnostics.map((entry) => ({ ...entry, path: `${file}${entry.path}` })));
-}
-function mergeLegacyTables(old) {
-    const batches = new Map();
-    const ids = new Set();
-    const legacyItems = [];
-    for (const table of old) {
-        const rows = table.baselineBatches ?? [];
-        for (const batch of rows) {
-            const previous = batches.get(batch.id);
-            if (previous !== undefined && previous.toLowerCase() !== batch.commit.toLowerCase())
-                return fail([
-                    issue('batch', batch.id, 'Historical baseline batch has conflicting commits.'),
-                ]);
-            batches.set(batch.id, batch.commit);
-        }
-        for (const item of table.items) {
-            if (ids.has(item.id))
-                return fail([issue('duplicate', item.id, 'Historical grant IDs must be unique.')]);
-            ids.add(item.id);
-            legacyItems.push(item);
-        }
-    }
-    const sharedBatches = [...batches].map(([id, commit]) => ({ id, commit }));
-    return {
-        ok: true,
-        value: {
-            items: legacyItems
-                .filter((item) => item.mode === 'baseline')
-                .map((item) => legacyBaseline(item, sharedBatches)),
-            legacyTimed: legacyItems.filter((item) => item.mode === 'grant'),
-            legacyItems,
-        },
-    };
-}
-async function historicalTables(snapshot, prefix, patterns) {
-    const files = selected(snapshot, prefix, patterns, []);
-    if (!files.ok)
-        return files;
-    if (files.value.some((file) => !file.endsWith('.grants.json')))
-        return fail([
-            issue('grant-file', '', 'Grant tables must use the .grants.json filename suffix.'),
-        ]);
-    if (files.value.length === 0)
-        return { ok: true, value: { items: [], legacyTimed: [] } };
-    const modern = [];
-    const old = [];
-    for (const file of files.value) {
-        const checked = await historicalFile(snapshot, file);
-        if (!checked.ok)
-            return checked;
-        if (checked.value.kind === 'legacy')
-            old.push(checked.value.table);
-        else
-            modern.push(checked.value.table);
-    }
-    const current = mergeSuppressionGrantTables(modern);
-    if (!current.ok)
-        return current;
-    if (old.length === 0)
-        return { ok: true, value: modernHistoryTable(current.value) };
-    const legacy = mergeLegacyTables(old);
-    if (!legacy.ok)
-        return legacy;
-    const ids = new Set(legacy.value.legacyItems?.map((item) => item.id));
-    if (current.value.items.some((item) => ids.has(item.id)))
-        return fail([issue('duplicate', '', 'Historical grant IDs must be unique across files.')]);
-    return {
-        ok: true,
-        value: {
-            items: [...current.value.items, ...legacy.value.items],
-            legacyTimed: legacy.value.legacyTimed,
-            legacyItems: legacy.value.legacyItems,
-        },
-    };
-}
-function reconcileHistorical(table, found, options) {
-    if (!table.legacyItems)
-        return reconcileCurrent(table.items, found, options);
-    const legacyIds = new Set(table.legacyItems.map((item) => item.id));
-    const currentItems = table.items.filter((item) => !legacyIds.has(item.id));
-    const currentIds = new Set(currentItems.map((item) => item.id));
-    const currentFound = [];
-    const legacyFound = [];
-    for (const observation of found) {
-        const destination = observation.kind === 'inline' && currentIds.has(observation.approvalId)
-            ? currentFound
-            : legacyFound;
-        destination.push(observation);
-    }
-    const current = reconcileCurrent(currentItems, currentFound, options);
-    return current.ok ? reconcileLegacy(table.legacyItems, legacyFound, options) : current;
 }
 function reconcileCurrent(items, found, options) {
     return reconcileSuppressionGrants({
@@ -419,60 +288,6 @@ function reconcileCurrent(items, found, options) {
         assignedTypes: options.assignedTypes,
         completeKinds: options.completeKinds,
     });
-}
-function checkLegacyCounts(byScope, rows, observedById) {
-    for (const [scope, usage] of byScope)
-        if (usage.observed !== usage.expected)
-            return fail([
-                {
-                    code: 'common-ts/grants/count',
-                    path: scope,
-                    message: 'Historical approval count differs from observed occurrences.',
-                },
-            ]);
-    for (const row of rows)
-        if ((observedById.get(row.id) ?? 0) > row.count)
-            return fail([
-                {
-                    code: 'common-ts/grants/count',
-                    path: row.id,
-                    message: 'Historical approval ID exceeds its recorded count.',
-                },
-            ]);
-    return { ok: true, value: { matched: true } };
-}
-function reconcileLegacy(items, found, options) {
-    const rows = items.filter((item) => item.kind === 'inline' && options.assignedTypes.includes(item.type));
-    const byScope = new Map();
-    const byId = new Map();
-    const observedById = new Map();
-    for (const row of rows) {
-        const scope = historicalScopeKey(row);
-        const usage = byScope.get(scope) ?? { expected: 0, observed: 0 };
-        usage.expected += row.count;
-        byScope.set(scope, usage);
-        byId.set(row.id, { row, scope });
-    }
-    for (const observation of found) {
-        if (observation.kind !== 'inline')
-            continue;
-        const scope = grantIdentityKey(observation);
-        const linked = observation.approvalId ? byId.get(observation.approvalId) : undefined;
-        const usage = byScope.get(scope);
-        if (!usage || (observation.approvalId && linked?.scope !== scope))
-            return fail([
-                {
-                    code: 'common-ts/grants/missing',
-                    path: observation.file,
-                    message: 'Historical suppression has no matching approval.',
-                },
-            ]);
-        const amount = observation.count ?? 1;
-        usage.observed += amount;
-        if (linked)
-            observedById.set(linked.row.id, (observedById.get(linked.row.id) ?? 0) + amount);
-    }
-    return checkLegacyCounts(byScope, rows, observedById);
 }
 function lowerBound(items, offset, position) {
     let low = 0;
@@ -590,7 +405,7 @@ function withAffectedSpans(file, source, comments) {
         }),
     };
 }
-async function occurrences(snapshot, prefix, options, isEmptyAllowed = false, isHistorical = false) {
+async function occurrences(snapshot, prefix, options, isEmptyAllowed = false) {
     const files = selected(snapshot, prefix, options.include, options.exclude);
     if (!files.ok)
         return files;
@@ -601,7 +416,7 @@ async function occurrences(snapshot, prefix, options, isEmptyAllowed = false, is
             issue('selection', options.include.join(','), 'No supported source or text file was selected.'),
         ]);
     for (const file of supported) {
-        const result = await occurrencesInFile(snapshot, prefix, options, file, isHistorical);
+        const result = await occurrencesInFile(snapshot, prefix, options, file);
         if (!result.ok)
             return result;
         found.push(...result.value);
@@ -629,7 +444,7 @@ async function inspectOccurrencesInFile(snapshot, prefix, options, file) {
         ? { ok: true, value: { source, relative, occurrences: inspected.value } }
         : inspected;
 }
-async function occurrencesInFile(snapshot, prefix, options, file, isHistorical = false) {
+async function occurrencesInFile(snapshot, prefix, options, file) {
     const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file);
     if (!inspected.ok)
         return inspected;
@@ -644,11 +459,11 @@ async function occurrencesInFile(snapshot, prefix, options, file, isHistorical =
             ]);
         if (!decision.observation)
             continue;
-        if (!isHistorical && !decision.observation.approvalId)
+        if (!decision.observation.approvalId)
             return fail([issue('marker', relative, 'A current suppression needs an approval ID.')]);
         const observation = {
             ...decision.observation,
-            approvalId: decision.observation.approvalId ?? '',
+            approvalId: decision.observation.approvalId,
         };
         lineIndex ??= indexSourceLines(source);
         const materialized = materializeOccurrence(source, relative, lineIndex, occurrence, observation);
@@ -678,98 +493,43 @@ function materializeOccurrence(source, relative, lineIndex, occurrence, observat
 function historicalGrantPatterns(options) {
     return [...new Set([...options.grantFiles, ...(options.previousGrantFiles ?? [])])];
 }
-function historicalGrants(table) {
-    return [...table.items, ...table.legacyTimed];
-}
-function historicalScopeKey(item) {
-    if (!('mode' in item))
-        return grantIdentityKey(item);
-    if (item.kind === 'inline')
-        return grantIdentityKey({
-            kind: 'inline',
-            type: item.type,
-            file: item.file,
-            targets: item.targets,
-            reason: item.reason,
-            lines: item.lines,
-            approvalId: item.id,
-        });
-    if (item.kind === 'config')
-        return grantIdentityKey({
-            kind: 'config',
-            type: item.type,
-            file: item.file,
-            setting: item.setting,
-            value: item.value,
-            reason: item.reason,
-        });
-    return grantIdentityKey({
-        kind: 'pathClass',
-        types: item.types,
-        class: item.class,
-        paths: item.paths,
-        reason: item.reason,
-    });
-}
 function contractKey(item) {
-    const window = 'mode' in item
-        ? item.mode === 'grant' && {
-            start: parseExactGrantTimestamp(item.approvedAt),
-            end: parseExactGrantTimestamp(item.commitBy),
-        }
-        : item.grant && parseGrantWindow(item.grant);
+    const window = item.grant && parseGrantWindow(item.grant);
     let authorization;
     if (window) {
         const { start, end } = window;
-        if (!start || !end)
-            throw new Error('Timed approval has an invalid timestamp.');
         authorization = ['grant', start.epochSecond, start.fraction, end.epochSecond, end.fraction];
     }
     else
-        authorization = ['baseline', 'mode' in item ? '' : item.baseline?.commit.toLowerCase()];
+        authorization = ['baseline', item.baseline?.commit.toLowerCase()];
     return JSON.stringify([
         item.id,
-        historicalScopeKey(item),
+        grantIdentityKey(item),
         item.kind === 'inline' ? item.count : undefined,
         item.rechallenge,
         authorization,
     ]);
 }
-function isWithinLegacyWindow(item, timestamp) {
-    if (item.mode !== 'grant')
-        return true;
-    const start = parseExactGrantTimestamp(item.approvedAt);
-    const end = parseExactGrantTimestamp(item.commitBy);
-    const time = parseExactGrantTimestamp(timestamp);
-    return Boolean(start &&
-        end &&
-        time &&
-        compareExactGrantTimestamps(time, start) >= 0 &&
-        compareExactGrantTimestamps(time, end) <= 0);
-}
 function parentContractKeys(parents) {
     const keys = new Set();
     for (const parent of parents)
-        for (const grant of historicalGrants(parent))
+        for (const grant of parent.items)
             keys.add(contractKey(grant));
     return keys;
 }
 function checkChangedContracts(current, parents, timestamp) {
     const parentKeys = parentContractKeys(parents);
     const hasPreviousContract = parentKeys.size > 0;
-    for (const item of historicalGrants(current)) {
+    for (const item of current.items) {
         const key = contractKey(item);
         if (parentKeys.has(key))
             continue;
-        const isBaseline = 'mode' in item ? item.mode === 'baseline' : Boolean(item.baseline);
-        if (isBaseline) {
+        if (item.baseline) {
             if (hasPreviousContract)
                 return fail([issue('baseline', item.id, 'A changed baseline needs a timed grant.')]);
             continue;
         }
-        const isWithinWindow = 'mode' in item
-            ? isWithinLegacyWindow(item, timestamp)
-            : checkSuppressionGrantWindow({ grant: item, introducedAt: timestamp }).ok;
+        const isWithinWindow = checkSuppressionGrantWindow({ grant: item, introducedAt: timestamp }).ok;
         if (!isWithinWindow)
             return fail([issue('introduction', item.id, 'Approval introduction is outside its window.')]);
     }
@@ -791,17 +551,16 @@ async function baselineFileEvidence(snapshot, prefix, options, file) {
         const { decision } = occurrence;
         if (decision.classification === 'forbidden' ||
             decision.classification === 'unknown' ||
-            !decision.observation)
+            !decision.observation?.approvalId)
             continue;
         const observation = {
             ...decision.observation,
-            approvalId: decision.observation.approvalId ?? '',
+            approvalId: decision.observation.approvalId,
         };
         lineIndex ??= indexSourceLines(source);
         if (!materializeOccurrence(source, relative, lineIndex, occurrence, observation).ok)
             continue;
-        const { approvalId, ...scope } = observation;
-        evidence.push(approvalId ? observation : scope);
+        evidence.push(observation);
     }
     return { ok: true, value: evidence };
 }
@@ -858,7 +617,7 @@ async function checkFixedBaseline(root, prefix, options, table, lineageHead, obs
     return checked.ok ? { ok: true, value: undefined } : checked;
 }
 function checkCensus(table, found, options) {
-    const checked = reconcileHistorical(table, found.map(({ observation }) => observation), options);
+    const checked = reconcileCurrent(table.items, found.map(({ observation }) => observation), options);
     return checked.ok ? { ok: true, value: undefined } : checked;
 }
 async function parentsOf(root, commit) {
@@ -873,7 +632,9 @@ async function parentTables(root, prefix, options, commit) {
     const parentCommits = await parentsOf(root, commit);
     for (const parent of parentCommits) {
         const snapshot = await treeSnapshot(root, parent);
-        const checked = await historicalTables(snapshot, prefix, historicalGrantPatterns(options));
+        const checked = await tables(snapshot, prefix, historicalGrantPatterns(options), {
+            allowEmpty: true,
+        });
         if (!checked.ok)
             return checked;
         parents.push(checked.value);
@@ -882,7 +643,7 @@ async function parentTables(root, prefix, options, commit) {
 }
 function checkRangeCensus(commit, table, found, state) {
     const anchor = state.anchorScopes.get(commit);
-    if (anchor && historicalGrants(table).length === 0) {
+    if (anchor && table.items.length === 0) {
         return found.some(({ observation }) => !anchor.has(grantIdentityKey(observation)))
             ? fail([issue('missing', commit, 'An anchor has an unreviewed exception.')])
             : { ok: true, value: undefined };
@@ -894,12 +655,12 @@ async function checkRangeSnapshot(commit, state) {
     const snapshot = commit === state.head ? state.headSnapshot : await treeSnapshot(root, commit);
     const checked = commit === state.head
         ? { ok: true, value: state.current }
-        : await historicalTables(snapshot, prefix, historicalGrantPatterns(options));
+        : await tables(snapshot, prefix, historicalGrantPatterns(options), { allowEmpty: true });
     if (!checked.ok)
         return checked;
     const found = commit === state.head
         ? { ok: true, value: state.headFound }
-        : await occurrences(snapshot, prefix, options, true, true);
+        : await occurrences(snapshot, prefix, options, true);
     if (!found.ok)
         return found;
     const inspected = checkRangeCensus(commit, checked.value, found.value, state);
@@ -941,7 +702,7 @@ async function checkRange(root, prefix, options) {
     const headFound = await occurrences(headSnapshot, prefix, options);
     if (!headFound.ok)
         return headFound;
-    const current = modernHistoryTable(headTable.value);
+    const current = headTable.value;
     const observationsByAnchor = new Map();
     const anchorScopes = new Map();
     for (const item of current.items) {
@@ -1012,7 +773,7 @@ async function checkLocalSnapshot(root, prefix, options) {
     const found = await occurrences(snapshot, prefix, options);
     if (!found.ok)
         return found;
-    const current = modernHistoryTable(checked.value);
+    const current = checked.value;
     const inspected = checkCensus(current, found.value, options);
     if (!inspected.ok)
         return inspected;
@@ -1024,13 +785,16 @@ async function checkLocalSnapshot(root, prefix, options) {
         return { ok: true, value: undefined };
     const parents = [];
     if (parent) {
-        const previous = await historicalTables(await treeSnapshot(root, parent), prefix, historicalGrantPatterns(options));
+        const previous = await tables(await treeSnapshot(root, parent), prefix, historicalGrantPatterns(options), { allowEmpty: true });
         if (!previous.ok)
             return previous;
         parents.push(previous.value);
     }
     return checkChangedContracts(current, parents, options.now ?? '');
 }
+/**
+@sourceScan
+*/
 export async function collectSuppressionGit(options) {
     try {
         const scope = await repositoryScope(options);

@@ -1,64 +1,13 @@
 /**
- * Extract Class keeps binding resolution separate from effect propagation.
  * Compiler symbols retain lexical shadowing and the exact imported export.
  */
 export class SourceScanBindings {
     compiler;
-    referencesBySource = new WeakMap();
     symbolsByNode = new WeakMap();
     checker;
     constructor(compiler, program) {
         this.compiler = compiler;
         this.checker = program.getTypeChecker();
-    }
-    referenceIndex(source) {
-        const indexed = this.referencesBySource.get(source);
-        if (indexed)
-            return indexed;
-        const index = { byName: new Map(), bySymbol: new Map() };
-        let order = 0;
-        const visit = (node) => {
-            if (this.compiler.isIdentifier(node)) {
-                const identifiers = index.byName.get(node.text) ?? [];
-                identifiers.push({ node, order: order++ });
-                index.byName.set(node.text, identifiers);
-            }
-            this.compiler.forEachChild(node, visit);
-        };
-        visit(source);
-        this.referencesBySource.set(source, index);
-        return index;
-    }
-    referenceNames(symbol) {
-        if (!symbol.declarations?.length)
-            return undefined;
-        const c = this.compiler;
-        // A named default function has both its local name and the exported `default` spelling.
-        const names = new Set([symbol.getName()]);
-        for (const declaration of symbol.declarations) {
-            if (!c.isImportSpecifier(declaration) &&
-                !c.isImportClause(declaration) &&
-                !c.isNamespaceImport(declaration) &&
-                !c.isParameter(declaration) &&
-                !c.isFunctionDeclaration(declaration) &&
-                !c.isVariableDeclaration(declaration))
-                return undefined;
-            const name = declaration.name;
-            if (!name || !c.isIdentifier(name))
-                return undefined;
-            names.add(name.text);
-        }
-        return names;
-    }
-    scanReferences(symbol, source) {
-        const references = [];
-        const visit = (node) => {
-            if (this.compiler.isIdentifier(node) && this.symbol(node) === symbol)
-                references.push(node);
-            this.compiler.forEachChild(node, visit);
-        };
-        visit(source);
-        return references;
     }
     unwrap(node) {
         const c = this.compiler;
@@ -106,15 +55,6 @@ export class SourceScanBindings {
             exportName = '*';
         return { module: parent.moduleSpecifier.text, exportName };
     }
-    declarationBinding(declaration, seen) {
-        const c = this.compiler;
-        return c.isVariableDeclaration(declaration) &&
-            declaration.initializer &&
-            c.isVariableDeclarationList(declaration.parent) &&
-            (declaration.parent.flags & c.NodeFlags.Const) !== 0
-            ? this.imported(declaration.initializer, seen)
-            : this.importDeclarationBinding(declaration);
-    }
     imported(expression, seen = new Set()) {
         const c = this.compiler;
         const node = this.unwrap(expression);
@@ -140,7 +80,7 @@ export class SourceScanBindings {
         seen.add(symbol);
         const declarations = symbol.declarations ?? [];
         for (const declaration of declarations) {
-            const binding = this.declarationBinding(declaration, seen);
+            const binding = this.importDeclarationBinding(declaration);
             if (binding)
                 return binding;
         }
@@ -160,28 +100,5 @@ export class SourceScanBindings {
     literal(expression) {
         const node = this.unwrap(expression);
         return node && this.compiler.isStringLiteralLike(node) ? node.text : undefined;
-    }
-    references(symbol, source) {
-        const index = this.referenceIndex(source);
-        const indexed = index.bySymbol.get(symbol);
-        if (indexed)
-            return indexed;
-        const names = this.referenceNames(symbol);
-        const references = names === undefined
-            ? this.scanReferences(symbol, source)
-            : [...names]
-                .flatMap((name) => index.byName.get(name) ?? [])
-                .toSorted((left, right) => left.order - right.order)
-                .map(({ node }) => node)
-                .filter((node) => this.symbol(node) === symbol);
-        // Names narrow candidates; only raw symbol identity establishes a reference.
-        index.bySymbol.set(symbol, references);
-        return references;
-    }
-    argumentOwner(expression) {
-        let node = expression;
-        while (this.compiler.isExpression(node.parent) && this.unwrap(node.parent) === expression)
-            node = node.parent;
-        return node;
     }
 }

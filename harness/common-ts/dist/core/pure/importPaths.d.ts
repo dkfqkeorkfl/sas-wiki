@@ -2,6 +2,10 @@ import type { ValidationResult } from './result.js';
 export interface ImportBoundaryOptions {
     zones: string[];
     aliasHint: string;
+    /**
+     * Project text appended to the diagnostic message.
+     */
+    guidance?: string;
 }
 export declare function checkFarRelativeImport(input: {
     importer: string;
@@ -11,6 +15,7 @@ export declare function checkFarRelativeImport(input: {
 export declare function checkTestUtilitiesImport(input: {
     importer: string;
     specifier: string;
+    guidance?: string;
 }): ValidationResult<null>;
 export declare function checkNearImport(input: {
     importer: string;

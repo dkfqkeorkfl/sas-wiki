@@ -5,4 +5,7 @@ export interface SuppressionArtifactCollectionInput extends Omit<SuppressionArti
     basePath: string;
     reportPath: string;
 }
+/**
+@sourceScan
+*/
 export declare function collectSuppressionArtifacts(input: SuppressionArtifactCollectionInput): Promise<ValidationResult<SuppressionArtifactResult>>;
