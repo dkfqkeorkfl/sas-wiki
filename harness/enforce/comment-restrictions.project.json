@@ -25,6 +25,11 @@
       "id": "jsdoc-type-annotation",
       "regex": "@(?:param|returns?|type|typedef)\\s+\\{",
       "message": "타입은 TypeScript 로 쓰고 JSDoc 중괄호 타입을 쓰지 않는다."
+    },
+    {
+      "id": "prettier-ignore",
+      "regex": "^(?://\\s*prettier-ignore\\s*|/\\*\\s*prettier-ignore\\s*\\*/)$",
+      "message": "서식 예외 주석 대신 Prettier 출력을 따른다. 형태가 중요한 데이터는 구조로 표현한다."
     }
   ]
 }
