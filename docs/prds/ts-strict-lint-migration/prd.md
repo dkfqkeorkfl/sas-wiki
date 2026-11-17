@@ -66,7 +66,7 @@ We'll know we're right when 기존 테스트와 산출물이 전환 전후 동�
 - [x] 이름 규칙의 세부 해석: 금지 낱말 목록, R-B2b "단일 소스" 판정과 하네스 대상 이름 예외, R-B2c 사례 ID·주석 인용 포함 여부, R-N13 `scripts/lib`의 위치 성격과 소비처 2개 이상 import 그래프 가드의 적용 위치, R-N14 `__fixtures__` 하위 폴더, R-N15 자식 프로세스 드라이버 예외, R-N17 범위 규칙, 폴더 kebab 강제를 가드로 할지 `eslint-plugin-check-file`로 할지 ([naming-rules.md](naming-rules.md)) → P4 research C1 권장안으로 확정했다. 폴더 kebab은 공용 `directory-name-case`, R-B2b는 공용 `test-targets`와 예외 목록이다
 - [x] 원장: 억제 분류 범위(prettier-ignore·knip 태그·`.skip`/`.todo` 포함 여부), 끌 수 없는 규칙 목록, 근거 문구 정규화 범위, 변경 커밋 서명 요구, 원장·규칙 판정표의 파일 형식과 위치, 분야 폴더 이름, 보호 해제 중 만든 초기 원장·판정표를 믿을 절차 ([exception-ledger.md](exception-ledger.md)) → P4 research C1 권장안으로 확정했다. 공용 suppression-grants, `harness/enforce/`, 서명 도입 안 함, `.skip`·`.todo` 금지, `prettier-ignore`는 지운다
 - [ ] 범위 밖에서 발견된 사소한 결함의 기록 위치: 일부 테스트 주석이 이 저장소에 없는 eslint·lint-staged 설정을 근거로 들고 있음, 정적 소비처가 0개인 테스트 도우미 1개(`scripts/__tests__/helpers/draft-id-collision-vault.mjs`, Phase 1 knip이 검출), `__tests__` 사이를 건너뛰는 도우미 import 1건(knip 대상 아님, `import-x/no-restricted-paths`가 맡음). 같은 성격의 후속 후보로 `build-dev`→`build:dev` 이름 통일, 기존 의존성 13개 정확 고정이 있다. PRD·plan은 완료 후 아카이빙되므로 기록 위치를 사용자 피드백으로 정한다
-- [x] 호스트(Windows) 기준선: 사용자 보고(2026-10-26) Node 24.12 이상, `pnpm install && pnpm run format:check && pnpm test` 전부 통과. 호스트 세부 측정(네이티브 바이너리 로드·Defender·tsc·jscpd 시간)은 사용자 결정으로 개발 완료 후 마지막 Windows 검증에서 한다
+- [x] 호스트(Windows) 기준선: 사용자 보고(2026-10-26) Node 24.12 이상, `pnpm install && pnpm run format:check && pnpm test` 전부 통과. 호스트 세부 측정(네이티브 바이너리 로드·Defender·tsc·jscpd 시간)은 사용자 결정으로 개발 완료 후 마지막 Windows 검증에서 한다. 2026-11-17 사용자 결정으로 마지막 검증도 이 PRD 에서 하지 않아 세부 측정은 미검증이다
 - [x] harness 쪽 이름 위반 수·참조 수·`checkJs` 위반 규모 → Phase 1에서 측정(사용자가 PRD 기간 보호 해제): 이름 위반 0, `.mjs` 문자열을 담은 파일 44, `checkJs` 오류 684(44파일)
 - [x] common-ts 도입 세부(Phase 4): 공용 도구가 대체하지 못하는 프리셋 변동 잠금(G1~G7 일부)과 소비처 수·`.mjs` 잔여 가드의 처리, `.self` 표지와 `document-rules.guard`의 `harness/enforce/` 이동 여부 → 프리셋 변동 잠금은 만들지 않고, 소비처 수와 `.mjs` 잔여 가드는 소비자 집행 테스트로 둔다. `.self`는 쓰지 않고 `documentRules.guard`를 `harness/enforce/`로 옮긴다
 - [ ] 이 저장소가 개인 계정인지(`gitleaks-action` 라이선스 판단용). CLI 직접 실행 방식에서는 필요 없다
@@ -164,14 +164,14 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase          | Description                                                              | Status      | Parallel | Depends | PRP Plan                                               |
-| --- | -------------- | ------------------------------------------------------------------------ | ----------- | -------- | ------- | ------------------------------------------------------ |
-| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete    | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
-| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete    | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
-| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete    | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
-| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | complete    | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
-| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | complete    | -        | 3, 4    | [P5.gates/plan.md](P5.gates/plan.md)                   |
-| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | in-progress | -        | 5       | [P6.cleanup/plan.md](P6.cleanup/plan.md)               |
+| #   | Phase          | Description                                                              | Status   | Parallel | Depends | PRP Plan                                               |
+| --- | -------------- | ------------------------------------------------------------------------ | -------- | -------- | ------- | ------------------------------------------------------ |
+| 1   | foundation     | Node 상향, tsconfig, ESLint·플러그인 설치(게이트 끔), 기준선 측정        | complete | -        | -       | [P1.foundation/plan.md](P1.foundation/plan.md)         |
+| 2   | rename-convert | 이름 규칙 일괄 개명과 `.mjs`→`.ts` 확장자 전환, 참조 갱신                | complete | -        | 1       | [P2.rename-convert/plan.md](P2.rename-convert/plan.md) |
+| 3   | strict-types   | lib→기능→테스트→하네스 순으로 엄격 타입 적용, tsc·typescript-eslint 통과 | complete | -        | 2       | [P3.strict-types/plan.md](P3.strict-types/plan.md)     |
+| 4   | rules          | 정본·보조 린트 규칙 확정과 위반 0, 판정 일지(공용 하네스는 다음 PRD)     | complete | -        | 3       | [P4.rules/plan.md](P4.rules/plan.md)                   |
+| 5   | gates          | 훅 분리와 CI: Prettier·ESLint·tsc·테스트 자동 강제                       | complete | -        | 3, 4    | [P5.gates/plan.md](P5.gates/plan.md)                   |
+| 6   | cleanup        | 남은 `.mjs` 참조, 문서, 보호 복구와 차단 동작 검증                       | complete | -        | 5       | [P6.cleanup/plan.md](P6.cleanup/plan.md)               |
 
 ### Phase Details
 
@@ -221,6 +221,7 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 - **Scope**: 남은 `.mjs` 참조(허용 목록 밖 0), 낡은 주석·문서 갱신, 기존 계약·가이드의 'TS 전환·린트 도입·전수 개명 제외' 표현 정리, `AGENTS.md` 원장 안내 확인. 사용자가 harness 보호를 복구하고, 에이전트의 쓰기 차단이 실제로 동작하는지 확인한다. 보호 해제 중에 만든 초기 원장·판정표는 사용자가 내용을 재확인하고, 복구된 상태에서 원장 검사와 판정표 가드가 훅·CI에서 통과하는지 확인한다. 미뤄 둔 Windows 호스트 검증(`pnpm install`, 네이티브 바이너리 로드·Defender, 훅 시간, tsc·jscpd 시간, 기준선 테스트)을 모아서 한다. 사용자가 전역 ECC 훅 `pre:bash:commit-quality`를 되살리고, Phase 5 게이트가 그 훅의 비밀값 검사를 대신하는지 확인한다. Phase 2에서 남긴 주석을 정리한다: 도우미가 `__tests__` 밖으로 나가 틀려진 서술(`serving.costProfile`의 `helpers/` 설명, `deadValues.guard` 토큰 블록의 번호·옛 경로, 각 도우미의 `helpers/*.mjs` 설명), 전환용 `(?:mjs|ts)` 표현을 `ts`로 좁히기, 부모 저장소가 옮긴 뒤 `.mjs` 껍데기와 `cli.legacyEntrypoints` 테스트 제거.
 - **Phase 5에서 넘어온 것**: Windows 호스트에서 훅 실측(Git Bash 의 `stat -f -c %T` 가 v9fs 로 오판하지 않는지, `pnpm install` 뒤 lint-staged·pre-push 시간, `pnpm test` 제자리 실행) 과 GitHub CI 첫 실행(이름 붙인 단계, problem matcher 주석). 보호 복구 뒤 게이트 재확인. sas-devc [#62](https://github.com/dkfqkeorkfl/sas-devc/issues/62)(devcontainer 바인드 마운트의 느린 push 검사)의 상류 결정이 나오면 맞춘다. pnpm `verifyDepsBeforeRun` 명시와 pnpm·Node 버전 통일은 sas-devc 와 함께 정한다(사용자와 시점 결정). 임시 사본·클론(`/tmp/sas-wiki-test-*`, `/tmp/sas-wiki-push-*`)은 재사용을 위해 남는다.
 - **Success signal**: 모든 게이트가 보호 복구 상태에서 통과하고 남은 `.mjs` 0, 차단 동작이 확인된다.
+- **Result**(complete, 2026-11-17): 커밋 `74f2745` 뒤 4개(`a0b8ba6`·`bef36fe`·`062c87b`·`67751fc`). 옛 확장자 참조 352건(110파일)을 정리하고, 남긴 예외(부모용 껍데기 3개와 그 테스트, README 안내, lint-staged 확장자, 부재 가드)를 새 가드 `legacyExtension.guard` 가 정확 경로·존재 이유·생존 검사로 고정한다. 껍데기에 위임 외 코드가 끼면 가드가 실패한다. 전환용 `(?:mjs|ts)`·낡은 `helpers/*.mjs` 주석 0, `wiki-document-harness` 계약의 제외 문구 6곳에 사후 기록. 사용자가 harness 보호를 복구했고 Edit 차단을 확인했으며, 보호 상태에서 tsc·두 린트·prettier 0, test 1,449건·test:harness 307건 통과, `/workspace` 실제 push(로컬 bare 원격)가 네 게이트를 통과했다. 판정 일지는 사용자가 재확인했다. sas-devc #62 는 상류 결정이 없어 실측·함정을 코멘트로 보탰다. phase 감사는 mini, Medium 2·Low 2 → CLEAN. 사용자 결정(2026-11-17)으로 Windows 호스트 검증과 전역 `pre:bash:commit-quality` 훅 복구는 하지 않았다(아래 Decisions Log). `cli.legacyEntrypoints`·껍데기 제거는 부모 저장소 갱신 뒤, GitHub CI 첫 실행은 PR 단계, 뮤테이션은 PR 직전이다. 상세는 [P6.cleanup/plan.md](P6.cleanup/plan.md)의 「구현 결과」.
 
 ### Parallelism Notes
 
@@ -279,6 +280,8 @@ Phase 1~6 전부가 하나의 연속 전환이다. 일부만 하면 `.ts`와 `.m
 | 공용 하네스 적용 시점   | 공용 하네스, R11 원장, knip·jscpd·시크릿 검사를 다음 PRD 로 넘긴다. 이 PRD 는 TS 전환과 정본·보조 린트, 그 린트·tsc 의 훅·CI 강제까지 | 이 PRD 에 하네스 phase 추가, Phase 4 에서 전부                                                                    | sas-devc 가 공용 하네스를 개선 중이고 #44 오탐 때문에 린트 0 과 게이트가 막혔다. 사용자 결정(2026-11-13)                                                                     |
 | 게이트의 모범 저장소    | 훅은 sas-devc, CI 는 sas-memo 형식을 따른다. action 40자 SHA 고정은 유지                                                              | research 의 순서 권장 두 안(typecheck 먼저 / format:check 먼저)                                                   | 사용자 결정(2026-11-14). SHA 고정은 기존 계약 테스트와 GitHub 보안 강화 가이드                                                                                               |
 | 느린 마운트의 검사 위치 | 저장소가 v9fs 면 push 검사는 push 커밋의 임시 클론, 개발 test 는 작업 트리 임시 사본에서. 판단은 statfs 종류로(별도 설정 없음)        | Windows 검증 때 결정, README 안내만, 테스트 시간 한도 늘림, `REMOTE_CONTAINERS` 로 판단, 저장소를 Docker 볼륨으로 | `/workspace` 테스트 약 410초·시간 초과 실측. 사용자 결정(2026-11-14). 디스크 종류가 느린 원인을 직접 가리킨다                                                                |
+| 전역 커밋 품질 훅 복구  | 이 PRD 에서 되살리지 않고 sas-devc 공용 하네스를 적용하는 다음 PRD 에서 되살린다                                                      | Phase 6 에서 복구                                                                                                 | 사용자 결정(2026-11-17). 공용 하네스가 커밋 단계 검사를 다시 바꾸므로 그때 함께 맞춘다. 그동안 그 훅의 비밀값 검사도 꺼져 있다                                               |
+| Windows 호스트 검증     | 이 PRD 에서 하지 않고 미검증으로 남긴다. 실행 목록은 [P6.cleanup/plan.md](P6.cleanup/plan.md) Task 5                                  | Phase 6 끝에서 실행                                                                                               | 사용자 결정(2026-11-17). 알려진 위험(`GIT_CONFIG_GLOBAL=/dev/null` 단언, `sh` 훅 테스트, 의존성 없는 호스트의 `uuid`)도 미결                                                 |
 | Biome·oxlint            | 채택하지 않음                                                                                                                         | 병행 또는 대체                                                                                                    | [research.md](research.md) 조사 결과. 린트 시간이 병목이 되면 재평가                                                                                                         |
 
 ---

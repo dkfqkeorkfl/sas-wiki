@@ -227,26 +227,26 @@ EXPECT: 모두 0·통과(test 1,441건·test:harness 307건 이상). 뮤테이�
 
 ### Manual Validation
 
-- [ ] 보호 복구 뒤 harness 편집이 차단된다
-- [ ] commit-quality 훅 복구 뒤 커밋 두 종류가 통과한다
-- [ ] Windows 호스트 결과 표
+- [x] 보호 복구 뒤 harness 편집이 차단된다
+- [ ] commit-quality 훅 복구 뒤 커밋 두 종류가 통과한다(사용자 결정으로 다음 PRD 로 미룸)
+- [ ] Windows 호스트 결과 표(사용자 결정으로 미룸, 미검증)
 
 ---
 
 ## Acceptance Criteria
 
-- [ ] `.mjs` 참조는 등록된 예외뿐이고 가드가 이를 고정한다
-- [ ] 전환용 `(?:mjs|ts)` 가 남지 않는다(부재 가드의 의도된 `.mjs` 제외)
-- [ ] 낡은 `helpers/*.mjs` 주석이 남지 않는다
-- [ ] 보호·훅이 복구된 상태에서 게이트가 통과한다
-- [ ] Windows 호스트 검증 결과가 기록된다(실패 항목의 처리 결정 포함)
+- [x] `.mjs` 참조는 등록된 예외뿐이고 가드가 이를 고정한다
+- [x] 전환용 `(?:mjs|ts)` 가 남지 않는다(부재 가드의 의도된 `.mjs` 제외)
+- [x] 낡은 `helpers/*.mjs` 주석이 남지 않는다
+- [x] 보호가 복구된 상태에서 게이트가 통과한다(전역 훅 복구는 사용자 결정으로 다음 PRD)
+- [ ] Windows 호스트 검증 결과가 기록된다(사용자 결정으로 미룸, 미검증)
 
 ## Completion Checklist
 
-- [ ] 단언 약화 없음, 억제 주석 없음
-- [ ] 주석이 plan·PRD 를 참조하지 않음
-- [ ] `eslint.config.ts`·`protectedPaths.json` 을 에이전트가 고치지 않음
-- [ ] 메모리 정리
+- [x] 단언 약화 없음, 억제 주석 없음
+- [x] 주석이 plan·PRD 를 참조하지 않음
+- [x] `eslint.config.ts`·`protectedPaths.json` 을 에이전트가 고치지 않음
+- [x] 메모리 정리
 
 ## Risks
 
@@ -263,3 +263,16 @@ EXPECT: 모두 0·통과(test 1,441건·test:harness 307건 이상). 뮤테이�
 - 실측(2026-11-15): `.mjs` 362건/110파일(스캔 범위 `scripts`·`harness/wiki-documents`·`harness/test-utils`·`README.md`·`AGENTS.md`), `(?:mjs|ts)` 9파일, test-utils 머리 주석의 낡은 수집 설명 7파일, 껍데기 3개(부모 사용 중).
 - Phase 5 에서 넘어온 것 중 GitHub CI 첫 실행은 PR 단계, pnpm `verifyDepsBeforeRun` 명시와 pnpm·Node 통일은 사용자와 시점을 정할 일이라 이 phase 에서 하지 않는다. sas-devc #62 는 Task 6. 임시 사본·클론 위치(`/tmp/sas-wiki-*`)는 README 에 이미 적혀 있다.
 - harness 보호는 Task 1·2 를 마친 뒤 복구한다(그 뒤에는 harness 를 고칠 수 없다).
+
+---
+
+## 구현 결과
+
+- **커밋**: `74f2745`(plan) 뒤 `a0b8ba6`(RED 가드)·`bef36fe`(GREEN 정리)·`062c87b`(blame 무시 목록)·`67751fc`(REFACTOR + phase 감사 수정).
+- **옛 확장자 정리(Task 1·2)**: 참조 352건(110파일)을 `.ts` 경로로 고쳤다. 남긴 것은 부모 저장소가 쓰는 껍데기 `scripts/{summary,feeds,wiki}.mjs` 와 그 테스트(`cli.legacyEntrypoints`), README 「부모가 쓰는 .mjs 진입점」 절, lint-staged 확장자 줄, 부재 가드(deadValues MD2)다. 새 가드 `scripts/__tests__/legacyExtension.guard.test.ts` 가 예외 레지스트리(정확 경로·covers·why·liveness)로 예외 밖 0건을 고정하고, 죽은 예외를 양방향으로 잡으며, 코퍼스 하한(200파일, 실측 231)과 감도(임시 저장소의 참조 1건)를 단언한다. 껍데기 예외의 liveness 는 주석·빈 줄을 뺀 코드가 이름별 정본 줄 목록과 같을 때만 유지되므로 껍데기에 다른 코드가 끼면 red 가 된다(LF 외 줄 끝 문자 뒤 숨긴 코드 포함). 전환용 `(?:mjs|ts)` 와 낡은 `helpers/*.mjs` 주석은 남지 않았다. `wiki-document-harness/contract.md` 의 'TS 전환·린트 도입 제외' 6곳에 사후 기록을 달았다.
+- **보호 복구(Task 3, 2026-11-16)**: 사용자가 `protectedPaths.json` 을 되돌렸다. harness 파일 Edit 가 `[protect-paths] "**/harness/**"` 로 차단되는 것을 확인했고, 보호 상태에서 tsc·타입 인식·비타입 린트·prettier 0, test 1,449건·test:harness 307건 통과, `/workspace` 에서 로컬 bare 원격으로 실제 push 가 임시 클론 경로로 네 게이트를 통과했다. 판정 일지 `harness/enforce/rule-decisions.json` 은 사용자가 재확인했다("확인했고 문제 없음").
+- **전역 훅 복구(Task 4)**: 하지 않았다. 사용자 결정(2026-11-17) "훅복구도 우선 sas-devc적용전까지 잠시 대기". `pre:bash:commit-quality` 는 꺼진 채이고, sas-devc 공용 하네스를 적용하는 다음 PRD 에서 되살린 뒤 문서·`.ts` 커밋으로 확인한다. 그동안 그 훅의 console.log·debugger·비밀값 검사가 꺼져 있고 이 저장소 게이트는 비밀값 검사를 대신하지 않는다.
+- **Windows 호스트 검증(Task 5)**: 하지 않았다. 사용자 결정(2026-11-17) "호스트 확인은 우선 넘어가줘". 실행 목록(버전·`pnpm install`·`stat -f -c %T .`·typecheck·lint·format:check·제자리 `pnpm test`·`test:harness`·빈 커밋·로컬 bare 원격 push)은 사용자에게 전달했고, 알려진 위험(`GIT_CONFIG_GLOBAL=/dev/null` 단언, `sh` 로 훅을 띄우는 테스트, 의존성 없는 호스트의 `uuid` 커밋 실패와 README 안내 여부)은 미결이다.
+- **sas-devc #62(Task 6)**: 상류 결정이 없어 구현과 실측, 실제 push 가 찾은 함정을 [코멘트](https://github.com/dkfqkeorkfl/sas-devc/issues/62#issuecomment-6883303659)로 보탰다. 메모리는 보호 해제 예외를 지우고 훅·Windows 항목을 미룬 상태로 갱신했다.
+- **감사**: GREEN 뒤 mini 감사 지적(vitest bin 해석 등)을 고쳤다. phase 마지막은 mini(변경 대부분이 주석 정리와 새 가드 하나). 1차 Medium 2(Windows 경로 구분자, 껍데기 의미 검사 공백)·Low 2 → 재감사 3회 뒤 CLEAN. 회귀(Linux 복사본): test 1,449건·test:harness 307건 통과, tsc·두 린트·prettier 0.
+- **미검증**: Windows 호스트 전부, 전역 커밋 품질 훅 복구 뒤 커밋, GitHub CI 실제 실행, 뮤테이션(PR 직전까지 보류).
