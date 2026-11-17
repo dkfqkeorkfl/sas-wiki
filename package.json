@@ -28,7 +28,9 @@
     "lint:fix": "eslint . --fix --max-warnings=0",
     "lint:staged": "eslint --config eslint.untyped.config.ts --fix --max-warnings=0 --no-warn-ignored",
     "lint:staged:check": "eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored",
-    "format:staged": "prettier --write --ignore-unknown"
+    "format:staged": "prettier --write --ignore-unknown",
+    "secretlint": "secretlint --maskSecrets \"**/*\"",
+    "secretlint:staged": "secretlint --maskSecrets --no-glob"
   },
   "lint-staged": {
     "*.{js,mjs,ts}": [
@@ -38,6 +40,9 @@
     ],
     "!(*.{js,mjs,ts})": [
       "pnpm run format:staged"
+    ],
+    "*": [
+      "pnpm run secretlint:staged"
     ]
   },
   "devDependencies": {

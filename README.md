@@ -59,8 +59,8 @@ harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged, push 직전 타입·린트·포맷·test
-.github/workflows/      CI — PR·main push 에서 포맷·린트·타입·테스트·build
+.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함), push 직전 타입·린트·포맷·test
+.github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·타입·테스트·build
 ```
 
 ## 산출물
@@ -863,6 +863,7 @@ pnpm test:harness      # 검사기·가드·설정 연결 회귀: 하네스 변�
 pnpm test:coverage     # test와 같은 대상 + 제품 커버리지
 pnpm format            # prettier --write .
 pnpm format:check
+pnpm run secretlint    # 작업 트리 전체 시크릿 검사(CI 와 같음)
 ```
 
 `pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<슬러그>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 슬러그는 원본 저장소 절대 경로에서 영문자·숫자 이외의 연속 문자를 `-` 하나로 바꾸고 앞뒤 `-`를 뺀 값이다. 빈 값이면 `root`를 쓴다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
@@ -883,11 +884,11 @@ ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 �
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                               |
-| ---------- | -------------- | ------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사) |
-| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·실제 문서)                        |
-| CI         | PR · main push | 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                 |
+| 단계       | 언제           | 하는 일                                                                                            |
+| ---------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사 → secretlint) |
+| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·실제 문서)                                     |
+| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                |
 
 **설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
@@ -903,7 +904,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 - `git commit <경로>` 처럼 경로를 지정해 커밋하면 git 이 훅에 커밋 뒤 버려지는 임시 인덱스를 넘긴다. 그 인덱스에 쓰면 저장소 인덱스에 남지 않아 다음 커밋이 id 를 지우므로, 훅은 작업 트리에만 id 를 넣고 커밋을 멈춘다. `git add <경로>` 후 다시 커밋하면 된다.
 - `git commit --amend` 는 고치는 대상 커밋과 비교한다. 커밋을 고칠 때는 `git reset --soft` 로 되돌려 다시 커밋한다.
 
-문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
+문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
 **문서 집행 테스트** — `harness/wiki-documents/`의 가드는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
@@ -922,11 +923,12 @@ v9fs 가 아니거나 마운트 종류를 판단하지 못하면 원본 작업 �
 1. 전체 이력으로 체크아웃한다(`fetch-depth: 0`). id 변경 판별(git blame)과 피드가 이력을 읽고, 얕은 클론이면 문서 집행과 생성이 실패한다([클론 요건](#클론-요건)).
 2. pnpm → Node.js 순으로 실행 환경을 준비한다.
 3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
-4. `pnpm run format:check` → `pnpm run lint` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
-5. `pnpm run test:coverage` 로 테스트와 커버리지 하한을 확인한다.
-6. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
-7. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
-8. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
+4. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
+5. `pnpm run format:check` → `pnpm run lint` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
+6. `pnpm run test:coverage` 로 테스트와 커버리지 하한을 확인한다.
+7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
+8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
+9. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
 
 산출물 이름은 `wiki-prod-<event>-<sha>-<run_id>-<run_attempt>`다. 커밋·실행·재시도를 구분하며 기존 세트를 덮어쓰지 않는다. Actions 실행 화면에서 해당 artifact를 확인할 수 있고, 보관 기간과 만료는 저장소 설정을 따른다.
 

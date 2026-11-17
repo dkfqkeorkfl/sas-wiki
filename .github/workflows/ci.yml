@@ -46,6 +46,10 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # 자격증명·토큰 유입을 막는다. pre-commit(lint-staged)이 1차 예방이고, 이 단계는 훅을 건너뛴
+      # 커밋(--no-verify)까지 막는 백스톱이다. 비용이 낮고 심각도가 높아 정적 검사보다 먼저 돈다.
+      - name: Secret scan (secretlint)
+        run: pnpm run secretlint
       # 정적 검사를 먼저 돌려 테스트·빌드 전에 빠르게 실패를 알린다.
       - name: Format check (prettier)
         run: pnpm run format:check
