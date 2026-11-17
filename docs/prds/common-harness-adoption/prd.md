@@ -45,7 +45,7 @@ We'll know we're right when 공용 규칙을 켠 상태에서 lint·공용 check
 
 - [ ] prettier-ignore 정책(U14): 금지(공용 comment-restrictions 로 강제)인가, 승인 대상처럼 운영하는가 — Phase 4 plan 에서 사용자 결정.
 - [ ] `lint:strict`(`import-x/no-cycle`) CI 도입 여부(U11) — Phase 6 에서 측정 뒤 결정. 집행 테스트를 CI 별도 단계로 둘지는 Phase 5 수집 방식에 따라 정한다. diff-cover·`pnpm audit`(#2 때문에 비차단만 가능)은 범위 밖 후보.
-- [ ] `copy run` 의 서브모듈 거부가 상류에서 언제 풀리는가 — 이 이슈는 다른 소비 프로젝트가 등록·검토한다(2026-11-17 확인 시 sas-devc 에 아직 없음). 등록되면 이 저장소의 재현 사례로 내용을 검토하고, Phase 7 에서 상류 상태를 보고 대체 여부를 정한다.
+- [ ] `copy run` 의 서브모듈 거부가 상류에서 언제 풀리는가 — 다른 소비 프로젝트가 sas-devc #65 로 등록했고(2026-11-17), 이 저장소는 내용을 검토해 같은 재현 사례를 댓글로 보탰다. Phase 7 에서 상류 상태를 보고 대체 여부를 정한다.
 - [ ] `no-unapproved-suppressions` 의 메시지가 고정이라 "사용자 승인 뒤 등록" 안내가 충분한가 — Phase 5 에서 실제 메시지로 확인하고, 부족하면 상류 이슈 후보로 보고한다.
 - [ ] Windows 호스트에서 pnpm 12·Vitest 5·공용 하네스가 동작하는가 — Phase 7 에서 사용자에게 한 번에 요청.
 
@@ -139,15 +139,15 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                        | Description                                                                                  | Status  | Parallel | Depends | PRP Plan |
-| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ------- | -------- | ------- | -------- |
-| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | pending | -        | -       | -        |
-| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | pending | with 3   | 1       | -        |
-| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending | with 2   | 1       | -        |
-| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending | -        | 3       | -        |
-| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending | -        | 4       | -        |
-| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending | -        | 2, 5    | -        |
-| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending | -        | 6       | -        |
+| #   | Phase                        | Description                                                                                  | Status      | Parallel | Depends | PRP Plan                  |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ------------------------- |
+| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | in-progress | -        | -       | `P1.version-base/plan.md` |
+| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | pending     | with 3   | 1       | -                         |
+| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending     | with 2   | 1       | -                         |
+| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending     | -        | 3       | -                         |
+| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending     | -        | 4       | -                         |
+| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending     | -        | 2, 5    | -                         |
+| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending     | -        | 6       | -                         |
 
 ### Phase Details
 
