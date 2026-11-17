@@ -43,7 +43,7 @@ bearer 토큰을 받는 다른 원격 MCP도 서비스명·URL만 바꿔 같은 
 
 `install.sh`로 설치된 프로젝트여야 한다. 아래가 없으면 중단하고 사용자에게 `install.sh` 실행을 안내한다.
 
-- `harness/common-scripts/mcpAuth.sh`(755), `harness/common-hooks/protectPaths.mjs`
+- `harness/common-scripts/mcpAuth.sh`, `harness/common-hooks/protectPaths.mjs`
 - `harness/common-hooks/config/protectedPaths.json`: `**/.secret/**`(read·write·bash 차단), `./harness/common-scripts/mcpAuth.sh`(write·bash 차단)
 - 사용자의 서버별 토큰(GitHub FGPAT, Context7 API 키). 없으면 곧 발급한다.
 
@@ -53,7 +53,6 @@ bearer 토큰을 받는 다른 원격 MCP도 서비스명·URL만 바꿔 같은 
 
 ### 0. 사전 확인
 
-- `ls -l <ROOT>/harness/common-scripts/`로 `mcpAuth.sh`가 755인지 본다. 헬퍼 파일명은 명령에 쓰지 않는다. 아니면 사용자에게 `chmod 755`를 안내한다.
 - `protectedPaths.json`과 `.gitignore`는 Read로 읽어 전제조건과 `.secret/` 줄을 확인한다. `.secret/`이 든 Bash 명령은 하네스가 막는다. `.gitignore`에 줄이 없으면 추가한다.
 
 ### 1. 서버·toolset 선택
@@ -162,7 +161,7 @@ codex mcp get context7
 
 ## 트러블슈팅
 
-- 토큰이 있는데 401 / 헬퍼가 무시됨: 헬퍼가 755인지, 설정 경로가 정확한 절대 경로인지, 서비스명 인자가 토큰 파일명(`<서비스명>-token`)과 같은지, 토큰에 따옴표·역슬래시가 없는지 본다. 형식이 틀리면 헬퍼가 빈 헤더를 낸다. GitHub는 PAT 권한이 켠 toolset과 맞는지도 본다. 진단은 `claude mcp get`으로 한다.
+- 토큰이 있는데 401 / 헬퍼가 무시됨 / 헬퍼가 실행되지 않음: 헬퍼에 실행 권한(755)이 있는지 먼저 본다. 헬퍼가 실행되지 않으면 이 5단계 검증에서 드러난다. 권한이 없으면 사용자에게 `chmod 755`를 안내하고, 커밋된 저장소에는 `git add --chmod=+x`로 실행 모드를 기록하게 한다. 그 밖에 설정 경로가 정확한 절대 경로인지, 서비스명 인자가 토큰 파일명(`<서비스명>-token`)과 같은지, 토큰에 따옴표·역슬래시가 없는지 본다. 형식이 틀리면 헬퍼가 빈 헤더를 낸다. GitHub는 PAT 권한이 켠 toolset과 맞는지도 본다. 진단은 `claude mcp get`으로 한다.
 - 셋업 명령이 하네스에 막힘: 우회하지 마라. 이 스킬이 편집하는 파일(`.mcp.json`·`.codex/config.toml`·`.gitignore`)은 보호 대상이 아니다. 보호 대상(`protectedPaths.json` 등)을 고쳐야 하면 `blocked-edit-fallback`으로 사용자가 반영하게 한다.
 - Codex 설정이 로드되지 않거나 init·repair 뒤 서버가 `url`만 다시 생김: 같은 테이블이 센티널 블록 안에도 있는지 보고, 블록 밖 선언이 없으면 3단계를 다시 적용한다.
 - Context7 쿼터 초과: `context7-token`이 없거나 비어 있다. 4단계를 확인한다.

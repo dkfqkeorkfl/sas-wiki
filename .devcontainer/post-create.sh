@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev container post-create: tool install + ECC + Claude/Codex plugins + RTK.
-# JSON merges (hooks, MCP) live in Node — see .devcontainer/post-create/*.mjs
+# The MCP JSON merge lives in Node — see .devcontainer/post-create/ecc-mcp.mjs
 set -euo pipefail
 
 # -----------------------------------------------------------------------------
@@ -19,12 +19,8 @@ POST_CREATE_JS_DIR="${SCRIPT_DIR}/post-create"
 # ECC_DEVCONTAINER_MCP_SERVERS   comma allowlist (empty = ecc-mcp.mjs no-op; see docker-compose comments)
 
 # -----------------------------------------------------------------------------
-# Node helpers (hooks / MCP merge)
+# Node helper (MCP merge). 훅은 ECC install.sh --enable-hooks 가 설치한다.
 # -----------------------------------------------------------------------------
-run_merge_ecc_hooks() {
-  node "${POST_CREATE_JS_DIR}/ecc-hooks.mjs"
-}
-
 run_merge_ecc_mcp() {
   node "${POST_CREATE_JS_DIR}/ecc-mcp.mjs"
 }
@@ -82,6 +78,27 @@ else
 fi
 
 # -----------------------------------------------------------------------------
+# 6-1) Codex 전역 MCP (exa, sequential-thinking)
+# -----------------------------------------------------------------------------
+# Claude 쪽은 docker-compose 의 ECC_DEVCONTAINER_MCP_SERVERS → ecc-mcp.mjs 가 ~/.claude.json 에
+# 주입한다. ecc-mcp.mjs 는 Claude 전용이라 Codex 는 여기서 공식 명령(`codex mcp add`)으로
+# 등록한다. context7·github 는 프로젝트 .codex/config.toml 이 토큰 헬퍼와 함께 선언하므로 제외.
+# 이미 있으면 건너뛴다(재실행 시 `add` 가 실패해 set -e 로 중단되는 것을 방지).
+echo "[post-create] codex mcp: exa"
+if codex mcp get exa >/dev/null 2>&1; then
+  echo "[post-create] codex mcp: exa 이미 등록됨, 건너뜀"
+else
+  codex mcp add exa --url https://mcp.exa.ai/mcp
+fi
+
+echo "[post-create] codex mcp: sequential-thinking"
+if codex mcp get sequential-thinking >/dev/null 2>&1; then
+  echo "[post-create] codex mcp: sequential-thinking 이미 등록됨, 건너뜀"
+else
+  codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking
+fi
+
+# -----------------------------------------------------------------------------
 # 7) ECC 소스 검증 (호스트 bind-mount)
 # -----------------------------------------------------------------------------
 # 이전에는 컨테이너 내부에서 git clone 했으나, docker-compose 가 호스트 `../ecc`
@@ -131,11 +148,8 @@ echo "[post-create] ECC install.sh (legacy-compat language args) -> ${LANG_ARGS[
 bash "${ECC_ROOT}/install.sh" --target claude --enable-hooks "${LANG_ARGS[@]}"
 
 # -----------------------------------------------------------------------------
-# 9) Merge ECC hooks + MCP into Claude config (Node)
+# 9) Merge ECC MCP into Claude config (Node)
 # -----------------------------------------------------------------------------
-# echo "[post-create] merge ECC hooks → ~/.claude/settings.json (Node)"
-# run_merge_ecc_hooks
-
 echo "[post-create] merge ECC MCP catalog → ~/.claude.json (Node)"
 run_merge_ecc_mcp
 

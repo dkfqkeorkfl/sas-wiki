@@ -69,6 +69,7 @@ function parseArguments(argv) {
 export function createLogReader(file) {
   let offset = 0;
   let partial = Buffer.alloc(0);
+  let fileIdentity;
 
   return function readNewLines() {
     let fd;
@@ -78,11 +79,15 @@ export function createLogReader(file) {
       return []; // the log may not exist yet right after the call starts
     }
     try {
-      const { size } = fs.fstatSync(fd);
-      if (size < offset) {
+      // BigInt keeps 64-bit file ids exact; as numbers, two ids can round to the same value.
+      const stat = fs.fstatSync(fd, { bigint: true });
+      const size = Number(stat.size);
+      const identity = `${stat.dev}:${stat.ino}`;
+      if ((fileIdentity !== undefined && identity !== fileIdentity) || size < offset) {
         offset = 0; // truncated or replaced: start over
         partial = Buffer.alloc(0);
       }
+      fileIdentity = identity;
       if (size === offset) return [];
 
       const chunk = Buffer.alloc(size - offset);

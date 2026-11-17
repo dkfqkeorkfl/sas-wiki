@@ -1,5 +1,5 @@
 /**
- * Shared helpers for ecc-hooks.mjs / ecc-mcp.mjs (post-create only).
+ * Shared helpers for ecc-mcp.mjs (post-create only).
  */
 import fs from 'node:fs';
 import path from 'node:path';

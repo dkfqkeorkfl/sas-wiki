@@ -2,7 +2,7 @@
 # Host ~/.ssh is mounted read-only at /mnt/host-ssh (Windows/macOS bind mounts often keep permissive
 # modes; OpenSSH then refuses private keys). post-attach.sh copies into ~/.ssh and chmods for Git SSH.
 # Commits are local (no SSH); HTTPS remotes do not need keys. Compose expands ~ to the host user home.
-# Host port: set CLAUDE_MEM_HOST_PORT in .devcontainer/.env (defaults to 37777).
+# Host port: set CLAUDE_MEM_HOST_PORT in .devcontainer/.env (defaults to 37776; container port 37777).
 # Example .env: CLAUDE_MEM_HOST_PORT=37778
 # claude-mem data lives under /workspace/.claude-mem (repo .claude-mem/) via CLAUDE_MEM_DATA_DIR.
 #
@@ -11,8 +11,8 @@
 # Example .env: ECC_INSTALL_LANGUAGES=typescript,web
 # See everything-claude-code rules/README.md.
 #
-# post-create.sh order: Codex CLI (@openai/codex) → ECC clone → install.sh --target claude →
-#   Node: .devcontainer/post-create/ecc-hooks.mjs → settings.json hooks;
+# post-create.sh order: Codex CLI (@openai/codex) → Serena 등록 → Codex 전역 MCP(exa, sequential-thinking) →
+#   ECC clone → install.sh --target claude --enable-hooks (훅 포함) →
 #   Node: .devcontainer/post-create/ecc-mcp.mjs → ~/.claude.json mcpServers (ECC_DEVCONTAINER_MCP_*) →
 #   Claude plugins (e.g. claude-mem) → install.sh --target codex --profile → RTK.
 #   cc-suite 등 그 외 플러그인은 컨테이너 attach 후 /sas-setup-project 흐름에서 설치한다.
@@ -61,7 +61,10 @@ services:
       # Claude MCP: 쉼표 allowlist(비우면 ecc-mcp.mjs는 ~/.claude.json mcpServers를 건드리지 않음). 카탈로그 키는 ~/.claude/mcp-configs/mcp-servers.json과 동일.
       # 별칭: exa → type http + https://mcp.exa.ai/mcp (카탈로그의 exa-web-search와 별개; 사용자 ~/.claude.json에 이미 exa가 있으면 주입 생략)
       # 카탈로그 키 예: browser-use, browserbase, clickhouse, cloudflare-docs, cloudflare-observability, cloudflare-workers-bindings, cloudflare-workers-builds, confluence, context7, devfleet, evalview, exa-web-search, fal-ai, filesystem, firecrawl, github, jira, laraplugins, magic, memory, omega-memory, playwright, railway, sequential-thinking, supabase, token-optimizer, vercel
-      ECC_DEVCONTAINER_MCP_SERVERS: "context7,exa,sequential-thinking"
+      # context7 은 넣지 않는다: sas-setup-mcp 가 프로젝트 .mcp.json / .codex/config.toml 에
+      # 토큰 헬퍼와 함께 등록하므로 user 범위에 중복 정의되면 범위 충돌이 난다.
+      # 이 값은 Claude(~/.claude.json) 전용이다. Codex 는 post-create.sh 가 `codex mcp add` 로 등록한다.
+      ECC_DEVCONTAINER_MCP_SERVERS: "exa,sequential-thinking"
       # Staging path for host .ssh bind mount; post-attach.sh copies to $HOME/.ssh with strict perms.
       HOST_SSH_MOUNT: "/mnt/host-ssh"
       # ECC 훅 프로파일: minimal | standard | strict (기본값 standard).

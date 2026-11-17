@@ -96,7 +96,7 @@
     {
       "path": "./.claude/scripts/mcp-auth.sh",
       "block": ["write", "bash"],
-      "reason": "MCP 인증 헬퍼(github·context7 등) — 실행 결과에 토큰이 찍힘"
+      "reason": "레거시 MCP 인증 헬퍼(harness/common-scripts/mcpAuth.sh로 대체) — 이전 버전 설치본에 남아 있으면 실행 결과에 토큰이 찍힘"
     },
     {
       "path": "./.claude/scripts/github-auth.sh",
@@ -111,12 +111,12 @@
     {
       "path": "./.claude/scripts/protect-paths-hook.mjs",
       "block": ["write", "bash"],
-      "reason": "경로 보호 훅 자체 — 무결성 보호"
+      "reason": "레거시 경로 보호 훅 위치(harness/common-hooks로 이동) — 이전 버전 설치본에 남아 있는 훅 파일의 무결성 보호"
     },
     {
       "path": "./.claude/config/protected-paths.json",
       "block": ["write", "bash"],
-      "reason": "경로 보호 정책 파일 자체 — 무결성 보호"
+      "reason": "레거시 경로 보호 정책 위치(harness/common-hooks/config/protectedPaths.json으로 이동) — 이전 버전 설치본에 남아 있는 정책 파일의 무결성 보호"
     },
     {
       "path": "./.claude/settings.json",

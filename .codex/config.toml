@@ -54,13 +54,14 @@ glob_scan_max_depth = 10
 "~/.npmrc" = "deny"
 "~/.docker/config.json" = "deny"
 
+# A glob must name the files inside a folder: "**/.x" does not cover them.
+# Do not add a literal path for these folders: it stops Codex sessions from starting.
 [permissions.claude-compatible.filesystem.":workspace_roots"]
-"**/.secret" = "deny"
-"**/.ssh" = "deny"
-"**/.aws" = "deny"
-"**/.kube" = "deny"
-"**/.config/gh" = "deny"
-"**/.config/gcloud" = "deny"
+"**/.secret/**" = "deny"
+"**/.ssh/**" = "deny"
+"**/.aws/**" = "deny"
+"**/.kube/**" = "deny"
+"**/.config/gh/**" = "deny"
+"**/.config/gcloud/**" = "deny"
 "**/.npmrc*" = "deny"
 "**/.docker/config.json*" = "deny"
-"**/github-auth.sh*" = "deny"

@@ -45,11 +45,14 @@
  * version of this exact carve-out let `cat x >> this-file` through).
  *
  * Identified targets of tree-walking commands (grep -r, rg --hidden/--no-ignore,
+ * rg -g/--glob whose glob can select a hidden protected name,
  * cp -r, zip -r, rm -r, tar, rsync) are checked for protected descendants.
  * Fixed paths first use an ancestor check; a bounded metadata walk then checks
  * all Bash-blocking rules, including symlink targets. File contents are never read.
  * The shell operand parser is conservative, not a complete command parser;
  * complex option combinations may leave a command's implicit target unidentified.
+ * ag is not parsed option by option: with a hidden or unrestricted flag its
+ * arguments and the cwd are all checked, so some safe ag calls are refused too.
  *
  * Known residual classes (Bash is not a security boundary — see Claude Code
  * docs). These cannot be closed by path matching and are left documented;
@@ -66,6 +69,12 @@
  *     or is only named, after find runs)
  *   - whole-project Grep / Serena search with no path (relies on .gitignore +
  *     ripgrep's default hidden-file skipping)
+ *   - search forms the option parser does not model: abbreviated long options
+ *     (grep --rec), rg --type-add types whose globs select hidden names, search
+ *     paths spelled with `..` (src/../src) against slash-bearing globs, and
+ *     rg -L following a symlink whose target is a protected folder
+ *   - shell operators inside quotes are padded like unquoted ones, so a quoted
+ *     path with parentheses (src/app/(admin)) is not resolved as written
  *
  * Fail-closed: any internal error, or a config file that fails to load or
  * validate, denies every governed tool call with an explanatory reason instead
@@ -75,7 +84,7 @@
  * candidate set, so it is denied the same way.
  *
  * Accepts a PreToolUse event on stdin and emits a deny decision on stdout.
- * Regression tests: pnpm exec vitest run --project harness-self harness/common-hooks/__tests__/protectPaths.self.source-scan.test.ts
+ * Regression tests: pnpm exec vitest run --project harness-self harness/common-hooks/__tests__/protectPaths.source-scan.test.ts
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -150,7 +159,7 @@ const RECURSIVE_READERS = [
   {
     name: 'rg --hidden/--no-ignore',
     cmds: ['rg', 'ag'],
-    flag: /^-[a-zA-Z.]*[u.]|^--(?:hidden|unrestricted|no-ignore)/,
+    flag: /^-[a-zA-Z0-9.]*[u.]|^--(?:hidden|unrestricted|no-ignore)/,
     implicitCwd: true,
     kind: 'search',
   },
@@ -451,22 +460,361 @@ function isAncestor(directory, target) {
 }
 
 // Which tree-walking commands appear, judged on each command's own arguments
-// (up to the next shell operator) and the cwd in effect at that point in the
-// line. For grep/rg the first non-flag argument is the pattern; with no
-// further operand they default to that cwd.
+// (up to the next shell operator) and the cwd in effect at that point in the line.
+const RG_SHORT_VALUES = new Set('ABCEefgMdjmrtT');
+const GREP_SHORT_VALUES = new Set('ABCDefdm');
+// '.' is ripgrep's short form of --hidden.
+const SEARCH_SHORT_FLAGS = new Set('.012aEFGhilLnNopqRrsSUuvVwHxzIPcbZy');
+const SEARCH_LONG_VALUES = new Set([
+  'regexp',
+  'file',
+  'glob',
+  'iglob',
+  'after-context',
+  'before-context',
+  'context',
+  'encoding',
+  'threads',
+  'max-count',
+  'max-depth',
+  'max-columns',
+  'max-filesize',
+  'replace',
+  'type',
+  'type-not',
+  'type-add',
+  'type-clear',
+  'ignore-file',
+  'pre',
+  'pre-glob',
+  'sort',
+  'sortr',
+  'path-separator',
+  'field-context-separator',
+  'field-match-separator',
+  'context-separator',
+  'engine',
+  'dfa-size-limit',
+  'regex-size-limit',
+  'color',
+  'colors',
+  'hostname-bin',
+  'hyperlink-format',
+  'label',
+  'include',
+  'exclude',
+  'exclude-from',
+  'exclude-dir',
+  'binary-files',
+  'devices',
+  'directories',
+  'group-separator',
+]);
+const SEARCH_LONG_FLAGS = new Set([
+  'hidden',
+  'no-hidden',
+  'no-ignore',
+  'no-ignore-dot',
+  'no-ignore-exclude',
+  'no-ignore-files',
+  'no-ignore-global',
+  'no-ignore-parent',
+  'no-ignore-vcs',
+  'ignore-file-case-insensitive',
+  'no-ignore-file-case-insensitive',
+  'no-require-git',
+  'files',
+  'files-with-matches',
+  'files-without-match',
+  'follow',
+  'no-follow',
+  'unrestricted',
+  'recursive',
+  'dereference-recursive',
+  'ignore-case',
+  'case-sensitive',
+  'smart-case',
+  'fixed-strings',
+  'line-regexp',
+  'word-regexp',
+  'invert-match',
+  'line-number',
+  'no-line-number',
+  'with-filename',
+  'no-filename',
+  'heading',
+  'no-heading',
+  'null',
+  'null-data',
+  'text',
+  'binary',
+  'text-files',
+  'search-zip',
+  'multiline',
+  'multiline-dotall',
+  'no-multiline',
+  'only-matching',
+  'passthru',
+  'count',
+  'count-matches',
+  'quiet',
+  'no-messages',
+  'messages',
+  'stats',
+  'json',
+  'pretty',
+  'vimgrep',
+  'trim',
+  'crlf',
+  'no-config',
+  'pcre2',
+  'pcre2-unicode',
+  'no-pcre2-unicode',
+  'auto-hybrid-regex',
+  'debug',
+  'trace',
+  'help',
+  'version',
+  'mmap',
+  'no-mmap',
+  'block-buffered',
+  'line-buffered',
+  'no-unicode',
+  'unicode',
+  'byte-offset',
+  'column',
+  'no-column',
+  'max-columns-preview',
+  'no-stats',
+  'basic-regexp',
+  'extended-regexp',
+  'perl-regexp',
+  'initial-tab',
+  'unix-byte-offsets',
+]);
+
+// Long options only ripgrep 14 has, kept out of the table grep shares.
+const RG_LONG_FLAGS = new Set([
+  'glob-case-insensitive',
+  'no-glob-case-insensitive',
+  'ignore',
+  'ignore-dot',
+  'ignore-exclude',
+  'ignore-files',
+  'ignore-global',
+  'ignore-messages',
+  'no-ignore-messages',
+  'ignore-parent',
+  'ignore-vcs',
+  'require-git',
+  'include-zero',
+  'no-include-zero',
+  'one-file-system',
+  'no-one-file-system',
+  'sort-files',
+  'no-sort-files',
+  'stop-on-nonmatch',
+  'no-auto-hybrid-regex',
+  'no-binary',
+  'no-block-buffered',
+  'no-byte-offset',
+  'no-context-separator',
+  'no-crlf',
+  'no-encoding',
+  'no-fixed-strings',
+  'no-invert-match',
+  'no-json',
+  'no-line-buffered',
+  'no-max-columns-preview',
+  'no-multiline-dotall',
+  'no-pcre2',
+  'no-pre',
+  'no-search-zip',
+  'no-text',
+  'no-trim',
+  'passthrough',
+  'pcre2-version',
+  'print0',
+  'type-list',
+]);
+
+// Option syntax of each search command. A value-taking option consumes the next
+// argument unless its value is attached; an attached-only value never does. An
+// option the command's table does not list is uninterpretable.
+const RG_SYNTAX = {
+  shortValues: RG_SHORT_VALUES,
+  shortFlags: SEARCH_SHORT_FLAGS,
+  longValues: new Set([...SEARCH_LONG_VALUES, 'generate', 'maxdepth']),
+  longFlags: SEARCH_LONG_FLAGS.union(RG_LONG_FLAGS),
+  attachedValues: new Set(),
+  patternOptions: new Set(['e', 'regexp', 'f', 'file']),
+  globOptions: new Set(['g', 'glob', 'iglob']),
+  fileListOptions: new Set(['files']),
+  hasNumberContext: false,
+};
+const GREP_SYNTAX = {
+  shortValues: GREP_SHORT_VALUES,
+  shortFlags: SEARCH_SHORT_FLAGS,
+  longValues: new Set([...SEARCH_LONG_VALUES].filter((name) => name !== 'color')),
+  longFlags: new Set([...SEARCH_LONG_FLAGS, 'silent', 'no-ignore-case', 'no-group-separator']),
+  // GNU grep's --color takes an optional attached value, never the next operand.
+  attachedValues: new Set(['color', 'colour']),
+  patternOptions: new Set(['e', 'regexp', 'f', 'file']),
+  globOptions: new Set(),
+  fileListOptions: new Set(),
+  // GNU grep reads -NUM as a context line count, as in grep -r -3.
+  hasNumberContext: true,
+};
+const SEARCH_SYNTAX = {
+  rg: RG_SYNTAX,
+  grep: GREP_SYNTAX,
+  egrep: GREP_SYNTAX,
+  fgrep: GREP_SYNTAX,
+};
+
+// Short options are interpreted left to right. The first value-taking option
+// consumes the rest of its token, even when that rest looks like another option.
+function shortSearchOptions(token, syntax) {
+  const options = [];
+  for (let index = 1; index < token.length; index += 1) {
+    const name = token[index];
+    if (syntax.shortValues.has(name)) {
+      options.push({
+        name,
+        value: token.slice(index + 1) || undefined,
+        takesValue: true,
+      });
+      return { options, ambiguous: false };
+    }
+    const isContextCount = syntax.hasNumberContext && /\d/.test(name);
+    if (!isContextCount && !syntax.shortFlags.has(name)) {
+      return {
+        options,
+        ambiguous: true,
+        possibleGlob: token.slice(index).includes('g'),
+      };
+    }
+    options.push({ name });
+  }
+  return { options, ambiguous: false };
+}
+
+function searchOption(token, syntax) {
+  if (!token.startsWith('--')) return shortSearchOptions(token, syntax);
+  const separator = token.indexOf('=');
+  const name = token.slice(2, separator === -1 ? undefined : separator);
+  const value = separator === -1 ? undefined : token.slice(separator + 1);
+  const takesValue = syntax.longValues.has(name);
+  const isKnown = takesValue || syntax.attachedValues.has(name) || syntax.longFlags.has(name);
+  return { options: [{ name, value, takesValue }], ambiguous: !isKnown };
+}
+
+function readSearchOptions(arguments_, index, syntax) {
+  const parsed = searchOption(arguments_[index], syntax);
+  let next = index;
+  for (const option of parsed.options) {
+    if (!option.takesValue || option.value !== undefined) continue;
+    next += 1;
+    option.value = arguments_[next];
+    parsed.ambiguous ||= option.value === undefined;
+  }
+  return { ...parsed, next };
+}
+
+// GNU grep's -d recurse and --directories=recurse search like -r. Its argument
+// matcher also accepts an unambiguous prefix such as rec.
+function isRecurseMode(option) {
+  const value = option.value ?? '';
+  return (
+    value.length >= 3 && 'recurse'.startsWith(value) && ['d', 'directories'].includes(option.name)
+  );
+}
+
+function recordSearchOption(result, option, syntax) {
+  if (syntax.globOptions.has(option.name)) result.globs.push(option.value ?? '*');
+  else result.others.push((option.name.length === 1 ? '-' : '--') + option.name);
+  if (isRecurseMode(option)) result.others.push('-r');
+  result.hasPattern ||= syntax.patternOptions.has(option.name);
+  result.filesOnly ||= syntax.fileListOptions.has(option.name);
+}
+
+// Records the option token at index and returns the index of its last consumed argument.
+function recordSearchToken(result, arguments_, index, syntax) {
+  const parsed = readSearchOptions(arguments_, index, syntax);
+  // An unparsed token stays visible to the reader flag check, so an unknown
+  // bundle that still carries a recursive or hidden flag is refused, not skipped.
+  if (parsed.ambiguous) {
+    result.ambiguous = true;
+    result.others.push(arguments_[index]);
+  }
+  if (parsed.possibleGlob && syntax.globOptions.has('g')) result.globs.push('*');
+  for (const option of parsed.options) recordSearchOption(result, option, syntax);
+  return parsed.next;
+}
+
+// Separates option values, positional patterns and search paths. Unknown forms
+// matter only once a command qualifies as a protected-directory reader.
+function splitGlobOptions(arguments_, syntax) {
+  const result = { globs: [], others: [], hasPattern: false, filesOnly: false, ambiguous: false };
+  const positional = [];
+  let isPositionalOnly = false;
+  let index = 0;
+  while (index < arguments_.length) {
+    const token = arguments_[index];
+    if (isPositionalOnly || token === '-' || !token.startsWith('-')) {
+      positional.push(token);
+    } else if (token === '--') {
+      isPositionalOnly = true;
+    } else {
+      index = recordSearchToken(result, arguments_, index, syntax);
+    }
+    index += 1;
+  }
+  return {
+    globs: result.globs,
+    others: result.others,
+    operands: result.hasPattern || result.filesOnly ? positional : positional.slice(1),
+    ambiguous: result.ambiguous,
+  };
+}
+
+// Commands without an option table take every non-option argument as a path.
+// ag is one of them: it is not parsed option by option, so once it reads hidden or
+// ignored files the cwd is checked as well as each of its arguments.
+function readerArguments(spec, command, arguments_) {
+  if (Object.hasOwn(SEARCH_SYNTAX, command)) {
+    return { ...splitGlobOptions(arguments_, SEARCH_SYNTAX[command]), isCwdSearched: false };
+  }
+  return {
+    globs: [],
+    others: arguments_,
+    operands: arguments_.filter((token) => !token.startsWith('-')),
+    isCwdSearched: spec.kind === 'search',
+  };
+}
+
 function readerAt(spec, tokens, baseAt, at) {
   if (!spec.cmds.includes(tokens[at])) return;
   const tail = tokens.slice(at + 1);
   const boundary = tail.findIndex((token) => OPERATORS.has(token));
   const arguments_ = boundary === -1 ? tail : tail.slice(0, boundary);
-  if (spec.flag && arguments_.every((token) => !spec.flag.test(token))) return;
-  const operands = arguments_.filter((token) => !token.startsWith('-'));
+  const parsed = readerArguments(spec, tokens[at], arguments_);
+  const { globs, others } = parsed;
+  // An empty argument names no path to walk.
+  const operands = parsed.operands.filter(Boolean);
+  const isFlagged = !spec.flag || others.some((token) => spec.flag.test(token));
+  // A positive glob overrides hidden and ignore rules for the names it matches.
+  const overrides = globs.filter((glob) => !glob.startsWith('!'));
+  if (!isFlagged && overrides.length === 0) return;
+  if (parsed.ambiguous) throw new Error('검색 옵션을 해석할 수 없음 — 안전을 위해 차단');
+  const limitedGlobs = isFlagged ? undefined : overrides;
   return {
-    name: spec.name,
+    name: limitedGlobs ? 'rg -g/--glob' : spec.name,
     kind: spec.kind,
     operands,
     base: baseAt[at],
-    needsCwd: Boolean(spec.implicitCwd) && operands.length <= 1,
+    needsCwd: Boolean(spec.implicitCwd) && (parsed.isCwdSearched || operands.length === 0),
+    limitedGlobs,
   };
 }
 
@@ -629,13 +977,26 @@ function decide(raw) {
   inspectCandidates(cls, entries, toolName);
 }
 
-function denyMatchedPath(abs, cls, entries, toolName, isShell) {
+const SHOWN_TEXT_LIMIT = 120;
+
+function shorten(text) {
+  return text.length > SHOWN_TEXT_LIMIT ? `${text.slice(0, SHOWN_TEXT_LIMIT)}…` : text;
+}
+
+// Names the command text that resolved to the protected path, so a match that
+// comes from a pattern fragment (`s#.*/##`) or a quoted phrase is recognisable.
+function describeCandidate(candidate, abs) {
+  return ` [걸린 문자열: ${JSON.stringify(shorten(candidate))} → ${shorten(abs)}]`;
+}
+
+function denyMatchedPath(abs, cls, entries, toolName, isShell, candidate) {
   const hit = matchEntry(abs, cls.category, entries, isShell);
   if (!hit) return;
   const isReadBlocked = isShell && Boolean(matchEntry(abs, 'read', entries, false));
   const hint = isShell && !isReadBlocked ? ' — 읽기만 필요하면 Read 도구를 쓰세요' : '';
+  const detail = isShell ? describeCandidate(candidate, abs) : '';
   deny(
-    `[protect-paths] "${hit.path}" 보호 대상(${hit.reason || '사유 미지정'}) — ${toolName} 호출 차단${hint}`,
+    `[protect-paths] "${hit.path}" 보호 대상(${hit.reason || '사유 미지정'}) — ${toolName} 호출 차단${detail}${hint}`,
   );
 }
 
@@ -653,7 +1014,7 @@ function inspectCandidates(cls, entries, toolName) {
         realpathCache,
         skipExpand,
       );
-      for (const abs of paths) denyMatchedPath(abs, cls, entries, toolName, isShell);
+      for (const abs of paths) denyMatchedPath(abs, cls, entries, toolName, isShell, candidate);
     }
   }
   if (isShell) denyRecursiveReach(cls, entries, toolName, realpathCache);
@@ -689,7 +1050,7 @@ function checkTraversalBudget(budget, pendingCount = 0) {
   }
 }
 
-function enqueueChildren(candidate, physical, ancestors, pending, budget) {
+function enqueueChildren(candidate, physical, ancestors, pending, budget, canVisit) {
   if (ancestors.has(physical)) {
     throw new Error('재귀 보호 경로 검사 중 순환 심링크 발견 — 안전을 위해 차단');
   }
@@ -698,9 +1059,12 @@ function enqueueChildren(candidate, physical, ancestors, pending, budget) {
   try {
     let child;
     while ((child = handle.readSync())) {
+      checkTraversalBudget(budget);
+      const childPath = path.join(candidate, child.name);
+      if (!canVisit(childPath, child.isDirectory() || child.isSymbolicLink())) continue;
       checkTraversalBudget(budget, pending.length + 1);
       pending.push({
-        candidate: path.join(candidate, child.name),
+        candidate: childPath,
         ancestors: nextAncestors,
       });
     }
@@ -709,21 +1073,206 @@ function enqueueChildren(candidate, physical, ancestors, pending, budget) {
   }
 }
 
-function findProtectedDescendant(directory, entries, budget) {
+const GLOB_CLASS_ESCAPE = /[\\\]^]/g;
+const GLOB_LITERAL_ESCAPE = /[.+^${}()|[\]\\]/g;
+// Longest token first: `**/` spans folders, `*` and `?` stay inside one name.
+const GLOB_FIXED_PARTS = [
+  ['**/', '(?:.*/)?'],
+  ['**', '.*'],
+  ['*', '[^/]*'],
+  ['?', '[^/]'],
+];
+
+// The bracket class that opens before `index` as regex source plus the index after
+// it, or undefined when the bracket is left open.
+function globClass(glob, index) {
+  // A ']' right after '[' or after its negation is a member, not the end.
+  const first = glob[index] === '!' || glob[index] === '^' ? index + 1 : index;
+  const close = glob.indexOf(']', first + 1);
+  if (close === -1) return;
+  const body = glob.slice(index, close);
+  const isNegated = body.startsWith('!') || body.startsWith('^');
+  const members = body.slice(isNegated ? 1 : 0).replaceAll(GLOB_CLASS_ESCAPE, String.raw`\$&`);
+  return { source: `[${isNegated ? '^' : ''}${members}]`, next: close + 1 };
+}
+
+// An rg glob as a regex source, or undefined when a bracket is left open.
+function globSource(glob) {
+  let source = '';
+  let index = 0;
+  while (index < glob.length) {
+    const fixed = GLOB_FIXED_PARTS.find(([token]) => glob.startsWith(token, index));
+    if (fixed) {
+      source += fixed[1];
+      index += fixed[0].length;
+    } else if (glob[index] === '[') {
+      const bracket = globClass(glob, index + 1);
+      if (!bracket) return;
+      source += bracket.source;
+      index = bracket.next;
+    } else {
+      source += glob[index].replaceAll(GLOB_LITERAL_ESCAPE, String.raw`\$&`);
+      index += 1;
+    }
+  }
+  return source;
+}
+
+function doesGlobMatch(glob, text) {
+  const source = globSource(glob);
+  if (source === undefined) return true;
+  try {
+    return new RegExp(`^${source}$`, 'isu').test(text);
+  } catch {
+    return true;
+  }
+}
+
+// Glob forms the hook does not reproduce exactly are treated as able to select
+// anything: braces and escapes, parentheses and whitespace (the shell tokenizer may
+// have padded them inside quotes, and rg trims trailing spaces), and a bracket class
+// that holds a slash.
+const UNMODELED_GLOB = /[\s(){}\\]|\[[!^]?\]?[^\]]*\//u;
+
+// Whether an rg glob can select the path component parts[index]. Slash-bearing
+// globs use the execution cwd, independently of the directory being searched.
+function canGlobSelect(glob, parts, index) {
+  if (UNMODELED_GLOB.test(glob)) return true;
+  const trimmed = glob.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!trimmed) return true;
+  if (!trimmed.includes('/')) return doesGlobMatch(trimmed, parts[index]);
+  return (
+    doesGlobMatch(trimmed, parts.slice(0, index + 1).join('/')) ||
+    doesGlobMatch(trimmed, parts.join('/'))
+  );
+}
+
+function isHiddenName(name) {
+  return name !== '.' && name !== '..' && name.startsWith('.');
+}
+
+// Moves every pattern position past one path component. isComplete reports a
+// position that had already matched the whole pattern before this component.
+function advanceGlobStates(pattern, states, part) {
+  const next = new Set();
+  for (const start of states) {
+    let index = start;
+    while (pattern[index] === '**') {
+      next.add(index);
+      index += 1;
+    }
+    if (index === pattern.length) return { next, isComplete: true };
+    if (doesGlobMatch(pattern[index], part)) next.add(index + 1);
+  }
+  return { next, isComplete: false };
+}
+
+// A slash-bearing glob may still match a descendant after this prefix.
+// Matching an ancestor also keeps the subtree, so pruning cannot drop a
+// directory inclusion that applies to all of its children.
+function canGlobDescend(glob, parts) {
+  if (UNMODELED_GLOB.test(glob)) return true;
+  const trimmed = glob.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!trimmed.includes('/')) return true;
+  const pattern = trimmed.split('/');
+  let states = new Set([0]);
+  for (const part of parts) {
+    const { next, isComplete } = advanceGlobStates(pattern, states, part);
+    if (isComplete) return true;
+    if (next.size === 0) return false;
+    states = next;
+  }
+  return states.size > 0;
+}
+
+function globParts(base, directory, target) {
+  const parts = path.relative(base, target).split(path.sep);
+  const searched = path.relative(directory, target).split(path.sep);
+  const offset = parts.length - searched.length;
+  const hidden = searched
+    .keys()
+    .filter((index) => isHiddenName(searched[index]))
+    .map((index) => index + offset)
+    .toArray();
+  return { parts, hidden };
+}
+
+// Only hidden components below the traversal root need a glob override.
+// Their matching paths still start at the execution cwd.
+function isReachedByGlobs(globs, base, directory, target) {
+  const { parts, hidden } = globParts(base, directory, target);
+  return (
+    hidden.length > 0 &&
+    hidden.every((index) => globs.some((glob) => canGlobSelect(glob, parts, index)))
+  );
+}
+
+function reachCheck(reader, directory) {
+  return reader.limitedGlobs
+    ? (target) => isReachedByGlobs(reader.limitedGlobs, reader.base, directory, target)
+    : () => true;
+}
+
+function globTraversalCheck(reader, directory) {
+  const globs = reader.limitedGlobs;
+  if (!globs) return () => true;
+  return (target, mayBeDirectory) => {
+    if (!mayBeDirectory) return isReachedByGlobs(globs, reader.base, directory, target);
+    if (target === directory) return true;
+    const { parts, hidden } = globParts(reader.base, directory, target);
+    return (
+      globs.some((glob) => canGlobDescend(glob, parts)) &&
+      hidden.every((index) =>
+        globs.some(
+          (glob) =>
+            canGlobSelect(glob, parts, index) ||
+            (glob.includes('/') && canGlobDescend(glob, parts)),
+        ),
+      )
+    );
+  };
+}
+
+function findProtectedDescendant(
+  directory,
+  entries,
+  budget,
+  isReached = () => true,
+  canVisit = () => true,
+) {
   const pending = [{ candidate: directory, ancestors: new Set() }];
   while (pending.length > 0) {
     const { candidate, ancestors } = pending.pop();
     budget.count++;
     checkTraversalBudget(budget);
     const namedHit = matchEntry(candidate, 'bash', entries, false);
-    if (namedHit) return namedHit;
+    if (namedHit && isReached(candidate)) return namedHit;
     const metadata = inspectDirectoryMetadata(candidate);
     if (!metadata) continue;
     const { physical, stat } = metadata;
     const resolvedHit = matchEntry(physical, 'bash', entries, false);
-    if (resolvedHit) return resolvedHit;
-    if (stat.isDirectory()) enqueueChildren(candidate, physical, ancestors, pending, budget);
+    if (resolvedHit && isReached(candidate)) return resolvedHit;
+    if (stat.isDirectory())
+      enqueueChildren(candidate, physical, ancestors, pending, budget, canVisit);
   }
+}
+
+// The first reader of a folder names it in the message; a reader that is not
+// limited by globs reaches everything, and limited ones pool their globs.
+function mergeReaders(current, reader) {
+  if (!current) return reader;
+  if (!current.limitedGlobs) return current;
+  if (!reader.limitedGlobs) return reader;
+  return {
+    ...current,
+    limitedGlobs: [...current.limitedGlobs, ...reader.limitedGlobs],
+  };
+}
+
+function searchAdvice(reader) {
+  return reader.limitedGlobs
+    ? "-g 값을 '*.ts' 처럼 보호 이름과 겹치지 않게 좁히거나 하위 폴더를 지정하세요"
+    : 'rg(숨김·gitignore 제외) 를 쓰거나 하위 폴더를 지정하세요';
 }
 
 function collectDirectoryReaders(readers, cls, cache) {
@@ -737,7 +1286,12 @@ function collectDirectoryReaders(readers, cls, cache) {
     }
     if (reader.needsCwd) directories.add(reader.base);
     for (const directory of directories) {
-      if (!directoryReaders.has(directory)) directoryReaders.set(directory, reader);
+      const key = reader.base + '\0' + directory;
+      const current = directoryReaders.get(key);
+      directoryReaders.set(key, {
+        directory,
+        reader: mergeReaders(current?.reader, reader),
+      });
     }
   }
   return directoryReaders;
@@ -749,14 +1303,23 @@ function denyRecursiveReach(cls, entries, toolName, cache) {
   const directoryReaders = collectDirectoryReaders(readers, cls, cache);
   const bashEntries = entries.filter((entry) => entry.block.includes('bash'));
   const budget = { count: 0, deadline: Date.now() + traversalTimeout() };
-  for (const [directory, reader] of directoryReaders) {
-    let hit = bashEntries.find((entry) => entry.prefix && isAncestor(directory, entry.prefix));
+  for (const { directory, reader } of directoryReaders.values()) {
+    const isReached = reachCheck(reader, directory);
+    let hit = bashEntries.find(
+      (entry) => entry.prefix && isAncestor(directory, entry.prefix) && isReached(entry.prefix),
+    );
     if (!hit && bashEntries.length > 0)
-      hit = findProtectedDescendant(directory, bashEntries, budget);
+      hit = findProtectedDescendant(
+        directory,
+        bashEntries,
+        budget,
+        isReached,
+        globTraversalCheck(reader, directory),
+      );
     if (!hit) continue;
     const advice =
       reader.kind === 'search'
-        ? 'rg(숨김·gitignore 제외) 를 쓰거나 하위 폴더를 지정하세요'
+        ? searchAdvice(reader)
         : '보호 경로를 제외하거나 하위 폴더를 지정하세요';
     deny(
       `[protect-paths] ${reader.name} 가 "${directory}" 아래를 재귀 탐색하면 보호 경로 "${hit.path}"(${hit.reason || '사유 미지정'}) 에 닿음 — ${toolName} 호출 차단. ${advice}`,

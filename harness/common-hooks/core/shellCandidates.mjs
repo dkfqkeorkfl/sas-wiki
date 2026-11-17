@@ -35,16 +35,19 @@ function tokenize(command) {
   let current = '';
   let isCurrentIsQuotedWhole = true;
   let isCurrentHasChar = false;
+  // An empty quoted word ('' or "") is still an argument, so it keeps its place.
+  let isCurrentWord = false;
   let quote;
   let isEscaped = false;
   const pushToken = () => {
-    if (current) {
+    if (current || isCurrentWord) {
       tokens.push(current);
       if (isCurrentIsQuotedWhole && isCurrentHasChar) quotedWhole.add(current);
     }
     current = '';
     isCurrentIsQuotedWhole = true;
     isCurrentHasChar = false;
+    isCurrentWord = false;
   };
   const readQuotedCharacter = (character) => {
     if (character === quote) quote = undefined;
@@ -65,6 +68,7 @@ function tokenize(command) {
       readQuotedCharacter(c);
     } else if (c === '"' || c === "'") {
       quote = c;
+      isCurrentWord = true;
     } else if (/\s/.test(c)) {
       pushToken();
     } else {

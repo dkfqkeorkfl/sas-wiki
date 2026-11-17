@@ -153,11 +153,98 @@ function gitSubcommand(words) {
   return words[index];
 }
 
+// Constructs whose extent cannot be told apart from a substitution, a group or a
+// redirection keep the whole command in one piece, so it is inspected as before.
+const GROUPING_OR_EXPANSION = /[$`(){}]/u;
+
+// Length of an `&` separator, or undefined when it belongs to a redirection
+// such as `2>&1`, `<&` or `&>`.
+function ampersandLength(command, index) {
+  const next = command[index + 1];
+  if (next === '&') return 2;
+  return next === '>' || ['>', '<', '|'].includes(command[index - 1]) ? undefined : 1;
+}
+
+// Length of a `|` separator, or undefined when it belongs to `|&` or `>|`.
+function pipeLength(command, index) {
+  const next = command[index + 1];
+  if (next === '&' || command[index - 1] === '>') return;
+  return next === '|' ? 2 : 1;
+}
+
+// Length of the command separator at `index`, 0 when there is none, or
+// undefined when the character belongs to a redirection.
+function separatorLength(command, index) {
+  const character = command[index];
+  if (character === ';' || character === '\n') return 1;
+  if (character === '&') return ampersandLength(command, index);
+  if (character === '|') return pipeLength(command, index);
+  return 0;
+}
+
+// Index after the quote that closes the one opened at `index`. Substitutions
+// inside double quotes can nest further quotes, so they are not followed.
+function skipQuoted(command, index, quote) {
+  let position = index + 1;
+  while (position < command.length) {
+    const character = command[position];
+    if (character === quote) return position + 1;
+    if (quote === '"' && (character === '$' || character === '`')) return;
+    position += character === '\\' && quote === '"' ? 2 : 1;
+  }
+}
+
+// Splits at unquoted `;`, `&&`, `||`, `|`, `&` and line feeds. Returns undefined
+// when the boundaries are ambiguous or a quote is left open.
+function splitSimpleCommands(command) {
+  const segments = [];
+  let start = 0;
+  let index = 0;
+  while (index < command.length) {
+    const character = command[index];
+    if (character === "'" || character === '"') {
+      const closing = skipQuoted(command, index, character);
+      if (closing === undefined) return;
+      index = closing;
+      continue;
+    }
+    if (character === '\\') {
+      index += 2;
+      continue;
+    }
+    if (GROUPING_OR_EXPANSION.test(character) || command.startsWith('<<', index)) return;
+    const length = separatorLength(command, index);
+    if (length === undefined) return;
+    if (length > 0) {
+      segments.push(command.slice(start, index));
+      start = index + length;
+    }
+    index += Math.max(length, 1);
+  }
+  segments.push(command.slice(start));
+  return segments;
+}
+
+function segmentHasInvocation(segment, invocation) {
+  if (invocation.test(segment.replaceAll('\\\n', '').replaceAll('\\', ''))) return true;
+  try {
+    return invocation.test(tokenize(segment).words.join(' '));
+  } catch {
+    return true;
+  }
+}
+
 function isGitCommand(command, words, subcommand, hasShellSyntax = SHELL_SYNTAX.test(command)) {
   const normalized = [command.replaceAll('\\\n', '').replaceAll('\\', ''), words.join(' ')];
   const invocation = new RegExp(String.raw`\bgit[ \t]+.*\b${subcommand}\b`, 'su');
   const hasInvocation = () => normalized.some((value) => invocation.test(value));
-  if (hasShellSyntax) return hasInvocation();
+  if (hasShellSyntax) {
+    // A word that merely follows `;` or `|` must not count as a Git subcommand.
+    const segments = splitSimpleCommands(command);
+    return segments
+      ? segments.some((segment) => segmentHasInvocation(segment, invocation))
+      : hasInvocation();
+  }
   if (words[0] === 'git') return gitSubcommand(words) === subcommand;
   if (['echo', 'printf'].includes(words[0])) return false;
   return hasInvocation();

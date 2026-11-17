@@ -24,9 +24,9 @@ allowed-tools: Read Grep Glob Bash Skill Agent AskUserQuestion
 | 단계         | 1순위                            | 2순위                        | 전달 가이드                                       | 비고                                                            |
 | ------------ | -------------------------------- | ---------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
 | RED          | `sas-tdd-guide`                  | 없음                         | 해당 에이전트의 정의                              | RED 테스트와 GREEN 인계 사항                                    |
-| GREEN: 단순  | 하이쿠 (즉석 범용 서브에이전트)  | 없음                         | [green-guide.md](references/green-guide.md)       | 기계적·지시 명확·단순 반복. 실패하면 그 밖의 GREEN으로 재분류   |
-| GREEN: 그 밖 | 솔, high (`/cc-suite:implement`) | `tdd-guide`                  | [green-guide.md](references/green-guide.md)       | 단순 코딩인지 애매한 경우도 포함                                |
-| REFACTOR     | 솔 (`/cc-suite:implement`)       | 전문 에이전트 또는 범용 소넷 | [refactor-guide.md](references/refactor-guide.md) | 수정 모드. 전문 에이전트는 `sas-refactoring-master` 등에서 선택 |
+| GREEN: 단순  | 하이쿠 (즉석 범용 서브에이전트)  | 없음                         | [green-guide.md](delegation/green-guide.md)       | 기계적·지시 명확·단순 반복. 실패하면 그 밖의 GREEN으로 재분류   |
+| GREEN: 그 밖 | 솔, high (`/cc-suite:implement`) | `tdd-guide`                  | [green-guide.md](delegation/green-guide.md)       | 단순 코딩인지 애매한 경우도 포함                                |
+| REFACTOR     | 솔 (`/cc-suite:implement`)       | 전문 에이전트 또는 범용 소넷 | [refactor-guide.md](delegation/refactor-guide.md) | 수정 모드. 전문 에이전트는 `sas-refactoring-master` 등에서 선택 |
 
 정의된 에이전트의 모델 선언은 유지한다. 명시하지 않은 effort와 실패 시 전환은 아래 「위임 실행 규칙」을 따른다.
 
@@ -79,11 +79,12 @@ RED를 수행할 때는 GREEN에 필요한 하네스·패키지가 예상되면 
 
 요청한 단계의 산출물과 지시사항·작업 범위의 이탈 여부를 확인한다. 위임받은 쪽은 범위 확장, 지시와 다른 수행, 대안 판단, 진행 불가(BLOCKED) 등의 특이사항을 우회하지 않고 멈춰 보고하도록 한다.
 
-| 상황                                 | 오케스트레이터의 처리                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------- |
-| 하네스·패키지 등 환경 문제로 BLOCKED | 설치·설정을 직접 정비하고 기존 작업을 재개                                   |
-| 사양·범위·대안 등 판단 필요          | 가볍거나 명확하면 자율적으로 결정. 파괴적이거나 중대하면 사용자 확인 후 결정 |
-| 담당 변경 또는 추가 지시 필요        | 기존 변경·결정·산출물을 같은 작업의 다음 호출에 전달                         |
+| 상황                                    | 오케스트레이터의 처리                                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 하네스·패키지 등 환경 문제로 BLOCKED    | 설치·설정을 직접 정비하고 기존 작업을 재개                                                                                                        |
+| 사양·범위·대안 등 판단 필요             | 가볍거나 명확하면 자율적으로 결정. 파괴적이거나 중대하면 사용자 확인 후 결정                                                                      |
+| RED 인계 사항에 사후 검증 테스트가 있음 | GREEN 중에는 인계 사항의 제외 방법을 따르게 하고, GREEN 완료 뒤 인계 사항의 명령으로 실행해 결과를 확인. 실패는 GREEN 담당에게 전달해 이어서 수정 |
+| 담당 변경 또는 추가 지시 필요           | 기존 변경·결정·산출물을 같은 작업의 다음 호출에 전달                                                                                              |
 
 필요한 조치를 전달한 뒤 같은 작업을 이어가게 하고 결과를 다시 확인한다. 요청한 단계가 모두 끝나면 산출물과 처리한 특이사항을 호출한 쪽에 보고한다.
 
@@ -103,7 +104,7 @@ RED를 수행할 때는 GREEN에 필요한 하네스·패키지가 예상되면 
 
 ### 가이드 전달
 
-GREEN과 REFACTOR 가이드는 담당이 Codex인지 에이전트인지와 무관하게 동일한 내용을 전달한다. 경로는 이 스킬 폴더 기준이다. Codex와 에이전트 호출 모두 파일 내용을 실행 프롬프트에 포함한다.
+GREEN과 REFACTOR 가이드는 담당이 Codex인지 에이전트인지와 무관하게 동일한 내용을 전달한다. 경로는 이 스킬 폴더 기준이다. Codex 호출은 파일 내용을 실행 프롬프트에 포함하고, REFACTOR는 [references/lock-tests.md](references/lock-tests.md)와 [references/temporary-tests.md](references/temporary-tests.md) 내용도 함께 포함한다. 에이전트 호출은 파일 경로를 알려 직접 읽게 한다.
 
 - **GREEN**: 최소 구현의 범위와 제한, 관련 범위 테스트 검증을 정의한다.
 - **REFACTOR**: 동작 보존, 구조 정리의 판단 기준, 관련 범위 테스트 검증, 제안·잔여 부채의 보고 형식을 정의한다.
@@ -120,4 +121,4 @@ GREEN과 REFACTOR 가이드는 담당이 Codex인지 에이전트인지와 무�
 
 - 에이전트 `sas-tdd-guide`, `tdd-guide`, `sas-refactoring-master` 및 즉석 범용 서브에이전트.
 - `/cc-suite:implement`·`/cc-suite:continue`.
-- `references/green-guide.md`·`references/refactor-guide.md`.
+- `delegation/green-guide.md`·`delegation/refactor-guide.md`·`references/lock-tests.md`·`references/temporary-tests.md`.

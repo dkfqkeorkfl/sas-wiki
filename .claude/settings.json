@@ -96,7 +96,6 @@
       "Bash(*.config/gcloud/*)",
       "Bash(*.npmrc*)",
       "Bash(*.docker/config.json*)",
-      "Bash(*github-auth.sh*)",
       "Bash(*grep -r*)",
       "Bash(*grep -R*)",
       "Bash(*grep --recursive*)",
