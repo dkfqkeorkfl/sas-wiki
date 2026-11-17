@@ -1,9 +1,9 @@
 // git 훅 배선 — 커밋·푸시 직전에 어떤 검사가 어떤 순서로 돌고, 실패하면 무엇이 멈추는가.
 //
 //   · pre-commit: 문서 id 검사 뒤 lint-staged 가 스테이징 파일에만 비타입 ESLint 자동 수정 → Prettier →
-//     비타입 ESLint 재검사를 돈다. 작업은 `pnpm run <script>` 만 부른다. lint-staged 17.6.0 은 작업이
-//     고친 tracked 파일을 모두 다시 stage 하므로, 작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지
-//     고치면 그 파일이 커밋에 섞인다.
+//     비타입 ESLint 재검사를 돌고, 마지막에 모든 스테이징 파일을 secretlint 로 검사한다. 작업은
+//     `pnpm run <script>` 만 부른다. lint-staged 17.6.0 은 작업이 고친 tracked 파일을 모두 다시 stage
+//     하므로, 작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
 //   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 typecheck → lint → format:check → test 를 잇고,
 //     첫 실패에서 멈춘다. 저장소가 WSL 9p 로 연결된 Windows 드라이브(파일시스템 종류 `v9fs`) 위면
 //     파일 I/O 가 수십 배 느려 test 가 시간 초과로 실패하므로, 같은 검사를 Linux 임시 클론에서 도는
@@ -54,7 +54,7 @@ describe('git 훅 연결', () => {
     ])
   })
 
-  it('게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷을 정확히 정의한다', () => {
+  it('게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷·시크릿 검사를 정확히 정의한다', () => {
     const expected = {
       typecheck: 'tsc --noEmit -p tsconfig.json',
       lint: 'eslint . --max-warnings=0',
@@ -64,21 +64,30 @@ describe('git 훅 연결', () => {
       'lint:staged:check':
         'eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored',
       'format:staged': 'prettier --write --ignore-unknown',
+      secretlint: 'secretlint --maskSecrets "**/*"',
+      'secretlint:staged': 'secretlint --maskSecrets --no-glob',
     }
     const actual = Object.fromEntries(Object.keys(expected).map((name) => [name, scripts[name]]))
 
     expect(actual).toEqual(expected)
   })
 
-  it('lint-staged 는 코드 파일에 수정 → 포맷 → 재검사를, 나머지에 포맷만 건다', () => {
-    expect(pkg['lint-staged']).toEqual({
+  it('lint-staged 는 코드 파일에 수정 → 포맷 → 재검사를, 나머지에 포맷만 걸고, 마지막에 모든 파일의 시크릿을 검사한다', () => {
+    const config = pkg['lint-staged']
+    assertObjectRecord(config)
+
+    expect(config).toEqual({
       '*.{js,mjs,ts}': [
         'pnpm run lint:staged',
         'pnpm run format:staged',
         'pnpm run lint:staged:check',
       ],
       '!(*.{js,mjs,ts})': ['pnpm run format:staged'],
+      '*': ['pnpm run secretlint:staged'],
     })
+    // toEqual 은 키 순서를 보지 않는다. `--concurrent false` 는 적힌 순서대로 돌므로, 시크릿 검사가
+    //   수정·포맷이 끝난 뒤의 커밋 내용을 보려면 `*` 가 마지막이어야 한다.
+    expect(Object.keys(config)).toEqual(['*.{js,mjs,ts}', '!(*.{js,mjs,ts})', '*'])
   })
 
   it('lint-staged 작업은 스크립트 이름만 부르고, 그 스크립트는 `.`·디렉터리를 대상으로 받지 않는다', () => {

@@ -6,8 +6,9 @@
 //     얕은 클론이면 문서 검사와 생성이 멈춘다(scripts/lib/parseVault.ts assertHistoryIntegrity).
 //   · 서드파티 action 은 전체 커밋 SHA 로 고정한다(태그는 옮겨질 수 있다).
 //   · CI 는 커밋·push 하지 않으므로 git 훅을 설치하지 않는다(HUSKY=0).
-//   · 단계마다 이름을 붙여 설치 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로 돈다. 정적
-//     검사를 테스트보다 앞에 두어 빠른 검사가 먼저 실패를 알린다.
+//   · 단계마다 이름을 붙여 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로
+//     돈다. 시크릿 검사는 훅을 건너뛴 커밋까지 막는 백스톱이라 설치 직후에 두고, 정적 검사를 테스트보다
+//     앞에 두어 빠른 검사가 먼저 실패를 알린다.
 //   · PR 은 새 push 가 오면 이전 실행을 취소하고, main push 는 서로 취소하지 않는다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -99,12 +100,13 @@ describe('CI 워크플로', () => {
     expect(steps.filter((step) => step.name === undefined)).toEqual([])
   })
 
-  it('이름 붙인 단계가 설치 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 → prod 산출물 순으로 돈다', () => {
+  it('이름 붙인 단계가 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 → prod 산출물 순으로 돈다', () => {
     expect(steps.map(({ name, run }) => ({ name, run }))).toEqual([
       { name: 'Checkout', run: undefined },
       { name: 'Setup pnpm', run: undefined },
       { name: 'Setup Node.js', run: undefined },
       { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+      { name: 'Secret scan (secretlint)', run: 'pnpm run secretlint' },
       { name: 'Format check (prettier)', run: 'pnpm run format:check' },
       { name: 'Lint', run: 'pnpm run lint' },
       { name: 'Typecheck', run: 'pnpm run typecheck' },
