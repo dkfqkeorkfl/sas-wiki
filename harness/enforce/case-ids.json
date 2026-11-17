@@ -1,0 +1,4 @@
+{
+  "$schema": "../common-ts/dist/schemas/case-ids.schema.json",
+  "items": []
+}

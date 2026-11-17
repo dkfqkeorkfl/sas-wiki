@@ -56,7 +56,7 @@
           "multipleFileExtensions": true
         }
       ],
-      "content": "파일은 camelCase, 폴더는 kebab이라 폴더 검사를 끈다. 공용 이름 조각이 테스트를 빼므로 프리셋의 kebab 기본값이 테스트에 남지 않게 직접 쓴다."
+      "content": "파일은 camelCase, 폴더는 kebab이라 폴더 검사를 끈다. 공용 이름 조각이 scripts·harness 제품 파일에 같은 값을 걸고 테스트에서는 끄므로, 이 설정은 공용 범위 밖(루트 설정 파일, scripts/*.mjs)을 위해 둔다."
     },
     {
       "scope": "sas-wiki/base",
@@ -539,6 +539,101 @@
       "rule": "sonarjs/no-os-command-from-path",
       "setting": "off",
       "content": "이 모듈은 사용자가 설치한 git 을 배열 인수로 부르는 경계다. 셸을 쓰지 않는다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-explicit-any",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-non-null-assertion",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/only-throw-error",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-use",
+      "setting": [
+        "error",
+        {
+          "allow": ["eslint-disable-next-line"]
+        }
+      ],
+      "content": "억제는 승인표에 등록한 줄 단위 eslint-disable-next-line 만 쓴다. 파일·범위 단위 억제 주석은 막는다."
+    },
+    {
+      "scope": "sas-wiki/native-typescript-product",
+      "rule": "@typescript-eslint/ban-ts-comment",
+      "setting": "[\n        'error',\n        {\n          ...nativeTypeScriptOptions,\n          'ts-expect-error': {\n            descriptionFormat: String.raw`^\\s*(?::\\s*)?\\[approval:[^\\s\\[\\]]+\\][ \\t]+(?=\\S.{9,}$)\\S(?:.*\\S)?$`,\n          },\n        },\n      ]",
+      "content": "제품 코드의 @ts-expect-error 는 승인 표지 [approval:ID] 와 10자 이상 설명이 있어야 한다. ts-ignore·ts-nocheck 는 금지한다."
+    },
+    {
+      "scope": "sas-wiki/native-typescript-tests",
+      "rule": "@typescript-eslint/ban-ts-comment",
+      "setting": "['error', nativeTypeScriptOptions]",
+      "content": "테스트는 잘못된 입력을 일부러 만들 때가 있어 설명이 있는 @ts-expect-error 만 허용한다. ts-ignore·ts-nocheck 는 금지한다."
+    },
+    {
+      "scope": "sas-wiki/explicit-common",
+      "rule": "common-ts/prefer-package-imports",
+      "setting": "off",
+      "content": "공용 명시 규칙 목록이 최종 설정을 요구한다. 이 규칙은 파일이 아니라 저장소의 tsconfig 를 보므로 일반 파일에서는 끄고 sas-wiki/alias-preference 에서 설정 파일 한 곳에만 건다."
+    },
+    {
+      "scope": "sas-wiki/explicit-common",
+      "rule": "import-x/no-nodejs-modules",
+      "setting": "off",
+      "content": "Node CLI 저장소라 node: 내장 모듈을 쓴다. 공용 명시 규칙 목록이 최종 설정에 직접 쓰기를 요구해 끈 상태를 적는다."
+    },
+    {
+      "scope": "sas-wiki/alias-preference",
+      "rule": "common-ts/prefer-package-imports",
+      "setting": "error",
+      "content": "내부 별칭은 TypeScript paths 대신 package.json imports 로 둔다. 같은 tsconfig 를 반복해 읽지 않도록 설정 파일 한 곳에서만 검사한다."
+    },
+    {
+      "scope": "sas-wiki/adoption-pending-reference-patterns",
+      "rule": "common-ts/no-reference-patterns",
+      "setting": "off",
+      "content": "공용 규칙을 켤 때 이미 있던 위반 213건(19파일)만 끈다. 위반을 고친 파일은 목록에서 빼고, 목록이 비면 블록을 지운다."
+    },
+    {
+      "scope": "sas-wiki/adoption-pending-test-titles",
+      "rule": "vitest/valid-title",
+      "setting": ["error", {}],
+      "content": "공용 규칙을 켤 때 이미 있던 위반 36건(9파일)만 끈다. 위반을 고친 파일은 목록에서 빼고, 목록이 비면 블록을 지운다. 옵션을 기본값으로 되돌려 공용 제목 패턴만 빼고 recommended 의 제목 검사는 남긴다."
+    },
+    {
+      "scope": "sas-wiki/adoption-pending-test-filenames",
+      "rule": "common-ts/test-filename",
+      "setting": "off",
+      "content": "공용 규칙을 켤 때 이미 있던 위반 3건(3파일)만 끈다. 위반을 고친 파일은 목록에서 빼고, 목록이 비면 블록을 지운다."
+    },
+    {
+      "scope": "sas-wiki/adoption-pending-test-kinds",
+      "rule": "common-ts/test-filename-kind",
+      "setting": "off",
+      "content": "공용 규칙을 켤 때 테스트 이름의 주제 조각 98개(98파일)가 등록되지 않은 kind 로 잡혔다. 처리 방식을 정할 때까지 규칙 전체를 끈다."
+    },
+    {
+      "scope": "sas-wiki/adoption-pending-vitest-lifecycle",
+      "rule": "common-ts/vitest-fake-lifecycle",
+      "setting": "off",
+      "content": "공용 규칙을 켤 때 이미 있던 위반 1건(1파일)만 끈다. 위반을 고친 파일은 목록에서 빼고, 목록이 비면 블록을 지운다."
     }
   ]
 }

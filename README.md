@@ -55,6 +55,7 @@ scripts/
     sandbox.ts          느린 마운트 판정·임시 경로·node_modules 링크
   schema/               JSON Schema 6종 — 아래 산출물 참고
 harness/wiki-documents/  문서 검사 정책과 직접 __tests__(가드·회귀·설정 계약)
+harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·이름 토큰·사례 ID)
 harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)

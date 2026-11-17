@@ -1,6 +1,8 @@
 // 규칙을 끄거나 옵션을 바꾼 이유는 harness/enforce/rule-decisions.json 에 둔다.
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config'
+import { readFileSync } from 'node:fs'
 import js from '@eslint/js'
+import eslintCommentsPlugin from '@eslint-community/eslint-plugin-eslint-comments'
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs'
 import vitest from '@vitest/eslint-plugin'
 import prettier from 'eslint-config-prettier/flat'
@@ -10,6 +12,129 @@ import regexp from 'eslint-plugin-regexp'
 import sonarjs from 'eslint-plugin-sonarjs'
 import unicorn from 'eslint-plugin-unicorn'
 import tseslint, { plugin as tsPlugin } from 'typescript-eslint'
+import commonTs from '@sas/eslint-plugin-common-ts'
+import {
+  collectAliasSource,
+  loadCommentPatterns,
+  loadFilenameTokens,
+  loadFolderFilenameCase,
+} from '@sas/eslint-plugin-common-ts/core'
+import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure'
+import {
+  createCommentConfig,
+  createNamingConfig,
+  createPathConfig,
+  createSuppressionConfig,
+  createVitestConfig,
+} from '@sas/eslint-plugin-common-ts/eslint/config'
+
+// 공용 하네스 조각의 입력이다. 승인 파일은 harness/enforce/ 에 두고, 읽지 못하면 진단과 함께 멈춘다.
+const basePath = import.meta.dirname
+const enforcePolicy = (name: string): URL => new URL(`harness/enforce/${name}`, import.meta.url)
+const roots = ['./scripts', './harness']
+const code = ['{scripts,harness}/**/*.ts']
+const tests = ['{scripts,harness}/**/*.test.ts']
+const testSupport = ['{scripts,harness}/test-utils/**/*.ts']
+
+const aliasOwner = { kind: 'packageImports', file: 'package.json' } as const
+const aliasSource = await collectAliasSource({ repoRoot: basePath, basePath, source: aliasOwner })
+if (!aliasSource.ok) throw new Error(JSON.stringify(aliasSource.diagnostics))
+const commentPolicy = loadCommentPatterns({
+  additionalFile: enforcePolicy('comment-restrictions.project.json'),
+})
+if (!commentPolicy.ok) throw new Error(JSON.stringify(commentPolicy.diagnostics))
+const filenameTokens = loadFilenameTokens({
+  additionalFile: enforcePolicy('filename-tokens.project.json'),
+})
+if (!filenameTokens.ok) throw new Error(JSON.stringify(filenameTokens.diagnostics))
+const folderFilenameCase = loadFolderFilenameCase()
+if (!folderFilenameCase.ok) throw new Error(JSON.stringify(folderFilenameCase.diagnostics))
+const referencePatterns = commentPolicy.value
+
+const basePolicyConfig = [
+  createNamingConfig({
+    basePath,
+    files: code,
+    folderFilenameCase: folderFilenameCase.value,
+    filenameTokens: filenameTokens.value,
+    tests: { extensions: ['ts'] },
+    naming: {
+      filenameCase: { cases: ['camelCase'] },
+      directoryNames: {
+        roots,
+        allowTestUtils: ['{scripts,harness}/test-utils'],
+        forbiddenNames: ['utils', 'util', 'common', 'misc'],
+      },
+      filenameRoles: { allowFiles: [] },
+      checkExportMatch: true,
+    },
+    unicornPlugin: unicorn,
+  }),
+  createPathConfig({
+    basePath,
+    files: code,
+    testFiles: tests,
+    testSupportFiles: testSupport,
+    repoRoot: basePath,
+    aliasSource: aliasSource.value,
+    imports: {
+      boundaries: { zones: roots, aliasHint: 'a package import such as #scripts/lib/parse' },
+      near: {
+        zones: roots,
+        exclude: [],
+        runtime: { kind: 'rawNodeTS', conditions: [], preserveSymlinks: false },
+      },
+      noTestUtils: true,
+      aliases: { source: aliasOwner, tools: [{ kind: 'node', file: 'package.json' }] },
+    },
+  }),
+  createCommentConfig({
+    basePath,
+    files: code,
+    patterns: referencePatterns,
+    testFiles: tests,
+    titlePatterns: [
+      ...referencePatterns,
+      {
+        id: 'unresolved-title-format',
+        regex: '%p',
+        message: 'Use a resolved descriptive test title.',
+      },
+    ],
+    vitestPlugin: vitest,
+  }),
+  createVitestConfig({ basePath, files: tests, globals: false, vitestPlugin: vitest }),
+].flatMap((result) => {
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+  return result.value
+})
+
+const grantTable: unknown = JSON.parse(readFileSync(enforcePolicy('inline.grants.json'), 'utf8'))
+const validatedGrants = validateSuppressionGrants(grantTable)
+if (!validatedGrants.ok) throw new Error(JSON.stringify(validatedGrants.diagnostics))
+const suppressionPolicy = createSuppressionConfig({
+  basePath,
+  files: code,
+  testFiles: tests,
+  grants: validatedGrants.value.items,
+  projectKind: 'app',
+  coreRules: [
+    ...new Set([
+      ...basePolicyConfig.flatMap((fragment) => Object.keys(fragment.rules ?? {})),
+      '@eslint-community/eslint-comments/no-use',
+    ]),
+  ],
+  eslintCommentsPlugin,
+})
+if (!suppressionPolicy.ok) throw new Error(JSON.stringify(suppressionPolicy.diagnostics))
+
+const nativeTypeScriptOptions = {
+  minimumDescriptionLength: 10,
+  'ts-ignore': true,
+  'ts-nocheck': true,
+  'ts-check': false,
+  'ts-expect-error': 'allow-with-description',
+}
 
 export default defineConfig(
   includeIgnoreFile(`${import.meta.dirname}/.gitignore`),
@@ -324,5 +449,114 @@ export default defineConfig(
     name: 'sas-wiki/prettier-tail',
     files: ['**/*.{js,mjs,ts}'],
     rules: { 'no-unexpected-multiline': 'error' },
+  },
+  ...basePolicyConfig,
+  ...suppressionPolicy.value,
+  {
+    name: 'sas-wiki/native-comments',
+    files: code,
+    rules: {
+      '@eslint-community/eslint-comments/no-use': [
+        'error',
+        { allow: ['eslint-disable-next-line'] },
+      ],
+    },
+  },
+  {
+    name: 'sas-wiki/native-typescript-product',
+    files: code,
+    ignores: tests,
+    rules: {
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        {
+          ...nativeTypeScriptOptions,
+          'ts-expect-error': {
+            descriptionFormat: String.raw`^\s*(?::\s*)?\[approval:[^\s\[\]]+\][ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
+          },
+        },
+      ],
+    },
+  },
+  {
+    name: 'sas-wiki/native-typescript-tests',
+    files: tests,
+    rules: { '@typescript-eslint/ban-ts-comment': ['error', nativeTypeScriptOptions] },
+  },
+  {
+    name: 'sas-wiki/explicit-common',
+    files: ['**/*.{js,mjs,ts}'],
+    plugins: { 'common-ts': commonTs },
+    rules: {
+      'common-ts/prefer-package-imports': 'off',
+      'import-x/no-nodejs-modules': 'off',
+    },
+  },
+  {
+    // tsconfig paths 대신 package.json imports 를 쓰는지 본다. 저장소 설정을 한 번만 검사하도록 설정 파일에만 건다.
+    name: 'sas-wiki/alias-preference',
+    files: ['eslint.config.ts'],
+    rules: { 'common-ts/prefer-package-imports': 'error' },
+  },
+  // 아래 sas-wiki/adoption-pending-* 블록은 공용 규칙을 켤 때 이미 있던 위반만 그 파일에서 끈다.
+  // 위반을 고친 파일은 목록에서 빼고, 목록이 비면 블록을 지운다.
+  {
+    name: 'sas-wiki/adoption-pending-reference-patterns',
+    files: [
+      'scripts/__tests__/build.artifactPaths.test.ts',
+      'scripts/__tests__/build.chain.test.ts',
+      'scripts/__tests__/build.contract.test.ts',
+      'scripts/__tests__/build.conventionScope.test.ts',
+      'scripts/__tests__/build.envFilter.test.ts',
+      'scripts/__tests__/build.feedSurvival.test.ts',
+      'scripts/__tests__/build.frontmatterId.test.ts',
+      'scripts/__tests__/build.ignoreFeeds.test.ts',
+      'scripts/__tests__/build.ignoreMediation.test.ts',
+      'scripts/__tests__/build.payloads.test.ts',
+      'scripts/__tests__/build.summaryOutput.test.ts',
+      'scripts/__tests__/build.uuidv7.test.ts',
+      'scripts/__tests__/build.vault.test.ts',
+      'scripts/__tests__/build.vaultRoot.test.ts',
+      'scripts/__tests__/cli.contract.test.ts',
+      'scripts/__tests__/cli.entrypoints.test.ts',
+      'scripts/__tests__/cli.envEnum.test.ts',
+      'scripts/__tests__/cursor.cli.contract.test.ts',
+      'scripts/__tests__/deadValues.guard.test.ts',
+    ],
+    rules: { 'common-ts/no-reference-patterns': 'off' },
+  },
+  {
+    name: 'sas-wiki/adoption-pending-test-titles',
+    files: [
+      'scripts/__tests__/build.chain.test.ts',
+      'scripts/__tests__/build.contract.test.ts',
+      'scripts/__tests__/build.envFilter.test.ts',
+      'scripts/__tests__/build.feedSurvival.test.ts',
+      'scripts/__tests__/build.ignoreMediation.test.ts',
+      'scripts/__tests__/build.summaryOutput.test.ts',
+      'scripts/__tests__/cli.contract.test.ts',
+      'scripts/__tests__/cursor.cli.contract.test.ts',
+      'scripts/__tests__/deadValues.guard.test.ts',
+    ],
+    rules: { 'vitest/valid-title': ['error', {}] },
+  },
+  {
+    name: 'sas-wiki/adoption-pending-test-filenames',
+    files: [
+      'harness/wiki-documents/__tests__/documentIntegrity.schema.contract.test.ts',
+      'scripts/__tests__/cursor.cli.contract.test.ts',
+      'scripts/lib/__tests__/derive.render.seam.test.ts',
+    ],
+    rules: { 'common-ts/test-filename': 'off' },
+  },
+  {
+    name: 'sas-wiki/adoption-pending-test-kinds',
+    files: tests,
+    rules: { 'common-ts/test-filename-kind': 'off' },
+  },
+  {
+    name: 'sas-wiki/adoption-pending-vitest-lifecycle',
+    files: ['scripts/__tests__/cli.entrypoints.test.ts'],
+    rules: { 'common-ts/vitest-fake-lifecycle': 'off' },
   },
 )
