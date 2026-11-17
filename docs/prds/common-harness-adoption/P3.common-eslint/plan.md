@@ -377,4 +377,64 @@ EXPECT: 1,449 / 308 그대로(phase 마지막 감사 회귀).
 
 ## 구현 결과
 
-(sas-prp-task 가 채운다: 기준선, 커밋별 SHA, 재측정표, 공용 check 결과, 특이사항)
+실행 환경: Node 24.22.1, pnpm 12.16.1. 검증은 `/tmp` 아래 Linux 클론에서 자체 설치(`--store-dir` 분리)로 했다. `eslint.config.ts`·`eslint.untyped.config.ts` 는 클론에서 검증을 마친 초안을 사용자가 `!mv` 로 적용했다(4회).
+
+**기준선(Task 0, `ab34a1b` 클론)**: lint(54초)·typecheck·format:check 통과. rule-decisions·restricted-messages pass, suppression-grants `--mode full` violation(`common-ts/grants/anchor` — baseline `8a75cbb` 에 승인 표지 없음).
+
+**커밋**
+
+| Task              | 커밋      | 내용                                                                |
+| ----------------- | --------- | ------------------------------------------------------------------- |
+| 1·2 (GREEN)       | `c386590` | 승인 파일 정비, 공용 조각 연결, 비타입 설정, rule-decisions, README |
+| 3 (REFACTOR 성격) | `9ec968c` | import zones 의 test-utils 중복 제거, 없는 픽스처 경로 정정         |
+| 감사 수정         | `7cfd6d9` | 공용 범위에서 eslint-comments 프리셋 중복 5규칙 끔                  |
+
+**재측정표(Task 4, 임시 블록을 뺀 측정)** — 212파일 중 104파일, 351건(error 253, warn 98). 리서치 측정과 같다.
+
+| 규칙                                                           | 건수 | 파일 | 임시 블록                                                               |
+| -------------------------------------------------------------- | ---- | ---- | ----------------------------------------------------------------------- |
+| `common-ts/no-reference-patterns`                              | 213  | 19   | `adoption-pending-reference-patterns`(19파일, 모두 `scripts/__tests__`) |
+| `common-ts/test-filename-kind`(warn)                           | 98   | 98   | `adoption-pending-test-kinds`(테스트 전체)                              |
+| `vitest/valid-title`                                           | 36   | 9    | `adoption-pending-test-titles`(`['error', {}]`)                         |
+| `common-ts/test-filename`                                      | 3    | 3    | `adoption-pending-test-filenames`                                       |
+| `common-ts/vitest-fake-lifecycle`                              | 1    | 1    | `adoption-pending-vitest-lifecycle`                                     |
+| 그 밖의 공용 규칙(경로·별칭·억제·디렉터리·role·export 일치 등) | 0    | —    | 없음(바로 게이트)                                                       |
+
+파일별 내역은 research.md 9.3 표와 같다(`deadValues.guard` 56/6, `cursor.cli.contract` 38/4 + test-filename, `cli.contract` 29/4, `cli.envEnum` 14, `build.artifactPaths` 12 …). test-filename 3건: `derive.render.seam`, `cursor.cli.contract`, `documentIntegrity.schema.contract`(kind 2개). 수명 주기 1건: `cli.entrypoints`.
+
+**공용 check(HEAD `9ec968c` 클론)**
+
+| check                            | 결과                                          |
+| -------------------------------- | --------------------------------------------- |
+| rule-decisions                   | pass                                          |
+| restricted-messages              | pass                                          |
+| suppression-grants `--mode full` | pass                                          |
+| explicit-rules(Node API)         | pass, `checked: 2`                            |
+| case-ids                         | violation 16(`ledger/missing`, 빈 원장)       |
+| filename-tokens                  | violation 98(`unregisteredKind`)              |
+| test-targets                     | violation 4(`multipleKinds` 3, `misplaced` 1) |
+
+입력 오류(exit 2)는 없다.
+
+**검증**
+
+- 경계 변형: 토큰 표를 지우면 설정 로드가 `common-ts/filename-tokens/file` 로 멈춘다. 제품 파일의 미승인 `eslint-disable-next-line` → `no-unapproved-suppressions`. 목록 밖 테스트의 작업 번호 주석 → `no-reference-patterns`.
+- zones(Task 3): 제품 파일의 test-utils import(상대·`#harness` 별칭) → `common-ts/no-test-utilities-import`, `scripts/lib/__fixtures__` import → `no-restricted-paths`. 감사가 재수출·동적·타입 import 까지 12사례를 변경 전후로 비교했다.
+- 감사 수정: 제품 파일의 `/* eslint-disable */` 는 한 번만, 설정 파일에서는 프리셋 규칙이 잡는다.
+- 회귀(HEAD `9ec968c` 클론): typecheck·lint·format:check·비타입 lint 통과, test 111파일 1,449건, test:harness 36파일 308건, coverage 91.08/85.37/95.67/91.99, build exit 0. 감사 수정(`7cfd6d9`)은 lint 설정만 바꿔 lint·비타입 lint·format·rule-decisions 를 다시 돌렸다.
+
+**감사(Codex gpt-6.1-sol xhigh, 같은 스레드)**
+
+- Task 1·2 GREEN(mini): Low 2 — `prefer-package-imports` 설명 오류, 모든 파일 적용. 공용 문서·sas-devc 처럼 일반 파일 off + `eslint.config.ts` 만 error(`sas-wiki/alias-preference`) 로 고쳐 재감사 CLEAN.
+- Task 3(mini): CLEAN.
+- phase 감사(mini + 단위·통합 회귀): 제품·테스트 코드 변경이 없고 lint 설정의 영향은 전체 lint·회귀로 확인되므로 mini 를 골랐다. Low 1(eslint-comments 중복 보고) → 수정, 재감사 CLEAN.
+
+**특이사항**
+
+- Task 1 과 2 는 한 커밋이다. Task 2 의 설정이 Task 1 파일을 읽고, 사용자 적용 시점에 맞춰 감사·커밋을 한 번에 했다.
+- REFACTOR 생략: 바뀐 것이 설정 선언이고, 블록을 변수로 묶는 정리는 rule-decisions 검사가 읽지 못하는 형태라 오히려 계약을 깬다. Task 3 이 정리(정본 우선) 몫이다.
+- 계획과 다른 점: `explicit-common` 의 `prefer-package-imports` 는 off 로 바뀌고 `alias-preference` 블록이 생겼다(감사). `native-comments` 에 프리셋 중복 5규칙 off(감사).
+- 상류 후보 2건(Phase 7 등록): rule-decisions 식 비교가 여러 줄·한 줄 객체 리터럴을 다르게 판정(문서는 공백 무시라고 적음), 공용 억제 조각의 eslint-comments 이름 공간 고정으로 프리셋과 중복 보고(sas-devc 도 같음).
+- lint 는 53초로 리서치 측정(2분 12초)보다 짧았다(측정 설정의 import 경로 차이로 추정).
+- 리서치 중 하위 에이전트(거버넌스)가 문자열 결합으로 보호 경로를 만들려다 막혔다고 보고해 사용자에게 알렸다. 그 뒤 사용자가 harness/** 보호를 풀었다(`protectedPaths.json` 미커밋 변경, 사용자 소유라 커밋하지 않음).
+- `pnpm exec`·`pnpm run` 의 `/workspace` 자동 설치 현상은 이전 phase 와 같다(락 변화 없음).
