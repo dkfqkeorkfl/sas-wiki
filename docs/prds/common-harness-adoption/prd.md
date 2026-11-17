@@ -48,6 +48,8 @@ We'll know we're right when 공용 규칙을 켠 상태에서 lint·공용 check
 - [ ] `copy run` 의 서브모듈 거부가 상류에서 언제 풀리는가 — 다른 소비 프로젝트가 sas-devc #65 로 등록했고(2026-11-17), 이 저장소는 내용을 검토해 같은 재현 사례를 댓글로 보탰다. Phase 7 에서 상류 상태를 보고 대체 여부를 정한다.
 - [ ] `no-unapproved-suppressions` 의 메시지가 고정이라 "사용자 승인 뒤 등록" 안내가 충분한가 — Phase 5 에서 실제 메시지로 확인하고, 부족하면 상류 이슈 후보로 보고한다.
 - [ ] Windows 호스트에서 pnpm 12·Vitest 5·공용 하네스가 동작하는가 — Phase 7 에서 사용자에게 한 번에 요청.
+- [ ] `engines.node >=24.15.0` 이 Vitest 5.0.5 가 거부하는 Node 25 를 허용한다 — sas-devc 와 같은 값을 유지하고(사용자 결정 2026-11-17) sas-devc #70 으로 보고했다. 상류가 바꾸면 재설치 때 함께 맞춘다.
+- [ ] Vitest 5.1.0(5.0.5 의 fsModuleCache 동시 삭제 경쟁 `ENOTEMPTY` 수정)·secretlint 14(preset-recommend 내장, 13.x preset 은 deprecated) 전환 — sas-devc 와 함께 올린다. 간헐 실패가 `ENOTEMPTY` 로 관측되면 우선순위를 올린다.
 
 ---
 
@@ -139,15 +141,15 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                        | Description                                                                                  | Status      | Parallel | Depends | PRP Plan                  |
-| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ------------------------- |
-| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | in-progress | -        | -       | `P1.version-base/plan.md` |
-| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | pending     | with 3   | 1       | -                         |
-| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending     | with 2   | 1       | -                         |
-| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending     | -        | 3       | -                         |
-| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending     | -        | 4       | -                         |
-| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending     | -        | 2, 5    | -                         |
-| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending     | -        | 6       | -                         |
+| #   | Phase                        | Description                                                                                  | Status   | Parallel | Depends | PRP Plan                  |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- | -------- | ------- | ------------------------- |
+| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | complete | -        | -       | `P1.version-base/plan.md` |
+| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | pending  | with 3   | 1       | -                         |
+| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | pending  | with 2   | 1       | -                         |
+| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | pending  | -        | 3       | -                         |
+| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | pending  | -        | 4       | -                         |
+| 6   | 게이트 승격                  | knip 래칫→error, jscpd baseline, pre-push·CI 정렬(sas-devc 훅·sas-memo CI)                   | pending  | -        | 2, 5    | -                         |
+| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending  | -        | 6       | -                         |
 
 ### Phase Details
 
@@ -161,6 +163,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 - **Goal**: R1 의 남은 버전 통일을 끝내고 이후 phase 의 기준선을 잡는다.
 - **Scope**: Vitest·`@vitest/coverage-v8` 5.0.5. 양쪽이 쓰는 공용 도구(prettier, typescript-eslint, secretlint 13.1.0 등)를 sas-devc 선언 하한 이상으로, 표기는 정확 고정 유지. coverage 를 Vitest 4/5 에서 측정해 파일 목록·4지표를 대조한다. pnpm 12 의 `engineStrict`·`minimumReleaseAge` 영향 확인. `engines.node` 는 sas-devc 와 같은 값(현재 둘 다 `>=24.15.0`)을 유지한다. 강제 수단 `strictPeerDependencies`·`savePrefix: ''` 채택 여부는 이 phase plan 에서 정한다. 버전 단계마다 별도 커밋.
 - **Success signal**: typecheck·lint·format·test·test:harness·test:coverage 통과, coverage 하한 유지(떨어지면 원인 분류 뒤 사용자 결정).
+- **결과(완료)**: 커밋 `e6b1687`(남은 `^` 13건 정확 고정 + `strictPeerDependencies`·`saveExact`), `c434863`(prettier 3.9.6·secretlint·preset 13.1.0·typescript-eslint 8.72.1, sas-devc 락 값), `b244b33`(`pnpm dedupe`), `e719f96`(Vitest·coverage-v8 5.0.5), `7c28d60`(pnpm 12 문구). 이후 phase 의 기준선은 Vitest 5.0.5 에서 test 111파일 1,449건, test:harness 36파일 307건, coverage 대상 31파일 91.08/85.37/95.67/91.99(v4 대비 파일 동일, 차이 0.11%p 이하, 계측기 차이). dedupe 전후 wiki 본문 67개 렌더와 summary·feeds 출력 동일. README 의 `pnpm run summary -- --env dev` 오류 문구를 실제 출력(`알 수 없는 인자: --`, exit 2)으로 바로잡음. 감사 지적 1건(Node 25 엔진 불일치)은 sas-devc 와 같은 값 유지로 두고 sas-devc #70 으로 보고.
 
 **Phase 2: secretlint·knip·jscpd 도입**
 
@@ -171,7 +174,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 **Phase 3: 공용 ESLint 조각과 승인 파일**
 
 - **Goal**: R3·R4(승인 파일)로 공용 규칙을 켠다.
-- **Scope**: 7857fd8 의 `eslint.config.ts` 를 출발점으로 새 API 에 맞춰 재작성한다. 그때의 `commonPolicyConfig` 배열과 `import-x/no-restricted-paths` zones 를 재적용하고, `eslint.untyped.config.ts` 의 `common-ts/filename-export-match`·`relative-near-import` 끔은 유지한다(`createRepositoryScanConfig` 제외, `createNamingConfig` 에 토큰 표, `filenameRoles.roleSuffixes` 는 토큰 표로 옮김, `import-x/no-nodejs-modules`·`common-ts/prefer-package-imports` 명시). 승인 파일: `explicit-rules.json`(scope 제거, 공용 기본의 상위집합), `restricted-messages.json`, `inline.grants.json`, `comment-restrictions.project.json`(`.local` 개명), `filename-tokens.project.json`(`seam`·`helpers` 추가, 금지 패턴 재설계), `folder-filename-case.project.json`(필요 시), `rule-decisions.json`, `case-ids.json`. `eslint.config.ts` 는 사용자 적용, `harness/enforce/` 는 보호 해제 필요.
+- **Scope**: 7857fd8 의 `eslint.config.ts` 를 출발점으로 새 API 에 맞춰 재작성한다. 그때의 `commonPolicyConfig` 배열과 `import-x/no-restricted-paths` zones 를 재적용하고, `eslint.untyped.config.ts` 의 `common-ts/filename-export-match`·`relative-near-import` 끔은 유지한다(`createRepositoryScanConfig` 제외, `createNamingConfig` 에 토큰 표, `filenameRoles.roleSuffixes` 는 토큰 표로 옮김, `import-x/no-nodejs-modules`·`common-ts/prefer-package-imports` 명시). 승인 파일: `explicit-rules.json`(scope 제거, 공용 기본의 상위집합), `restricted-messages.json`, `inline.grants.json`, `comment-restrictions.project.json`(`.local` 개명), `filename-tokens.project.json`(`seam`·`helpers` 추가, 금지 패턴 재설계), `folder-filename-case.project.json`(필요 시), `rule-decisions.json`, `case-ids.json`. `eslint.config.ts` 는 사용자 적용, `harness/enforce/` 는 보호 해제 필요. 의존성 정확 고정을 강제하는 린트(`package-json/restrict-dependency-ranges` `rangeType: 'pin'` 후보, 새 플러그인이라 채택 여부를 이 phase 에서 판별, 받지 않으면 자동 guard 테스트로 대신)를 함께 다룬다(Phase 1 결정).
 - **Success signal**: 공용 check(`rule-decisions`·`restricted-messages`·`suppression-grants`·`case-ids`) 실행 가능, 공용 규칙 위반 재측정표.
 
 **Phase 4: 공용 규칙 위반 해소**
@@ -183,7 +186,7 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
 **Phase 5: 집행 테스트·수집과 억제 승인**
 
 - **Goal**: R4(집행)·R6 으로 파일 간 대조 규칙과 억제 승인을 집행한다.
-- **Scope**: `harness/enforce/__tests__/` 집행 테스트, `createHarnessTestPatterns` 로 Vitest 수집(`projects` 와 Vitest 5 상속 기본값 확인), `vitest.harness.config.ts` 흡수 검토, grants 검사 pre-commit(`--mode pre-commit`)·CI(`--mode full`), 승인 파일 계약 테스트 4종. 억제가 막힐 때의 공용 메시지를 확인한다.
+- **Scope**: `harness/enforce/__tests__/` 집행 테스트, `createHarnessTestPatterns` 로 Vitest 수집(`projects` 와 Vitest 5 상속 기본값 확인), `vitest.harness.config.ts` 흡수 검토, grants 검사 pre-commit(`--mode pre-commit`)·CI(`--mode full`), 승인 파일 계약 테스트 4종. 매니페스트 관계 계약: 공통 패키지의 정확 버전이 sas-devc 선언 범위를 semver 로 만족, `packageManager`·`engines.node` 가 sas-devc 와 같음(수동 `.contract`, sas-devc 포인터를 올릴 때 실행), `minimumReleaseAgeExclude` 항목이 `이름@정확버전` 이고 락에 있음(자동 guard)(Phase 1 결정). 버전 값·설정 존재만 단언하는 잠금 테스트는 두지 않는다. 억제가 막힐 때의 공용 메시지를 확인한다.
 - **Success signal**: 집행 테스트 녹색, 고의 위반을 넣으면 각각 붉어짐, 수집 집합 검증.
 
 **Phase 6: 게이트 승격**
@@ -228,6 +231,10 @@ Phase 2(게이트 도구 설정·측정)와 Phase 3(ESLint 조각·승인 파일
 | 린트 정본 우선                     | 겹치는 보조 규칙은 끄고 typescript-eslint 만 strict                                                                                | 보조 규칙 전부 유지                                  | 직전 PRD 방침 계승(사용자 결정 2026-11-06)                                                                                         |
 | 스택 브랜치                        | 베이스 브랜치 파일 수정 최소화                                                                                                     | 베이스에서 직접 수정                                 | rebase 충돌을 줄인다                                                                                                               |
 | untyped 설정의 공용 규칙 끔        | `eslint.untyped.config.ts` 의 `filename-export-match`·`relative-near-import` 끔 유지                                               | 켬                                                   | 리서치 권고 채택(plan 에서 재확인)                                                                                                 |
+| Phase 1 목표 버전                  | sas-devc 락이 해석한 값(vitest·coverage-v8 5.0.5, prettier 3.9.6, secretlint·preset 13.1.0, typescript-eslint 8.72.1)              | 성숙한 최신 패치                                     | 사용자 결정 2026-11-17. 공용 하네스가 검증한 조합과 같다                                                                           |
+| 의존성 표기·pnpm 설정              | 레지스트리 의존성 전부 정확 고정(dependencies 포함), `strictPeerDependencies: true`, `saveExact: true`, `minimumReleaseAge` 기본   | devDependencies 만 고정, `savePrefix: ''`            | 사용자 결정 2026-11-17(권고 채택). `saveExact` 는 기본값일 뿐이라 강제는 Phase 3·5                                                 |
+| `pnpm dedupe`                      | 별도 커밋으로 포함                                                                                                                 | 하지 않음                                            | 사용자 결정 2026-11-17. 런타임 파서가 바뀌어 되돌리기 쉽게 분리. 출력 동일 확인                                                    |
+| 하한 정렬의 뜻                     | 이 저장소 정확 버전이 sas-devc 선언 범위를 semver 로 만족                                                                          | 하한 이상만                                          | 사용자 결정 2026-11-17(권고 채택). major 가 갈라지는 것도 막는다                                                                   |
 | 공용 하네스 결함                   | 결함이 있어도 적용하고 #12 형식 상류 이슈로 보고, 진행 불가 시 그 phase 에서 대기                                                  | 범위 축소                                            | 사용자 방침(2026-11-06)                                                                                                            |
 
 ---

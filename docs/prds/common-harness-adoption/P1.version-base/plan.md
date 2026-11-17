@@ -379,4 +379,35 @@ EXPECT: exit 0(Linux 클론에서).
 
 ## 구현 결과
 
-(sas-prp-task 가 채운다: 기준선, 커밋별 SHA, v5 수치, 특이사항)
+실행 환경: Node 24.22.1, pnpm 12.16.1. 검증은 `/tmp` 아래 Linux 클론에서 자체 설치(`--store-dir` 분리, `node_modules` 링크 없음)로 했다.
+
+**기준선(Task 0)**: 기준 커밋 뒤 코드 변경이 없어 리서치 측정값을 쓴다. Task 3 상태에서 다시 재도 같았다.
+
+| 지표       | v4.1.10          | v5.0.5(Task 4)   | 하한 |
+| ---------- | ---------------- | ---------------- | ---- |
+| statements | 1657/1817 91.19% | 1656/1818 91.08% | 86   |
+| branches   | 1146/1341 85.45% | 1150/1347 85.37% | 76   |
+| functions  | 309/323 95.66%   | 310/324 95.67%   | 92   |
+| lines      | 1493/1623 91.99% | 1493/1623 91.99% | 89   |
+
+- 대상 파일 31개 동일. 카운터가 바뀐 6파일(derive·git·parse·parseVault·schemaValidator·wikilinkPlugin)은 리서치 실측과 같고 계측기 차이다.
+- test 111파일 1,449건, test:harness 36파일 307건: Task 1~5 모든 단계에서 통과.
+
+**커밋**
+
+| Task | 커밋      | 내용                                                                           |
+| ---- | --------- | ------------------------------------------------------------------------------ |
+| 1    | `e6b1687` | `^` 13건 정확 고정, `strictPeerDependencies`·`saveExact`. 락은 specifier 13줄  |
+| 2    | `c434863` | prettier 3.9.6, secretlint·preset 13.1.0, typescript-eslint 8.72.1. 재포맷 0건 |
+| 3    | `b244b33` | `pnpm dedupe`. mdast-util-from-markdown 2.0.3→2.1.0, micromark 4.0.2→4.0.3     |
+| 4    | `e719f96` | vitest·coverage-v8 5.0.5. 설정 수정 없음                                       |
+| 5    | `7c28d60` | pnpm 12 문구 세 곳                                                             |
+
+**특이사항**
+
+- 매 단계 `minimumReleaseAgeExclude` 자동 기록 없음, `pnpm peers check` 0건.
+- Task 1 설치 출력에 `Packages: -100` 이 나왔다. 락 해석은 그대로(specifier 13줄만)였고 frozen 설치·정적 검사·테스트가 통과해, 이전 설치가 남긴 `node_modules` 의 여분을 정리한 것으로 판단한다.
+- Task 3 검증: stdout summary·summary 아티팩트에는 본문 HTML 이 없어, wiki 문서 67개 본문을 dedupe 전후 `renderMarkdownToHtml` 로 렌더해 sha256 을 비교했다(전부 동일). summary·feeds(dev·prod)도 `sourceCommit`·`generatedAt` 외 동일.
+- Task 5: pnpm 12 도 `--` 를 스크립트에 넘긴다. README 의 옛 오류 문구 `Unexpected argument '--env'` 는 실제 출력과 달라 `알 수 없는 인자: --`(exit 2)로 바로잡았다.
+- REFACTOR: 의존성·설정·주석 변경뿐이라 정리 대상 코드가 없어 생략했다.
+- phase 감사: mini(로직 변경 없음, 도구 영향은 전체 스위트·출력 비교로 이미 확인) + 단위·통합 회귀(test 1,449건·test:harness 307건 통과). 지적 1건(Medium): `engines.node >=24.15.0` 이 Vitest 5.0.5 가 거부하는 Node 25 를 허용한다. 사용자 결정(2026-11-17)으로 sas-devc 와 같은 값을 유지하고 sas-devc #70 으로 보고했다.
