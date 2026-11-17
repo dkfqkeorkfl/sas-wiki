@@ -1,41 +1,18 @@
 // @vitest-environment node
 //
-// v3 P1 · Task 3·4·10 — **죽은 값 소거 4겹 가드** — tdd §3.4~§3.7 (SC · KY · MD · DV)
+// 제거한 값의 부재를 스키마·산출물·모듈·텍스트의 네 겹으로 확인한다.
 //
-// 이 파일이 "제거했다" 를 **실행 계층**에 결속한다. 텍스트 grep 단독은 4개 파훼 중 3개가 green 이었다
-//   (다이제스트 §3-A 실측) — 그래서 계층을 넷으로 쌓고, 텍스트는 **넷째 겹**으로만 둔다:
-//     겹1 SC  스키마      — 지운 키를 되살린 페이로드가 `additionalProperties:false` 로 거부되는가
-//     겹2 KY  산출물      — 실제로 쓰인 파일의 키 집합이 **긍정형 완전 열거**와 정확히 일치하는가
-//     겹3 MD  모듈그래프  — 계산 모듈이 **해석 불가**인가(다른 export 이름으로 복원해도 걸린다)
-//     겹4 DV  텍스트      — README 서술처럼 실행이 못 보는 자리에 판정 토큰이 남아 있지 않은가
+// 스키마는 여분 키 거부를, 산출물은 정확한 키 집합을, 모듈그래프는 계산 모듈 부재를 검사한다.
+// 텍스트 겹은 README 등 실행으로 관측할 수 없는 자리의 잔재를 검사한다.
+// 텍스트 스캔만으로는 다른 export 이름으로 복원한 계산 모듈까지 검출할 수 없어 네 겹을 함께 둔다.
 //
-// ★ 왜 `scripts/__tests__/readme.contract.test.ts` 가 아니라 새 파일인가: 그 파일 안에 이 phase 가 삭제해야 하는 PT3 이
-//   살아 있어, **자기 파일 단위 제외가 그것을 가린다**(다이제스트 §3-C 실측).
+// 자기 파일도 스캔한다. 판정 토큰은 TOKEN_PARTS 에서 런타임에 조립해 소스의 자기 히트를 피한다.
+// 면제 목록은 비어 있어야 하며 DV6 이 이를 확인한다. 주석에도 판정 토큰 리터럴을 적지 않는다.
 //
-// ★ 자기 제외를 **쓰지 않는다**(규범 H). 겹2 는 긍정형 완전 열거라 금지 토큰을 적을 필요가 없고,
-//   겹4 의 토큰은 아래 `TOKEN_PARTS` 가 **조각을 런타임에 이어 붙여** 만든다 —
-//   그래서 이 파일 어디에도 판정 토큰의 **리터럴이 없다**. 면제 목록은 **길이 0**
-//   이며 DV6 이 그것을 문다. 이 주석에도 토큰을 적지 않는다(주석도 스캔 대상이다).
-//
-// RED 사유:
-//   · SC1 — pin(오늘도 green). 네 스키마가 전부 strict 다.
-//   · SC2·SC3·SC4 — 🔴RED. 오늘 스키마가 두 키를 **required 로 요구**하므로 부활 페이로드가 통과한다.
-//   · KY1·KY2·KY5·KY6 — 🔴RED. 오늘 산출물은 9키/7키이고 스키마 required 도 그 형태다.
-//   · MD1·MD2·MD3 — 🔴RED. 계산 모듈과 전용 테스트 2파일이 살아 있다.
-//   · DV0~DV2·DV5·DV6 — pair(오늘도 green). 스캐너 생존 앵커다.
-//   · DV3 — 🔴RED. 실측 38파일 + README 7줄.
-//
-// ── ★ v3 P2(cursor-contract) 증분 — tdd §3.4 · §4.5-① ──────────────────────────────────────
-//   겹1·겹2 를 **출력 6층 정합(LZ)** 으로 넓히고, 같은 자리의 개수·집합 리터럴 3건을 flip 한다.
-//   · SC1  🔴RED(flip) 4종 → **3종** + `feeds-artifact.schema.json` **부재** (OQ-P2-5 (a) 폐지)
-//   · KY2(=LZ3) 🔴RED(flip) 아티팩트 5키 → **6키**(`nextCursor` · D48)
-//   · KY6  🔴RED(flip) 폐지되는 `feeds-artifact` 스키마 → **승계처 `feeds.schema.json`** 재조준
-//   · LZ1·LZ4~LZ7 🔴RED 신규 — 층 ①④⑤⑥ + 커서 정의. **규범 Q**(층 라벨)·**규범 M**(properties 먼저).
-//   ⇒ 위 flip 들은 **구현보다 먼저 뒤집힌 것**이라 C4 착륙 전까지 red 인 것이 정상이다(tdd §5.3).
-//
-// 규범 A: 기대 키 배열·스키마 required·계약 버전은 **전부 리터럴**이다(프로덕션 상수 import 금지).
-// 규범 B: 모든 부재 단언 앞에 **위험 실재 앵커**를 둔다.
-// 규범 C10: 신설 seam 은 `await import` 로 붙들어 **collection error 가 아니라 케이스 실패**로 만든다.
+// 기대 키·required·계약 버전은 프로덕션 상수를 import 하지 않고 리터럴로 둔다.
+// 부재 단언에는 위험이 실제로 존재하는 대조군을 둔다. 스키마는 properties 와 required 를 함께 검사한다.
+// 출력 키 개수는 관측 층과 함께 적고, 키 집합도 비교해 개수만 같은 오배선을 잡는다.
+// 모듈 로드 실패는 await import 와 명시 오류로 받아 수집 오류 대신 케이스 실패로 드러낸다.
 import { execFileSync, spawnSync } from 'node:child_process'
 import type { SpawnSyncReturns } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -61,30 +38,17 @@ import {
   readSchemaRequired,
 } from '../test-utils/payloadBuilders.ts'
 
-// ★ 왜 조각을 이어 붙이는가(이 블록의 존재 이유): 판정 토큰을 **리터럴로 적으면 스캐너가 자기
-//   자신을 문다**. 그러면 가드는 영원히 red 이고, 그 red 의 "자연스러운 수리" 가 **자기 파일 제외**다
-//   — 그 형태가 이 리포에서 `scripts/__tests__/readme.contract.test.ts` 의 PT3 을 가렸다(plan Task 10 GOTCHA).
-//   조각 이어 붙이기는 우회가 아니라 **면제 0 을 구조적으로 가능하게 하는 유일한 수단**이다:
-//   소스에는 `inputs` 와 `Fingerprint` 만 있고 이어진 토큰은 **런타임에만** 존재한다.
-//   ☞ 면제 목록이 1 이라도 생기면 아래 DV6 이 red 가 된다(규범 H).
+// 판정 토큰을 리터럴로 적으면 스캐너가 자기 자신을 검출한다. 조각을 런타임에 이어 붙여
+// 자기 파일 제외 없이 검사한다. 소스의 inputs 와 Fingerprint 는 따로 있고 완성 토큰은 런타임에만 있다.
 //
-// ★ 맨단어(접두사 없는 낱말 하나)는 **대문자든 소문자든 판정 토큰이 아니다**(plan Task 10 GOTCHA ·
-//   tdd §3.7 실측 16줄이 전부 동시성 producer/consumer 패턴이었다 — `scripts/test-utils/atomicStress.ts`·
-//   `scripts/lib/__tests__/atomic.concurrency.test.ts`·`scripts/__tests__/generator.multiWriter.test.ts`). 그래서 아래 목록에 없다.
-//   그 어휘를 **tdd §4.4 무변경 pin** 이 사유와 함께 못박아 두었다(_"동시성 패턴 어휘다. 판정
-//   토큰이 아니다"_) — 대문자 판(版)을 목록에 넣으면 가드가 pin 파일을 물고, 그 red 의 "자연스러운
-//   수리" 가 **pin 위반**(마커 개명)이 된다. 실제로 한 번 그렇게 수리됐다.
-//   ☞ 게다가 그 항목은 **중복이면서 과잉**이다: 스탬프를 담은 상수는 접두사 계열(아래 2~5번)이
-//     이름으로, 값 3종(6~8번)이 값으로 이미 잡는다. 맨단어가 유일하게 더 잡는 것은 *스탬프가
-//     아닌 값을 가진 동명 식별자* — 정확히 오탐이 사는 자리다.
+// 접두사 없는 맨단어는 대소문자와 무관하게 판정 토큰이 아니다. 동시성 용어까지 잡으면 오탐이다.
+// 표지 상수는 접두사 계열로 이름을, 값 3종으로 값을 이미 검사하므로 맨단어 검사는 중복이며 과잉이다.
 
 /**
  * 스펙 본문이 이름으로 꺼내 쓰는 항목의 조각들. 아래 `TOKEN_PARTS` 가 같은 배열을 참조하므로 조각을
  * 두 곳에 적지 않는다.
  *
- * ★ **키 이름에도 판정 토큰을 쓰지 않는다**(맨단어 하나가 그대로 토큰인 것이 있다). 키가 토큰을
- *   담으면 이 파일이 스캔에 걸려 DV3 이 영원히 red 가 되고, 그 red 의 "수리" 가 자기 제외다.
- *   그래서 표지 계열은 `STAMP` 로 부른다.
+ * 키 이름에도 판정 토큰을 적지 않는다. 조각 배열의 키까지 스캔하므로 표지 계열은 STAMP 로 부른다.
  */
 const NAMED_TOKEN_PARTS = {
   CORRELATION_FIELD: ['inputs', 'Fingerprint'],
@@ -141,15 +105,13 @@ const SCHEMA_DIR = path.join(SCRIPTS_DIR, 'schema')
 const SUMMARY_CLI = path.join(SCRIPTS_DIR, 'summary.ts')
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 
-// ── 계약 리터럴 (규범 A) ─────────────────────────────────────────────────────────────────────
-/** 발행 아티팩트 봉투 — **정확 7키**(v3 P1 · D28·D29). 긍정형 완전 열거다. */
+// ── 계약 리터럴 ─────────────────────────────────────────────────────────────────────────────
+/** 발행 아티팩트 봉투 — 정확히 7키를 긍정형 완전 열거로 검사한다. */
 const SUMMARY_KEYS = ['docs', 'env', 'generatedAt', 'schemaVersion', 'sourceCommit', 'tags', 'tree']
 /**
- * feeds 봉투 — 🔴RED(flip) **v3 P2**: 5 → **6키**(`nextCursor` 추가 · §4.5-① KY2).
- *
- * ★ 규범 Q — 이 배열이 덮는 층은 **③ 아티팩트 파일**·**④⑤ `feeds.schema.json` properties/required**·
- *   **① wire 실응답**이다. P2 가 여섯 층을 **한 형태**로 정합시키므로(D22 `env` + D48 `nextCursor`)
- *   같은 리터럴이 세 자리에서 쓰인다 — 층 라벨 없이 "6종" 이라 부르지 않는다.
+ * feeds 봉투 — nextCursor 를 포함한 정확히 6키다.
+ * 같은 키 집합을 층 ③ 아티팩트 파일, 층 ④⑤ feeds.schema.json 의 properties/required,
+ * 층 ① wire 실응답에 적용한다. buildFeeds 반환값 등 다른 층과 구별해 부른다.
  */
 const FEEDS_ARTIFACT_KEYS = [
   'env',
@@ -159,7 +121,7 @@ const FEEDS_ARTIFACT_KEYS = [
   'schemaVersion',
   'sourceCommit',
 ]
-/** 리포트 required — **정확 9키**(발행자 표지·상관 토큰·`regenerated` 가 함께 빠진다 · OQ-P1-3). */
+/** 리포트 required 는 정확히 9키다. 불필요한 필드를 다시 요구하지 않도록 완전 열거로 비교한다. */
 const REPORT_REQUIRED = [
   'env',
   'excluded',
@@ -177,8 +139,8 @@ const SOURCE_COMMIT = '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567'
 const GENERATED_AT = '2026-07-27T00:00:00.000Z'
 
 /**
- * 층 ① wire 실응답의 **정상 봉투**(v3 P2 · 6키) — 리터럴이다. `nextCursor: null` 은 「히스토리 끝」이며
- * C16 상 `required` 를 통과한다(이름의 존재만 본다). LZ5·LZ7 의 pair 앵커가 이 값을 쓴다.
+ * 층 ① wire 실응답의 정상 6키 봉투다. nextCursor: null 은 히스토리 끝이다.
+ * required 는 이름의 존재만 보므로 null 도 통과한다. LZ5·LZ7 의 정상 대조군이 이 값을 쓴다.
  */
 const WIRE_ENVELOPE = {
   env: 'dev',
@@ -190,8 +152,7 @@ const WIRE_ENVELOPE = {
 }
 
 /**
- * ★ **면제 목록은 비어 있다**(규범 H · DV6). 항목이 하나라도 생기면 DV6 이 red 가 되고, 그 red 는
- *   "가드를 고쳐라" 가 아니라 **메인 세션 컨펌 경로**로 가라는 신호다.
+ * 면제 목록은 비어 있어야 한다. 항목이 하나라도 생기면 DV6 이 실패한다.
  */
 const SCAN_EXEMPTIONS: string[] = []
 
@@ -205,7 +166,7 @@ async function loadValidatorModule() {
 
 const validatorModule = await loadValidatorModule()
 
-/** 규범 C10 — seam 부재가 collection error 로 접혀 러너 요약에 PASS 로 오보고되는 것을 막는다. */
+/** 모듈 로드 실패를 케이스 오류로 드러내 수집 오류가 성공으로 오보고되는 것을 막는다. */
 function schemaValidator() {
   if ('__loadError' in validatorModule) throw new Error(validatorModule.__loadError)
   return validatorModule
@@ -231,7 +192,7 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-// ── 겹2 준비: tmp vault 에 실제로 산출물을 쓴다(규범 F — 실 vault 는 건드리지 않는다) ────────
+// ── 겹2 준비: 실 vault 를 건드리지 않고 임시 vault 에 실제 산출물을 쓴다 ─────────────────────
 interface BuiltFixture {
   artifact: string
   feeds: string
@@ -302,15 +263,14 @@ beforeAll(() => {
 }, 300_000)
 
 // ────────────────────────────────────────────────────────────────────────────
-// 겹1 SC — 스키마 부활 거부 (1차 결속 · tdd §3.5)
+// 겹1 SC — 스키마가 제거한 키의 부활을 거부하는지 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
-  it('SC1: 발행 스키마 **3종**이 전부 `additionalProperties: false` 다 (🔴RED(flip) v3 P2 · 4 → 3)', async () => {
+  it('SC1: 발행 스키마 **3종**이 전부 `additionalProperties: false` 다', async () => {
     // 이 단언이 깨지면 SC2~SC4 가 통째로 약해진다 — 미선언 키가 그냥 통과한다.
-    // 🔴 flip 사유: **OQ-P2-5 (a)** — `feeds-artifact.schema.json` 이 폐지되고 `feeds.schema.json` 으로
-    //   단일화된다(U2 통합의 스키마 층 귀결 · design-notes `:227`·`:269`). 개수만 줄이면 이 케이스는
-    //   **조용히 green** 이 되므로(검사 대상이 줄 뿐이다) 폐지 자체를 부재 축으로 함께 문다(규범 N).
+    // feeds 는 feeds.schema.json 으로 단일화한다. 검사 대상 개수만 줄여서는 폐지를 증명하지
+    // 못하므로 feeds-artifact.schema.json 의 부재도 함께 확인한다.
     const names = ['summary.schema.json', 'feeds.schema.json', 'report.schema.json']
 
     for (const name of names) {
@@ -335,8 +295,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
   })
 
   it('SC2: 발행자 표지를 되살린 summary 페이로드가 **"정의되지 않은 필드"** 로 거부된다', () => {
-    // ★ 규범 M — `required` 만 지우면 검증이 **오류 0건으로 조용히 통과**한다(다이제스트 §2-D 실측).
-    //   그래서 이 케이스는 *순서*를 검사하지 않고 **최종 상태의 거부 능력**을 검사한다.
+    // required 에서만 지우면 여분 키가 허용될 수 있으므로 최종 스키마가 부활 입력을 거부하는지 본다.
     const validator = expectValidatorSeam()
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
     const clean = {
@@ -359,10 +318,8 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
   })
 
   it('SC3: 상관 토큰을 되살린 페이로드도 **3종 전수**에서 거부된다', () => {
-    // ★ PL2 에는 짝이 없었다 — 되살림 방향을 무는 자리가 없으면 "지웠다" 는 한쪽 방향만 증명된다.
-    // 🔴 v3 P2 · OQ-P2-5 (a) — arm 이 4 → **3종**이 된다. `feeds-artifact.schema.json` 이 폐지되고
-    //   `feeds.schema.json` 으로 단일화됐기 때문이며(SC1·PT2 가 그 부재 자체를 문다), 남은 feeds arm 의
-    //   정상 페이로드는 **6키**다(D22 `env` + D48 `nextCursor` · required 6종).
+    // 키를 지웠는지뿐 아니라 되살린 입력을 거부하는지도 확인한다.
+    // feeds 는 단일 스키마를 쓰며 정상 봉투는 env·nextCursor 를 포함한 6키다.
     const validator = expectValidatorSeam()
     const items: unknown[] = []
     const arms = [
@@ -388,7 +345,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// 겹2 KY — 산출물 키 긍정형 완전 열거 (tdd §3.4)
+// 겹2 KY — 산출물 키를 긍정형 완전 열거로 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
@@ -405,28 +362,23 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     expect(readArtifactKeys(built.artifact)).toEqual(SUMMARY_KEYS)
   })
 
-  it('KY2(=LZ3): 빌드가 쓴 feeds 아티팩트(층 ③)의 키가 **정확히 6키**다 (🔴RED(flip) v3 P2 · 5 → 6)', () => {
+  it('KY2: 빌드가 쓴 feeds 아티팩트(층 ③)의 키가 **정확히 6키**다', () => {
     // summary 실행은 더 이상 feeds 를 함께 쓰지 않는다. 빌드처럼 feeds 생산자를 명시 호출한 결과를 본다.
-    // 🔴 flip 사유: **D48** — 캐시 파일과 라이브 응답이 같은 형태여야 하므로 아티팩트도 `nextCursor` 를
-    //   싣는다(U2 통합 · §4.5-①). 이 키가 없으면 "중간 페이지에서 파일 꼬리 커서를 흘리는" 함정 자체가
-    //   성립하지 않아 QX2 가 관측할 대상이 사라진다.
+    // 아티팩트와 wire 응답은 같은 nextCursor 를 싣는다. 파일 꼬리 커서가 중간 페이지에 새는지는
+    // QX2 의 페이지 커서 계약이 별도로 검사한다.
     expect(built.feedsRun?.status, built.feedsRun?.stderr).toBe(0) // 앵커 ①
     expect(existsSync(built.feeds), built.feedsRun?.stderr).toBe(true) // 앵커 ②
     const parsed: unknown = JSON.parse(readFileSync(built.feeds, 'utf8'))
     assertItemsPayload(parsed)
     expect(Array.isArray(parsed.items), 'items 가 배열이다').toBe(true) // 앵커 ③
 
-    expect(readArtifactKeys(built.feeds)).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
+    expect(readArtifactKeys(built.feeds)).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
     expect(readArtifactKeys(built.feeds)).toEqual(FEEDS_ARTIFACT_KEYS)
   })
 
-  it('KY6: `feeds`·`report` 스키마의 `required` 가 완전 열거와 일치한다 (🔴RED(flip) v3 P2 · 승계처 재조준)', () => {
-    // ★ `report.schema.json` 은 `regenerated` 도 함께 빠진다(OQ-P1-3 — plan Task 5 VALIDATE 가
-    //   `scripts/` 하위 grep 0 을 요구하므로 이 파일은 그 요구의 대상이다).
-    // 🔴 재구성 사유: 이 케이스의 feeds 축은 **`feeds-artifact.schema.json`** 을 물던 자리다. 그 파일이
-    //   OQ-P2-5 (a) 로 폐지되므로 **승계처인 `feeds.schema.json`(층 ⑤)** 로 재조준한다 — 삭제가 아니다.
-    //   거동 축(이름 존재만 본다 · `nextCursor: null` 통과)은 같은 파일의 **LZ5** 가 따로 문다.
-    // 규범 N: 개수와 **집합**을 함께 문다.
+  it('KY6: `feeds`·`report` 스키마의 `required` 가 완전 열거와 일치한다', () => {
+    // report 는 regenerated 를 required 로 요구하지 않는다. feeds 는 단일 feeds.schema.json 을 검사한다.
+    // nextCursor: null 허용과 키 누락 거부는 LZ5 의 required 계약이 별도로 확인한다.
     const feeds = readSchema('feeds.schema.json')
     const report = readSchema('report.schema.json')
 
@@ -438,23 +390,23 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// LZ — 출력 6층 정합 (v3 P2 · Task 6 · tdd §3.4 · **규범 Q 가 지배한다**)
+// LZ — 관측 층별 출력 정합
 //
-//   ① wire 실응답(stdout)          LZ1        · 5 → 6
-//   ② `buildFeeds()` 반환           (KY4 — `scripts/lib/__tests__/payloads.test.ts`)  4 → 5
-//   ③ feeds 아티팩트 파일           KY2(=LZ3)  · 5 → 6
-//   ④ `feeds.schema.json` props     LZ4        · 5 → 6   ← **규범 M: properties 가 먼저다**
-//   ⑤ 같은 파일 `required`          LZ5        · 4 → 6
-//   ⑥ 하네스의 인메모리 검사(수동 회귀)       · 4키 → 6키
-//   (+ 커서 정의 자체)              LZ7
+//   ① wire 실응답(stdout)                 LZ1 — 6키
+//   ② buildFeeds 반환                    KY4(payloads 테스트) — 5키
+//   ③ feeds 아티팩트 파일                KY2 — 6키
+//   ④ feeds.schema.json properties       LZ4 — 6종
+//   ⑤ 같은 파일의 required               LZ5 — 6종
+//   ⑥ 하네스의 인메모리 검사(수동 회귀)         — 6키
+//   커서 정의                            LZ7
 //
-// ★ 층 라벨 없이 "출력 필드 6종" 이라 쓰지 않는다 — 같은 말이 실측상 **6개의 수**를 가리킨다.
+// properties 를 먼저 확인해 미선언 키 거부로 인한 실패와 생산자의 키 누락을 구별한다.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
+describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
   it('LZ1: 층 ① — `feeds.ts` stdout 의 키가 **정확히 6키**다', { timeout: 300_000 }, () => {
-    // 🔴 오늘은 5키다(`env` 없음). D22 축자: 캐시 최소 검증의 **유일한 실질 판별축**이 `env` 라서
-    //   wire 에도 남긴다 — `SCHEMA_VERSION` 동결로 표지 대조의 구분력이 "1 vs 1" 로 사라졌기 때문이다.
+    // 캐시의 env 불일치를 판별할 수 있도록 wire 에도 env 를 싣는다.
+    // schemaVersion 만으로는 서로 다른 env 를 구별할 수 없다.
     const result = runCli(FEEDS_CLI, ['--vault', built.vault, '--env', 'dev', '--count=5'])
 
     // 앵커: stdout 이 1줄 JSON 으로 파싱되고 `items` 가 배열이다.
@@ -464,16 +416,15 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
     expect(Array.isArray(payload.items)).toBe(true)
 
     const wireKeys = Object.keys(payload).toSorted()
-    expect(wireKeys).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
+    expect(wireKeys).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
     expect(wireKeys).toEqual(FEEDS_ARTIFACT_KEYS)
   })
 
-  it('LZ4: 층 ④ — `feeds.schema.json` 의 `properties` 가 **정확히 6종**이다 (규범 M)', () => {
-    // ★ 규범 M — **properties 를 먼저** 문다. `required` 만 고치면 `additionalProperties:false` 가
-    //   미선언 키를 막아 스키마가 자기모순이 되고, 그 실패는 "생산자가 안 싣는다" 로 오독된다.
+  it('LZ4: 층 ④ — `feeds.schema.json` 의 `properties` 가 **정확히 6종**이다', () => {
+    // required 만 바꾸고 properties 에 선언하지 않으면 additionalProperties: false 가 정상 키도 거부한다.
     const properties = Object.keys(readSchemaProperties(readSchema('feeds.schema.json'))).toSorted()
 
-    expect(properties).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
+    expect(properties).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
     expect(properties).toEqual(FEEDS_ARTIFACT_KEYS)
   })
 
@@ -486,7 +437,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
     const required = readSchemaRequired(readSchema('feeds.schema.json')).toSorted()
 
-    expect(required).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 규범 N
+    expect(required).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
     expect(required).toEqual(FEEDS_ARTIFACT_KEYS)
 
     // 거동 — 앵커: 정상 봉투(커서 null)는 오류 0건이다.
@@ -498,10 +449,11 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
   })
 
   it('LZ7: 커서 정의가 **12-hex 문자열**이다 — 옛 `{ts,feedId}` 객체를 거부한다', () => {
-    // 🔴 오늘은 정반대다: `definitions.feedCursor` 가 `{ts, feedId}` **객체**라 문자열이 거부된다.
+    // definitions.feedCursor 는 12-hex 문자열만 허용한다.
+    // properties.nextCursor.anyOf 가 그 문자열 정의와 끝 표시 null 을 함께 허용한다.
     const validator = expectValidatorSeam()
     // 선언 축을 **먼저** 본다 — 거동 축만 두면 같은 봉투의 `env` 결손(LZ4·LZ5)이 먼저 걸려
-    //   실패 메시지가 커서를 가리키지 못한다(진단이 층을 잃는다 · 규범 Q).
+    //   실패 메시지가 커서를 가리키지 못하므로 정의 자체를 먼저 확인한다.
     expect(readSchemaDefinition(readSchema('feeds.schema.json'), 'feedCursor').type).toBe('string')
 
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
@@ -519,7 +471,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7 · 🔴RED v3 P2 미구현)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// 겹3 MD — 모듈 부재 (tdd §3.6)
+// 겹3 MD — 계산 모듈 부재를 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
@@ -585,7 +537,7 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// 겹4 DV — 텍스트 스캔 (tdd §3.7) · 앵커가 먼저다
+// 겹4 DV — 텍스트 스캔. 스캐너 생존 앵커를 먼저 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
@@ -619,15 +571,10 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
     // ☞ DV0~DV2 가 선행 앵커다. 토큰 리터럴은 이 소스에 없다(위 TOKEN_PARTS 가 런타임에 조립한다) —
     //   그래서 **자기 히트가 구조적으로 불가능**하고 면제가 필요 없다(DV6).
     //
-    // ★ 11 → 10: 맨단어(접두사 없는 낱말 하나) 항목을 뺐다. 그것이 무는 유일한 자리가 tdd §4.4 가
-    //   **무변경 pin** 으로 못박은 동시성 어휘였고(판정 토큰이 아니라고 사유까지 적혀 있다), 접두사
-    //   3종·값 3종이 스탬프 상수를 이름으로도 값으로도 이미 잡으므로 **중복이면서 과잉**이었다.
-    // ★ 규범 N 은 개수 flip 에 집합 단언 동반을 요구하지만 **이 자리는 그것이 구조적으로 불가능**하다
-    //   — 기대 집합을 리터럴로 적으면 스캐너가 자기 자신을 물어 DV3 이 영원히 red 가 되고, 그 red 의
-    //   "자연스러운 수리" 가 자기 파일 제외(= 면제 1건)다. 바로 이 파일이 없애려는 형태다.
-    //   그래서 비공허성은 개수가 아니라 **DV2 센티넬**(살아 있어야 하는 토큰의 히트 ≥ 1)이 진다 —
-    //   조립이 죽어 전부 빈 문자열이면 DV2 가 먼저 red 다. 아래 개수 단언은 그 위의 얇은 앵커다.
-    expect(DEAD_VALUE_TOKENS).toHaveLength(10) // 앵커: 토큰 조립이 죽지 않았다
+    // 맨단어는 동시성 용어도 검출하므로 제외한다. 표지 상수는 접두사와 값으로 검사한다.
+    // 기대 토큰 집합을 리터럴로 적으면 스캐너가 자기 자신을 검출하므로 여기서는 집합을 재기입하지 않는다.
+    // DV2 는 독립적인 schemaVersion 센티넬로 스캐너가 파일 텍스트를 실제로 읽는지 확인한다.
+    expect(DEAD_VALUE_TOKENS).toHaveLength(10) // 판정 토큰 배열의 길이를 확인한다.
     const { files } = listTracked(REPO_ROOT)
 
     const scan = scanTracked({ files, pattern: deadValuePattern(), repoRoot: REPO_ROOT })
@@ -668,7 +615,7 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
     expect(files, '--exclude-standard 가 .gitignore 를 존중한다').not.toContain('ignored.txt')
   })
 
-  it('DV6: 면제 목록의 길이가 **0** 이다 (pair · 규범 H)', () => {
+  it('DV6: 면제 목록의 길이가 **0** 이다 (pair)', () => {
     // 예외는 목록이 아니라 계약이다 — 1 이 되는 순간 red 가 되고, 그 red 는 컨펌 경로로 가라는 신호다.
     expect(SCAN_EXEMPTIONS).toEqual([])
   })

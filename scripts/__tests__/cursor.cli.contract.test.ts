@@ -1,33 +1,15 @@
 // @vitest-environment node
 //
-// v3 P2 · Task 2·4 — 옵션 주입 차단(CR7~CR9) + `--count` 계약(CQ1~CQ6) — tdd §3.1·§3.3
+// 옵션 주입 차단(CR7~CR9)과 필수 count 계약(CQ1~CQ6)을 확인한다.
+// 프로세스 경계의 종료 상태·stdout·stderr 어휘·파일 부재를 관측한다.
+// env 와 count 오류는 모두 exit 2 이므로 종료 상태만으로는 거부 사유를 구별할 수 없다.
+// 커서·count 입력과 기대 종료 코드는 리터럴로 두고, 부재 단언에는 위험 실재 대조군을 둔다.
+// 12-hex 태그는 축약 해석을 오염시키므로 실 vault 를 바꾸지 않고 임시 리포에서만 생성한다.
 //
-// 관측 층은 **프로세스**다: exit code · stdout · **stderr 어휘** · 파일 부재. 규범 P 가 지배한다 —
-//   이 phase 이후 `scripts/feeds.ts` 는 **세 사유로** 비정상 종료하고 그중 둘이 exit 2 를 공유하므로,
-//   종료 코드만 단언하는 케이스는 **엉뚱한 사유로 green** 이 된다. 모든 종료 단언에 어휘 축을 붙인다.
-//
-// ── ★ 인자 형태가 층을 가른다 (tdd §2.5-③ 실측 · 이 phase 최대의 공허 함정) ──────────────────
-//   `["--after=--output=/tmp/x"]`  → parseArgs 통과 → **우리 방어(D10 ①)** 에 도달 → 목표 exit 2
-//   `["--after","--output=/tmp/x"]`→ `ERR_PARSE_ARGS_INVALID_OPTION_VALUE` 로 **먼저 throw** → exit 1
-//   ⇒ 공백 형태는 커서 검증이 **0줄이어도 통과**한다. 두 형태를 **짝**으로 두되 공백 형태에
-//     **exit 2 를 요구하지 않는다**. 같은 갈림이 `--count -5`(exit 1) ↔ `--count=-5`(exit 2)에도 있다.
-//
-// ── RED 사유 ────────────────────────────────────────────────────────────────────────────────
-//   · CR7·CR8 — 🔴RED. 오늘 exit≠0 은 나지만 사유가 **`JSON.parse` 실패**다(`scripts/feeds.ts:115`) —
-//     stderr 가 커서 어휘를 한 글자도 담지 않는다(실측: _"No number after minus sign in JSON…"_).
-//     pair 앵커(정상 12-hex 커서 → exit 0)도 red 다 — 오늘은 12-hex 가 유효 JSON 이 아니다.
-//   · CR9 — 🔴RED. `scripts/lib/feedCursor.ts` 가 없다(C3 신설).
-//   · CQ1·CQ2 — 🔴RED. 오늘 누락·`abc`·`0`·`-5`·`1.9`·`5e2`·`" 7"`·`0x10`·`""`·`Infinity` 가
-//     **전부 exit 0** 이고 조용히 50건으로 흡수된다(`scripts/lib/gitWalk.ts:80`).
-//   · CQ3 — 🔴RED. `DEFAULT_FEED_LIMIT` 이 아직 프로덕션에 산다.
-//   · CQ4 — 🔴RED(flip). `package.json` 의 `"feeds"` 가 아직 `--count` 를 안 싣는다.
-//   · CQ5 — 🔴RED. `--from`/`--to` 가 프로덕션 argv 층에 그대로 있다.
-//   · CQ6 — 🔴RED. `--count` 무효가 아무 말도 하지 않으므로 두 사유의 어휘를 가를 수 없다.
-//
-// 규범 A: 커서·count 입력·기대 exit code 는 **전부 본문 리터럴**이다.
-// 규범 B: 부재 단언(파일 미생성 · `--from`/`--to` 0건) 앞에 **위험 실재 앵커**를 짝으로 둔다.
-// 규범 F: 실 vault 를 건드리지 않는다 — 태그 생성은 **tmp 리포에서만**(12-hex 태그는 그 리포의 모든
-//   축약 해석을 오염시킨다 · tdd §2.5-②).
+// 인자 형태에 따라 거부 층이 다르다. --after=--output=… 은 parseArgs 를 지나 커서 검증에 도달한다.
+// 공백 형태 --after --output=… 은 parseArgs 에서 먼저 거부되므로 커서 방어를 증명하지 못한다.
+// 두 형태를 짝으로 검사하되 공백 형태에는 exit 2 를 요구하지 않는다.
+// --count -5 와 --count=-5 도 같은 층 갈림이 있다.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
@@ -57,18 +39,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPTS_DIR = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
 
-// ── 계약 리터럴 (규범 A) ─────────────────────────────────────────────────────────────────────
+// ── 계약 리터럴 ─────────────────────────────────────────────────────────────────────────────
 /**
- * 커서 사유 축 — stderr 가 이 어휘로 말해야 한다(규범 P).
- *
- * ★★ **맨단어 `after` 를 토큰으로 쓰지 마라.** 첫 판(`/after|cursor|커서/i`)은 오늘의
- *   `JSON.parse` 실패 메시지 _"No number **after** minus sign in JSON…"_ 에 걸려 **CR7 이 공허하게
- *   green** 이었다(실측). 판정 토큰은 **플래그 형태(`--after`)** 이거나 커서 어휘여야 한다 —
- *   plan Task 1 GOTCHA(맨단어 `from`/`to` 금지)와 같은 함정이 사유 축에도 있다.
- * ⇒ **GREEN 계약**: 커서 거부 stderr 는 `--after` 또는 `cursor`/`커서` 를 담는다.
+ * 커서 거부 stderr 는 플래그 형태 --after 또는 cursor/커서 어휘를 담아야 한다.
+ * 맨단어 after 는 JSON 파싱 오류에도 들어갈 수 있어 커서 검증 사유와 구별되지 않는다.
  */
 const CURSOR_VOCAB = /--after|cursor|커서/iu
-/** count 사유 축 — 위와 **서로 다른 어휘**여야 규범 P 가 성립한다. */
+/** count 거부 사유는 커서와 다른 어휘로 구별한다. */
 const COUNT_VOCAB = /count/iu
 /** env 열거 사유 축 — 현행 `scripts/lib/cliEnv.ts` 가 제시하는 두 값. */
 const ENV_VOCAB = /dev\|prod|dev\b.+prod/iu
@@ -87,7 +64,7 @@ const COMMIT_PEEL_SUFFIX = '^{commit}'
  */
 const CLI_TIMEOUT_MS = 300_000
 
-/** `--count` 값 검증 대상 **9종**. plan·PRD 의 4종으로는 부족하다(tdd §2.5-④ `parseInt` 실측). */
+/** count 값 검증 대상 9종. 부분 파싱으로 다른 정수가 되는 입력도 포함한다. */
 const BAD_COUNTS = ['abc', '0', '-5', '1.9', '5e2', ' 7', '0x10', '', 'Infinity']
 /** pair 앵커 — 정상값은 통과해야 한다("전부 거부" 구현 배제). */
 const GOOD_COUNTS = ['1', '5', '200']
@@ -154,7 +131,7 @@ beforeAll(() => {
 }, 300_000)
 
 // ────────────────────────────────────────────────────────────────────────────
-// CR7~CR9 — 옵션 주입 차단 (tdd §3.9 CJ1·CJ4)
+// CR7~CR9 — 옵션 주입 차단과 refname 그림자 거부
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdout 과 똑같이 적용한다', () => {
@@ -228,7 +205,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
   })
 })
 
-describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 아니다)', () => {
+describe('옵션 주입 차단 — 커서 거부 사유와 파일 미생성 (CR7·CR8)', () => {
   it(
     'CR7: `--after=--output=<tmp>/pwned` 가 exit≠0 이고 **그 경로에 파일이 없다** (CJ1)',
     { timeout: 300_000 },
@@ -250,12 +227,12 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
 
       const result = runFeedsCli(base.vault, { after: `--output=${target}`, count: 5, timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
 
-      // 숫자를 요구하지 않는다(규범 P·C9 — 문서 보증은 _"non-zero"_ 까지다).
+      // 이 arm 은 특정 종료 코드 대신 비정상 종료와 커서 거부 사유를 요구한다.
       expect(result.status, `stdout=${String(result.stdout)}`).not.toBe(0)
       // ★ 이 줄이 이 케이스의 존재 이유다.
       expect(existsSync(target), '주입된 `--output=` 이 파일을 만들었다').toBe(false)
       expect(result.stdout).toBe('')
-      // ★ 사유 축(규범 P) — 오늘은 `JSON.parse` 실패라 이 어휘가 없다.
+      // stderr 가 JSON 파싱 등 다른 실패 대신 커서 거부 사유를 말하는지 확인한다.
       expect(result.stderr, `stderr 가 커서 사유를 말하지 않는다: ${String(result.stderr)}`).toMatch(CURSOR_VOCAB) // prettier-ignore
     },
   )
@@ -265,9 +242,8 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
     { timeout: 300_000 },
     () => {
       // prettier-ignore
-      // ★ 여기서 **exit 2 를 요구하지 않는다**. 이 arm 이 무는 것은 "우리 방어" 가 아니라
-      //   "그 형태로는 우리 방어에 도달조차 못 한다" 는 사실이다(tdd §2.5-③). 두 arm 을 한 케이스로
-      //   합치면 층이 뭉개지고, PRD `:512` 축자를 그대로 옮긴 케이스가 **방어 0줄에도 통과**한다.
+      // 공백 형태는 parseArgs 에서 거부돼 커서 검증에 도달하지 못한다.
+      // 커서 방어가 없어도 비정상 종료하므로 등호 형태와 구별하고 exit 2 는 요구하지 않는다.
       const target = path.join(base.vault, 'pwned-spaced')
       const result = runFeedsCli(base.vault, {
         count: 5,
@@ -311,7 +287,7 @@ describe('옵션 주입 차단 (CR7·CR8 · 🔴RED 사유가 커서 검증이 �
   )
 })
 
-describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
+describe('refname 그림자 — 동명 태그의 커서 거부 (CR9)', () => {
   it(
     'CR9: 12-hex 와 **동명의 태그**가 있으면 ③ 이 잡는다 — ①② 는 통과한다',
     { timeout: 300_000 },
@@ -361,10 +337,10 @@ describe('refname 그림자 (CR9 · 🔴RED 모듈 부재 · CJ4)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// CQ — `--count` 계약 (tdd §3.3 · D15·D16)
+// CQ — count 필수·값 검증과 거부 사유 계약
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0)', () => {
+describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
   it(
     'CQ1: `--count` 미지정이 **exit 2** · stdout 빈 문자열 · stderr 가 count 어휘로 말한다',
     { timeout: 300_000 },
@@ -393,11 +369,10 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0
     { timeout: 600_000 },
     () => {
       // prettier-ignore
-      // ★ plan·PRD 의 4종(`abc`·`0`·`-5`·누락)으로는 **부족하다** — `Number.parseInt` 실측:
-      //     '1.9'→1 · '5e2'→**5**(500 아님) · ' 7'→7 · '0x10'→0 · ''→NaN · 'Infinity'→NaN
-      //   `Number.isFinite(n) && n > 0` 만으로는 `1.9`·`5e2`·`' 7'` 이 **조용히 다른 수**로 통과한다.
-      //   `String(n) !== raw` 대조가 유일한 방어층이다(`plugin.ts:243` 이 이미 그 형태다).
-      // ★ 전부 **등호 결합**이다 — 공백 형태는 값이 `-` 로 시작하는 순간 parseArgs 가 먼저 throw 한다.
+      // abc·0·음수·누락만으로는 부분 파싱을 잡지 못한다. parseInt 는 1.9→1, 5e2→5,
+      // 공백 7→7 로 바꾸므로 양의 유한수 검사만 하면 다른 수가 조용히 통과한다.
+      // feeds.ts 의 countValueError 처럼 파싱 결과를 원문과 대조해야 한다.
+      // 등호 형태로 전달해 음수 입력도 parseArgs 를 지나 값 검증에 도달하게 한다.
       for (const good of GOOD_COUNTS) {
       const result = runFeedsCli(base.vault, { count: good, timeoutMs: CLI_TIMEOUT_MS })
       expect(result.status, `정상값 ${JSON.stringify(good)}: ${String(result.stderr)}`).toBe(0)
@@ -420,7 +395,7 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2 · 🔴RED 오늘 전부 exit 0
     { timeout: 300_000 },
     () => {
       // prettier-ignore
-      // CR7-짝과 같은 층 갈림이다. PRD `:513` 의 _"`-5` 가 exit 2"_ 는 **`--count=-5`** 로 읽어야 참이다.
+      // CR7-짝과 같은 층 갈림이다. 음수의 exit 2 계약은 등호 형태 --count=-5 에 적용된다.
       const result = runFeedsCli(base.vault, { extraArgs: ['--count', '-5'], timeoutMs: CLI_TIMEOUT_MS }) // prettier-ignore
 
       expect(result.status).not.toBe(0)
@@ -442,10 +417,9 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
     expect(dead.hits.map((hit) => `${hit.path}:${String(hit.line)}`)).toEqual([])
   })
 
-  it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다 (flip)', () => {
-    // `scripts/__tests__/cli.contract.test.ts` 의 T3 와
-    //   `scripts/__tests__/build.artifactPaths.test.ts` 의 PL12 가 전체 문자열을 고정한다.
-    //   여기서는 `--count` 를 싣는 성질을 검사한다.
+  it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다', () => {
+    // CSCRIPT1 의 사람용 CLI 스크립트 계약과 PL12 의 엔트리 경로 계약은 전체 문자열을 고정한다.
+    // 여기서는 count 를 싣는 성질을 검사한다.
     const manifest: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
     assertObjectRecord(manifest)
     const scripts = manifest.scripts
@@ -460,8 +434,7 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   })
 
   it('CQ5: 프로덕션 argv 층에 `--from`/`--to` 가 **0건**이다', () => {
-    // ★ **맨단어 `from`/`to` 로 세지 않는다**(plan Task 1 GOTCHA — `import … from` 이 걸린다).
-    //   옵션 형태와 window 파라미터 접근만 판정 토큰으로 쓴다.
+    // 맨단어 from/to 는 import 문에도 나타나므로 옵션 형태와 window 파라미터 접근만 스캔한다.
     const files = [...productionSources(), 'package.json']
     expect(files.length).toBeGreaterThan(1) // 앵커 ①
 
@@ -487,9 +460,9 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   })
 })
 
-describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6 · 규범 P)', () => {
+describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6)', () => {
   it('CQ6: `--env` 오타와 `--count` 무효가 **다른 어휘**로 말한다', { timeout: 300_000 }, () => {
-    // OQ-P2-4 (a) — `--env` 를 먼저 본다. 순서는 계약이되 **exit code 로 가르지 않는다**(둘 다 2).
+    // env 를 count 보다 먼저 검증한다. 둘 다 exit 2 이므로 오류 사유는 stderr 어휘로 구별한다.
     const envOnly = runFeedsCli(base.vault, { count: 5, env: 'Dev', timeoutMs: CLI_TIMEOUT_MS })
     const countOnly = runFeedsCli(base.vault, { count: '0', timeoutMs: CLI_TIMEOUT_MS })
     const both = runFeedsCli(base.vault, { count: '0', env: 'Dev', timeoutMs: CLI_TIMEOUT_MS })
@@ -498,15 +471,14 @@ describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6 · 규범 P)'
     expect(countOnly.status).toBe(2)
     expect(both.status).toBe(2)
 
-    // ★ 두 사유의 어휘가 **서로 다르다** — 같으면 규범 P 위반이고, 그때 exit 2 단언은 엉뚱한 사유로
-    //   green 이 된다.
+    // 서로 다른 어휘인지도 확인해 같은 exit 2 가 엉뚱한 거부 사유로 통과하는 것을 막는다.
     assertString(envOnly.stderr)
     assertString(countOnly.stderr)
     expect(envOnly.stderr, envOnly.stderr).toMatch(ENV_VOCAB)
     expect(countOnly.stderr, countOnly.stderr).toMatch(COUNT_VOCAB)
     expect(countOnly.stderr, 'count 사유가 env 어휘로 말한다').not.toMatch(ENV_VOCAB)
 
-    // 둘 다 무효면 **어느 사유인지 stderr 가 말한다**(OQ-P2-4 (a) = env 먼저).
+    // 둘 다 무효면 먼저 검증하는 env 의 오류 어휘를 stderr 에 낸다.
     assertString(both.stderr)
     expect(both.stderr, both.stderr).toMatch(ENV_VOCAB)
   })
