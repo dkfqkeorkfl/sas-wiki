@@ -908,7 +908,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 - `git commit <경로>` 처럼 경로를 지정해 커밋하면 git 이 훅에 커밋 뒤 버려지는 임시 인덱스를 넘긴다. 그 인덱스에 쓰면 저장소 인덱스에 남지 않아 다음 커밋이 id 를 지우므로, 훅은 작업 트리에만 id 를 넣고 커밋을 멈춘다. `git add <경로>` 후 다시 커밋하면 된다.
 - `git commit --amend` 는 고치는 대상 커밋과 비교한다. 커밋을 고칠 때는 `git reset --soft` 로 되돌려 다시 커밋한다.
 
-문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
+문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. `git add -f` 로 넣은 gitignore 대상 파일도 커밋될 내용이므로 검사한다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
 **문서 집행 테스트** — `harness/wiki-documents/`의 가드는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 

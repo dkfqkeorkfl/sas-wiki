@@ -55,6 +55,8 @@ describe('git 훅 연결', () => {
   })
 
   it('게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷·시크릿 검사를 정확히 정의한다', () => {
+    // 스테이징 검사는 `.gitignore` 를 끈다. 스테이징된 파일은 곧 커밋될 내용이라, `git add -f` 로 넣은
+    //   무시 대상 파일도 검사해야 한다(secretlint 는 `--no-glob` 으로 넘긴 파일에도 `.gitignore` 를 적용한다).
     const expected = {
       typecheck: 'tsc --noEmit -p tsconfig.json',
       lint: 'eslint . --max-warnings=0',
@@ -65,7 +67,7 @@ describe('git 훅 연결', () => {
         'eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored',
       'format:staged': 'prettier --write --ignore-unknown',
       secretlint: 'secretlint --maskSecrets "**/*"',
-      'secretlint:staged': 'secretlint --maskSecrets --no-glob',
+      'secretlint:staged': 'secretlint --maskSecrets --no-glob --no-gitignore',
     }
     const actual = Object.fromEntries(Object.keys(expected).map((name) => [name, scripts[name]]))
 

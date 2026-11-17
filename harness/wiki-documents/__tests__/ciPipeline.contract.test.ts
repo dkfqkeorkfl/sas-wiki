@@ -9,6 +9,7 @@
 //   · 단계마다 이름을 붙여 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로
 //     돈다. 시크릿 검사는 훅을 건너뛴 커밋까지 막는 백스톱이라 설치 직후에 두고, 정적 검사를 테스트보다
 //     앞에 두어 빠른 검사가 먼저 실패를 알린다.
+//   · 검사 단계는 조건(`if:`)으로 건너뛰거나 실패를 무시(`continue-on-error`)하지 않는다.
 //   · PR 은 새 push 가 오면 이전 실행을 취소하고, main push 는 서로 취소하지 않는다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -98,6 +99,20 @@ describe('CI 워크플로', () => {
     expect(steps.length).toBeGreaterThan(0)
     expect(lines.filter((line) => /^- (?:uses|run):/u.test(line))).toEqual([])
     expect(steps.filter((step) => step.name === undefined)).toEqual([])
+  })
+
+  it('검사 단계를 조건으로 건너뛰거나 실패를 무시하지 않는다 — 조건은 산출물 저장 단계에만 있다', () => {
+    // 이름·명령 순서만 보면 `if: false`·`continue-on-error: true` 를 붙여 검사를 끈 변경도 통과한다.
+    //   키가 단계의 첫 줄(`- if:`)이나 job 수준에 와도 잡도록 목록 기호를 떼고 파일 전체를 본다.
+    const keys = lines.map((line) => line.replace(/^- /u, ''))
+
+    expect(keys.filter((line) => line.startsWith('continue-on-error:'))).toEqual([])
+    expect(keys.filter((line) => line.startsWith('if:'))).toHaveLength(1)
+    expect(
+      steps
+        .filter((step) => step.lines.some((line) => line.startsWith('if:')))
+        .map((step) => step.name),
+    ).toEqual(['Store prod artifact pair'])
   })
 
   it('이름 붙인 단계가 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 → prod 산출물 순으로 돈다', () => {
