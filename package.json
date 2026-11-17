@@ -30,7 +30,9 @@
     "lint:staged:check": "eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored",
     "format:staged": "prettier --write --ignore-unknown",
     "secretlint": "secretlint --maskSecrets \"**/*\"",
-    "secretlint:staged": "secretlint --maskSecrets --no-glob"
+    "secretlint:staged": "secretlint --maskSecrets --no-glob",
+    "knip": "knip",
+    "jscpd": "jscpd --config .jscpd.json"
   },
   "lint-staged": {
     "*.{js,mjs,ts}": [

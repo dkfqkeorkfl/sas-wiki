@@ -1,0 +1,15 @@
+{
+  "path": ["."],
+  "pattern": "{scripts,harness}/**/*.{ts,mjs}",
+  "format": ["typescript", "javascript"],
+  "ignore": [
+    "harness/common-ts/**",
+    "harness/common-hooks/**",
+    "harness/common-scripts/**",
+    "**/*.d.ts",
+    "**/__tests__/**",
+    "**/*.test.ts"
+  ],
+  "reporters": ["console", "json"],
+  "output": "logs/jscpd"
+}

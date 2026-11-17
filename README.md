@@ -864,7 +864,11 @@ pnpm test:coverage     # test와 같은 대상 + 제품 커버리지
 pnpm format            # prettier --write .
 pnpm format:check
 pnpm run secretlint    # 작업 트리 전체 시크릿 검사(CI 와 같음)
+pnpm run knip          # 미사용 파일·export·의존성 측정(측정용, 훅·CI 미연결)
+pnpm run jscpd         # 코드 중복 측정 → logs/jscpd(측정용, 훅·CI 미연결)
 ```
+
+`knip`·`jscpd` 는 아직 측정용이라 훅·CI 에서 돌지 않는다. `knip` 은 지금 미사용 export·타입이 남아 있어 0 이 아닌 코드로 끝나므로, 수치만 볼 때는 `pnpm exec knip --no-exit-code` 로 부른다. `jscpd` 는 중복이 있어도 실패하지 않는다.
 
 `pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<슬러그>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 슬러그는 원본 저장소 절대 경로에서 영문자·숫자 이외의 연속 문자를 `-` 하나로 바꾸고 앞뒤 `-`를 뺀 값이다. 빈 값이면 `root`를 쓴다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
 
