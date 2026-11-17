@@ -1,4 +1,21 @@
 {
   "$schema": "../common-ts/dist/schemas/case-ids.schema.json",
-  "items": []
+  "items": [
+    {
+      "id": "AN1",
+      "files": [
+        "scripts/__tests__/build.contract.test.ts",
+        "scripts/__tests__/readmePayloadShape.contract.test.ts"
+      ],
+      "reason": "피드 문서 참조에 anchor·anchorText 가 없다는 계약을 실제 산출물과 README 의 피드 설명에서 확인한다."
+    },
+    {
+      "id": "R3",
+      "files": [
+        "harness/wiki-documents/__tests__/documentStateMissingId.identity.test.ts",
+        "scripts/__tests__/vaultFrontmatter.identity.test.ts"
+      ],
+      "reason": "문서 id 는 frontmatter 에서만 가져온다는 계약을 문서 검사(누락 거부)와 생성(그대로 전달) 양쪽에서 확인한다."
+    }
+  ]
 }
