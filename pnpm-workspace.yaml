@@ -5,7 +5,7 @@ packages:
 nodeLinker: hoisted
 
 # Fail `pnpm install` on a Node older than package.json engines (>=24.15.0, which sas-devc common-ts needs; type
-# stripping is stable since 24.12). Without this pnpm 11 only warns and installs anyway.
+# stripping is stable since 24.12). Without this pnpm only warns and installs anyway.
 engineStrict: true
 
 # Fail install when a peer dependency is missing or out of range (e.g. vitest and @vitest/coverage-v8 must

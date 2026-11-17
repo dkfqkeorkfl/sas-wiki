@@ -47,7 +47,7 @@ export function sandboxEnv(runGit: RunGitText, source: NodeJS.ProcessEnv): NodeJ
   return {
     ...Object.fromEntries(Object.entries(source).filter(([name]) => !localNames.has(name))),
     // node_modules 는 원본 링크라 사본의 의존성 검사는 의미가 없고 설치가 원본 의존성을 지울 수 있다.
-    // pnpm 11 은 pnpm_config_ 접두만 읽으므로 npm_config_ 대신 이 이름을 쓴다.
+    // pnpm 11 이상은 pnpm_config_ 접두만 읽으므로 npm_config_ 대신 이 이름을 쓴다.
     pnpm_config_verify_deps_before_run: 'false',
   }
 }

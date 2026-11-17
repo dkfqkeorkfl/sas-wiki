@@ -27,7 +27,7 @@ pnpm run wiki                # 마크다운 1건 파싱 — 대상 파일은 pac
 
 `--env dev` 는 초안(draft) 문서까지 전부 보고, `--env prod` 는 초안을 뺀다 — 자세한 건 [dev / prod](#dev--prod).
 
-플래그는 `--` 없이 그대로 이어 붙인다. 이 리포의 pnpm(11.x)은 `--` 를 스크립트에 그대로 넘기는데, 세 스크립트(`summary`·`feeds`·`wiki`)는 위치 인자를 받지 않으므로 `pnpm run summary -- --env dev` 는 `Unexpected argument '--env'` 로 죽는다.
+플래그는 `--` 없이 그대로 이어 붙인다. 이 리포의 pnpm(11 이상)은 `--` 를 스크립트에 그대로 넘기는데, 세 스크립트(`summary`·`feeds`·`wiki`)는 위치 인자를 받지 않으므로 `pnpm run summary -- --env dev` 는 `알 수 없는 인자: --` 로 exit 2 다.
 
 스크립트를 직접 불러도 된다. 결과는 같다.
 
