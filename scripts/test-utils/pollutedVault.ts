@@ -1,4 +1,4 @@
-// 오염 문서 시딩 원자 (POLLUTED-BASE 외 4종). **`expect` 를 두지 않는다**.
+// 오염 문서 vault 시딩(CLEAN·POLLUTED·STRAY·CONVENTION-BASE). **`expect` 를 두지 않는다**.
 //
 // DAMP 경계: 이 파일은 **시딩 사실만** 만든다. "무엇이 틀렸고 그래서 어떻게 되어야 하는가" 는
 //   각 스펙 본문에서 단언한다 — 헬퍼가 판정하면 스펙만 읽고는 무엇을 무는지 알 수 없다.
@@ -107,7 +107,7 @@ function writeTaggedDoc(root: string, rel: string, { body, id, tag }: TaggedDocO
   )
 }
 
-/** 오염 ④: frontmatter 가 아예 없는 `.md`(문서 후보이되 문서가 아니다 — stray). */
+/** frontmatter 가 아예 없는 `.md`(문서 후보이되 문서가 아니다 — stray). */
 function writeStrayFile(root: string, text = '그냥 메모다. frontmatter 가 없다.'): string {
   const full = path.join(root, 'wiki', `${STRAY_REL}.md`)
   mkdirSync(path.dirname(full), { recursive: true })

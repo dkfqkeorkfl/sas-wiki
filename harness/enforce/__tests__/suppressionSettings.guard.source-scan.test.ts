@@ -16,8 +16,7 @@
 // 작업공간에는 .gitignore 를 두지 않는다. 추적 파일은 .gitignore 에 걸리지 않으므로 도구 설정만의 제외를 본다.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -35,16 +34,42 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import eslintConfig, { code, tests } from '#eslint-config'
 import {
+  distinctSource,
+  duplicatedBlock,
+  jscpdCatchesEmptyScope,
+  jscpdCatchesNewClone,
+  jscpdClonedFiles,
+  jscpdConfigFile,
+  jscpdRefuses,
+  reportTotal,
+  runJscpd,
+} from '#harness/test-utils/jscpdCanary'
+import {
+  knipCatches,
+  knipCleanFiles,
+  knipEntryStubs,
+  knipIssueKinds,
+  knipReportedFiles,
+  runKnip,
+} from '#harness/test-utils/knipCanary'
+import {
   readRepositoryJson,
   repositoryLinter,
   repositoryRoot,
   selectTrackedPaths,
 } from '#harness/test-utils/repositoryPolicy'
-import { resolveInside, writeWorkspaceFiles } from '#harness/test-utils/workspaceFiles'
+import {
+  secretlintCatchesToken,
+  secretlintConfigFile,
+  secretlintIgnoreFile,
+  secretlintReportedFiles,
+} from '#harness/test-utils/secretlintCanary'
+import { TOOL_TIMEOUT_MS, inWorkspaceAsync, stringList } from '#harness/test-utils/toolWorkspace'
 import { isPlainObject } from '#scripts/lib/schemaValidator'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
-import type { WorkspaceFiles } from '#harness/test-utils/workspaceFiles'
+import type { KnipLayout } from '#harness/test-utils/knipCanary'
+import type { ToolConfig } from '#harness/test-utils/toolWorkspace'
 import type {
   ConfigSettingSelection,
   PathClassSettingSelection,
@@ -55,13 +80,9 @@ import type {
 
 const grantsFile = 'harness/enforce/settings.grants.json'
 const knipFile = 'knip.config.ts'
-const jscpdFile = '.jscpd.json'
-const secretlintFile = '.secretlintrc.json'
-const secretlintIgnoreFile = '.secretlintignore'
 const prettierIgnoreFile = '.prettierignore'
 const tsconfigFile = 'tsconfig.json'
 
-const TOOL_TIMEOUT_MS = 60_000
 const CANARY_TIMEOUT_MS = 120_000
 const GIT_TIMEOUT_MS = 10_000
 
@@ -77,15 +98,13 @@ const jscpdTestExclusions = ['**/*.d.ts', '**/__tests__/**', '**/*.test.ts']
 // jscpd 문서의 기본 최소 크기다. 이보다 키우면 작은 중복을 놓치므로 승인이 필요하다.
 const jscpdDefaultMinimums: Readonly<Record<string, number>> = { minTokens: 50, minLines: 5 }
 
-type Config = Record<string, unknown>
-type Files = WorkspaceFiles
 type PathClassGrant = Extract<SuppressionGrant, { kind: 'pathClass' }>
 type BaselineGrant = Extract<SuppressionGrant, { baseline: SuppressionBaseline }>
 
 interface RepositoryConfigs {
-  knip: Config
-  jscpd: Config
-  secretlint: Config
+  knip: ToolConfig
+  jscpd: ToolConfig
+  secretlint: ToolConfig
 }
 
 interface Target {
@@ -113,7 +132,7 @@ interface TargetSource {
 
 // ── 저장소 입력 ────────────────────────────────────────────────────────────────
 
-async function loadKnipConfig(): Promise<Config> {
+async function loadKnipConfig(): Promise<ToolConfig> {
   const loaded: unknown = await import(pathToFileURL(path.join(repositoryRoot, knipFile)).href)
   assertObjectRecord(loaded)
   const value = loaded.default
@@ -122,8 +141,8 @@ async function loadKnipConfig(): Promise<Config> {
 }
 
 async function loadRepositoryConfigs(): Promise<RepositoryConfigs> {
-  const jscpd = readRepositoryJson(jscpdFile)
-  const secretlint = readRepositoryJson(secretlintFile)
+  const jscpd = readRepositoryJson(jscpdConfigFile)
+  const secretlint = readRepositoryJson(secretlintConfigFile)
   assertObjectRecord(jscpd)
   assertObjectRecord(secretlint)
   return { knip: await loadKnipConfig(), jscpd, secretlint }
@@ -158,17 +177,7 @@ async function listAllTracked(): Promise<string[]> {
   return listed.value
 }
 
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : []
-}
-
-function textOf(value: unknown): string {
-  return typeof value === 'string' ? value : ''
-}
-
-function withoutKey(config: Config, key: string): Config {
+function withoutKey(config: ToolConfig, key: string): ToolConfig {
   return Object.fromEntries(Object.entries(config).filter(([name]) => name !== key))
 }
 
@@ -222,7 +231,10 @@ function ownedScanFiles({ grants, codeFiles, testFiles }: TargetSource): string[
 }
 
 // secretlint 작업공간이 설정으로 쓰는 자리라 카나리로 덮어쓰지 않는다. 루트는 다른 루트 파일이 대표한다.
-const secretlintReserved: ReadonlySet<string> = new Set([secretlintFile, secretlintIgnoreFile])
+const secretlintReserved: ReadonlySet<string> = new Set([
+  secretlintConfigFile,
+  secretlintIgnoreFile,
+])
 
 /** secretlint 는 추적 파일 전체를 본다. 승인 경로 밖의 추적 파일마다 같은 자리에 카나리를 둔다. */
 function ownedSecretFiles({ grants, tracked }: TargetSource): string[] {
@@ -263,351 +275,29 @@ function targetsFor(tool: SettingTool, source: TargetSource): Target[] {
   return [...vendors, ...ownedDirectoryTargets(tool, source, vendors.length)]
 }
 
-// ── 작업공간과 도구 실행 ──────────────────────────────────────────────────────
+// ── 도구 관측 ──────────────────────────────────────────────────────────────────
 
-interface ToolRun {
-  status: number | null
-  stdout: string
-  stderr: string
+/** 도구가 보고하지 않은 카나리 자리는 도구 설정이 뺀 것이다. */
+function observe(targets: readonly Target[], reported: ReadonlySet<string>): Observed[] {
+  return targets.map((target) => ({ target, ignored: !reported.has(target.file) }))
 }
 
-function runTool(name: string, args: readonly string[], cwd: string): ToolRun {
-  const result = spawnSync(path.join(repositoryRoot, 'node_modules/.bin', name), args, {
-    cwd,
-    encoding: 'utf8',
-    timeout: TOOL_TIMEOUT_MS,
-    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
-  })
-  assert.equal(result.error, undefined, `${name} 를 실행하지 못했다: ${String(result.error)}`)
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+const targetFiles = (targets: readonly Target[]) => targets.map(({ file }) => file)
+
+function knipIgnored(config: ToolConfig, targets: readonly Target[]): Observed[] {
+  return observe(targets, knipReportedFiles(config, targetFiles(targets)))
 }
 
-function inWorkspace<T>(files: Files, act: (root: string) => T): T {
-  const root = mkdtempSync(path.join(tmpdir(), 'wiki-settings-'))
-  try {
-    writeWorkspaceFiles(root, files)
-    return act(root)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
+function jscpdIgnored(config: ToolConfig, targets: readonly Target[]): Observed[] {
+  return observe(targets, jscpdClonedFiles(config, targetFiles(targets)))
 }
 
-async function inWorkspaceAsync<T>(files: Files, act: (root: string) => Promise<T>): Promise<T> {
-  const root = mkdtempSync(path.join(tmpdir(), 'wiki-settings-'))
-  try {
-    writeWorkspaceFiles(root, files)
-    return await act(root)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-}
-
-// ── knip ───────────────────────────────────────────────────────────────────────
-
-const knipIssueKinds = [
-  'files',
-  'dependencies',
-  'devDependencies',
-  'unlisted',
-  'binaries',
-  'unresolved',
-  'exports',
-  'types',
-] as const
-type KnipIssueKind = (typeof knipIssueKinds)[number]
-
-interface KnipRun {
-  status: number | null
-  /** 이슈 종류별로 보고된 파일. */
-  reported: Map<string, Set<string>>
-}
-
-interface KnipLayout {
-  /** 설정의 진입 패턴마다 그 패턴에 맞는 실제 추적 파일 자리에 둔 빈 모듈. */
-  stubs: Files
-  /** 진입·공유 모듈을 둘 소유 폴더. */
-  dir: string
-}
-
-/** 승인된 무시 의존성은 선언해 두어 무시 목록의 미사용 힌트가 나지 않게 한다. */
-function knipManifest(config: Config, extra: Config = {}): string {
-  const ignored = Object.fromEntries(
-    stringList(config.ignoreDependencies).map((name) => [name, '1.0.0']),
-  )
-  const added = isPlainObject(extra.devDependencies) ? extra.devDependencies : {}
-  const manifest = {
-    name: 'knip-canary',
-    private: true,
-    type: 'module',
-    ...extra,
-    devDependencies: { ...ignored, ...added },
-  }
-  return `${JSON.stringify(manifest)}\n`
-}
-
-function knipReported(stdout: string): Map<string, Set<string>> {
-  const parsed: unknown = JSON.parse(stdout)
-  assertObjectRecord(parsed)
-  assert.ok(Array.isArray(parsed.issues), 'knip JSON 출력에 issues 가 없다.')
-  const reported = new Map<string, Set<string>>()
-  for (const issue of parsed.issues) {
-    assertObjectRecord(issue)
-    for (const [kind, entries] of Object.entries(issue)) {
-      if (!Array.isArray(entries) || entries.length === 0) continue
-      const files = reported.get(kind) ?? new Set<string>()
-      files.add(textOf(issue.file))
-      reported.set(kind, files)
-    }
-  }
-  return reported
-}
-
-function runKnip(config: Config, files: Files): KnipRun {
-  const workspace = { 'knip.json': `${JSON.stringify(config)}\n`, ...files }
-  return inWorkspace(workspace, (root) => {
-    const run = runTool('knip', ['--reporter', 'json', '--no-progress'], root)
-    assert.ok(
-      run.status === 0 || run.status === 1,
-      `knip 실행 오류(${String(run.status)}): ${run.stderr}`,
-    )
-    return { status: run.status, reported: knipReported(run.stdout) }
-  })
-}
-
-function knipIgnored(config: Config, targets: readonly Target[]): Observed[] {
-  const probes = targets.map(({ file }) => file)
-  const files = Object.fromEntries(probes.map((file) => [file, "import 'knip-canary-unlisted'\n"]))
-  const { reported } = runKnip(config, { ...files, 'package.json': knipManifest(config) })
-  const seen = new Set(reported.values().flatMap((set) => set.values()))
-  return targets.map((target, index) => ({ target, ignored: !seen.has(probes[index] ?? '') }))
-}
-
-function knipEntryStubs(config: Config, tracked: readonly string[]): Record<string, string> {
-  const stubs = stringList(config.entry).flatMap((pattern) => {
-    const [first] = selectPaths({ paths: [...tracked], include: [pattern] })
-    return first === undefined ? [] : [[first, 'export {}\n'] as const]
-  })
-  return Object.fromEntries(stubs)
-}
-
-function knipCleanFiles(config: Config, layout: KnipLayout): Record<string, string> {
-  const base = `${layout.dir}/knipCanary`
-  return {
-    ...layout.stubs,
-    'package.json': knipManifest(config, { main: `${base}/main.ts` }),
-    [`${base}/main.ts`]: "import { used } from './shared.ts'\n\nconsole.log(used)\n",
-    [`${base}/shared.ts`]: 'export const used = 1\n',
-  }
-}
-
-function knipIssueFiles(
-  kind: KnipIssueKind,
-  config: Config,
-  layout: KnipLayout,
-): Record<string, string> {
-  const clean = knipCleanFiles(config, layout)
-  const base = `${layout.dir}/knipCanary`
-  const main = clean[`${base}/main.ts`] ?? ''
-  const shared = clean[`${base}/shared.ts`] ?? ''
-  const manifest = (extra: Config) => knipManifest(config, { main: `${base}/main.ts`, ...extra })
-  const variants: Record<KnipIssueKind, Record<string, string>> = {
-    files: { [`${base}/orphan.ts`]: 'export const orphan = 1\n' },
-    dependencies: { 'package.json': manifest({ dependencies: { 'knip-canary-unused': '1.0.0' } }) },
-    devDependencies: {
-      'package.json': manifest({ devDependencies: { 'knip-canary-unused': '1.0.0' } }),
-    },
-    unlisted: { [`${base}/main.ts`]: `import 'knip-canary-unlisted'\n${main}` },
-    binaries: { 'package.json': manifest({ scripts: { canary: 'knip-canary-missing-binary' } }) },
-    unresolved: { [`${base}/main.ts`]: `import './missing.ts'\n${main}` },
-    exports: { [`${base}/shared.ts`]: `${shared}export const unusedValue = 2\n` },
-    types: { [`${base}/shared.ts`]: `${shared}export type UnusedType = number\n` },
-  }
-  return { ...clean, ...variants[kind] }
-}
-
-/** 한 종류만 심은 작업공간에서 knip 이 그 종류를 보고하고 실패로 끝나는가. */
-function knipCatches(kind: KnipIssueKind, config: Config, layout: KnipLayout): boolean {
-  const run = runKnip(config, knipIssueFiles(kind, config, layout))
-  return run.status === 1 && (run.reported.get(kind)?.size ?? 0) > 0
-}
-
-// ── jscpd ──────────────────────────────────────────────────────────────────────
-
-interface JscpdRun {
-  status: number | null
-  report: Config
-}
-
-/** 한 파일 안에서 같은 블록을 두 번 되풀이한다. 이름에 번호가 있어 파일끼리는 겹치지 않는다. */
-function duplicatedBlock(index: number): string {
-  const lines = Array.from(
-    { length: 10 },
-    (_, line) =>
-      `const canary${String(index)}Value${String(line)} = (a: number, b: number): number => a * ${String(line)} + b`,
-  )
-  const block = lines.join('\n')
-  return `${block}\n${block}\n`
-}
-
-function distinctSource(): string {
-  const lines = Array.from(
-    { length: 12 },
-    (_, line) =>
-      `export const distinct${String(line)} = '${'x'.repeat(line + 1)}'.length * ${String(line)}`,
-  )
-  return `${lines.join('\n')}\n`
-}
-
-/** 기준선 파일을 작업공간의 같은 자리로 옮긴다. 저장소·작업공간 밖을 가리키면 읽기 전에 던진다. */
-function jscpdBaselineFiles(config: Config): Record<string, string> {
-  const baseline = config.baseline
-  if (typeof baseline !== 'string') return {}
-  const relative = path.posix.normalize(path.posix.join(path.posix.dirname(jscpdFile), baseline))
-  const source = resolveInside(repositoryRoot, relative)
-  return existsSync(source) ? { [relative]: readFileSync(source, 'utf8') } : {}
-}
-
-function jscpdWorkspace<T>(
-  config: Config,
-  files: Files,
-  act: (run: ToolRun, output: string) => T,
-): T {
-  const workspace = {
-    [jscpdFile]: `${JSON.stringify(config)}\n`,
-    ...jscpdBaselineFiles(config),
-    ...files,
-  }
-  return inWorkspace(workspace, (root) => {
-    for (const dir of stringList(config.path)) mkdirSync(path.join(root, dir), { recursive: true })
-    const output = path.join(root, 'jscpd-canary-report')
-    const args = ['--config', jscpdFile, '--reporters', 'json', '--output', output]
-    return act(runTool('jscpd', args, root), output)
-  })
-}
-
-const jscpdReportFile = (output: string) => path.join(output, 'jscpd-report.json')
-
-/**
- * 설정이 jscpd 실행을 거부하는가. jscpd 는 설정 오류도 검출과 같은 종료 코드 1 로 끝내므로 실패하면서
- * 보고서를 쓰지 않았는지로 구분한다.
- */
-function jscpdRefuses(config: Config, files: Files): boolean {
-  return jscpdWorkspace(
-    config,
-    files,
-    (run, output) => run.status !== 0 && !existsSync(jscpdReportFile(output)),
-  )
-}
-
-function runJscpd(config: Config, files: Files): JscpdRun {
-  return jscpdWorkspace(config, files, (run, output) => {
-    // 실행 오류·보고서 부재를 「검출하지 못함」으로 세지 않는다. 약화 사례도 정상 분석을 마쳐야 한다.
-    // 설정 오류도 종료 코드 1 이므로 보고서가 있어야 분석을 마친 것이다.
-    assert.ok(
-      run.status === 0 || run.status === 1,
-      `jscpd 실행 오류(${String(run.status)}): ${run.stderr}`,
-    )
-    const reportFile = jscpdReportFile(output)
-    assert.ok(existsSync(reportFile), `jscpd 가 보고서를 쓰지 않았다: ${run.stderr}`)
-    const report: unknown = JSON.parse(readFileSync(reportFile, 'utf8'))
-    assertObjectRecord(report)
-    return { status: run.status, report }
-  })
-}
-
-function reportTotal(report: Config, key: string): number | undefined {
-  const statistics = report.statistics
-  const total = isPlainObject(statistics) ? statistics.total : undefined
-  const value = isPlainObject(total) ? total[key] : undefined
-  return typeof value === 'number' ? value : undefined
-}
-
-function cloneFileNames(report: Config): Set<string> {
-  const duplicates = report.duplicates
-  const clones: unknown[] = Array.isArray(duplicates) ? duplicates : []
-  const names = clones.flatMap((clone) =>
-    isPlainObject(clone)
-      ? [clone.firstFile, clone.secondFile].map((side) =>
-          isPlainObject(side) ? textOf(side.name) : '',
-        )
-      : [],
-  )
-  return new Set(names.map((name) => path.posix.basename(name)))
-}
-
-function jscpdIgnored(config: Config, targets: readonly Target[]): Observed[] {
-  const probes = targets.map(({ file }) => file)
-  const files = Object.fromEntries(probes.map((file, index) => [file, duplicatedBlock(index)]))
-  const run = runJscpd(config, files)
-  const scanned = cloneFileNames(run.report)
-  return targets.map((target, index) => ({
-    target,
-    ignored: !scanned.has(path.posix.basename(probes[index] ?? '')),
-  }))
-}
-
-/** 소유 폴더에 새 중복 하나를 두면 jscpd 가 새 클론으로 세고 실패하는가. */
-function jscpdCatchesNewClone(config: Config, dir: string): boolean {
-  const run = runJscpd(config, {
-    [`${dir}/jscpdCanaryClone.ts`]: duplicatedBlock(0),
-    [`${dir}/jscpdCanaryDistinct.ts`]: distinctSource(),
-  })
-  return run.status === 1 && (reportTotal(run.report, 'newClones') ?? 0) > 0
-}
-
-/** 분석할 파일이 없으면 jscpd 가 보고서를 쓰고 실패하는가. */
-function jscpdCatchesEmptyScope(config: Config): boolean {
-  const run = runJscpd(config, {})
-  return run.status === 1 && reportTotal(run.report, 'sources') === 0
-}
-
-// ── secretlint ─────────────────────────────────────────────────────────────────
-
-/** 저장소에 비밀 모양 문자열을 남기지 않도록 실행할 때 조립한다. */
-function syntheticToken(): string {
-  return `${['gh', 'p_'].join('')}0123456789abcdefghijklmnopqrstuvwxyz`
-}
-
-function hasMessages(entry: Config): boolean {
-  return Array.isArray(entry.messages) && entry.messages.length > 0
-}
-
-function secretlintReported(root: string, stdout: string): Set<string> {
-  const parsed: unknown = JSON.parse(stdout)
-  assert.ok(Array.isArray(parsed), 'secretlint JSON 출력이 배열이 아니다.')
-  const entries: unknown[] = parsed
-  const files = entries
-    .filter((entry): entry is Config => isPlainObject(entry) && hasMessages(entry))
-    .map((entry) => path.relative(root, textOf(entry.filePath)).split(path.sep).join('/'))
-  return new Set(files)
-}
-
-function runSecretlint(rc: Config, ignoreText: string, files: Files) {
-  const workspace = {
-    [secretlintFile]: `${JSON.stringify(rc)}\n`,
-    [secretlintIgnoreFile]: ignoreText,
-    ...files,
-  }
-  return inWorkspace(workspace, (root) => {
-    // preset 규칙 패키지를 설정 파일 위치에서 찾으므로 저장소의 의존성을 잇는다.
-    symlinkSync(path.join(repositoryRoot, 'node_modules'), path.join(root, 'node_modules'), 'dir')
-    const run = runTool('secretlint', ['--format', 'json', '--maskSecrets', '**/*'], root)
-    assert.ok(run.status === 0 || run.status === 1, `secretlint 실행 오류(${String(run.status)})`)
-    return { status: run.status, reported: secretlintReported(root, run.stdout) }
-  })
-}
-
-function secretlintIgnored(rc: Config, ignoreText: string, targets: readonly Target[]): Observed[] {
-  const probes = targets.map(({ file }) => file)
-  const files = Object.fromEntries(probes.map((file) => [file, `canary=${syntheticToken()}\n`]))
-  const { reported } = runSecretlint(rc, ignoreText, files)
-  return targets.map((target, index) => ({ target, ignored: !reported.has(probes[index] ?? '') }))
-}
-
-function secretlintCatchesToken(rc: Config, ignoreText: string, dir: string): boolean {
-  const file = path.posix.join(dir, 'secretlintCanaryToken.txt')
-  const run = runSecretlint(rc, ignoreText, { [file]: `canary=${syntheticToken()}\n` })
-  return run.status === 1 && run.reported.has(file)
+function secretlintIgnored(
+  rc: ToolConfig,
+  ignoreText: string,
+  targets: readonly Target[],
+): Observed[] {
+  return observe(targets, secretlintReportedFiles(rc, ignoreText, targetFiles(targets)))
 }
 
 // ── ESLint ─────────────────────────────────────────────────────────────────────
@@ -646,36 +336,36 @@ function configSelection(
   return { kind: 'config', type, file, setting, nativeValue, expectedValue }
 }
 
-function knipSelections(knip: Config): ConfigSettingSelection[] {
+function knipSelections(knip: ToolConfig): ConfigSettingSelection[] {
   return ['ignoreDependencies', 'ignoreExportsUsedInFile', 'ignore', 'ignoreFiles'].map((key) =>
     configSelection('knip', knipFile, `/${key}`, knip[key] ?? [], []),
   )
 }
 
 /** /ignore 는 정책 범위(테스트·선언 파일과 jscpd 를 빼는 승인 경로) 안의 항목만 기대값으로 둔다. */
-function jscpdSelections(jscpd: Config, grants: readonly SuppressionGrant[]) {
+function jscpdSelections(jscpd: ToolConfig, grants: readonly SuppressionGrant[]) {
   const vendor = pathClassGrants(grants)
     .filter((grant) => grant.types.includes('jscpd'))
     .flatMap((grant) => grant.paths.map((root) => `${root}/**`))
   const allowed = new Set([...jscpdTestExclusions, ...vendor])
   const ignore = jscpd.ignore ?? []
   const minimums = Object.entries(jscpdDefaultMinimums).map(([key, value]) =>
-    configSelection('jscpd', jscpdFile, `/${key}`, jscpd[key] ?? value, value),
+    configSelection('jscpd', jscpdConfigFile, `/${key}`, jscpd[key] ?? value, value),
   )
   return [
     configSelection(
       'jscpd',
-      jscpdFile,
+      jscpdConfigFile,
       '/ignore',
       ignore,
       stringList(ignore).filter((item) => allowed.has(item)),
     ),
-    configSelection('jscpd', jscpdFile, '/ignorePattern', jscpd.ignorePattern ?? [], []),
+    configSelection('jscpd', jscpdConfigFile, '/ignorePattern', jscpd.ignorePattern ?? [], []),
     ...minimums,
   ]
 }
 
-function secretlintSelections(secretlint: Config): ConfigSettingSelection[] {
+function secretlintSelections(secretlint: ToolConfig): ConfigSettingSelection[] {
   const rules: unknown[] = Array.isArray(secretlint.rules) ? secretlint.rules : []
   const ruleSelections = rules.flatMap((rule, index) => {
     const value = isPlainObject(rule) ? rule : {}
@@ -683,7 +373,7 @@ function secretlintSelections(secretlint: Config): ConfigSettingSelection[] {
     const select = (key: string, fallback: unknown) =>
       configSelection(
         'secretlint',
-        secretlintFile,
+        secretlintConfigFile,
         `${at}/${key}`,
         value[key] ?? fallback,
         fallback,
@@ -691,7 +381,7 @@ function secretlintSelections(secretlint: Config): ConfigSettingSelection[] {
     return [select('allows', []), select('allowMessageIds', []), select('disabled', false)]
   })
   return [
-    configSelection('secretlint', secretlintFile, '/ignore', secretlint.ignore ?? [], []),
+    configSelection('secretlint', secretlintConfigFile, '/ignore', secretlint.ignore ?? [], []),
     ...ruleSelections,
   ]
 }
@@ -706,7 +396,7 @@ const secretlintCommonRuleKeys: ReadonlySet<string> = new Set([
 ])
 
 /** 공용 대조가 판정하지 못하는 secretlint 규칙 설정. */
-function secretlintUnsupportedSettings(secretlint: Config): string[] {
+function secretlintUnsupportedSettings(secretlint: ToolConfig): string[] {
   const rules: unknown[] = Array.isArray(secretlint.rules) ? secretlint.rules : []
   return rules.flatMap((rule, index) =>
     (isPlainObject(rule) ? Object.keys(rule) : [])
@@ -815,7 +505,7 @@ async function observeAll(
   ])
 }
 
-function knipObserved(config: Config, source: TargetSource): ObservedByTool {
+function knipObserved(config: ToolConfig, source: TargetSource): ObservedByTool {
   return new Map([['knip', knipIgnored(config, targetsFor('knip', source))]])
 }
 
@@ -830,7 +520,11 @@ function toolOnly(grants: readonly SuppressionGrant[], tool: SettingTool): Suppr
     .map((grant) => ({ ...grant, types: [tool] }))
 }
 
-function secretlintObserved(rc: Config, ignoreText: string, source: TargetSource): ObservedByTool {
+function secretlintObserved(
+  rc: ToolConfig,
+  ignoreText: string,
+  source: TargetSource,
+): ObservedByTool {
   return new Map([
     ['secretlint', secretlintIgnored(rc, ignoreText, targetsFor('secretlint', source))],
   ])
@@ -850,7 +544,7 @@ function toolPathCheck(
   return checkSettings(pathSelections(approvals, observed), approvals)
 }
 
-function firstRule(secretlint: Config): Config {
+function firstRule(secretlint: ToolConfig): ToolConfig {
   const rules: unknown[] = Array.isArray(secretlint.rules) ? secretlint.rules : []
   const [rule] = rules
   assertObjectRecord(rule)
@@ -886,7 +580,7 @@ async function prettierProblems(source: TargetSource, ignoreFile: string): Promi
   return problems
 }
 
-function readTsconfig(): Config {
+function readTsconfig(): ToolConfig {
   const text = readFileSync(path.join(repositoryRoot, tsconfigFile), 'utf8')
   const parsed = ts.parseConfigFileTextToJson(tsconfigFile, text)
   assert.equal(parsed.error, undefined, 'tsconfig.json 을 읽지 못했다.')
@@ -895,7 +589,7 @@ function readTsconfig(): Config {
   return config
 }
 
-function tscFileNames(tsconfig: Config): Set<string> {
+function tscFileNames(tsconfig: ToolConfig): Set<string> {
   const parsed = ts.parseJsonConfigFileContent(tsconfig, ts.sys, repositoryRoot)
   assert.equal(parsed.errors.length, 0, 'tsconfig 를 해석하지 못했다.')
   return new Set(
@@ -904,7 +598,7 @@ function tscFileNames(tsconfig: Config): Set<string> {
 }
 
 /** 품질 제외 경로의 추적 파일은 tsc 검사 대상 밖이고, 그 밖의 코드 범위 파일은 모두 검사 대상이다. */
-function tscProblems(source: TargetSource, tsconfig: Config): string[] {
+function tscProblems(source: TargetSource, tsconfig: ToolConfig): string[] {
   const program = tscFileNames(tsconfig)
   const vendors = qualityClassPaths(source.grants)
   const isVendor = (file: string) => vendors.some((root) => isUnder(file, root))
@@ -997,7 +691,7 @@ type ConfigWeakening = (value: RepositoryConfigs) => RepositoryConfigs
 const awsRule = '@secretlint/secretlint-rule-aws'
 const githubRule = '@secretlint/secretlint-rule-github'
 
-const secretlintUnsupportedCases: [string, Config][] = [
+const secretlintUnsupportedCases: [string, ToolConfig][] = [
   ['options.allows', { options: { allows: ['/canary/'] } }],
   ['severity 하향', { severity: 'info' }],
   [
@@ -1007,12 +701,12 @@ const secretlintUnsupportedCases: [string, Config][] = [
 ]
 
 /** 첫 규칙 항목에 설정을 더한 secretlint 설정. */
-function secretlintRuleWith(secretlint: Config, extra: Config): Config {
+function secretlintRuleWith(secretlint: ToolConfig, extra: ToolConfig): ToolConfig {
   return { ...secretlint, rules: [{ ...firstRule(secretlint), ...extra }] }
 }
 
 const withSecretlintRule =
-  (extra: Config): ConfigWeakening =>
+  (extra: ToolConfig): ConfigWeakening =>
   (value) => ({ ...value, secretlint: secretlintRuleWith(value.secretlint, extra) })
 
 const configWeakenings: [string, ConfigWeakening][] = [
@@ -1278,8 +972,8 @@ describe('검사 설정 약화 승인', () => {
     })
 
     it.each([
-      ['failOnNewClones 제거', (config: Config) => withoutKey(config, 'failOnNewClones')],
-      ['failOnNewClones 완화', (config: Config) => ({ ...config, failOnNewClones: 1 })],
+      ['failOnNewClones 제거', (config: ToolConfig) => withoutKey(config, 'failOnNewClones')],
+      ['failOnNewClones 완화', (config: ToolConfig) => ({ ...config, failOnNewClones: 1 })],
     ])('%s 는 새 중복을 놓친다', (_label, weaken) => {
       expect(jscpdCatchesNewClone(weaken(configs.jscpd), ownedDir)).toBe(false)
     })
@@ -1295,9 +989,9 @@ describe('검사 설정 약화 승인', () => {
 
     it('jscpd 기준선은 승인 파일과 같은 보호 폴더에 있다', () => {
       const baseline = configs.jscpd.baseline
-      assert.ok(typeof baseline === 'string', `${jscpdFile} 에 baseline 이 없다.`)
+      assert.ok(typeof baseline === 'string', `${jscpdConfigFile} 에 baseline 이 없다.`)
       const resolved = path.posix.normalize(
-        path.posix.join(path.posix.dirname(jscpdFile), baseline),
+        path.posix.join(path.posix.dirname(jscpdConfigFile), baseline),
       )
 
       expect(path.posix.dirname(resolved)).toBe(path.posix.dirname(grantsFile))
