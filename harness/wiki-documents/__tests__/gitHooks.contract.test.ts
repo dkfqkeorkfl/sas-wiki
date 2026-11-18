@@ -110,34 +110,6 @@ describe('git 훅 연결', () => {
     expect(nowArguments[1]).toBe(nowArguments[0])
   })
 
-  // temporary(condition): 공용 suppression-invocations 가드가 게이트 스크립트의 인자 약화를 검사하면 제거한다.
-  it(
-    '게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷·시크릿 검사를 정확히 정의한다',
-    changeDetectorTest({
-      reason:
-        '게이트의 --max-warnings=0·--noEmit 등 필수 인자가 약화되면 검사가 우회된다. 공용 suppression-invocations 가드가 게이트 스크립트의 인자 약화를 검사할 때까지 유지한다.',
-    }),
-    () => {
-      // 스테이징 검사는 `.gitignore` 를 끈다. 스테이징된 파일은 곧 커밋될 내용이라, `git add -f` 로 넣은
-      //   무시 대상 파일도 검사해야 한다(secretlint 는 `--no-glob` 으로 넘긴 파일에도 `.gitignore` 를 적용한다).
-      const expected = {
-        typecheck: 'tsc --noEmit -p tsconfig.json',
-        lint: 'eslint . --max-warnings=0',
-        'lint:fix': 'eslint . --fix --max-warnings=0',
-        'lint:staged':
-          'eslint --config eslint.untyped.config.ts --fix --max-warnings=0 --no-warn-ignored',
-        'lint:staged:check':
-          'eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored',
-        'format:staged': 'prettier --write --ignore-unknown',
-        secretlint: 'secretlint --maskSecrets "**/*"',
-        'secretlint:staged': 'secretlint --maskSecrets --no-glob --no-gitignore',
-      }
-      const actual = Object.fromEntries(Object.keys(expected).map((name) => [name, scripts[name]]))
-
-      expect(actual).toEqual(expected)
-    },
-  )
-
   it(
     'lint-staged 는 파일 변경을 마친 뒤 모든 스테이징 파일을 secretlint 로 검사한다',
     changeDetectorTest({
