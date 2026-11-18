@@ -55,13 +55,13 @@ scripts/
     sandbox.ts          느린 마운트 판정·임시 경로·node_modules 링크
   schema/               JSON Schema 6종 — 아래 산출물 참고
 harness/wiki-documents/  문서 검사 정책과 __tests__(수동 회귀·설정 연결 계약)
-harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·이름 토큰·사례 ID)과 __tests__(자동 집행 테스트)
+harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·설정 승인·이름 토큰·사례 ID)·jscpd 기준선과 __tests__(자동 집행 테스트)
 harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함)·억제 승인 검사, push 직전 타입·린트·포맷·test
-.github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·타입·테스트·build
+.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함)·억제 승인 검사, push 직전 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지
+.github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·미사용 코드·중복·타입·테스트·build
 ```
 
 ## 산출물
@@ -865,11 +865,20 @@ pnpm test:coverage     # test와 같은 대상 + 제품 커버리지
 pnpm format            # prettier --write .
 pnpm format:check
 pnpm run secretlint    # 작업 트리 전체 시크릿 검사(CI 와 같음)
-pnpm run knip          # 미사용 파일·export·의존성 측정(측정용, 훅·CI 미연결)
-pnpm run jscpd         # 코드 중복 측정 → logs/jscpd(측정용, 훅·CI 미연결)
+pnpm run lint:strict   # 전체 ESLint + 순환 import 검사(pre-push·CI 와 같음)
+pnpm run knip          # 미사용 파일·export·의존성 검사(pre-push·CI 게이트)
+pnpm run jscpd         # 새 코드 중복 검사 → logs/jscpd(pre-push·CI 게이트)
 ```
 
-`knip`·`jscpd` 는 아직 측정용이라 훅·CI 에서 돌지 않는다. `knip` 은 지금 미사용 export·타입이 남아 있어 0 이 아닌 코드로 끝나므로, 수치만 볼 때는 `pnpm exec knip --no-exit-code` 로 부른다. `jscpd` 는 중복이 있어도 실패하지 않는다.
+`lint:strict` 는 `lint` 에 순환 import 규칙(`import-x/no-cycle`)을 켠 전체 검사다. 이 규칙은 import 그래프를 따라가 비용이 커서 `eslint.config.ts` 에서는 꺼 두고 게이트에서만 `--rule` 로 켠다. `knip` 은 미사용 파일·export·의존성과 설정·태그 힌트도 실패로 센다.
+
+**jscpd 기준선** — `jscpd` 는 `.jscpd.json` 의 범위(`scripts`·`harness` 의 코드, 테스트·선언 파일·sas-devc 설치 폴더 제외)를 보고, `harness/enforce/jscpd.baseline.json` 에 없는 새 중복이 하나라도 있으면 실패한다(`failOnNewClones: 0`). 분석할 파일이 없어도 실패한다(`failOnEmpty`). 기준선은 지금 남겨 둔 중복의 지문 목록이다.
+
+- 기준선은 사람이 갱신한다: `pnpm exec jscpd --config .jscpd.json --update-baseline`. 에이전트는 이 명령을 돌리지 않는다(`.claude/settings.json` 의 차단 규칙). 갱신 사유는 커밋 메시지에 적는다.
+- 남겨 둔 중복을 없앴으면 기준선을 다시 만들어 줄인다. 지운 중복의 지문이 남아 있으면 같은 중복이 돌아와도 새 중복으로 잡히지 않는다.
+- 기준선에 든 중복 조각을 고치면 지문이 바뀌어 새 중복으로 잡힌다. 중복을 없애거나, 남겨야 하면 사유를 적고 기준선을 다시 만든다.
+- 검사 범위(`.jscpd.json` 의 `path`·`pattern`·`ignore`·최소 크기)나 jscpd 판이 바뀌면 지문이 달라져 기준선을 다시 만들어야 할 수 있다.
+- 기준선을 지우면 jscpd 가 실행을 거부해 게이트가 멈춘다. 기준선 위치와 범위 설정의 약화는 아래 설정 약화 가드가 본다.
 
 `pnpm test`·`pnpm run test:harness` 는 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 `scripts/testSandbox.ts` 를 거친다. 원본의 작업 트리와 인덱스 상태를 `os.tmpdir()` 아래 `sas-wiki-test-<슬러그>` 사본에 맞춰 그곳에서 실행한다. 스테이징·미커밋·미추적 변경과 삭제를 반영하고 gitignore 대상은 옮기지 않는다. 서브모듈(`sas-devc` 등)의 작업 트리는 채우지 않으므로 서브모듈 내부의 미커밋 변경도 반영하지 않는다. 서브모듈 내용이 필요한 수동 계약은 래퍼가 넘기는 원본 경로로 읽는다. 슬러그는 원본 저장소 절대 경로에서 영문자·숫자 이외의 연속 문자를 `-` 하나로 바꾸고 앞뒤 `-`를 뺀 값이다. 빈 값이면 `root`를 쓴다. 같은 사본을 재사용하며 `node_modules` 는 원본을 가리키는 링크로 공유한다.
 
@@ -881,7 +890,7 @@ pnpm run jscpd         # 코드 중복 측정 → logs/jscpd(측정용, 훅·CI 
 
 `docs/금융 리서치/` 도 prettier 대상에서 제외한다 — 리서치 프롬프트 원고라 prettier 의 마크다운 정리가 원문을 바꾼다(도식에 쓴 단독 `+` 줄을 앞 줄 끝으로 붙이고 표를 다시 정렬하는 등).
 
-ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 스테이징 파일을 검사한다. push 훅과 CI 에서는 타입 인식 설정(`eslint.config.ts`)으로 전체를 검사하며 `tsc` 타입 검사도 수행한다.
+ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 스테이징 파일을 검사한다. push 훅과 CI 에서는 타입 인식 설정(`eslint.config.ts`)으로 전체를 `lint:strict`(순환 import 포함)로 검사하며 `tsc` 타입 검사도 수행한다.
 
 `git blame` 에서 기계적 개명 커밋을 건너뛰려면 클론마다 한 번 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 를 실행한다. 전역 설정으로 두지 않는다 — 이 파일이 없는 다른 저장소에서 `git blame` 이 실패한다.
 
@@ -892,8 +901,8 @@ ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 �
 | 단계       | 언제           | 하는 일                                                                                                                                    |
 | ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사 → secretlint) → 억제 승인 검사 → secretlint 표지 금지 |
-| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·집행)                                                                                  |
-| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                                                        |
+| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `jscpd` → `secretlint` → `test:coverage`(기능·집행·커버리지)                       |
+| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장       |
 
 **설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
@@ -915,11 +924,15 @@ lint-staged 뒤에는 UTC 시각을 한 번 계산해 `suppression:grants`(인�
 
 **문서 집행 테스트** — `harness/enforce/__tests__/wikiDocuments.guard.test.ts`는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
-**공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), restricted-messages와 공용 기본의 포함 관계(`restrictedMessages`), explicit-rules(`explicitRules`), 억제 승인 전체 검사·secretlint 표지 금지(`suppression`), 주석 금지 패턴(`commentPatterns`), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`). 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 공용 수집기는 Git 인덱스의 파일만 보므로 새 파일은 `git add` 뒤 검사되고, 위반이 여럿이면 첫 파일만 보고한다.
+**공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), restricted-messages와 공용 기본의 포함 관계(`restrictedMessages`), explicit-rules(`explicitRules`), 억제 승인 전체 검사·secretlint 표지 금지(`suppression`), 주석 금지 패턴(`commentPatterns`), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`), 게이트 인자 약화(`suppressionTools`), 검사 설정 약화(`suppressionSettings`), 강제 추가된 무시 대상(`trackedIgnores`).
+
+- `suppressionTools` — package.json 의 게이트 스크립트를 공용 인자 검사에 넘겨 최소 인자(`--max-warnings=0` 등)가 빠지거나 실패를 삼키는지 본다. 공용이 아직 모르는 약화(도움말·버전처럼 검사 없이 끝나는 옵션, ESLint 수정 모드·`--quiet`, secretlint 설정 덮어쓰기, knip·jscpd 의 설정 밖 인자, prettier 모드)는 보강 규칙이 본다. 훅·CI·lint-staged 의 호출은 `pnpm run <스크립트>` 그대로여야 하고 바로 뒤가 `&&`·`||`·줄바꿈이어야 한다.
+- `suppressionSettings` — knip·jscpd·secretlint 설정의 억제 값과 도구별 경로 제외를 `harness/enforce/settings.grants.json` 의 승인과 정확히 대조한다. 승인 없는 약화도, 쓰이지 않는 승인도 실패다. 경로 제외는 임시 작업공간에 카나리를 두고 도구에 직접 묻는다. 승인에는 사유와 기준 커밋을 적고, 그 커밋에 같은 예외가 있어야 한다. prettier·tsc 는 품질 제외 승인 경로를 함께 빼는지 본다.
+- `trackedIgnores` — 루트·하위 `.gitignore` 에 걸리는 파일을 `git add -f` 로 추적하지 않는다. 추적할 파일은 `.gitignore` 의 `!` 부정 패턴으로 연다. 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 공용 수집기는 Git 인덱스의 파일만 보므로 새 파일은 `git add` 뒤 검사되고, 위반이 여럿이면 첫 파일만 보고한다.
 
 **하네스 회귀 테스트** — `harness/wiki-documents/__tests__/`의 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약과 sas-devc 매니페스트 관계(공통 의존성의 버전 범위 만족, `packageManager`·`engines.node` 일치 — 서브모듈 작업 트리 필요)도 포함한다. `pnpm run test:harness`로 하네스 설정·개발·변경과 sas-devc 포인터 갱신 때 수동 실행한다. 임시 입력으로 시험하므로 실제 wiki 전량 검사를 반복하지 않으며, 일반 기능 테스트나 제품 coverage에는 포함하지 않는다. 수집은 폴더로 나뉜다: `vitest.config.ts`의 projects `scripts`(`scripts/`)·`harness-enforce`(`harness/enforce/`, 자동)·`harness-self`(`harness/wiki-documents/`, 수동)이며 공용 `createHarnessTestPatterns`로 하네스 두 폴더의 패턴을 만든다. `test`·`test:coverage`는 앞의 둘을, `test:harness`는 마지막을 고른다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 선택한 project 전체가 비면 실행이 실패하고, project 별 수집(각 1건 이상)은 수동 회귀의 수집 계약(testSelection)이 확인한다.
 
-**push 직전 훅** — 위 표의 네 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
+**push 직전 훅** — 위 표의 일곱 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 빠른 타입 검사부터 돌고 정적 검사를 모두 통과한 뒤 테스트를 돈다. 첫 실패에서 멈추고 push 를 차단한다. `test:coverage` 는 기능과 실제 문서를 검사하고 제품 커버리지 하한을 확인하며, 보고서를 `logs/coverage`(gitignore)에 쓴다. 제자리 실행 기준 합계 약 2분 40초다(Linux 클론 실측, 대부분 `lint:strict`·`test:coverage`). 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
 
 저장소가 WSL 9p(`v9fs`)로 연결된 Windows 드라이브 위에 있으면 파일 I/O 가 느려 테스트가 시간 초과로 실패할 수 있다. 이때 `scripts/prePushSandbox.ts` 가 push 대상 커밋을 Linux 임시 클론에 받아 같은 게이트를 실행한다. 원본 작업 트리의 미커밋 변경은 검사하지 않는다. 서브모듈(`sas-devc` 등)은 커밋의 gitlink 만 받고 작업 트리는 채우지 않는다. 클론은 `os.tmpdir()` 아래 `sas-wiki-push-<슬러그>` 에 둔다. 슬러그는 개발 중 테스트 사본과 같은 경로 변환 규칙을 쓴다. 처음은 전체 이력을 받아 오래 걸리고, 다음부터는 같은 클론에 바뀐 커밋만 받는다. `node_modules` 는 원본을 가리키는 링크로 공유한다.
 
@@ -933,7 +946,7 @@ v9fs 가 아니거나 마운트 종류를 판단하지 못하면 원본 작업 �
 2. pnpm → Node.js 순으로 실행 환경을 준비한다.
 3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
 4. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
-5. `pnpm run format:check` → `pnpm run lint` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
+5. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
 6. `pnpm run test:coverage` 로 테스트와 커버리지 하한을 확인한다.
 7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
 8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
