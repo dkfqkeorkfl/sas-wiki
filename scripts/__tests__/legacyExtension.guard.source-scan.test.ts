@@ -241,7 +241,7 @@ const EXCEPTIONS: ScanException[] = [
         .filter((rel) => LEGACY_EXT_RE.test(rel))
       return orphans.length > 0 && orphans.every((rel) => !existsSync(path.join(REPO_ROOT, rel)))
     },
-    path: 'scripts/__tests__/deadValues.guard.test.ts',
+    path: 'scripts/__tests__/deadValues.guard.source-scan.test.ts',
     why: '지운 모듈의 옛 확장자 테스트 파일이 되살아나지 않았음을 단언한다. 부재 단언은 표적을 이름으로 적는다.',
   },
 ]
@@ -366,7 +366,9 @@ describe('옛 확장자 가드 — 예외 양방향 (LX2·LX3·LX4)', () => {
     const scan = scanLegacyExtension(REPO_ROOT)
     const { removedById } = applyExceptions(scan.hits)
     // 블록 범위 파싱이 조용히 무너지면 면제 0건으로만 드러나므로, 알려진 마커를 직접 확인한다.
-    expect(md2BlockRange(readLines('scripts/__tests__/deadValues.guard.test.ts'))).not.toBeNull()
+    expect(
+      md2BlockRange(readLines('scripts/__tests__/deadValues.guard.source-scan.test.ts')),
+    ).not.toBeNull()
     expect(
       blockRange(readLines('README.md'), README_SHELL_SECTION, (line) => line === ''),
     ).not.toBeNull()
@@ -461,7 +463,7 @@ describe('옛 확장자 가드 — 자기 참조 회피와 스캐너 감도 (LX5
       repoRoot: REPO_ROOT,
     })
 
-    expect(SELF_PATH).toBe('scripts/__tests__/legacyExtension.guard.test.ts')
+    expect(SELF_PATH).toBe('scripts/__tests__/legacyExtension.guard.source-scan.test.ts')
     expect(inScope(SELF_PATH)).toBe(true)
     expect(hits).toEqual([])
   })

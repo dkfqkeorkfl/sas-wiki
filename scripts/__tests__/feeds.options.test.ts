@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// 옵션 주입 차단(CR7~CR9)과 필수 count 계약(CQ1~CQ6)을 확인한다.
+// 옵션 주입 차단(CR7~CR9)과 필수 count 계약(CQ1·CQ2·CQ4·CQ6)을 확인한다.
+// 프로덕션 소스를 읽어 잔재를 찾는 CQ3·CQ5 는 `feeds.options.source-scan.test.ts` 에 있다.
 // 프로세스 경계의 종료 상태·stdout·stderr 어휘·파일 부재를 관측한다.
 // env 와 count 오류는 모두 exit 2 이므로 종료 상태만으로는 거부 사유를 구별할 수 없다.
 // 커서·count 입력과 기대 종료 코드는 리터럴로 두고, 부재 단언에는 위험 실재 대조군을 둔다.
@@ -18,8 +19,6 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { cleanup, initVault, makeOut } from '../test-utils/tmpGitVault.ts'
-import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
-import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
 import {
   assertItemsPayload,
   assertObjectRecord,
@@ -86,21 +85,6 @@ const withoutGeneratedAt = (value: unknown) => {
   const page = { ...value }
   Reflect.deleteProperty(page, 'generatedAt')
   return page
-}
-
-function productionSources() {
-  const { files } = listTracked(REPO_ROOT)
-  return files.filter(
-    (rel) =>
-      rel.startsWith('scripts/') &&
-      rel.endsWith('.ts') &&
-      !rel.includes('__tests__/') &&
-      !rel.startsWith('scripts/test-utils/'),
-  )
-}
-
-function feedsOptionKeys() {
-  return parseArgsOptionKeys(readFileSync(path.join(SCRIPTS_DIR, 'feeds.ts'), 'utf8')).toSorted()
 }
 
 const loadCursor = async () => {
@@ -428,18 +412,6 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
 })
 
 describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
-  it('CQ3: `DEFAULT_FEED_LIMIT` 이 프로덕션에서 **0건**이다 (침묵 폴백 소멸)', () => {
-    const files = productionSources()
-    expect(files.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
-
-    // ★ 앵커 ②: 같은 스캐너가 **살아 있는** 상수는 실제로 관측한다(스캐너 사망 배제).
-    const alive = scanTracked({ files, pattern: /SCHEMA_VERSION/u, repoRoot: REPO_ROOT })
-    expect(alive.hits.length, 'SCHEMA_VERSION 앵커').toBeGreaterThan(0)
-
-    const dead = scanTracked({ files, pattern: /DEFAULT_FEED_LIMIT/u, repoRoot: REPO_ROOT })
-    expect(dead.hits.map((hit) => `${hit.path}:${String(hit.line)}`)).toEqual([])
-  })
-
   it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다', () => {
     // CSCRIPT1 의 사람용 CLI 스크립트 계약과 PL12 의 엔트리 경로 계약은 전체 문자열을 고정한다.
     // 여기서는 count 를 싣는 성질을 검사한다.
@@ -454,32 +426,6 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
     expect(scripts['build-dev'], 'build-dev 앵커').toContain('--count 200')
 
     expect(scripts.feeds, `현행: ${scripts.feeds}`).toContain('--count')
-  })
-
-  it('CQ5: 프로덕션 argv 층에 `--from`/`--to` 가 **0건**이다', () => {
-    // 맨단어 from/to 는 import 문에도 나타나므로 옵션 형태와 window 파라미터 접근만 스캔한다.
-    const files = [...productionSources(), 'package.json']
-    expect(files.length).toBeGreaterThan(1) // 앵커 ①
-
-    // ★ 앵커 ②: 같은 스캐너가 `--env`·`--count` 는 **실재**로 관측한다(부재 단언의 실재 축).
-    const alive = scanTracked({ files, pattern: /--env|--count/u, repoRoot: REPO_ROOT })
-    expect(alive.hits.length, '--env/--count 앵커').toBeGreaterThan(0)
-
-    const dead = scanTracked({
-      files,
-      pattern: /--from|--to\b|window\.(from|to)\b|params\.(from|to)\b/u,
-      repoRoot: REPO_ROOT,
-    })
-    expect(
-      dead.hits.map((hit) => `${hit.path}:${String(hit.line)} ${hit.text}`.slice(0, 120)),
-    ).toEqual([])
-
-    // ★ 둘째 축 — **인자 선언 자체**를 본다. 텍스트 스캔은 `from: { type: 'string' }` 같은 선언을
-    //   구조적으로 못 본다(맨단어 금지 규칙의 대가). `parseArgs` 옵션 키는 소스 구조로 읽는다.
-    const options = feedsOptionKeys()
-    expect(options, '앵커: parseArgs 옵션을 읽지 못했다').toContain('count')
-    expect(options, '`--from` 선언이 남아 있다').not.toContain('from')
-    expect(options, '`--to` 선언이 남아 있다').not.toContain('to')
   })
 })
 

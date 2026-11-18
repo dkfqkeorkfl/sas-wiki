@@ -5,7 +5,7 @@
       "id": "AN1",
       "files": [
         "scripts/__tests__/build.contract.test.ts",
-        "scripts/__tests__/readmePayloadShape.contract.test.ts"
+        "scripts/__tests__/readmePayloadShape.contract.source-scan.test.ts"
       ],
       "reason": "피드 문서 참조에 anchor·anchorText 가 없다는 계약을 실제 산출물과 README 의 피드 설명에서 확인한다."
     },

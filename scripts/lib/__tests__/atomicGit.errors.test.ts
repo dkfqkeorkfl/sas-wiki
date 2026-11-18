@@ -17,12 +17,12 @@
 //   · AG3·AG4 — `tryGit` 이 알려진 양성 실패 외의 실패를 전파해야 한다.
 //   · AG2 — **pair**(오늘도 green). 재시도 분류 자체는 이미 옳다 — 그것이 사라지지 않았음을 문다.
 //
-// 관측 층: 소스 텍스트(AG1) · 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG4).
+// 관측 층: 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG4). 소스 텍스트를 읽는 AG1 은
+//   `atomicGit.errors.source-scan.test.ts` 에 있다.
 // 오류 코드·git argv·기대 문자열은 **리터럴**이다. 흡수/거부 양쪽 arm 을 함께 둔다.
 import fs, { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
@@ -34,9 +34,6 @@ import {
   makeGitRunner,
 } from '../git.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
-
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const ATOMIC_SOURCE = path.resolve(HERE, '..', 'atomic.ts')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
@@ -89,26 +86,6 @@ function tmpTarget(name: string) {
   tmps.push(dir)
   return path.join(dir, name)
 }
-
-describe('busy-wait 근치 — 소스 트립와이어 (AG1)', () => {
-  it('AG1: `atomic.ts` 에 busy-wait 루프가 없고 `Atomics.wait` 를 쓰며 **의존성이 늘지 않았다**', () => {
-    const source = readFileSync(ATOMIC_SOURCE, 'utf8')
-
-    expect(source.matchAll(/while\s*\(\s*Date\.now\(\)\s*</gu).toArray()).toHaveLength(0)
-    expect(source).toContain('Atomics.wait')
-
-    // "의존성 0 유지" 를 파일 스코프로 문다 — 이 모듈의 import 는 전부 **내장**이어야 한다.
-    //   (`package.json` 전체를 리터럴로 박으면 무관한 의존성 변경에 브리틀해진다.)
-    const specifiers = source.matchAll(/^import\s[^'"()]*['"]([^'"]+)['"]/gmu).toArray()
-    expect(specifiers.length).toBeGreaterThan(0)
-    expect(
-      specifiers.map((match) => {
-        const [, specifier = ''] = match
-        return specifier.startsWith('node:')
-      }),
-    ).toEqual(specifiers.map(() => true))
-  })
-})
 
 describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
   it('AG2: 재시도 가능 오류 뒤 성공하고, 치명 오류는 **즉시** throw 한다', () => {

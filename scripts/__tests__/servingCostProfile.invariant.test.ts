@@ -22,17 +22,17 @@
 //     `scripts/lib/parseVault.ts` 를 **실행했다**(실측).
 //   · TR4 — **pair**. 생성 경로는 반대 방향이다 — "아예 생성하지 못하는 구현" 배제.
 //   · TR6 — 당시 프로덕션 소스에 남아 있던 세 심볼의 제거를 확인했다. 현재도 부재를 회귀로 지킨다.
+//     소스 텍스트를 읽는 검사라 `servingCostProfile.invariant.source-scan.test.ts` 에 있다.
 //
-// 관측 층: **자식 프로세스 계측**(git argv · V8 coverage url)과 **소스 텍스트**뿐이다.
+// 관측 층: 이 파일은 **자식 프로세스 계측**(git argv · V8 coverage url)뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
 // ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
 //   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
 //   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례).
 import { strictEqual } from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -41,9 +41,6 @@ import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
 import type { CliObservation } from '../test-utils/runtimeLoad.ts'
 import { DRIFT_REL, seedControlVault } from '../test-utils/driftedVault.ts'
 import { assertItemsPayload } from '../test-utils/payloadBuilders.ts'
-
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const SCRIPTS_DIR = path.resolve(HERE, '..')
 
 /**
  * ★ PU4 — 조회는 라이브 커서 워크로 페이지를 구하므로 다음은 **반드시 내는**
@@ -68,9 +65,6 @@ const GENERATOR = '/lib/generator.ts'
 const CLI_ENV = '/lib/cliEnv.ts'
 const HEAD_STATE = '/lib/headState.ts'
 const NODE_MODULES = '/node_modules/'
-
-/** 프로덕션에서 사용하지 않는 얕은 티어 심볼 — 리터럴이다. `ctx.runGit`(티어 개념)은 **남는다**(TR6 경계). */
-const SHALLOW_TIER_SYMBOLS = ['deepDocGate', 'walkFeeds', 'buildWirePayload']
 
 const tmps: string[] = []
 afterAll(() => {
@@ -138,7 +132,6 @@ const countUrls = (observation: CliObservation, fragment: string) =>
   observation.loadedUrls.filter((url) => url.includes(fragment)).length
 const gitVerbs = (observation: CliObservation) =>
   observation.gitCalls.map((argv) => argv.filter((token) => !token.startsWith('-')).join(' '))
-const count = (text: string, token: string) => text.split(token).length - 1
 
 /**
  * git argv 의 **verb 위치**(첫 서브커맨드 토큰). `-c <key>=<value>` 글로벌 옵션이 verb 앞에 올 수
@@ -173,46 +166,6 @@ function gitVerb(argv: readonly string[]) {
  */
 const verbCount = (observation: CliObservation, verb: string) =>
   observation.gitCalls.filter((argv) => gitVerb(argv) === verb).length
-
-/** 프로덕션 소스만 읽어 붙인다 — 트립와이어가 자기 자신을 물지 않게.
- *  테스트 파일은 `__tests__/`, 공용 테스트 도우미는 `scripts/test-utils/` 에 있으므로 둘만 제외한다.
- *  `helpers` 같은 일반 디렉터리 이름은 제외하지 않아 프로덕션 코드가 조용히 빠지는 일을 막는다. */
-function productionSources() {
-  const chunks = []
-  const stack = [SCRIPTS_DIR]
-  while (stack.length > 0) {
-    const current = stack.pop()
-    if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
-    const entries = readdirSync(current, { withFileTypes: true })
-    for (const entry of entries) {
-      if (entry.name === '__tests__' || (current === SCRIPTS_DIR && entry.name === 'test-utils'))
-        continue
-      const child = path.join(current, entry.name)
-      if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith('.ts'))
-        chunks.push(readFileSync(child, 'utf8'))
-    }
-  }
-  return chunks.join('\n')
-}
-
-function testSources() {
-  const chunks = []
-  const stack = [path.join(SCRIPTS_DIR, '__tests__'), path.join(SCRIPTS_DIR, 'lib', '__tests__')]
-  while (stack.length > 0) {
-    const current = stack.pop()
-    if (current === undefined) throw new Error('탐색할 디렉터리가 필요하다')
-    if (!statSync(current, { throwIfNoEntry: false })?.isDirectory()) continue
-    const entries = readdirSync(current, { withFileTypes: true })
-    for (const entry of entries) {
-      const child = path.join(current, entry.name)
-      if (entry.isDirectory()) stack.push(child)
-      else if (entry.isFile() && entry.name.endsWith('.ts'))
-        chunks.push(readFileSync(child, 'utf8'))
-    }
-  }
-  return chunks.join('\n')
-}
 
 describe('조회 경로 git 프로파일 (PU4: 조회는 **라이브 워크**다)', () => {
   it('PU4(구 TR1): `feeds.ts` 조회 실행이 `rev-parse`·`rev-list` 를 **각각 1회 이상** 낸다', () => {
@@ -422,23 +375,5 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
     const payload: unknown = JSON.parse(coldFeeds.stdout)
     assertItemsPayload(payload)
     expect(payload.items.length).toBeGreaterThan(0)
-  })
-})
-
-describe('얕은 티어 근절 게이트 (TR6)', () => {
-  it('TR6: 프로덕션 소스에 `deepDocGate`·`walkFeeds`·`buildWirePayload` 가 **각 0회**다', () => {
-    // ★ "호출자 0" 을 grep 스냅샷이 아니라 **소스 전수 스캔 게이트**로 결속한다(R4-4 조건 ②).
-    //   경계: 검사 대상은 위에서 열거한 세 심볼이다. `ctx.runGit` 같은 다른 이름의 생존 여부는
-    //   이 가드의 판정 범위에 포함하지 않는다.
-    //   ※ §4.5 ㉔ 가 "심볼 자체를 지울지 / 테스트 전용 참조 구현으로 남길지" 를 §4.4 실측 후에
-    //     확정한다. 남기기로 하면 이 케이스의 대상에서 **명시적으로 제외**하고 사유를 여기 남긴다.
-    const production = productionSources()
-    const tests = testSources()
-
-    // 앵커: `__tests__` 에는 `walkFeeds` 가 **여전히 있다**(심볼 자체는 살아 있고, 스캐너도 살아 있다).
-    expect(count(tests, 'walkFeeds')).toBeGreaterThan(0)
-    expect(production.length).toBeGreaterThan(1000)
-
-    expect(SHALLOW_TIER_SYMBOLS.map((symbol) => count(production, symbol))).toEqual([0, 0, 0])
   })
 })

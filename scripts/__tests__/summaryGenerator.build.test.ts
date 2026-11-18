@@ -26,6 +26,7 @@
 // 관측 층 분리: 여기서는 **반환 객체와 파일**만 본다. exit code·stdout·stderr 는
 //   `scripts/__tests__/summary.errors.test.ts`(XC·PC)가 별도로 문다 — 두 층을 한 케이스에 섞으면 실패 원인이
 //   프로세스 경계인지 로직인지 구분되지 않는다.
+//   생성기 소스 시그니처를 읽는 RG3b 는 `summaryGenerator.build.source-scan.test.ts` 에 있다.
 //
 // `artifactPath` 가 있을 때만 summary 아티팩트를 쓴다. 리포트는 validate 소유다.
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -38,7 +39,6 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { makeGitRunner } from '../lib/git.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
-import { objectParameterKeys } from '../test-utils/sourceSyntax.ts'
 import {
   assertDocsPayload,
   assertObjectArray,
@@ -341,19 +341,5 @@ describe('항상 생성한다 (RG1~RG3)', () => {
     expect(statSync(artifactFile(vault)).mtimeMs).not.toBe(before)
 
     expect(JSON.stringify(second.payload)).toBe(JSON.stringify(first.payload))
-  })
-
-  it('RG3b: 생성기 시그니처에 `force` 파라미터가 없다 (⑥ · 거짓 인상 금지)', () => {
-    // 본문에서 안 쓰는 구조분해 인자를 남기면 "이 함수가
-    //   임계를 강제한다" 는 **거짓 인상**만 준다. 스킵 블록이 사라지면 `force` 가 정확히 그 형태가 된다.
-    const source = readFileSync(path.resolve(HERE, '..', 'lib', 'generator.ts'), 'utf8')
-    const keys = objectParameterKeys(source, 'runSummaryGenerator')
-
-    // 실제 입력 키가 있어야 부재 단언이 빈 결과로 통과하지 않는다.
-    expect(keys.length).toBeGreaterThan(0)
-    expect(keys).toContain('vault')
-    expect(keys).toContain('env')
-
-    expect(keys).not.toContain('force')
   })
 })

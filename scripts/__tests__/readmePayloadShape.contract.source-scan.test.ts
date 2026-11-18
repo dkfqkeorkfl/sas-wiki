@@ -32,7 +32,7 @@
 // ── 결속 방향 ─────────────────────────────────────────────────────────────────────────────
 // 기대값은 **코드·스키마에서 유도해 문서와 대조**한다 — 이 가드의 본분이 그것이다. 금지되는 것은
 // *문서에서 유도해 문서와 대조*하는 자기참조다. 상수는 **import 하지 않고 소스 텍스트로 읽는다**
-// (`readme.contract.test.ts` 의 소스 읽기와 같은 형태) — import 하면 상수가 틀려도 양쪽이 함께 틀려 가드가 공허해진다.
+// (`readme.contract.source-scan.test.ts` 의 소스 읽기와 같은 형태) — import 하면 상수가 틀려도 양쪽이 함께 틀려 가드가 공허해진다.
 //
 // ── README 마커와 예시의 계약 (이 파일은 README 를 고치지 않는다) ────────────────────────
 // [1] **마커 3개를 넣는다.** 열림/닫힘 각 1개. 최소 span 이 계약이다(좁히면 가드가 얇아진다).
@@ -118,7 +118,7 @@ import {
 } from '../test-utils/payloadBuilders.ts'
 
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
-//   `readme.contract.test.ts` 의 `loadSlugModule` 과 같은 지연 로드 형태를 쓴다.
+//   `readme.contract.source-scan.test.ts` 의 `loadSlugModule` 과 같은 지연 로드 형태를 쓴다.
 async function loadSlugModule() {
   try {
     return await import('../test-utils/githubSlug.ts')
@@ -476,7 +476,7 @@ describe('결속 — summary 반환값 (SP)', () => {
   it('SP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
     // 🔴 소스와 README 예시가 내부 wire 계약 번호인 **리터럴 1** 과 모두 일치해야 한다.
     // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다(
-    //   `scripts/__tests__/readme.contract.test.ts` PT4 와 같은 3중 대조).
+    //   `scripts/__tests__/readme.contract.source-scan.test.ts` PT4 와 같은 3중 대조).
     const fromSource = schemaVersionFromSource()
     expect(fromSource).toHaveLength(1) // 앵커: 정규식이 죽어 빈 배열이 된 것을 배제
     expect(fromSource).toEqual(['1'])
@@ -809,7 +809,7 @@ describe('불변식 번호 상호참조 (IV)', () => {
     // 🔴 왜 지금 red 인가: README:480 이 _"([불변식](#불변식-7종) 6)"_ 을 가리키는데 **6번은 없다** —
     //   앵커 정합 불변식은 현재 계약에 없다. README 자신이 :759 에서 _"6번이 없는
     //   것은 오타가 아니다"_ 라고 적어놓고 여기선 그 6번을 참조한다.
-    // ★ 링크 자체(`#불변식-7종`)는 `scripts/__tests__/readme.invariant.test.ts` AC1 이 이미 문다. 여기서 무는 것은 링크
+    // ★ 링크 자체(`#불변식-7종`)는 `scripts/__tests__/readme.invariant.source-scan.test.ts` AC1 이 이미 문다. 여기서 무는 것은 링크
     //   **뒤의 번호**다 — 앵커가 멀쩡해도 가리키는 행이 없으면 독자는 빈손으로 표에 도착한다.
     // ★ 기대 집합은 문서의 `contract:invariants` 표에서 유도한다. 본문의 번호 참조와 표를 대조해
     //   삭제된 행으로 향하는 참조를 찾는다.

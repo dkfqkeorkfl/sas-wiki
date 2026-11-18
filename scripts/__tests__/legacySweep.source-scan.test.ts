@@ -126,7 +126,7 @@ function readLines(rel: string) {
 //   E5 의 liveness 는 "그 줄이 아직 있다" 가 아니라 **「실 히스토리에 legacy 접두사 커밋이 여전히
 //   있다」**(LS6)여야 한다 — 전자는 동어반복이고 후자는 예외의 **존재 이유**를 잰다.
 //
-// ★ 기존 LG1(`scripts/__tests__/feedVisibility.visibility.test.ts`)의 **술어형 예외**
+// ★ 기존 LG1(`scripts/__tests__/feedVisibility.visibility.source-scan.test.ts`)의 **술어형 예외**
 //   (`/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/`)는 H2 위반이다 — 경로가 아니라 정규식이라 넓다.
 //   **그 형태를 복제하지 않는다**(§4.1-②).
 // ────────────────────────────────────────────────────────────────────────────────────────────
@@ -176,7 +176,7 @@ const EXCEPTIONS: ScanException[] = [
     covers: (hit) => hit.text.includes('const LEGACY_PREFIX_RE'),
     id: 'E4',
     liveness: (lines) => lines.filter((line) => line.includes("it('LG1:")).length === 2,
-    path: 'scripts/__tests__/feedVisibility.visibility.test.ts',
+    path: 'scripts/__tests__/feedVisibility.visibility.source-scan.test.ts',
     why: 'P2 가 세운 **hidden 층 LG1 가드**의 표적 명명. 층이 다르므로 LS 로 흡수하지 않는다(§4.1-②).',
   },
   {
@@ -214,8 +214,12 @@ const EXCEPTIONS: ScanException[] = [
   {
     covers: (hit) => hit.text.includes('const SUBJECTS'),
     id: 'E8',
-    liveness: (lines) => lines.some((line) => line.includes("it('FS2:")),
-    path: 'scripts/lib/__tests__/feed.commits.test.ts',
+    // 입력은 공용 도우미에 있고, 그 입력이 필요한 이유(FS2)는 기능 테스트에 있다.
+    liveness: () =>
+      readLines('scripts/lib/__tests__/feed.commits.test.ts').some((line) =>
+        line.includes("it('FS2:"),
+      ),
+    path: 'scripts/test-utils/feedSubjects.ts',
     why: '★ 접두사 **무관성**을 증명하려면 옛 접두사를 입력으로 쓸 수밖에 없다(FS2 — 치환 안전성의 근거). E1 과 같은 형태로 한 줄에 가뒀다.',
   },
 ]
@@ -480,7 +484,7 @@ describe('예외 하드닝 — 자기면제는 구조적으로 (LS4 pair · H1)'
     if (self === undefined) throw new Error('자기 예외가 없다')
 
     expect(self.path).toBe(path.relative(REPO_ROOT, fileURLToPath(import.meta.url)))
-    expect(self.path).toBe('scripts/__tests__/legacySweep.test.ts')
+    expect(self.path).toBe('scripts/__tests__/legacySweep.source-scan.test.ts')
 
     // 앵커: 면제가 무의미하지 않다 — 이 파일에 레거시 토큰이 **실제로** 있고, 정확히 1줄이다.
     const { scanTracked } = trackedScan()

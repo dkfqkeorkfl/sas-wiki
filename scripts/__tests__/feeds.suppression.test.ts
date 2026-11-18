@@ -24,8 +24,8 @@
 // 이 파일이 실제로 무엇을 검증하는가 (변이를 걸어 실측 확정):
 //   · 서빙 층에 억제 필터를 한 번 더 적용하는 재구현(멱등이라 출력이 동일)을 넣으면 이 파일 3케이스가
 //     **전부 green** 이다. 값이 같으면 통과하는 단언은 "그 값을 어떻게 만들었는가" 를 원리적으로 볼 수
-//     없다. 재구현 금지의 소유자는 **소스를 읽는** `scripts/__tests__/feeds.contract.test.ts` 의 FC5 이고,
-//     아티팩트를 손수 읽지 않음의 소유자는 `scripts/lib/__tests__/artifact.errors.test.ts` 의 RD11 이다. 같은
+//     없다. 재구현 금지의 소유자는 **소스를 읽는** `scripts/__tests__/feeds.contract.source-scan.test.ts` 의 FC5 이고,
+//     아티팩트를 손수 읽지 않음의 소유자는 `scripts/lib/__tests__/artifact.errors.source-scan.test.ts` 의 RD11 이다. 같은
 //     변이에서 그 둘만 red 가 되는 것을 확인했다.
 //   · 남아 있는 아티팩트 대조(`expectItemsMatchArtifact`)는 **캐시 티어와 라이브 워크가 같은 item 을
 //     낸다**는 등가 확인이다. 위임 증명이 아니다. 세계관 손계산(titles·length)이 순환을 막는다.
