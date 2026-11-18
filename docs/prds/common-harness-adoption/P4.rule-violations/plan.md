@@ -336,4 +336,55 @@ EXPECT: 1,449 / 308, coverage 하한 유지, build·build-dev 산출물 해시 �
 
 ## 구현 결과
 
-(sas-prp-task 가 채운다: 기준선, 커밋별 SHA, 개명 표 요약, 위반 감소, 공용 check, 회귀, 감사, 특이사항)
+실행 환경: Node 24.22.1, pnpm 12.16.1. 코드 작업은 Linux 클론에서 Codex(gpt-6.1-sol high, 작업 클론 안에서만 쓰기)와 직접 스크립트로 했고, 검증한 diff 를 `/workspace` 에 옮겨 커밋했다. `eslint.config.ts` 사용자 적용은 Task 9 한 번이다.
+
+**기준선(Task 0, `557644f` 클론)**: lint·typecheck·format 통과, 임시 블록을 뺀 측정 위반 351(error 253, warn 98, 104파일), `vitest list` 1026 / 192, build·build-dev 산출물 해시(sourceCommit 제외)를 기록.
+
+**커밋**
+
+| Task      | 커밋      | 내용                                                                                       |
+| --------- | --------- | ------------------------------------------------------------------------------------------ |
+| (부수)    | `e21c2fc` | P4 plan·research 의 레거시 접두사 표기 수정 — legacySweep LS2 가 HEAD 에서 실패하고 있었다 |
+| 1         | `78b8b79` | cli.entrypoints: `withImplementation` + `finally` 의 `mockReset`, 주석                     |
+| 2         | `7d9812a` | deadValues.guard·cursor.cli.contract 주석·제목                                             |
+| 3         | `83e3637` | cli·build 계열 16파일 주석·제목, 새 ID `CSCRIPT1`·`IMCLEAR1`·`IMSURVIVE1`                  |
+| 4         | `ac46ac3` | 사례 ID 계열 개명 FP→WCV, V1→WIH1, SC→CSTR, LX→FDL, OT→GOPT(번호 보존)                     |
+| 5a        | `dfdaf6a` | legacySweep `LEGACY_PREFIX_FACTS` 를 `Object.entries` 형태로 재구성                        |
+| 5b        | `5a81bf5` | prettier-ignore 215줄 제거 + Prettier 서식(61파일, 전후 AST 동일)                          |
+| 6         | `b87c1bf` | prettier-ignore 금지 패턴                                                                  |
+| 7a·7b     | `64b896f` | 테스트 101개 개명, 참조 치환, 프로젝트 kind 5종 등록·`seam` 삭제                           |
+| 8         | `b01d516` | case-ids 원장 R3·AN1                                                                       |
+| 9         | `90e4b33` | 임시 블록 5개·rule-decisions 기록 5개 삭제(사용자 적용)                                    |
+| 10        | `ec9e3a4` | blame 무시 목록                                                                            |
+| 11        | `76ffbc6` | `documentGuardTests` 주석                                                                  |
+| 감사 수정 | `f492028` | blame 무시 목록에서 `64b896f` 제외, feedVisibility 주석의 폐기된 관례 정리                 |
+
+**개명 표 요약(Task 7)**: 101개, kind 별 contract 19·invariant 14·build 11·identity 9·errors 7·visibility 6·integration 6·options 5·commits 5·suppression 5·migration 4·security 4·messages·forms·render·flow·exclusion 각 1·없음 1. 같은 target·kind 충돌은 owner+Topic target 으로 나눴다(예: gitStaged, documentStateMissingId). 다른 폴더 소스와 같은 이름(misplaced)은 피했다(generator→concurrentWriters, feedSurvival→feedLifecycle 등). 표는 Codex 가 근거·확신도(high 85·medium 16)와 함께 만들었고 감사에서 wikiDocSchema 1건을 contract 로 고쳤다.
+
+**위반·check 변화**
+
+| 항목                                                                 | 기준선 | 끝                             |
+| -------------------------------------------------------------------- | ------ | ------------------------------ |
+| 임시 블록 없이 측정한 lint 위반                                      | 351    | 0(임시 블록 삭제 뒤 실제 설정) |
+| case-ids                                                             | 16     | 0(원장 2)                      |
+| filename-tokens                                                      | 98     | 0                              |
+| test-targets                                                         | 4      | 0                              |
+| rule-decisions·restricted-messages·suppression-grants·explicit-rules | pass   | pass                           |
+
+**회귀(HEAD `76ffbc6` 클론)**: typecheck·lint·format:check·비타입 lint 통과, test 111파일 1,449, test:harness 36파일 308, test:coverage 1,449(91.08/85.37/95.67/92.00, 줄 수 변화로 lines 91.99→92.00), build·build-dev 산출물이 기준선과 같음(sourceCommit 제외), 공용 check 6종·explicit-rules pass, 두 스위트 수집 테스트 이름이 개명 전과 같음. 감사 수정 뒤 해당 파일·legacySweep 재검증.
+
+**감사(Codex gpt-6.1-sol xhigh, 같은 스레드)**
+
+- Task 1~3(mini): Medium 1(예외 경로에서 stdout 구현 복원 누락) + Low 5(주석이 코드와 다른 설명·남은 결정 번호) → 수정, CLEAN.
+- Task 4·5·6·8·9(mini): CLEAN.
+- Task 7(mini): Low 4(wikiDocSchema kind, 옛 별칭 2, 틀린 SR4 인용) → 수정, CLEAN. `exclusion` 단일 사용은 승인된 예외로 수용.
+- phase 감사(mini + 단위·통합 회귀): 파일 수는 많지만 주석·ID·서식·이름만 바뀌고 동작 변경이 없으며, Task 마다 감사했고 수집 집합·산출물 동일성을 기계로 확인했으므로 mini 를 골랐다. Low 2(blame 무시 목록의 정책 변경 섞인 커밋, 폐기된 관례 주석) → 수정.
+
+**특이사항**
+
+- `/workspace` 에서 경로 없이 커밋하면 스테이징하지 않은 수정 파일이 커밋에 섞인 일이 두 번 있었다(Task 1 커밋에 cli.contract·cli.envEnum, 재시도에 deadValues.guard). 보호 훅·rtk·lint-staged·문서 id 훅은 원인이 아니었고 클론에서는 재현되지 않았다. 미푸시 로컬 커밋이라 `reset --soft` 로 되돌리고, 이후 모든 커밋을 `git commit -F <msg> -- <경로>`(또는 `--pathspec-from-file`)로 하고 커밋마다 `show --stat` 으로 확인했다.
+- Codex implement 샌드박스는 자식 프로세스를 띄우지 못해(EPERM) 테스트·lint 는 내가 클론에서 돌렸다. 첫 위임은 내가 준 검증 기준(파일 이름 규칙까지 0)이 잘못돼 Codex 가 멈췄고, 기준을 고쳐 이어갔다.
+- REFACTOR 생략: Task 들이 동작 보존 정리 자체이고 Task 마다 감사했다. 남은 정리 대상이 없다.
+- 후속 후보(코드 형태는 그대로 둠): `build.ignoreMediation`(현 이름 feedSuppressionMediation.suppression)의 동적 import 는 근거였던 "구현 전 모듈 부재"가 사라졌다. `build.artifactPaths`(현 artifactPaths.build)의 오류 문자열 안 `[RED]` 는 실행 코드라 범위 밖이었다.
+- 패턴에 걸리지 않는 작업 표지(원장 ①, OQ-, CX-, D47)는 같은 문장을 고칠 때만 정리했다. lint 0 이 이런 표지의 완전 정리를 뜻하지는 않는다.
+- 보호 경로: 사용자가 harness/** 보호를 풀어 하네스 테스트 개명·승인 파일 수정을 직접 했다(`protectedPaths.json` 미커밋 변경은 사용자 소유라 커밋하지 않음).
