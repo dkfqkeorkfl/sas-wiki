@@ -311,4 +311,41 @@ EXPECT: 기존 1,449 + 새 집행 테스트, 하네스 308(+ 매니페스트), c
 
 ## 구현 결과
 
-(sas-prp-task 가 채운다)
+실행 환경: Node 24.22.1, pnpm 12.16.1. 코드는 Linux 클론에서 sas-tdd-guide(RED)·Codex gpt-6.1-sol high(GREEN·REFACTOR, 작업 클론 안에서만 쓰기)가 작성했고, 검증한 결과를 `/workspace` 로 옮겨 커밋했다. `eslint.config.ts` 사용자 적용은 1회(named export).
+
+**기준선(Task 0, `c6a488a` 클론)**: 자동 1,026건·111파일, 수동 192건·36파일(`vitest list`), build·build-dev 산출물 해시 기록. grants full 에 assigned-type coverage·jscpd·knip 을 더해도 pass(U7 근거). 공용 `source-scan check` 측정: 3건(`documentInvariants.migration.source-scan`·`wikiDocSchema.contract.source-scan` 은 표지 불필요, `deadValues.guard` 는 표지 필요) — 측정만 기록(U16).
+
+**커밋**
+
+| Task          | 커밋      | 내용                                                                                                                                                       |
+| ------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 RED         | `d643474` | 집행 테스트 7개, `repositoryPolicy.ts`, 수동 `sasDevcManifest.guard`, `testSelection.contract` 관계 단언, `#eslint-config` 별칭, semver·@types/semver·yaml |
+| 2·3 GREEN     | `8fc4240` | named export(사용자 적용), projects 3개, `vitest.harness.config.ts` 삭제, 문서 guard 이동, 스크립트, knip `entry: []`, `minimumReleaseAgeExcludePrune`     |
+| 4·5 RED       | `4d0f56c` | 억제 검사 인자를 `package.json` 스크립트에서 읽기, pre-commit 동작 시험, `prepare` 잠금을 관계 단언으로                                                    |
+| 4·5 GREEN     | `f513d2b` | `suppression:grants`·`suppression:secretlint` 스크립트, pre-commit 세 줄                                                                                   |
+| 6             | `5c054a3` | README                                                                                                                                                     |
+| REFACTOR·감사 | `2e10a0f` | 지원 코드 통합, 주석 정리, 잠금 표시, 감사 F1·F2·F3                                                                                                        |
+
+**계획과 달라진 점**
+
+- secretlint 금지 검사 범위: `**/*` 는 PRD 문서 6곳·설치본 3곳에 걸렸다(공용 수집기가 첫 위반 하나만 보고해 리서치에서는 1곳으로 보였다). 따옴표 인용은 secretlint 를 끄지 않음을 실측해 `docs/prds/**`·`.claude/**`·공용 하네스·`sas-devc` 를 제외했다(사용자 결정). P1 research.md 수정은 하지 않았다.
+- 금지 검사도 승인표의 eslint 항목 때문에 assigned-type·test-glob 이 필요하다.
+- `collectSuppressionInvocations` 는 `common-ts` 호출을 인식하지 않아 테스트 안의 작은 argv 해석기로 스크립트 인자를 읽는다.
+- knip 의 vitest 플러그인이 projects 전환 뒤 서브모듈 테스트를 기본 진입점으로 잡았다(161건) → `entry: []`.
+- 억제 승인 안내 문구(Task 4.3)와 README 절차 절은 두지 않았다(사용자 결정 재확인).
+
+**감사**
+
+- Task 1~3 GREEN(mini): 코드·설정 결함 없음, README 1건은 Task 6 에서 처리.
+- Task 4·5 GREEN(mini): 공용 금지 검사가 `.sh`·`.toml`·확장자 없는 파일을 조용히 건너뜀(실측 재현, secretlint 는 `#` 표지를 따른다) → 사용자 결정으로 우회 없이 sas-devc #76.
+- phase(full + 단위·통합 회귀): 공용 구조(수집·훅·설정 export) 영향이 넓어 full 을 골랐다. Medium 3(F1 승인 파일 대상 식별이 첫 키에 의존, F2 README 의 빈 수집 설명 과장, F3 v9fs `test:harness` 사본에 서브모듈이 없어 매니페스트 guard 가 항상 실패), Low 1(F4 ESLint JSON 규칙 이전 제안 — 후속 후보). F1·F2·F3 수정 뒤 재감사 PASS.
+- REFACTOR 는 게이트 정의·uuid 시험까지 지웠으나 게이트 인자 약화를 막는 장치라 changeDetector 로 되살렸다.
+
+**회귀(HEAD 상당 클론)**: typecheck·lint·prettier 통과, test:coverage 118파일 1,496건, coverage 91.08/85.37/95.67/92.00(불변), test:harness 37파일 317건, build·build-dev 산출물이 기준선과 같음. 실제 커밋으로 승인 없는 억제·secretlint 표지 차단과 정상 커밋 통과를 확인했다. `/workspace`(v9fs)에서 래퍼를 거친 매니페스트 guard 통과(F3 실환경 확인).
+
+**특이사항**
+
+- v9fs `/workspace` 에서 pre-commit 억제 검사 두 개가 커밋마다 약 48초(27·21초)를 더한다. Linux 클론은 각 3~4초. Phase 6 에서 줄일지 검토.
+- 공용 수집기는 Git 인덱스만 보고(#28) 첫 위반 파일 하나만 보고한다. 실패 메시지와 README 에 남겼다.
+- 상류 이슈: #75(억제 메시지 안내, enhancement), #76(금지 검사 파일 형식 공백, bug).
+- 미검증: Windows 호스트(Phase 7).
