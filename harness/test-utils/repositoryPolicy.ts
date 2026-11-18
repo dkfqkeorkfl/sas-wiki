@@ -12,6 +12,9 @@ import type { Linter } from 'eslint'
 /** 공용 검사기는 끝에 구분자가 없는 절대 경로를 저장소 루트로 받는다. */
 export const repositoryRoot = path.resolve(fileURLToPath(new URL('../../', import.meta.url)))
 
+/** 타입 검사 게이트가 쓰고 설정 약화 가드가 범위를 검사하는 tsconfig. */
+export const tsconfigFile = 'tsconfig.json'
+
 /**
  * 공용 수집기는 Git 인덱스에 있는 파일만 고른다. 아직 추가하지 않은 새 파일은 로컬에서 통과해도
  * 커밋·CI 에서 처음 검사되므로 실패 메시지마다 이 안내를 붙인다.

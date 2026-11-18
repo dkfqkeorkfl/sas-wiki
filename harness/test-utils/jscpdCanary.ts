@@ -19,14 +19,19 @@ export const jscpdConfigFile = '.jscpd.json'
 interface JscpdRun {
   status: number | null
   report: ToolConfig
+  /** 실행한 작업공간. 보고서의 파일 이름을 작업공간 기준 경로로 맞출 때 쓴다(실행 뒤 지워진다). */
+  root: string
 }
 
-/** 한 파일 안에서 같은 블록을 두 번 되풀이한다. 이름에 번호가 있어 파일끼리는 겹치지 않는다. */
+/**
+ * 한 파일 안에서 같은 블록을 두 번 되풀이한다. 이름에 번호가 있어 파일끼리는 겹치지 않는다. TypeScript 와
+ * JavaScript 파일 어느 쪽에 두어도 같은 문법이다.
+ */
 export function duplicatedBlock(index: number): string {
   const lines = Array.from(
     { length: 10 },
     (_, line) =>
-      `const canary${String(index)}Value${String(line)} = (a: number, b: number): number => a * ${String(line)} + b`,
+      `const canary${String(index)}Value${String(line)} = (a, b) => a * ${String(line)} + b + ${String(index)}`,
   )
   const block = lines.join('\n')
   return `${block}\n${block}\n`
@@ -63,9 +68,22 @@ function jscpdWorkspace<T>(
     ...files,
   }
   return inWorkspace(workspace, (root) => {
-    for (const dir of stringList(config.path)) mkdirSync(path.join(root, dir), { recursive: true })
+    // 설정의 검사 경로도 작업공간 밖을 가리키면 만들기 전에 던진다.
+    for (const dir of stringList(config.path)) {
+      if (path.posix.normalize(dir) !== '.')
+        mkdirSync(resolveInside(root, dir), { recursive: true })
+    }
     const output = path.join(root, 'jscpd-canary-report')
-    const args = ['--config', jscpdConfigFile, '--reporters', 'json', '--output', output]
+    // 보고서의 파일 이름은 기본으로 검사 경로(path) 기준이라 경로마다 겹칠 수 있다. 절대 경로로 받는다.
+    const args = [
+      '--config',
+      jscpdConfigFile,
+      '--reporters',
+      'json',
+      '--output',
+      output,
+      '--absolute',
+    ]
     return act(runTool('jscpd', args, root), output)
   })
 }
@@ -96,7 +114,7 @@ export function runJscpd(config: ToolConfig, files: WorkspaceFiles): JscpdRun {
     assert.ok(existsSync(reportFile), `jscpd 가 보고서를 쓰지 않았다: ${run.stderr}`)
     const report: unknown = JSON.parse(readFileSync(reportFile, 'utf8'))
     assertObjectRecord(report)
-    return { status: run.status, report }
+    return { status: run.status, report, root: path.dirname(output) }
   })
 }
 
@@ -107,7 +125,8 @@ export function reportTotal(report: ToolConfig, key: string): number | undefined
   return typeof value === 'number' ? value : undefined
 }
 
-function cloneFileNames(report: ToolConfig): Set<string> {
+/** 클론으로 보고된 파일의 작업공간 기준 POSIX 경로. */
+function cloneFiles(report: ToolConfig, root: string): Set<string> {
   const duplicates = report.duplicates
   const clones: unknown[] = Array.isArray(duplicates) ? duplicates : []
   const names = clones.flatMap((clone) =>
@@ -117,14 +136,17 @@ function cloneFileNames(report: ToolConfig): Set<string> {
         )
       : [],
   )
-  return new Set(names.map((name) => path.posix.basename(name)))
+  const relative = (name: string) =>
+    (path.isAbsolute(name) ? path.relative(root, name) : name).split(path.sep).join('/')
+  return new Set(names.map((name) => path.posix.normalize(relative(name))))
 }
 
 /** 파일마다 서로 다른 중복 블록을 심고, jscpd 가 클론으로 보고한 파일을 돌려준다. */
 export function jscpdClonedFiles(config: ToolConfig, files: readonly string[]): Set<string> {
   const planted = Object.fromEntries(files.map((file, index) => [file, duplicatedBlock(index)]))
-  const cloned = cloneFileNames(runJscpd(config, planted).report)
-  return new Set(files.filter((file) => cloned.has(path.posix.basename(file))))
+  const { report, root } = runJscpd(config, planted)
+  const cloned = cloneFiles(report, root)
+  return new Set(files.filter((file) => cloned.has(file)))
 }
 
 /** 소유 폴더에 새 중복 하나를 두면 jscpd 가 새 클론으로 세고 실패하는가. */

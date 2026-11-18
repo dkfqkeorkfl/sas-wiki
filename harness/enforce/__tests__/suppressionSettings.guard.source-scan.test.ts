@@ -5,18 +5,22 @@
 //   · 공용 checkSuppressionSettings 가 knip·jscpd·secretlint 설정의 억제 값과 도구별 경로 제외를 승인과
 //     대조한다. knip.config.ts 는 import 한 값을, .jscpd.json·.secretlintrc.json 은 파싱한 값을 넘긴다.
 //   · 도구가 경로를 빼는지는 glob 을 다시 계산하지 않는다. 임시 작업공간에 실제 설정과 경로마다 카나리를
-//     두고 도구가 그 카나리를 보고하는지로 정한다. ESLint 는 공용 수집기로 실제 설정에 묻는다. ESLint 는
-//     소유 코드 파일마다, secretlint 는 소유 추적 파일마다 묻고, knip·jscpd 는 코드 파일(테스트 포함)이 있는
-//     폴더마다 카나리를 둔다. 확장자·하위 폴더·테스트 파일만 빼는 제외도 드러나게 하기 위해서다.
-//   · 승인의 기준 커밋은 HEAD 의 조상이어야 하고, 그 커밋에 같은 예외(config 는 같은 값, pathClass 는 경로)가
-//     있어야 한다.
+//     두고 도구가 그 카나리를 보고하는지로 정한다. ESLint 는 공용 수집기로 실제 설정에 묻는다. ESLint·knip·
+//     jscpd 는 소유 코드 파일(테스트 포함)마다, secretlint 는 소유 추적 파일마다 같은 자리(같은 이름·확장자)에
+//     카나리를 둔다. 확장자·파일 이름·하위 폴더·테스트 파일만 빼는 제외도 드러나게 하기 위해서다.
+//   · 승인의 기준 커밋은 HEAD 의 조상이어야 한다. config 승인은 그 커밋에 같은 값이, pathClass 승인은 그
+//     경로가(지금 서브모듈이면 그때도 서브모듈로) 있어야 한다. 그 커밋의 도구가 그 경로를 뺐는지는 기준
+//     트리의 도구 설정을 돌릴 공용 수집기가 없어 보지 않는다.
 //   · 공용 검사가 표현하지 못하는 약화(knip rules·ignoreIssues·exclude·project, jscpd baseline·
-//     failOnNewClones·failOnEmpty, secretlint preset 안 규칙 설정)는 같은 작업공간에서 도구가 실제로 실패하는지로 본다.
+//     failOnNewClones·failOnEmpty, secretlint preset 안 규칙 설정)는 같은 작업공간에서 도구가 실제로 실패하는지로
+//     보이고, 실제 설정에는 보강 규칙으로 막는다.
 //   · prettier·tsc 는 공용 분석기 목록 밖이라, 품질 도구를 모두 빼는 승인 경로를 함께 빼는지 관계로 본다.
 // 작업공간에는 .gitignore 를 두지 않는다. 추적 파일은 .gitignore 에 걸리지 않으므로 도구 설정만의 제외를 본다.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -57,6 +61,7 @@ import {
   repositoryLinter,
   repositoryRoot,
   selectTrackedPaths,
+  tsconfigFile,
 } from '#harness/test-utils/repositoryPolicy'
 import {
   secretlintCatchesToken,
@@ -81,7 +86,6 @@ import type {
 const grantsFile = 'harness/enforce/settings.grants.json'
 const knipFile = 'knip.config.ts'
 const prettierIgnoreFile = '.prettierignore'
-const tsconfigFile = 'tsconfig.json'
 
 const CANARY_TIMEOUT_MS = 120_000
 const GIT_TIMEOUT_MS = 10_000
@@ -128,6 +132,8 @@ interface TargetSource {
   tracked: readonly string[]
   codeFiles: readonly string[]
   testFiles: readonly string[]
+  /** knip·jscpd 가 보는 소유 코드 파일(JavaScript 확장자 포함). */
+  scriptFiles: readonly string[]
 }
 
 // ── 저장소 입력 ────────────────────────────────────────────────────────────────
@@ -246,33 +252,45 @@ function canaryName(tool: SettingTool, index: number): string {
   return `${tool}Canary${String(index)}.${extension}`
 }
 
-/** 한 번 실행에 카나리를 모두 두는 knip·jscpd 는 코드 파일(테스트 포함)이 있는 폴더마다 하나를 둔다. */
-function ownedDirectoryTargets(tool: SettingTool, source: TargetSource, offset: number): Target[] {
-  const dirs = new Set(ownedScanFiles(source).map((file) => path.posix.dirname(file)))
-  return [...dirs].toSorted().map((dir, index) => {
-    const file = path.posix.join(dir, canaryName(tool, offset + index))
-    const isPolicyExcluded =
-      tool === 'jscpd' && selectPaths({ paths: [file], include: jscpdTestExclusions }).length > 0
-    // 공용 검사는 경로를 상대 POSIX 패턴으로 받으므로 루트는 카나리 파일 이름으로 가리킨다.
-    return {
-      class: ownedClass,
-      path: dir === '.' ? file : dir,
-      file,
-      expectedIgnored: isPolicyExcluded,
-    }
-  })
+// knip 작업공간이 설정으로 읽는 이름이라 카나리로 쓰지 않는다. 같은 폴더의 다른 파일이 그 자리를 대표한다.
+const knipConfigName = /(?:^|\/)\.?knip(?:\.config)?\.(?:json|jsonc|[cm]?[jt]s)$/u
+
+// knip·jscpd 가 보는 소유 코드다. ESLint 의 code 범위(.ts)에 부모 저장소용 껍데기 진입점 같은 JavaScript
+// 확장자를 더한다. 그래야 확장자만 좁히는 설정 변경이 드러난다.
+const ownedScriptPatterns = ['{scripts,harness}/**/*.{ts,mts,cts,js,mjs,cjs}']
+
+/** 승인 경로 밖에서 knip·jscpd 가 보는 소유 코드 파일. 테스트 파일도 포함한다. */
+function ownedScriptFiles({ grants, scriptFiles, testFiles }: TargetSource): string[] {
+  return [...new Set([...scriptFiles, ...testFiles])].filter(outsideVendors(grants)).toSorted()
 }
 
-/** ESLint 는 소유 코드 파일마다 묻고 secretlint 는 소유 추적 파일마다 카나리를 둔다. */
+/**
+ * 소유 코드 파일마다 같은 자리에 카나리를 둔다. ESLint 는 code 범위, knip·jscpd 는 JavaScript 확장자를 더한
+ * 범위다. jscpd 는 정책상 빼는 테스트·선언 파일을 기대 제외로 둔다.
+ */
+function ownedCodeTargets(tool: SettingTool, source: TargetSource): Target[] {
+  const files = tool === 'eslint' ? ownedScanFiles(source) : ownedScriptFiles(source)
+  return files
+    .filter((file) => tool !== 'knip' || !knipConfigName.test(file))
+    .map((file) => ({
+      class: ownedClass,
+      path: file,
+      file,
+      expectedIgnored:
+        tool === 'jscpd' && selectPaths({ paths: [file], include: jscpdTestExclusions }).length > 0,
+    }))
+}
+
+/** secretlint 는 소유 추적 파일마다 같은 자리에 카나리를 둔다. */
 function ownedFileTargets(files: readonly string[]): Target[] {
   return files.map((file) => ({ class: ownedClass, path: file, file, expectedIgnored: false }))
 }
 
 function targetsFor(tool: SettingTool, source: TargetSource): Target[] {
   const vendors = vendorTargets(tool, source)
-  if (tool === 'eslint') return [...vendors, ...ownedFileTargets(ownedScanFiles(source))]
-  if (tool === 'secretlint') return [...vendors, ...ownedFileTargets(ownedSecretFiles(source))]
-  return [...vendors, ...ownedDirectoryTargets(tool, source, vendors.length)]
+  return tool === 'secretlint'
+    ? [...vendors, ...ownedFileTargets(ownedSecretFiles(source))]
+    : [...vendors, ...ownedCodeTargets(tool, source)]
 }
 
 // ── 도구 관측 ──────────────────────────────────────────────────────────────────
@@ -395,10 +413,15 @@ const secretlintCommonRuleKeys: ReadonlySet<string> = new Set([
   'disabled',
 ])
 
-/** 공용 대조가 판정하지 못하는 secretlint 규칙 설정. */
+// 저장소 secretlint 가 쓰는 검출 규칙 묶음이다. 카나리는 대표 토큰 하나만 심으므로 묶음을 다른 규칙으로
+// 바꾸면 카나리 밖의 비밀 유형(AWS·개인키 등)이 빠져도 드러나지 않는다.
+const recommendedPreset = '@secretlint/secretlint-rule-preset-recommend'
+
+/** 공용 대조가 판정하지 못하는 secretlint 규칙 설정과 검출 규칙 묶음의 교체. */
 function secretlintUnsupportedSettings(secretlint: ToolConfig): string[] {
   const rules: unknown[] = Array.isArray(secretlint.rules) ? secretlint.rules : []
-  return rules.flatMap((rule, index) =>
+  const hasPreset = rules.some((rule) => isPlainObject(rule) && rule.id === recommendedPreset)
+  const keys = rules.flatMap((rule, index) =>
     (isPlainObject(rule) ? Object.keys(rule) : [])
       .filter((key) => !secretlintCommonRuleKeys.has(key))
       .map(
@@ -406,6 +429,62 @@ function secretlintUnsupportedSettings(secretlint: ToolConfig): string[] {
           `/rules/${String(index)}/${key}: 공용 대조가 효과를 판정하지 못하는 규칙 설정이다.`,
       ),
   )
+  return [...(hasPreset ? [] : [`/rules: ${recommendedPreset} 가 없다.`]), ...keys]
+}
+
+// 공용 대조가 판정하지 못하는 knip 의 약화 설정이다. 보고할 이슈 종류·경로·이름을 줄인다.
+const knipWeakeningKeys = [
+  'ignoreIssues',
+  'exclude',
+  'include',
+  'ignoreBinaries',
+  'ignoreUnresolved',
+  'ignoreMembers',
+  'ignoreWorkspaces',
+]
+
+// 공용 대조가 최상위에서만 보는 knip 억제 목록이다. workspace 안에 두면 공용 대조를 비켜 간다.
+const knipCommonListKeys = [
+  'ignore',
+  'ignoreFiles',
+  'ignoreDependencies',
+  'ignoreExportsUsedInFile',
+]
+
+/** 빈 목록·빈 객체·false 는 아무것도 줄이지 않는다. */
+function isEffective(value: unknown): boolean {
+  if (value === undefined || value === false) return false
+  if (Array.isArray(value)) return value.length > 0
+  return !isPlainObject(value) || Object.keys(value).length > 0
+}
+
+function knipLevelFindings(knip: ToolConfig, at: string): string[] {
+  const keys = knipWeakeningKeys
+    .filter((key) => isEffective(knip[key]))
+    .map((key) => `${at}/${key}: 공용 대조가 효과를 판정하지 못하는 knip 약화 설정이다.`)
+  const rules = isPlainObject(knip.rules)
+    ? Object.entries(knip.rules)
+        .filter(([, level]) => level !== 'error')
+        .map(([kind]) => `${at}/rules/${kind}: 이슈 종류를 error 아래로 낮춘다.`)
+    : []
+  return [...keys, ...rules]
+}
+
+/**
+ * 공용 대조가 판정하지 못하는 knip 약화 설정과 error 아래로 낮춘 이슈 종류. workspace 별 설정은 같은 약화에
+ * 더해 공용 대조가 최상위에서만 보는 억제 목록도 본다.
+ */
+function knipUnsupportedSettings(knip: ToolConfig): string[] {
+  const workspaces = isPlainObject(knip.workspaces) ? Object.entries(knip.workspaces) : []
+  const nested = workspaces.flatMap(([name, workspace]) => {
+    const config = isPlainObject(workspace) ? workspace : {}
+    const at = `/workspaces/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`
+    const lists = knipCommonListKeys
+      .filter((key) => isEffective(config[key]))
+      .map((key) => `${at}/${key}: workspace 안의 억제는 공용 대조가 보지 않는다.`)
+    return [...knipLevelFindings(config, at), ...lists]
+  })
+  return [...knipLevelFindings(knip, ''), ...nested]
 }
 
 function configSelections(configs: RepositoryConfigs, grants: readonly SuppressionGrant[]) {
@@ -503,6 +582,10 @@ async function observeAll(
       secretlintIgnored(configs.secretlint, secretlintIgnore, targetsFor('secretlint', source)),
     ],
   ])
+}
+
+function jscpdObserved(config: ToolConfig, source: TargetSource): ObservedByTool {
+  return new Map([['jscpd', jscpdIgnored(config, targetsFor('jscpd', source))]])
 }
 
 function knipObserved(config: ToolConfig, source: TargetSource): ObservedByTool {
@@ -664,11 +747,17 @@ async function evidenceProblems(grant: SuppressionGrant, commit: string): Promis
       ? []
       : [`${grant.id}: ${commit} 의 ${grant.file}${grant.setting} 이 승인 값과 다르다.`]
   }
-  // 서브모듈(gitlink)의 커밋 객체는 이 저장소에 없으므로 트리 항목이 있는지로 본다.
+  // 서브모듈(gitlink)의 커밋 객체는 이 저장소에 없으므로 트리 항목과 그 모드로 본다.
   const paths = grant.kind === 'pathClass' ? grant.paths : []
-  return paths
-    .filter((root) => runGit(['ls-tree', commit, '--', root]).stdout.trim() === '')
-    .map((root) => `${grant.id}: ${commit} 에 ${root} 가 없다.`)
+  const links = gitlinkPaths()
+  const problems: string[] = []
+  for (const root of paths) {
+    const entry = runGit(['ls-tree', commit, '--', root]).stdout.trim()
+    if (entry === '') problems.push(`${grant.id}: ${commit} 에 ${root} 가 없다.`)
+    else if (links.has(root) && !entry.startsWith('160000 '))
+      problems.push(`${grant.id}: ${commit} 의 ${root} 가 서브모듈이 아니었다.`)
+  }
+  return problems
 }
 
 /** 승인마다 기준 커밋이 HEAD 의 조상이고 그 커밋에 같은 예외가 있었는지 본다. */
@@ -690,6 +779,17 @@ type ConfigWeakening = (value: RepositoryConfigs) => RepositoryConfigs
 
 const awsRule = '@secretlint/secretlint-rule-aws'
 const githubRule = '@secretlint/secretlint-rule-github'
+
+const knipUnsupportedCases: [string, ToolConfig][] = [
+  ['경로별 이슈 억제(ignoreIssues)', { ignoreIssues: { 'scripts/lib/**': ['exports', 'types'] } }],
+  ['보고 종류 축소(include)', { include: ['files'] }],
+  ['rules 하향', { rules: { exports: 'warn' } }],
+  [
+    'workspace 안 경로별 이슈 억제',
+    { workspaces: { '.': { ignoreIssues: { 'scripts/lib/**': ['exports'] } } } },
+  ],
+  ['workspace 안 ignore', { workspaces: { '.': { ignore: ['scripts/lib/**'] } } }],
+]
 
 const secretlintUnsupportedCases: [string, ToolConfig][] = [
   ['options.allows', { options: { allows: ['/canary/'] } }],
@@ -753,6 +853,7 @@ describe('검사 설정 약화 승인', () => {
       tracked,
       codeFiles: await selectTrackedPaths(code),
       testFiles: await selectTrackedPaths(tests),
+      scriptFiles: await selectTrackedPaths(ownedScriptPatterns),
     }
     secretlintIgnore = readFileSync(path.join(repositoryRoot, secretlintIgnoreFile), 'utf8')
     ownedDir = ownedCodeDirectories(source).at(-1) ?? ''
@@ -880,19 +981,37 @@ describe('검사 설정 약화 승인', () => {
     )
   })
 
-  // temporary(condition): 공용 checkSuppressionSettings 가 secretlint 규칙 항목의 options·severity 와 preset 안
-  // rules 를 판정하면 그 항목을 공용 대조의 선택으로 옮기고 이 블록을 지운다.
-  describe('공용이 판정하지 못하는 secretlint 규칙 설정', () => {
+  // temporary(condition): 공용 checkSuppressionSettings 가 secretlint 규칙 항목의 options·severity·preset 안
+  // rules·규칙 묶음 식별자와 knip 의 ignoreIssues·include·exclude·rules 등을 판정하면 그 항목을 공용 대조의
+  // 선택으로 옮기고 이 블록을 지운다.
+  describe('공용이 판정하지 못하는 설정', () => {
     it(
-      '실제 설정에는 공용이 판정하지 못하는 규칙 설정이 없다',
+      '실제 설정에는 공용이 판정하지 못하는 약화 설정이 없다',
       changeDetectorTest({
         reason:
-          '필수(게이트 무력화 방지): preset 안 규칙의 allowMessageIds·options 는 그 규칙의 검출을 끈다(카나리로 확인). 공용 대조가 효과를 판정하지 못해 승인으로 둘 수 없으므로 들어가면 승인 없이 검출이 사라진다.',
+          '필수(게이트 무력화 방지): preset 안 규칙의 allowMessageIds·options, 규칙 묶음 교체, knip 의 경로별 이슈 억제·종류 축소·rules 하향은 검출을 끈다(카나리로 확인). 공용 대조가 효과를 판정하지 못해 승인으로 둘 수 없으므로 들어가면 승인 없이 검출이 사라진다.',
       }),
       () => {
         expect(secretlintUnsupportedSettings(configs.secretlint)).toEqual([])
+        expect(knipUnsupportedSettings(configs.knip)).toEqual([])
       },
     )
+
+    it('추천 preset 을 다른 규칙으로 바꾼 secretlint 설정은 실패한다', () => {
+      const swapped = { ...configs.secretlint, rules: [{ id: githubRule }] }
+      expect(secretlintUnsupportedSettings(swapped)).toEqual([
+        `/rules: ${recommendedPreset} 가 없다.`,
+      ])
+    })
+
+    it.each(knipUnsupportedCases)('knip 에 %s 를 더한 설정은 실패한다', (_label, extra) => {
+      expect(knipUnsupportedSettings({ ...configs.knip, ...extra })).toHaveLength(1)
+    })
+
+    it('효과가 없는 빈 knip 설정 값은 막지 않는다', () => {
+      const empty = { ...configs.knip, ignoreIssues: {}, exclude: [], workspaces: { '.': {} } }
+      expect(knipUnsupportedSettings(empty)).toEqual([])
+    })
 
     it.each(secretlintUnsupportedCases)('%s 를 더한 규칙 항목은 실패한다', (_label, extra) => {
       const weakened = secretlintRuleWith(configs.secretlint, extra)
@@ -958,6 +1077,18 @@ describe('검사 설정 약화 승인', () => {
       expect(jscpdCatchesNewClone(configs.jscpd, ownedDir)).toBe(true)
     })
 
+    it(
+      '검사 패턴을 .ts 로 좁힌 설정은 경로 승인 대조에서 실패한다',
+      () => {
+        const narrowed = { ...configs.jscpd, pattern: '**/*.ts' }
+        const real = jscpdObserved(configs.jscpd, source)
+
+        expect(toolPathCheck(grants, 'jscpd', real).ok).toBe(true)
+        expect(toolPathCheck(grants, 'jscpd', jscpdObserved(narrowed, source)).ok).toBe(false)
+      },
+      CANARY_TIMEOUT_MS,
+    )
+
     it('분석할 파일이 없으면 실제 설정의 jscpd 가 실패한다', () => {
       expect(jscpdCatchesEmptyScope(configs.jscpd)).toBe(true)
     })
@@ -985,6 +1116,21 @@ describe('검사 설정 약화 승인', () => {
     it('작업공간 밖을 가리키는 기준선 경로는 아무것도 읽거나 쓰지 않고 실패한다', () => {
       const escaping = { ...configs.jscpd, baseline: '../jscpd-canary-outside.json' }
       expect(() => runJscpd(escaping, {})).toThrow(/밖을 가리키는 경로다/u)
+    })
+
+    it('작업공간 밖을 가리키는 검사 경로는 폴더를 만들기 전에 실패한다', () => {
+      // 다른 실행과 겹치지 않게 이 실행만의 이름을 쓰고, 혹시 만들어지면 지운다.
+      const outside = path.join(
+        tmpdir(),
+        `jscpd-canary-escaped-${String(process.pid)}-${randomUUID()}`,
+      )
+      const escaping = { ...configs.jscpd, path: [`../${path.basename(outside)}`] }
+      try {
+        expect(() => runJscpd(escaping, {})).toThrow(/밖을 가리키는 경로다/u)
+        expect(existsSync(outside)).toBe(false)
+      } finally {
+        rmSync(outside, { recursive: true, force: true })
+      }
     })
 
     it('jscpd 기준선은 승인 파일과 같은 보호 폴더에 있다', () => {

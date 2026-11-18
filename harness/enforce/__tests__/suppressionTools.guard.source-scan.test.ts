@@ -12,21 +12,37 @@
 //     넘기지 않거나, 스크립트를 거치지 않고 분석기를 직접 부르면 실패다. 훅 블록 전체의 실패 처리
 //     (`{ … } || { … }`)는 prePushHook 통합 테스트가 훅을 실제로 돌려 본다.
 //   · 공용이 아직 못 막는 약화는 이 파일의 보강 규칙이 본다: 도움말·버전처럼 검사하지 않고 끝나는 옵션,
-//     tsc `--noEmit false`, secretlint 설정·ignore 덮어쓰기, knip·jscpd 의 설정 밖 인자, ESLint 수정 모드·
-//     설정 교체·`--quiet`, prettier 의 모드와 대상.
-//   · 실제 스크립트가 최소 인자를 지키는지는 값을 다시 적어 대조하므로 잠금 테스트로 따로 둔다. 일반
-//     테스트는 최소 인자 없이 분석기 호출 수집과 공용 약화 검사만 본다.
-import { readFileSync } from 'node:fs'
+//     tsc 옵션(tsc 자신의 파서로 대소문자·앞 `-` 하나·불리언 값까지 해석), secretlint 설정·ignore 덮어쓰기
+//     (kebab 별칭 포함), knip·jscpd 의 설정 밖 인자, ESLint 수정 모드·설정 교체·`--quiet`, prettier 의 모드와
+//     대상.
+//   · 실제 스크립트가 최소 인자를 지키는지는 값을 다시 적어 대조하므로 잠금 테스트로 따로 둔다. 설정 파일
+//     인자는 값을 적지 않고 관계로 정한다 — tsc·jscpd 는 설정 약화 가드가 검사하는 파일과 같고, 스테이징
+//     린트 두 단계는 같은 비타입 설정을 쓴다. 일반 테스트는 분석기 호출 수집과 그 관계를 본다.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { collectSuppressionInvocations } from '@sas/eslint-plugin-common-ts/core'
 import { checkSuppressionInvocations } from '@sas/eslint-plugin-common-ts/core/pure'
+import { ESLint } from 'eslint'
+import ts from 'typescript'
+import tseslint from 'typescript-eslint'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
-import { readRepositoryJson, repositoryRoot } from '#harness/test-utils/repositoryPolicy'
+import { jscpdConfigFile } from '#harness/test-utils/jscpdCanary'
+import {
+  readRepositoryJson,
+  repositoryLinter,
+  repositoryRoot,
+  selectTrackedPaths,
+  tsconfigFile,
+} from '#harness/test-utils/repositoryPolicy'
+import { isPlainObject } from '#scripts/lib/schemaValidator'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
+import type { Linter } from 'eslint'
 import type {
   SuppressionAnalyzer,
   SuppressionGate,
@@ -42,14 +58,56 @@ interface AnalyzerGate {
   requiredArgv: readonly string[]
 }
 
-const untypedConfig = ['--config', 'eslint.untyped.config.ts'] as const
+function repositoryScripts(): ScriptTable {
+  const manifest = readRepositoryJson('package.json')
+  assertObjectRecord(manifest)
+  assertObjectRecord(manifest.scripts)
+  return Object.fromEntries(
+    Object.entries(manifest.scripts).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  )
+}
+
+const scripts = repositoryScripts()
+
+/** 공용 수집기가 셸 규칙(따옴표 등)으로 나눈 ESLint 스크립트의 인자. 해석하지 못하면 빈 목록이다. */
+function eslintScriptArgv(name: string): string[] {
+  const collected = collectSuppressionInvocations({
+    callers: [
+      {
+        analyzer: 'eslint',
+        gate: 'lint',
+        file: 'package.json',
+        cwd: '.',
+        text: `pnpm run ${name}`,
+        scripts: { ...scripts },
+        policy: { requiredArgv: [] },
+      },
+    ],
+  })
+  return collected.ok ? [...(collected.value.invocations[0]?.argv ?? [])] : []
+}
+
+/** 인자 목록에서 `--config <값>` 또는 `--config=<값>` 의 값. */
+function configValue(argv: readonly string[]): string | undefined {
+  const joined = argv.find((token) => token.startsWith('--config='))
+  if (joined !== undefined) return joined.slice('--config='.length)
+  const at = argv.indexOf('--config')
+  return at === -1 ? undefined : argv[at + 1]
+}
+
+// 스테이징 린트의 설정은 lint:staged 가 정한다. 두 단계가 같은 설정이고 그 설정이 타입 인식 설정의 규칙을
+// 타입 정보가 필요한 것 말고는 모두 켜는지는 관계 테스트가 본다.
+const stagedConfig = configValue(eslintScriptArgv('lint:staged')) ?? ''
+const untypedConfig = ['--config', stagedConfig] as const
 
 /** 공용 수집기가 아는 분석기를 부르는 게이트 스크립트. */
 const analyzerGates = {
   typecheck: {
     analyzer: 'typescript',
     gate: 'typecheck',
-    requiredArgv: ['--noEmit', '-p', 'tsconfig.json'],
+    requiredArgv: ['--noEmit', '-p', tsconfigFile],
   },
   lint: { analyzer: 'eslint', gate: 'lint', requiredArgv: ['.', '--max-warnings=0'] },
   'lint:fix': { analyzer: 'eslint', gate: 'lint', requiredArgv: ['.', '--max-warnings=0'] },
@@ -79,7 +137,7 @@ const analyzerGates = {
     requiredArgv: ['--maskSecrets', '--no-glob', '--no-gitignore'],
   },
   knip: { analyzer: 'knip', gate: 'report', requiredArgv: [] },
-  jscpd: { analyzer: 'jscpd', gate: 'report', requiredArgv: ['--config', '.jscpd.json'] },
+  jscpd: { analyzer: 'jscpd', gate: 'report', requiredArgv: ['--config', jscpdConfigFile] },
 } as const satisfies Record<string, AnalyzerGate>
 
 type AnalyzerGateScript = keyof typeof analyzerGates
@@ -93,19 +151,6 @@ const isAnalyzerGate = (name: string): name is AnalyzerGateScript =>
   Object.hasOwn(analyzerGates, name)
 const analyzerGateNames = Object.keys(analyzerGates).filter(isAnalyzerGate)
 const gateNames: ReadonlySet<string> = new Set([...analyzerGateNames, ...formatGateNames])
-
-function repositoryScripts(): ScriptTable {
-  const manifest = readRepositoryJson('package.json')
-  assertObjectRecord(manifest)
-  assertObjectRecord(manifest.scripts)
-  return Object.fromEntries(
-    Object.entries(manifest.scripts).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
-  )
-}
-
-const scripts = repositoryScripts()
 
 /** 실제 스크립트 표에서 한 스크립트만 바꾼 표. 합성 입력의 약화가 실제 다른 스크립트와 섞이지 않는다. */
 const withScript = (name: GateScript, text: string): ScriptTable => ({ ...scripts, [name]: text })
@@ -207,10 +252,9 @@ const forbidden = (argv: readonly string[], names: readonly string[], why: strin
   argv.filter((token) => names.includes(optionName(token))).map((token) => `${token}: ${why}`)
 
 // 도움말·버전·설정 출력처럼 검사하지 않고 0 으로 끝나는 옵션이다. 필수 인자가 모두 있어도 검사가 돌지
-// 않는다. knip·jscpd 는 설정 밖 인자를 모두 막으므로 따로 적지 않는다.
+// 않는다. knip·jscpd 는 설정 밖 인자를 모두 막고, tsc 는 자신의 파서로 따로 본다.
 const helpOptions = ['-h', '--help', '-v', '--version']
 const shortCircuitOptions: Readonly<Record<string, readonly string[]>> = {
-  typescript: [...helpOptions, '--all', '--init', '--showConfig', '--listFilesOnly'],
   eslint: [...helpOptions, '--init', '--env-info', '--print-config', '--inspect-config', '--stdin'],
   secretlint: [...helpOptions, '--init'],
   prettier: [
@@ -246,13 +290,19 @@ const ownTargets = (argv: readonly string[], valueOptions: ReadonlySet<string>) 
   positionals(argv, valueOptions).map(
     (target) => `${target}: 스테이징 작업은 넘겨받은 파일 외의 대상을 받지 않는다.`,
   )
-// secretlint 13 의 설정·ignore 파일 옵션. 공용 검사는 옛 이름(--rcfile·--ignore-path)만 안다.
+// secretlint 13 의 설정·ignore 파일 옵션. 공용 검사는 옛 이름(--rcfile·--ignore-path)만 안다. secretlint 의
+// 인자 해석기(meow)는 kebab 이름(`--no-mask-secrets`)을 camelCase 와 같은 옵션으로 받으므로 `-` 와 대소문자를
+// 지운 이름으로 비교한다.
+const flagKey = (token: string) => optionName(token).replaceAll('-', '').toLowerCase()
+const secretlintOverrideKeys: ReadonlySet<string> = new Set(
+  ['--secretlintrc', '--secretlintrcJSON', '--secretlintignore', '--no-maskSecrets'].map((name) =>
+    flagKey(name),
+  ),
+)
 const secretlintOverride = (argv: readonly string[]) =>
-  forbidden(
-    argv,
-    ['--secretlintrc', '--secretlintrcJSON', '--secretlintignore', '--no-maskSecrets'],
-    '저장소 secretlint 설정·ignore·비밀값 가리기를 덮어쓴다.',
-  )
+  argv
+    .filter((token) => token.startsWith('-') && secretlintOverrideKeys.has(flagKey(token)))
+    .map((token) => `${token}: 저장소 secretlint 설정·ignore·비밀값 가리기를 덮어쓴다.`)
 
 /** 지정한 `옵션 값` 한 쌍만 남기고 나머지 인자를 모두 문제로 본다. */
 function onlyPair(argv: readonly string[], option: string, why: string): string[] {
@@ -261,12 +311,39 @@ function onlyPair(argv: readonly string[], option: string, why: string): string[
   return rest.map((token) => `${token}: ${why}`)
 }
 
+// tsc 는 옵션 이름의 대소문자와 앞의 `-` 하나·둘을 가리지 않고, 불리언 옵션 바로 뒤의 `true`·`false` 를
+// 값으로 읽는다. 공용 검사는 글자 그대로 비교하므로 tsc 자신의 파서로 실제 옵션을 본다. 아래 옵션은 검사하지
+// 않고 끝나거나(`--watch` 는 끝나지 않는다) 타입 검사 대신 다른 일을 한다.
+const tscShortCircuit = ['help', 'version', 'all', 'init', 'showConfig', 'listFilesOnly', 'watch']
+
+// 공용 검사가 약화로 보는 tsc 옵션(타입 검사 생략·라이브러리 검사 생략·strict 끄기)을 파싱한 값으로 본다.
+// 공용 검사는 옵션 이름을 글자 그대로 비교해 `--NOCHECK` 같은 표기를 놓친다.
+function tscWeakenings(options: ts.CompilerOptions): string[] {
+  return [
+    ...(['noCheck', 'skipLibCheck', 'skipDefaultLibCheck'] as const)
+      .filter((name) => options[name] === true)
+      .map((name) => `--${name}: 타입 검사 범위를 줄인다.`),
+    ...(options.strict === false ? ['--strict false: strict 검사를 끈다.'] : []),
+  ]
+}
+
+function tscFindings(argv: readonly string[]): string[] {
+  const parsed = ts.parseCommandLine([...argv])
+  const options: ts.CompilerOptions = parsed.options
+  return [
+    ...tscWeakenings(options),
+    ...parsed.errors.map(
+      (error) => `tsc 인자 오류: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`,
+    ),
+    ...(options.noEmit === true ? [] : ['noEmit 이 켜져 있지 않아 tsc 가 파일을 쓴다.']),
+    ...tscShortCircuit
+      .filter((name) => options[name] === true)
+      .map((name) => `--${name}: 검사하지 않고 끝나는 옵션이다.`),
+  ]
+}
+
 const analyzerSupplements: Record<AnalyzerGateScript, (argv: readonly string[]) => string[]> = {
-  // tsc 는 불리언 옵션 바로 뒤의 `false` 를 그 옵션의 값으로 읽는다. 공용 검사는 그것을 대상으로 본다.
-  typecheck: (argv) =>
-    argv.some((token, index) => token === '--noEmit' && argv[index + 1] === 'false')
-      ? ['--noEmit false: tsc 가 noEmit 을 끈 채로 돈다.']
-      : [],
+  typecheck: tscFindings,
   lint: (argv) => [...fixMode(argv), ...configOverride(argv), ...quietMode(argv)],
   'lint:fix': (argv) => [...configOverride(argv), ...quietMode(argv)],
   'lint:strict': (argv) => [...fixMode(argv), ...configOverride(argv), ...quietMode(argv)],
@@ -490,6 +567,85 @@ function callerSources(): [string, string][] {
 
 const repositoryCalls = () => callerSources().flatMap(([source, text]) => gateCalls(source, text))
 
+// ── 스테이징 설정의 규칙 ─────────────────────────────────────────────────────
+
+const STAGED_CONFIG_TIMEOUT_MS = 60_000
+// 비타입 설정이 끈 것으로 보아도 되는 블록 이름이다. 타입 정보가 없으면 판정이 달라지는 규칙만 끄고 줄마다
+// 이유를 적는다.
+const untypedBlockName = 'sas-wiki/untyped'
+
+type FlatConfig = Linter.Config
+
+async function loadStagedConfig(): Promise<FlatConfig[]> {
+  const loaded: unknown = await import(pathToFileURL(path.join(repositoryRoot, stagedConfig)).href)
+  assertObjectRecord(loaded)
+  const entries: unknown = loaded.default
+  assert.ok(Array.isArray(entries), `${stagedConfig} 가 설정 배열을 내보내지 않는다.`)
+  return entries.filter((entry: unknown): entry is FlatConfig => isPlainObject(entry))
+}
+
+const severityLevels: Readonly<Record<string, number>> = { off: 0, warn: 1, error: 2 }
+
+function severityOf(level: unknown): number {
+  if (typeof level === 'number') return level
+  return typeof level === 'string' ? (severityLevels[level] ?? 0) : 0
+}
+
+const isUnknownArray = (value: unknown): value is readonly unknown[] => Array.isArray(value)
+
+/** 계산된 설정의 켜진 규칙과 그 유효 설정(심각도 숫자 + 옵션). 파일을 다루지 않으면 빈 표다. */
+function effectiveRules(config: unknown): Map<string, string> {
+  const rules = isPlainObject(config) && isPlainObject(config.rules) ? config.rules : {}
+  const entries = Object.entries(rules).flatMap(([rule, entry]): [string, string][] => {
+    const parts: unknown[] = isUnknownArray(entry) ? [...entry] : [entry]
+    const [level, ...options] = parts
+    const severity = severityOf(level)
+    return severity === 0 ? [] : [[rule, JSON.stringify([severity, ...options])]]
+  })
+  return new Map(entries)
+}
+
+/** 비타입 설정이 꺼도 되는 규칙: typescript-eslint 의 타입 정보 규칙과 비타입 블록이 끈 규칙. */
+function untypedAllowance(staged: readonly FlatConfig[]): Set<string> {
+  const block = staged.find((config) => config.name === untypedBlockName)
+  return new Set([
+    ...Object.keys(tseslint.configs.disableTypeChecked.rules ?? {}),
+    ...Object.keys(block?.rules ?? {}),
+  ])
+}
+
+/**
+ * 타입 인식 설정과 스테이징 설정의 차이. 파일마다 스테이징 설정만 그 파일을 빼는지, 타입 인식 설정이 켠 규칙을
+ * 허용 목록 밖에서 끄거나 옵션을 바꾸는지 본다.
+ */
+async function stagedRuleGaps(
+  staged: readonly FlatConfig[],
+  files: readonly string[],
+): Promise<string[]> {
+  const typedLinter = repositoryLinter()
+  const stagedLinter = new ESLint({
+    cwd: repositoryRoot,
+    overrideConfigFile: true,
+    overrideConfig: [...staged],
+  })
+  const allowed = untypedAllowance(staged)
+  const gaps: string[] = []
+  for (const file of files) {
+    const full = path.join(repositoryRoot, file)
+    if (await typedLinter.isPathIgnored(full)) continue
+    if (await stagedLinter.isPathIgnored(full)) {
+      gaps.push(`${file}: 스테이징 설정이 이 파일을 뺀다.`)
+      continue
+    }
+    const typed = effectiveRules(await typedLinter.calculateConfigForFile(full))
+    const stagedRules = effectiveRules(await stagedLinter.calculateConfigForFile(full))
+    for (const [rule, entry] of typed) {
+      if (!allowed.has(rule) && stagedRules.get(rule) !== entry) gaps.push(`${file}: ${rule}`)
+    }
+  }
+  return gaps
+}
+
 // ── 실제 저장소 ─────────────────────────────────────────────────────────────
 
 describe('실제 게이트 스크립트의 인자', () => {
@@ -504,13 +660,62 @@ describe('실제 게이트 스크립트의 인자', () => {
     '게이트 스크립트마다 최소 인자와 함께 공용 인자 검사를 통과한다',
     changeDetectorTest({
       reason:
-        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit 과 -p tsconfig.json, 비타입 설정, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob·--no-gitignore, --config .jscpd.json)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
+        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit, 저장소 전체 대상, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob·--no-gitignore)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 설정 파일 인자는 값을 적지 않고 관계로 정한다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
     }),
     () => {
       expect(
         analyzerGateNames.flatMap((name) => definitionOutcome(scripts, name).findings),
       ).toEqual([])
     },
+  )
+
+  it('스테이징 린트 두 단계는 저장소에 있는 같은 비타입 설정을 쓴다', () => {
+    const typedConfig = path.basename(fileURLToPath(import.meta.resolve('#eslint-config')))
+
+    expect(stagedConfig).not.toBe('')
+    expect(configValue(eslintScriptArgv('lint:staged:check'))).toBe(stagedConfig)
+    expect(existsSync(path.join(repositoryRoot, stagedConfig))).toBe(true)
+    expect(stagedConfig).not.toBe(typedConfig)
+  })
+
+  it(
+    '스테이징 설정은 타입 정보가 필요한 규칙 말고는 타입 인식 설정의 규칙을 모두 켠다',
+    async () => {
+      const staged = await loadStagedConfig()
+      const files = await selectTrackedPaths(['**/*.{js,mjs,ts}'])
+
+      expect(files.length).toBeGreaterThan(0)
+      expect(await stagedRuleGaps(staged, files)).toEqual([])
+    },
+    STAGED_CONFIG_TIMEOUT_MS,
+  )
+
+  it.each<[string, FlatConfig[], string]>([
+    ['빈 설정', [], 'scripts/lib/cliEntry.ts: 스테이징 설정이 이 파일을 뺀다.'],
+    [
+      '샘플 밖 파일 하나만 뺀 설정',
+      [{ ignores: ['scripts/lib/git.ts'] }],
+      'scripts/lib/git.ts: 스테이징 설정이 이 파일을 뺀다.',
+    ],
+    [
+      '규칙은 켠 채 옵션을 약하게 바꾼 설정',
+      [
+        {
+          files: ['**/*.ts'],
+          rules: { '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }] },
+        },
+      ],
+      'scripts/lib/git.ts: @typescript-eslint/no-unused-vars',
+    ],
+  ])(
+    '%s 은 스테이징 설정 대조에서 실패한다',
+    async (_label, extra, gap) => {
+      const staged = extra.length === 0 ? [] : [...(await loadStagedConfig()), ...extra]
+      const files = ['scripts/lib/cliEntry.ts', 'scripts/lib/git.ts']
+
+      expect(await stagedRuleGaps(staged, files)).toContain(gap)
+    },
+    STAGED_CONFIG_TIMEOUT_MS,
   )
 })
 
@@ -672,9 +877,17 @@ describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙
   )
 
   it.each<[GateScript, string, RegExp]>([
-    ['typecheck', 'tsc --noEmit false -p tsconfig.json', /^--noEmit false:/u],
+    ['typecheck', 'tsc --noEmit false -p tsconfig.json', /^noEmit 이 켜져 있지 않아/u],
+    ['typecheck', 'tsc --NOEMIT false -p tsconfig.json', /^noEmit 이 켜져 있지 않아/u],
     ['typecheck', 'tsc --noEmit -p tsconfig.json --help', /^--help:/u],
     ['typecheck', 'tsc --noEmit -p tsconfig.json --showConfig', /^--showConfig:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --SHOWCONFIG', /^--showConfig:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json -showconfig', /^--showConfig:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --watch', /^--watch:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --NOCHECK', /^--noCheck:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --skiplibcheck', /^--skipLibCheck:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --strict false', /^--strict false:/u],
+    ['typecheck', 'tsc --noEmit -p tsconfig.json --notAnOption', /^tsc 인자 오류:/u],
     ['lint', 'eslint . --max-warnings=0 --version', /^--version:/u],
     [
       'lint:strict',
@@ -719,6 +932,12 @@ describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙
       /^--secretlintignore:/u,
     ],
     ['secretlint', 'secretlint --maskSecrets --no-maskSecrets "**/*"', /^--no-maskSecrets:/u],
+    ['secretlint', 'secretlint --maskSecrets --no-mask-secrets "**/*"', /^--no-mask-secrets:/u],
+    [
+      'secretlint',
+      'secretlint --maskSecrets --secretlint-rc other.json "**/*"',
+      /^--secretlint-rc:/u,
+    ],
     ['knip', 'knip --include files', /^--include:/u],
     ['knip', 'knip --production', /^--production:/u],
     ['jscpd', 'jscpd --config .jscpd.json --update-baseline', /^--update-baseline:/u],
