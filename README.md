@@ -868,7 +868,10 @@ pnpm run secretlint    # 작업 트리 전체 시크릿 검사(CI 와 같음)
 pnpm run lint:strict   # 전체 ESLint + 순환 import 검사(pre-push·CI 와 같음)
 pnpm run knip          # 미사용 파일·export·의존성 검사(pre-push·CI 게이트)
 pnpm run jscpd         # 새 코드 중복 검사 → logs/jscpd(pre-push·CI 게이트)
+pnpm run test:mutation # 뮤테이션 측정 → logs/mutation(PR 직전에만, 훅·CI 미연결)
 ```
+
+**뮤테이션** — `test:mutation` 은 Stryker 로 `scripts` 제품 코드(coverage 와 같은 범위)를 바꿔 보며 테스트가 잡는지 잰다. 설정은 sas-devc 를 따른다: 병렬 수는 `STRYKER_CONCURRENCY` 로 바꾸고(기본 CPU − 2), 점수 65 미만이면 실패·75 미만이면 경고다. 이 저장소의 테스트는 Git 이력을 읽으므로 Stryker 사본에 `.git` 을 포함한다. 소스 파일을 직접 읽어 문자열을 검사하는 테스트는 `*.source-scan.test.ts` 에 두며, Stryker 가 소스에 뮤턴트 코드를 끼워 넣으므로 뮤테이션 실행에서는 뺀다(`vitest.config.mutation.ts`). 예: `STRYKER_CONCURRENCY=8 pnpm run test:mutation`.
 
 `lint:strict` 는 `lint` 에 순환 import 규칙(`import-x/no-cycle`)을 켠 전체 검사다. 이 규칙은 import 그래프를 따라가 비용이 커서 `eslint.config.ts` 에서는 꺼 두고 게이트에서만 `--rule` 로 켠다. `knip` 은 미사용 파일·export·의존성과 설정·태그 힌트도 실패로 센다.
 
