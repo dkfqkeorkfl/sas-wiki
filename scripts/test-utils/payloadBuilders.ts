@@ -265,7 +265,7 @@ export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras
 
 type BuilderExtra<T extends object> = (value: T, ...args: never[]) => object
 
-export interface BodyFixture extends Omit<BodyPayload, 'docs'> {
+interface BodyFixture extends Omit<BodyPayload, 'docs'> {
   docs: Record<string, unknown>
 }
 
@@ -273,13 +273,13 @@ export interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
   items: unknown[]
 }
 
-export interface SummaryFixture extends Omit<SummaryPayload, 'docs' | 'tags' | 'tree'> {
+interface SummaryFixture extends Omit<SummaryPayload, 'docs' | 'tags' | 'tree'> {
   docs: unknown[]
   tags: unknown
   tree: unknown
 }
 
-export interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
+interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
   docs: unknown
 }
 

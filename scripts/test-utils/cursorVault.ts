@@ -50,11 +50,11 @@ export interface FeedsCliOptions {
   timeoutMs?: number | undefined
 }
 
-export interface FeedPageItem {
+interface FeedPageItem {
   id: string
 }
 
-export interface FeedPage {
+interface FeedPage {
   items?: readonly FeedPageItem[] | null | undefined
   nextCursor?: string | null | undefined
 }
@@ -95,7 +95,7 @@ const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 
 /** 억제 목록 파일명 — **리터럴**이다(`scripts/lib/ignore.ts` 의 `IGNORE_FEEDS_FILE` 을 import 하지 않는다). */
-export const IGNORE_FILE = 'ignore-feeds.json'
+const IGNORE_FILE = 'ignore-feeds.json'
 /** 억제 엔트리의 감사 메타 — 리터럴. */
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
 

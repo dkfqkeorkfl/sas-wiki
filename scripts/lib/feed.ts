@@ -18,12 +18,12 @@ export interface FeedCommitInput extends Pick<GitCommitRecord, 'authorDate' | 'h
   subject?: string | null | undefined
 }
 
-export interface UnpublishedFeedCommit {
+interface UnpublishedFeedCommit {
   sha: string
   subject: string
 }
 
-export interface FeedWarning {
+interface FeedWarning {
   reason: string
   sha: string
 }

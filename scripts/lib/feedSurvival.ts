@@ -5,7 +5,7 @@ export const FEED_REF_REASONS = [
   'unresolved',
 ] as const
 
-export type FeedRefReason = (typeof FEED_REF_REASONS)[number]
+type FeedRefReason = (typeof FEED_REF_REASONS)[number]
 
 export interface FeedSurvivalRef {
   id?: string | null | undefined

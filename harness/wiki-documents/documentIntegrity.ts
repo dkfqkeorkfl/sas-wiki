@@ -33,9 +33,9 @@ import type { ParsedVault } from '#scripts/lib/parseVault'
 import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport } from './documentReport.ts'
 
-export type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
+type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
 
-export interface Deadlink {
+interface Deadlink {
   anchor: string | undefined
   from: string
   reason: string

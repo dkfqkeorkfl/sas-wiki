@@ -29,7 +29,7 @@ export interface SummaryTreeNode {
   path: string
 }
 
-export interface BodySource {
+interface BodySource {
   label: string
   text: string
 }

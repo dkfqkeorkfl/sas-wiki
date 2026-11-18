@@ -18,15 +18,7 @@
 //   일반 원칙). 두 vault 의 SHA 가 **다르다**에 의존하는 단언이 있다면 그 다름은 이 tick 공유
 //   때문이 아니라 vault 자체의 실제 내용 차이(경로·메시지 등)에서 나와야 한다.
 import { execFileSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -45,10 +37,6 @@ export interface FeedCommitSpec {
   importance?: string | undefined
   keywords?: readonly string[] | undefined
   subject?: string | undefined
-}
-
-export interface ReadDocOptions {
-  wikiRoot?: string | undefined
 }
 
 const NAME = 'SAS Wiki Bot'
@@ -222,13 +210,4 @@ export function writeDoc(
   fm.push('---', '', body)
   writeFileSync(full, fm.join('\n'))
   return full
-}
-
-/** `<wikiRoot>/<rel>.md` 를 읽는다. `wikiRoot` 계약은 `writeDoc` 과 동일(리터럴 기본값). */
-export function readDoc(
-  root: string,
-  rel: string,
-  { wikiRoot = 'wiki' }: ReadDocOptions = {},
-): string {
-  return readFileSync(path.join(root, ...wikiRoot.split('/'), `${rel}.md`), 'utf8')
 }

@@ -11,7 +11,7 @@ export interface VaultFactsOptions {
   rootSha?: string | undefined
 }
 
-export interface VaultPathChange {
+interface VaultPathChange {
   newPath?: string | undefined
   path: string | undefined
   status: string
@@ -24,7 +24,7 @@ export interface VaultCommit {
   subject: string
 }
 
-export interface VaultDoc {
+interface VaultDoc {
   path: string
   status: string | null
   title: string | null

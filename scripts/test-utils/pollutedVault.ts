@@ -15,7 +15,7 @@ import path from 'node:path'
 
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
 
-export interface TaggedDocOptions {
+interface TaggedDocOptions {
   body?: string | undefined
   id: string
   tag: string
@@ -44,7 +44,7 @@ export interface ConventionViolationVault {
 // ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
 export const ID_A = '0192a000-0000-7000-8000-0000000000aa' // 대조군(반드시 살아남는다)
 export const ID_B = '0192b000-0000-7000-8000-0000000000bb'
-export const ID_C = '0192c000-0000-7000-8000-0000000000cc'
+const ID_C = '0192c000-0000-7000-8000-0000000000cc'
 export const ID_DUP = '0192d000-0000-7000-8000-0000000000dd' // 쌍둥이 2건이 공유하는 id
 
 /** 스키마 위반 id — UUIDv7 pattern 을 어긴다(리터럴). */
@@ -57,22 +57,21 @@ export const T3 = '2026-03-03T00:00:00Z'
 
 // ── 경로·표시 문자열(리포 상대 posix — stats/리포트 좌표계와 같은 공간) ───────────────────────
 export const CONTROL_REL = 'company/정상'
-export const CONTROL_PATH = 'wiki/company/정상.md'
 export const TWIN_A_REL = 'concept/쌍둥이-A'
 export const TWIN_A_PATH = 'wiki/concept/쌍둥이-A.md'
 export const TWIN_B_REL = 'concept/쌍둥이-B'
 export const TWIN_B_PATH = 'wiki/concept/쌍둥이-B.md'
-export const STRAY_REL = 'concept/메모장'
+const STRAY_REL = 'concept/메모장'
 export const STRAY_PATH = 'wiki/concept/메모장.md'
-export const BROKEN_REL = 'concept/깨진문서'
-export const BROKEN_PATH = 'wiki/concept/깨진문서.md'
+const BROKEN_REL = 'concept/깨진문서'
+const BROKEN_PATH = 'wiki/concept/깨진문서.md'
 
 export const CONTROL_TAG = '반도체'
 export const TWIN_TAG = '메모리'
 
 export const CONTROL_FEED_TITLE = '정상 소식'
 export const TWIN_FEED_TITLE = '쌍둥이 소식'
-export const STRAY_FEED_TITLE = '메모장 소식'
+const STRAY_FEED_TITLE = '메모장 소식'
 
 /**
  * frontmatter 를 **줄 단위로 그대로** 쓰는 최저수준 원자.
@@ -80,7 +79,7 @@ export const STRAY_FEED_TITLE = '메모장 소식'
  * `writeDoc`(tmp-git-vault)은 정상 문서만 만든다 — 오염은 "키를 빼거나 잘못된 값을 넣는" 것이므로
  * frontmatter 를 직접 조립할 수 있어야 한다. `scripts/test-utils/survivalVault.ts` 의 `writeDraftDoc` 과 같은 관례다.
  */
-export function writeRawDoc(
+function writeRawDoc(
   root: string,
   rel: string,
   frontmatterLines: readonly string[],
@@ -93,11 +92,7 @@ export function writeRawDoc(
 }
 
 /** 정상 문서 + 태그 — 대조군이 `tags` 역색인에도 등장해야 PG2 의 4곳 대칭 단언이 성립한다. */
-export function writeTaggedDoc(
-  root: string,
-  rel: string,
-  { body, id, tag }: TaggedDocOptions,
-): string {
+function writeTaggedDoc(root: string, rel: string, { body, id, tag }: TaggedDocOptions): string {
   return writeRawDoc(
     root,
     rel,
@@ -112,43 +107,9 @@ export function writeTaggedDoc(
   )
 }
 
-/** 오염 ①: `type` 키가 아예 없다. */
-export function writeMissingTypeDoc(root: string, rel: string, id: string): string {
-  return writeRawDoc(root, rel, [
-    `title: ${String(rel.split('/').at(-1))}`,
-    'status: active',
-    `id: "${id}"`,
-  ])
-}
-
-/** 오염 ②: id 가 UUIDv7 pattern 을 어긴다(스키마 위반). */
-export function writeInvalidIdDoc(root: string, rel: string, id = BAD_ID): string {
-  return writeRawDoc(root, rel, [
-    `title: ${String(rel.split('/').at(-1))}`,
-    'type: concept',
-    'status: active',
-    `id: "${id}"`,
-  ])
-}
-
-/** 오염 ③: 제거된 `created` 가 frontmatter 에 남아 있다(git 히스토리 유도 계약 위반). */
-export function writeCreatedResidueDoc(root: string, rel: string, id: string): string {
-  return writeRawDoc(root, rel, [
-    `title: ${String(rel.split('/').at(-1))}`,
-    'type: concept',
-    'status: active',
-    'created: "2026-01-01"',
-    `id: "${id}"`,
-  ])
-}
-
 /** 오염 ④: frontmatter 가 아예 없는 `.md`(문서 후보이되 문서가 아니다 — stray). */
-export function writeStrayFile(
-  root: string,
-  rel: string,
-  text = '그냥 메모다. frontmatter 가 없다.',
-): string {
-  const full = path.join(root, 'wiki', `${rel}.md`)
+function writeStrayFile(root: string, text = '그냥 메모다. frontmatter 가 없다.'): string {
+  const full = path.join(root, 'wiki', `${STRAY_REL}.md`)
   mkdirSync(path.dirname(full), { recursive: true })
   writeFileSync(full, `${text}\n`)
   return full
@@ -222,10 +183,10 @@ export function seedPollutedVault(): PollutedVault {
 export function seedStrayVault(): StrayVault {
   const vault = initVault()
   writeTaggedDoc(vault, CONTROL_REL, { id: ID_A, tag: CONTROL_TAG })
-  writeStrayFile(vault, STRAY_REL)
+  writeStrayFile(vault)
   commit(vault, 'chore: 초기 문서 1건 + 메모 1건')
 
-  writeStrayFile(vault, STRAY_REL, '메모를 고쳤다. 여전히 frontmatter 가 없다.')
+  writeStrayFile(vault, '메모를 고쳤다. 여전히 frontmatter 가 없다.')
   const strayFeedSha = feedCommit(vault, { date: T3, subject: STRAY_FEED_TITLE })
   return { strayFeedSha, vault }
 }

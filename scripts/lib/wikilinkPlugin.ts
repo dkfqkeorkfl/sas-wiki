@@ -4,7 +4,7 @@ import type { Properties } from 'hast'
 import type { Root as MdastRoot } from 'mdast'
 import type { Transformer } from 'unified'
 
-export interface WikiLinkTarget {
+interface WikiLinkTarget {
   path: string
   exists: boolean
 }

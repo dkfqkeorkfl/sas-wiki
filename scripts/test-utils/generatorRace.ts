@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import type { SpawnSyncReturns } from 'node:child_process'
 
-export interface GeneratorChildSpec {
+interface GeneratorChildSpec {
   args: readonly string[]
   prefixVault?: boolean | undefined
   script: string
@@ -40,13 +40,13 @@ export interface GeneratorChildObservation {
   stdout: string
 }
 
-export interface PublicationObservation {
+interface PublicationObservation {
   generatedAt: unknown
   parsed: unknown
   sourceCommit: unknown
 }
 
-export interface GeneratorArtifactObservation extends PublicationObservation {
+interface GeneratorArtifactObservation extends PublicationObservation {
   env: string
   file: string
   kind: string

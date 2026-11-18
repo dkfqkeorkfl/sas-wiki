@@ -31,12 +31,12 @@ export interface HeadDocExclusion {
   reasonCode: string
 }
 
-export interface HeadDocRef {
+interface HeadDocRef {
   filePath: string
   id: string
 }
 
-export interface HeadDoc extends HeadDocRef {
+interface HeadDoc extends HeadDocRef {
   draft: boolean
 }
 

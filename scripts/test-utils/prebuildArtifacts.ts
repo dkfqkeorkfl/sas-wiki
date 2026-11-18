@@ -20,7 +20,7 @@ export interface PrebuiltArtifacts extends SummaryGeneratorResult {
   feedsPayload: FeedsGeneratorResult['payload']
 }
 
-export function summaryArtifactPath(vault: string, env: Env = 'dev'): string {
+function summaryArtifactPath(vault: string, env: Env = 'dev'): string {
   return path.join(vault, 'cache', `summary.${env}.json`)
 }
 

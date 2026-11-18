@@ -40,49 +40,34 @@ export interface IdReuseVault {
   vault: string
 }
 
-export interface DraftRefVault {
-  draftPath: string
-  draftRel: string
-  feedId: string
-  feedSha: string
-  vault: string
-}
-
 // ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
 /** 대조군 문서 — 어느 vault 에서도 **반드시 살아남는다**(드리프트가 전면 확산되지 않았다는 앵커). */
-export const ID_HEALTHY = '0192e000-0000-7000-8000-0000000000e1'
+const ID_HEALTHY = '0192e000-0000-7000-8000-0000000000e1'
 /** 드리프트 문서의 **처음** id — 변조 전 값이자 대조 vault 의 최종 값이다. */
-export const ID_ORIGINAL = '0192e000-0000-7000-8000-0000000000e2'
+const ID_ORIGINAL = '0192e000-0000-7000-8000-0000000000e2'
 /** 사후 변조로 갈아끼운 id — 바꾸기 바로 전 id 와 다르므로 깊은 티어가 `ID_TAMPERED` 로 잡는다. */
-export const ID_TAMPERED_NOW = '0192e000-0000-7000-8000-0000000000e3'
+const ID_TAMPERED_NOW = '0192e000-0000-7000-8000-0000000000e3'
 /** 삭제된 문서의 id — 살아 있는 다른 경로가 이것을 재사용한다(`DELETED_ID_REUSE`). */
-export const ID_REUSED = '0192e000-0000-7000-8000-0000000000e4'
-/** draft 문서 id — DR5 의 **극성 대조**(fail-closed 드랍)를 만드는 쪽이다. */
-export const ID_DRAFT = '0192e000-0000-7000-8000-0000000000e5'
+const ID_REUSED = '0192e000-0000-7000-8000-0000000000e4'
 
 // ── 경로(canonical path = breadcrumb.join('/')) 와 리포 상대 posix 경로 ────────────────────────
 const HEALTHY_REL = 'company/정상문서'
-export const HEALTHY_PATH = 'wiki/company/정상문서.md'
 export const DRIFT_REL = 'company/알파'
-export const DRIFT_PATH = 'wiki/company/알파.md'
-export const DELETED_REL = 'company/베타'
-export const DELETED_PATH = 'wiki/company/베타.md'
-export const REUSE_REL = 'tech/베타-신규'
-export const REUSE_PATH = 'wiki/tech/베타-신규.md'
-export const DRAFT_REL = 'dev/실험문서'
-export const DRAFT_PATH = 'wiki/dev/실험문서.md'
+const DRIFT_PATH = 'wiki/company/알파.md'
+const DELETED_REL = 'company/베타'
+const DELETED_PATH = 'wiki/company/베타.md'
+const REUSE_REL = 'tech/베타-신규'
+const REUSE_PATH = 'wiki/tech/베타-신규.md'
 
 // ── 본문 마커 — "이 문서의 본문이 실제로 렌더됐는가" 를 스펙이 문자열로 관측하는 좌표 ───────────
 const HEALTHY_MARKER = '정상본문마커'
 const DRIFT_MARKER = '드리프트본문마커'
-export const REUSE_MARKER = '재사용본문마커'
-export const DRAFT_MARKER = '초안본문마커'
+const REUSE_MARKER = '재사용본문마커'
 
 // ── 피드 제목·시각(결정적) ────────────────────────────────────────────────────────────────────
-export const DRIFT_FEED_TITLE = '알파 소식'
-export const REUSE_FEED_TITLE = '베타 소식'
-export const DRAFT_FEED_TITLE = '실험 소식'
-export const FEED_TS = '2026-05-01T00:00:00Z'
+const DRIFT_FEED_TITLE = '알파 소식'
+const REUSE_FEED_TITLE = '베타 소식'
+const FEED_TS = '2026-05-01T00:00:00Z'
 
 const HEALTHY_BODY = `## 정의\n\n${HEALTHY_MARKER} — 대조군 문서다. 반도체 후공정 패키징 수율과 검사 장비 도입 일정을 정리한다.\n`
 /** 대조 vault 의 3번째 커밋용 — **드리프트 문서는 건드리지 않는다**(둘의 알파 본문이 글자까지 같아야 한다). */
@@ -92,8 +77,6 @@ const DRIFT_BODY_V2 = `## 정의\n\n${DRIFT_MARKER} — 갱신 본문이다. 알
 const DELETED_BODY = `## 정의\n\n베타 법인의 물류 창고 임차 계약과 재고 회전율 추이를 기록한 문서다.\n`
 const REUSE_BODY_V1 = `## 개요\n\n환율 헤지 비율과 결제 통화별 만기 구조를 표로 남긴 전혀 다른 문서다.\n`
 const REUSE_BODY_V2 = `## 개요\n\n${REUSE_MARKER} — 환율 헤지 비율을 분기별로 갱신했다. 결제 통화 구성도 함께 손봤다.\n`
-const DRAFT_BODY_V1 = `## 정의\n\n초안 문서다. 아직 공개하지 않는 실험 메모를 담는다.\n`
-const DRAFT_BODY_V2 = `## 정의\n\n${DRAFT_MARKER} — 초안을 갱신했다. 여전히 dev 폴더 아래에 있다.\n`
 
 /**
  * **TAMPERED** — 처음 id 가 사후에 바뀐 문서 1건 + 정상 문서 1건 + 그 드리프트 문서를
@@ -196,31 +179,6 @@ export function seedIdReuseVault(): IdReuseVault {
     reusedId: ID_REUSED,
     reusedPath: REUSE_PATH,
     reusedRel: REUSE_REL,
-    vault,
-  }
-}
-
-/**
- * **DRAFT-REF** — prod 에서 **사라지는** 피드. DR5 의 극성 대조군이다.
- *
- * draft 문서(=`dev/` 폴더)만 가리키는 피드는 prod 에서 `draft-excluded` → **fail-closed 드랍**이다.
- * 드리프트 문서를 가리키는 피드(`invalid-excluded` → fail-open **생존**)와 극성이 반대라서,
- * "사유가 뒤바뀌면 서빙이 뒤집힌다"(R2 D3)를 관측 가능한 짝으로 만든다.
- */
-export function seedDraftRefVault(): DraftRefVault {
-  const vault = initVault()
-  writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
-  writeDoc(vault, DRAFT_REL, { body: DRAFT_BODY_V1, id: ID_DRAFT, title: '실험문서' })
-  commit(vault, 'chore: 정상 1건 + 초안 1건 생성')
-
-  writeDoc(vault, DRAFT_REL, { body: DRAFT_BODY_V2, id: ID_DRAFT, title: '실험문서' })
-  const feedSha = feedCommit(vault, { date: FEED_TS, subject: DRAFT_FEED_TITLE })
-
-  return {
-    draftPath: DRAFT_PATH,
-    draftRel: DRAFT_REL,
-    feedId: feedSha.slice(0, 12),
-    feedSha,
     vault,
   }
 }

@@ -50,7 +50,7 @@ const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..',
  * 억제는 `feeds` 출력을 바꾸는 입력이므로 이 파일명이 둘 이상이면 한쪽만 따라가고, 서빙 필터가
  * 조용히 억제를 못 보게 된다. `WIKI_PREFIX` 를 `scripts/lib/headState.ts` 가 소유하는 것과 같은 이유다.
  */
-export const IGNORE_FEEDS_FILE = 'ignore-feeds.json'
+const IGNORE_FEEDS_FILE = 'ignore-feeds.json'
 
 /**
  * vault 리포 루트의 `ignore-feeds.json`(억제 tombstone 목록)을 로드·검증한다.

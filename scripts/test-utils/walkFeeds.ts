@@ -16,12 +16,12 @@ import type { FeedWalkOptions, FeedWalkStats } from '../lib/gitWalk.ts'
 import type { IgnoreEntry } from '../lib/ignore.ts'
 import type { FeedItem } from '../lib/payloads.ts'
 
-export interface FeedPageCursor {
+interface FeedPageCursor {
   feedId: string
   ts: string
 }
 
-export interface FeedPageOptions {
+interface FeedPageOptions {
   after?: unknown
   from?: unknown
   limit?: number | null | undefined
@@ -34,7 +34,7 @@ export interface WalkFeedsOptions
   env?: string | undefined
 }
 
-export interface FeedPage<T> {
+interface FeedPage<T> {
   items: T[]
   nextCursor: FeedPageCursor | null
 }
@@ -101,7 +101,7 @@ function resolveLimit(limit: number | null | undefined) {
   return limit
 }
 
-export function pageFeeds<T extends Pick<FeedItem, 'id' | 'ts'>>(
+function pageFeeds<T extends Pick<FeedItem, 'id' | 'ts'>>(
   items: readonly T[],
   ignoreEntries: readonly Pick<IgnoreEntry, 'id'>[],
   { after, from, limit, to }: FeedPageOptions = {},
