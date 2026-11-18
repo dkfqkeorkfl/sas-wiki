@@ -1,2 +1,5 @@
 node scripts/checkDocIds.ts
 pnpm exec lint-staged --concurrent false
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+pnpm run suppression:grants --mode pre-commit --now "$now"
+pnpm run suppression:secretlint --mode pre-commit --now "$now"

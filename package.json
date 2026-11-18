@@ -32,6 +32,8 @@
     "format:staged": "prettier --write --ignore-unknown",
     "secretlint": "secretlint --maskSecrets \"**/*\"",
     "secretlint:staged": "secretlint --maskSecrets --no-glob --no-gitignore",
+    "suppression:grants": "common-ts suppression-grants check --include '{scripts,harness}/**/*.ts' --grant harness/enforce/inline.grants.json --assigned-type eslint --assigned-type typescript --assigned-type coverage --assigned-type jscpd --assigned-type knip --complete-kind inline --test-glob '{scripts,harness}/**/*.test.ts' --project-kind app",
+    "suppression:secretlint": "common-ts suppression-grants check --include '**/*' --exclude sas-devc --exclude '.claude/**' --exclude 'harness/common-*/**' --exclude 'docs/prds/**' --grant harness/enforce/inline.grants.json --assigned-type eslint --assigned-type typescript --assigned-type coverage --assigned-type jscpd --assigned-type knip --complete-kind inline --test-glob '{scripts,harness}/**/*.test.ts' --project-kind app --forbidden-type secretlint",
     "knip": "knip",
     "jscpd": "jscpd --config .jscpd.json"
   },
