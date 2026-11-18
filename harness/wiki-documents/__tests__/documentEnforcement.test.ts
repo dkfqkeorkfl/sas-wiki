@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { repoRoot, withProbe } from '#harness/test-utils/vitestProbe'
 
-const guard = 'harness/wiki-documents/__tests__/documentRules.guard.test.ts'
+const guard = 'harness/enforce/__tests__/wikiDocuments.guard.test.ts'
 const rules = 'harness/wiki-documents/documentRules.ts'
 const parser = pathToFileURL(path.join(repoRoot, 'scripts/lib/parse.ts')).href
 const file = 'TREND/2026-08/28. 분석.md'

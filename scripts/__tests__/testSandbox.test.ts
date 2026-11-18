@@ -147,7 +147,7 @@ describe('느린 마운트가 아닐 때 — 제자리 실행', () => {
 
       const { exitCode, logs } = runWrapper(
         source,
-        ['vitest', 'run', '--config', 'vitest.harness.config.ts'],
+        ['vitest', 'run', '--project', 'harness-self'],
         {
           slowMount: false,
           run: (command: string, args: readonly string[], cwd: string) => {
@@ -161,7 +161,7 @@ describe('느린 마운트가 아닐 때 — 제자리 실행', () => {
       expect(calls).toEqual([
         {
           command: 'vitest',
-          args: ['run', '--config', 'vitest.harness.config.ts'],
+          args: ['run', '--project', 'harness-self'],
           cwd: source.repo,
         },
       ])

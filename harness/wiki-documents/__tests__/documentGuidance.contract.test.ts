@@ -5,7 +5,7 @@ import { assertString } from '#scripts/test-utils/payloadBuilders'
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
 const readme = read('README.md')
-const guard = read('harness/wiki-documents/__tests__/documentRules.guard.test.ts')
+const guard = read('harness/enforce/__tests__/wikiDocuments.guard.test.ts')
 const invariants = read('harness/wiki-documents/documentInvariants.ts')
 const state = read('harness/wiki-documents/documentState.ts')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]

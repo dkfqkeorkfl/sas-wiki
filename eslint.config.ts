@@ -32,8 +32,9 @@ import {
 const basePath = import.meta.dirname
 const enforcePolicy = (name: string): URL => new URL(`harness/enforce/${name}`, import.meta.url)
 const roots = ['./scripts', './harness']
-const code = ['{scripts,harness}/**/*.ts']
-const tests = ['{scripts,harness}/**/*.test.ts']
+// 아래 named export 는 harness/enforce/__tests__ 의 집행 테스트가 같은 범위·이름 규칙으로 공용 check 를 돌리려고 읽는다.
+export const code = ['{scripts,harness}/**/*.ts']
+export const tests = ['{scripts,harness}/**/*.test.ts']
 const testSupport = ['{scripts,harness}/test-utils/**/*.ts']
 
 const aliasOwner = { kind: 'packageImports', file: 'package.json' } as const
@@ -47,6 +48,12 @@ const filenameTokens = loadFilenameTokens({
   additionalFile: enforcePolicy('filename-tokens.project.json'),
 })
 if (!filenameTokens.ok) throw new Error(JSON.stringify(filenameTokens.diagnostics))
+export const testFilenameRules = {
+  extensions: ['ts' as const],
+  nameCases: ['camelCase' as const],
+  roleSuffixes: filenameTokens.value.names,
+  forbiddenPatterns: filenameTokens.value.restricted,
+}
 const folderFilenameCase = loadFolderFilenameCase()
 if (!folderFilenameCase.ok) throw new Error(JSON.stringify(folderFilenameCase.diagnostics))
 const referencePatterns = commentPolicy.value
@@ -57,9 +64,9 @@ const basePolicyConfig = [
     files: code,
     folderFilenameCase: folderFilenameCase.value,
     filenameTokens: filenameTokens.value,
-    tests: { extensions: ['ts'] },
+    tests: { extensions: testFilenameRules.extensions },
     naming: {
-      filenameCase: { cases: ['camelCase'] },
+      filenameCase: { cases: testFilenameRules.nameCases },
       directoryNames: {
         roots,
         allowTestUtils: ['{scripts,harness}/test-utils'],
@@ -127,6 +134,7 @@ const suppressionPolicy = createSuppressionConfig({
   eslintCommentsPlugin,
 })
 if (!suppressionPolicy.ok) throw new Error(JSON.stringify(suppressionPolicy.diagnostics))
+export const commonPolicyConfig = [...basePolicyConfig, ...suppressionPolicy.value]
 
 const nativeTypeScriptOptions = {
   minimumDescriptionLength: 10,
@@ -449,8 +457,7 @@ export default defineConfig(
     files: ['**/*.{js,mjs,ts}'],
     rules: { 'no-unexpected-multiline': 'error' },
   },
-  ...basePolicyConfig,
-  ...suppressionPolicy.value,
+  ...commonPolicyConfig,
   {
     name: 'sas-wiki/native-comments',
     files: code,

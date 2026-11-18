@@ -29,7 +29,6 @@
     "scripts",
     "harness",
     "vitest.config.ts",
-    "vitest.harness.config.ts",
     "eslint.config.ts",
     "eslint.untyped.config.ts",
     "knip.config.ts"

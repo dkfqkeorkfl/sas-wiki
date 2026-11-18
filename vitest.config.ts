@@ -1,7 +1,12 @@
 import { defineConfig } from 'vitest/config'
+import { createHarnessTestPatterns } from '@sas/eslint-plugin-common-ts/vitest'
 
-// 같은 문서 분야에서 guard 종류만 자동 집행한다. `.source-scan` 꼬리가 붙은 가드도 포함한다.
-export const documentGuardTests = ['harness/wiki-documents/__tests__/*.guard{,.*}.test.ts']
+const patterns = createHarnessTestPatterns({
+  selfRoots: ['harness/wiki-documents'],
+  enforceRoots: ['harness/enforce'],
+  extensions: ['ts'],
+})
+if (!patterns.ok) throw new Error(JSON.stringify(patterns.diagnostics))
 
 export default defineConfig({
   test: {
@@ -9,8 +14,21 @@ export default defineConfig({
     restoreMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,
-    include: ['scripts/**/*.test.ts', ...documentGuardTests],
     passWithNoTests: false,
+    projects: [
+      { extends: true, test: { name: 'scripts', include: ['scripts/**/*.test.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'harness-enforce',
+          include: patterns.value.enforce,
+          // 저장소 전체 검사는 다른 프로젝트가 자원을 해제한 뒤 워커 하나에서 순서대로 실행한다.
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
+        },
+      },
+      { extends: true, test: { name: 'harness-self', include: patterns.value.self } },
+    ],
     coverage: {
       include: ['scripts/**/*.ts'],
       // 테스트 자산은 **프로덕션 커버리지가 아니다.** 이걸 안 빼면 헬퍼를 추가할 때마다 분모가

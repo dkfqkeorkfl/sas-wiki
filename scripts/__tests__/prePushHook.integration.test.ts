@@ -41,24 +41,27 @@ function installFixtureHook(vault: string, bin: string) {
     })
   }
   const domain = 'harness/wiki-documents'
-  mkdirSync(path.join(vault, domain, '__tests__'), { recursive: true })
+  mkdirSync(path.join(vault, domain), { recursive: true })
   for (const name of [
     'documentRules.ts',
     'documentState.ts',
     'documentInvariants.ts',
     'documentIntegrity.ts',
     'documentReport.ts',
-    '__tests__/documentRules.guard.test.ts',
   ]) {
     copyFileSync(path.join(repo, domain, name), path.join(vault, domain, name))
   }
+  const guard = 'harness/enforce/__tests__/wikiDocuments.guard.test.ts'
+  const fixtureGuard = path.join(vault, guard)
+  mkdirSync(path.dirname(fixtureGuard), { recursive: true })
+  copyFileSync(path.join(repo, guard), fixtureGuard)
   copyFileSync(path.join(repo, 'package.json'), path.join(vault, 'package.json'))
   symlinkSync(path.join(repo, 'node_modules'), path.join(vault, 'node_modules'), 'dir')
   writeFileSync(path.join(vault, '.gitignore'), 'node_modules\nlogs\n')
   const config = path.join(vault, 'fixture.config.ts')
   writeFileSync(
     config,
-    `export default { test: { include: ['harness/wiki-documents/__tests__/*.guard.test.ts'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
+    `export default { test: { include: ['${guard}'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
   )
   // 실제 훅이 test 앞에 부르는 타입·린트·포맷 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
   // pnpm run test 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로 막는다.
