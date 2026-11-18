@@ -54,13 +54,13 @@ scripts/
   lib/                  공용 부품 (파싱·git 워크·렌더·payload)
     sandbox.ts          느린 마운트 판정·임시 경로·node_modules 링크
   schema/               JSON Schema 6종 — 아래 산출물 참고
-harness/wiki-documents/  문서 검사 정책과 직접 __tests__(가드·회귀·설정 계약)
-harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·이름 토큰·사례 ID)
+harness/wiki-documents/  문서 검사 정책과 __tests__(수동 회귀·설정 연결 계약)
+harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·이름 토큰·사례 ID)과 __tests__(자동 집행 테스트)
 harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함), push 직전 타입·린트·포맷·test
+.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함)·억제 승인 검사, push 직전 타입·린트·포맷·test
 .github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·타입·테스트·build
 ```
 
@@ -284,7 +284,7 @@ node scripts/wiki.ts --file "$PWD/wiki/KOSPI/삼성전자/삼성전자.md"
 
 ### 문서 검사
 
-일반 `test`에는 스크립트 기능 테스트와 실제 문서 집행 가드가 포함된다. 실제 가드는 파일명 제목·TREND/REPORT 날짜 규칙과 dev/prod의 문서·이력·참조·산출물 무결성을 검사한다.
+일반 `test`에는 스크립트 기능 테스트와 `harness/enforce/__tests__`의 집행 테스트(실제 문서 가드·공용 저장소 검사)가 포함된다. 실제 문서 가드는 파일명 제목·TREND/REPORT 날짜 규칙과 dev/prod의 문서·이력·참조·산출물 무결성을 검사한다.
 
 ```bash
 pnpm run test
@@ -859,8 +859,8 @@ dev → prod 승격은 어떤 신호로 숨겼느냐에 따라 다르다.
 ## 개발
 
 ```bash
-pnpm test              # 스크립트 기능 + 실제 wiki 문서 집행
-pnpm test:harness      # 검사기·가드·설정 연결 회귀: 하네스 변경 시 수동 실행
+pnpm test              # 스크립트 기능 + 집행 테스트(실제 wiki 문서·공용 저장소 검사)
+pnpm test:harness      # 검사기·가드·설정 연결 회귀·sas-devc 매니페스트 관계: 하네스 변경·sas-devc 갱신 시 수동 실행
 pnpm test:coverage     # test와 같은 대상 + 제품 커버리지
 pnpm format            # prettier --write .
 pnpm format:check
@@ -889,11 +889,11 @@ ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 �
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                                            |
-| ---------- | -------------- | -------------------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사 → secretlint) |
-| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·실제 문서)                                     |
-| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                |
+| 단계       | 언제           | 하는 일                                                                                                                                    |
+| ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사 → secretlint) → 억제 승인 검사 → secretlint 표지 금지 |
+| pre-push   | `git push`     | `typecheck` → `lint` → `format:check` → `test`(기능·집행)                                                                                  |
+| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장                                                        |
 
 **설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
@@ -911,9 +911,13 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. `git add -f` 로 넣은 gitignore 대상 파일도 커밋될 내용이므로 검사한다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
-**문서 집행 테스트** — `harness/wiki-documents/`의 가드는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
+lint-staged 뒤에는 UTC 시각을 한 번 계산해 `suppression:grants`(인라인 억제가 `harness/enforce/inline.grants.json` 의 승인과 맞는지, 새 승인의 시간 창)와 `suppression:secretlint`(추적 파일의 secretlint 억제 표지 금지)를 `--mode pre-commit` 으로 부른다. 승인 시간 창은 시계가 필요해 커밋 시점에만 볼 수 있다. 금지 검사는 sas-devc 가 설치한 파일과 `docs/prds/`(표지 이름을 인용하는 PRD 문서)를 뺀다. 공용 수집기가 `.sh`·`.toml`·확장자 없는 파일을 건너뛰어 그런 파일의 표지는 잡히지 않는다(sas-devc #76). 두 스크립트가 인자의 단일 출처이고 집행 테스트가 같은 인자로 전체 검사(`--mode full`)를 돈다. v9fs 위에서는 두 검사가 커밋마다 약 50초를 더한다(실측).
 
-**하네스 회귀 테스트** — 같은 `harness/wiki-documents/__tests__/`의 가드 외 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약도 포함한다. `pnpm run test:harness`로 하네스 설정·개발·변경 시 수동 실행한다. 임시 입력으로 시험하므로 실제 wiki 전량 검사를 반복하지 않으며, 일반 기능 테스트나 제품 coverage에는 포함하지 않는다. 같은 분야의 테스트는 한 `__tests__/`에 모으며, 문서 분야의 `.guard` 종류(예: `.guard.source-scan`)는 자동 집행, 나머지 동작·계약 테스트는 수동 회귀로 수집한다. `scripts`의 기능 테스트는 `.contract`도 자동 대상이다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 자동 명령과 수동 명령 모두 수집할 테스트가 없으면 실패한다.
+**문서 집행 테스트** — `harness/enforce/__tests__/wikiDocuments.guard.test.ts`는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:coverage`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
+
+**공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), restricted-messages와 공용 기본의 포함 관계(`restrictedMessages`), explicit-rules(`explicitRules`), 억제 승인 전체 검사·secretlint 표지 금지(`suppression`), 주석 금지 패턴(`commentPatterns`), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`). 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 공용 수집기는 Git 인덱스의 파일만 보므로 새 파일은 `git add` 뒤 검사되고, 위반이 여럿이면 첫 파일만 보고한다.
+
+**하네스 회귀 테스트** — `harness/wiki-documents/__tests__/`의 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약과 sas-devc 매니페스트 관계(공통 의존성의 버전 범위 만족, `packageManager`·`engines.node` 일치 — 서브모듈 작업 트리 필요)도 포함한다. `pnpm run test:harness`로 하네스 설정·개발·변경과 sas-devc 포인터 갱신 때 수동 실행한다. 임시 입력으로 시험하므로 실제 wiki 전량 검사를 반복하지 않으며, 일반 기능 테스트나 제품 coverage에는 포함하지 않는다. 수집은 폴더로 나뉜다: `vitest.config.ts`의 projects `scripts`(`scripts/`)·`harness-enforce`(`harness/enforce/`, 자동)·`harness-self`(`harness/wiki-documents/`, 수동)이며 공용 `createHarnessTestPatterns`로 하네스 두 폴더의 패턴을 만든다. `test`·`test:coverage`는 앞의 둘을, `test:harness`는 마지막을 고른다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 자동 명령과 수동 명령의 각 project 는 수집할 테스트가 없으면 실패한다.
 
 **push 직전 훅** — 위 표의 네 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 첫 실패에서 멈추고 push 를 차단한다. 일반 테스트는 기능과 실제 문서를 검사한다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
 
