@@ -33,6 +33,22 @@ if (typeof vitestBin !== 'string' || vitestBin === '') {
 const vitest = path.resolve(path.dirname(vitestPackage), vitestBin)
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 
+/** push 를 막는 정적 게이트. 모두 테스트 게이트보다 먼저 돈다. 적은 순서는 단언하지 않는다. */
+const STATIC_GATES = [
+  'run typecheck',
+  'run lint:strict',
+  'run format:check',
+  'run knip',
+  'run jscpd',
+  'run secretlint',
+]
+const TEST_GATE = 'run test:coverage'
+const GATES = [...STATIC_GATES, TEST_GATE]
+/** 게이트마다 호출 목록에 몇 번 나왔는지 센다. */
+const gateCounts = (calls: readonly string[]) =>
+  Object.fromEntries(GATES.map((gate) => [gate, calls.filter((call) => call === gate).length]))
+const EACH_GATE_ONCE = Object.fromEntries(GATES.map((gate) => [gate, 1]))
+
 function installFixtureHook(vault: string, bin: string) {
   for (const dir of ['scripts/lib', 'scripts/schema']) {
     cpSync(path.join(repo, dir), path.join(vault, dir), {
@@ -63,14 +79,15 @@ function installFixtureHook(vault: string, bin: string) {
     config,
     `export default { test: { include: ['${guard}'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
   )
-  // 실제 훅이 test 앞에 부르는 타입·린트·포맷 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
-  // pnpm run test 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로 막는다.
-  // 받은 인자는 호출 순서 확인을 위해 trace 에 남긴다.
+  // 실제 훅이 test:coverage 앞에 부르는 정적 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
+  // pnpm run test:coverage 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로
+  // 막는다. WIKI_FAIL_GATE 와 인자가 같은 호출은 1 로 끝나 그 게이트의 실패를 흉내 낸다. 받은 인자는 호출
+  // 확인을 위해 trace 에 남긴다.
   const pnpm = path.join(bin, 'pnpm')
   const trace = path.join(bin, 'trace')
   writeFileSync(
     pnpm,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\ncase "$*" in\n  'run typecheck' | 'run lint' | 'run format:check') exit 0 ;;\n  'run test') exec ${quote(process.execPath)} ${quote(vitest)} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\n[ "$*" != "$WIKI_FAIL_GATE" ] || exit 1\ncase "$*" in\n  ${STATIC_GATES.map((gate) => quote(gate)).join(' | ')}) exit 0 ;;\n  ${quote(TEST_GATE)}) exec ${quote(process.execPath)} ${quote(vitest)} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
   )
   chmodSync(pnpm, 0o755)
   const hooks = path.join(vault, 'fixture-hooks')
@@ -80,7 +97,33 @@ function installFixtureHook(vault: string, bin: string) {
   return { hooks, trace }
 }
 
-const GATES = ['run typecheck', 'run lint', 'run format:check', 'run test']
+/**
+ * 픽스처 훅을 설치하고 push 함수를 돌려준다. push 는 한 번의 결과와 그동안 훅이 부른 pnpm 인자 목록을
+ * 낸다. `failGate` 와 인자가 같은 pnpm 호출은 1 로 끝난다.
+ */
+function fixturePush(vault: string, remote: string, bin: string) {
+  const { hooks, trace } = installFixtureHook(vault, bin)
+  return (failGate = '') => {
+    rmSync(trace, { force: true })
+    const result = spawnSync(
+      'git',
+      ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'],
+      {
+        cwd: vault,
+        encoding: 'utf8',
+        timeout: 180_000,
+        killSignal: 'SIGKILL',
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${String(process.env.PATH)}`,
+          WIKI_FAIL_GATE: failGate,
+        },
+      },
+    )
+    const calls = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : []
+    return { ...result, calls }
+  }
+}
 
 function writeFixtureDoc(vault: string, name: string, id: string) {
   const file = writeDoc(vault, name, { id })
@@ -95,31 +138,14 @@ describe('실제 pre-push의 문서 집행', () => {
     const bin = mkdtempSync(path.join(tmpdir(), 'wiki-push-bin-'))
     try {
       git(remote, ['init', '-q', '--bare'])
-      const { hooks, trace } = installFixtureHook(vault, bin)
-      /** push 한 번의 결과와, 그동안 훅이 부른 pnpm 인자 목록. */
-      const push = () => {
-        rmSync(trace, { force: true })
-        const result = spawnSync(
-          'git',
-          ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'],
-          {
-            cwd: vault,
-            encoding: 'utf8',
-            timeout: 180_000,
-            killSignal: 'SIGKILL',
-            env: { ...process.env, PATH: `${bin}${path.delimiter}${String(process.env.PATH)}` },
-          },
-        )
-        const calls = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : []
-        return { ...result, calls }
-      }
+      const push = fixturePush(vault, remote, bin)
       const firstId = '0192a000-0000-7000-8000-0000000000aa'
       writeFixtureDoc(vault, 'concept/문서', firstId)
       const firstHead = commit(vault, 'chore: 문서 생성')
       const first = push()
       expect(first.error).toBeUndefined()
       expect(first.status, first.stderr).toBe(0)
-      expect(first.calls).toEqual(GATES)
+      expect(gateCounts(first.calls)).toEqual(EACH_GATE_ONCE)
       expect(git(remote, ['rev-parse', 'main'])).toBe(firstHead)
 
       writeFixtureDoc(vault, 'concept/복사', firstId)
@@ -128,7 +154,8 @@ describe('실제 pre-push의 문서 집행', () => {
       expect(blocked.error).toBeUndefined()
       expect(blocked.status).not.toBe(0)
       expect(`${blocked.stdout}${blocked.stderr}`).toContain('DUPLICATE_ID')
-      expect(blocked.calls).toEqual(GATES)
+      expect(blocked.calls.at(-1)).toBe(TEST_GATE)
+      expect(gateCounts(blocked.calls)).toEqual(EACH_GATE_ONCE)
       expect(git(remote, ['rev-parse', 'main'])).toBe(firstHead)
 
       git(vault, ['reset', '-q', '--soft', 'HEAD~1'])
@@ -142,4 +169,33 @@ describe('실제 pre-push의 문서 집행', () => {
       cleanup(vault, remote, bin)
     }
   }, 180_000)
+})
+
+describe('실제 pre-push의 게이트 실패 차단', () => {
+  it.each(STATIC_GATES)(
+    '정적 게이트 %s 가 실패하면 그 게이트에서 멈춰 test:coverage 를 부르지 않고 push 를 막는다',
+    (gate) => {
+      const vault = initVault()
+      const remote = mkdtempSync(path.join(tmpdir(), 'wiki-push-remote-'))
+      const bin = mkdtempSync(path.join(tmpdir(), 'wiki-push-bin-'))
+      try {
+        git(remote, ['init', '-q', '--bare'])
+        const push = fixturePush(vault, remote, bin)
+        writeFixtureDoc(vault, 'concept/문서', '0192a000-0000-7000-8000-0000000000aa')
+        commit(vault, 'chore: 문서 생성')
+
+        const failed = push(gate)
+
+        expect(failed.error).toBeUndefined()
+        expect(failed.status).not.toBe(0)
+        expect(failed.calls.at(-1)).toBe(gate)
+        expect(failed.calls.filter((call) => call === gate)).toHaveLength(1)
+        expect(failed.calls).not.toContain(TEST_GATE)
+        expect(git(remote, ['for-each-ref', '--format=%(refname)'])).toBe('')
+      } finally {
+        cleanup(vault, remote, bin)
+      }
+    },
+    60_000,
+  )
 })

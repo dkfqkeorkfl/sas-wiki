@@ -6,9 +6,9 @@
 //     얕은 클론이면 문서 검사와 생성이 멈춘다(scripts/lib/parseVault.ts assertHistoryIntegrity).
 //   · 서드파티 action 은 전체 커밋 SHA 로 고정한다(태그는 옮겨질 수 있다).
 //   · CI 는 커밋·push 하지 않으므로 git 훅을 설치하지 않는다(HUSKY=0).
-//   · 단계마다 이름을 붙여 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 순으로
-//     돈다. 시크릿 검사는 훅을 건너뛴 커밋까지 막는 백스톱이라 설치 직후에 두고, 정적 검사를 테스트보다
-//     앞에 두어 빠른 검사가 먼저 실패를 알린다.
+//   · 단계마다 이름을 붙이고 각 검사 명령은 한 단계에서 한 번만 돈다. 시크릿 검사는 훅을 건너뛴 커밋까지
+//     막는 백스톱이라 의존성 설치 바로 뒤에 두고, 정적 검사(포맷·lint:strict·knip·jscpd·타입)는 모두
+//     테스트+커버리지보다 앞에 두어 빠른 검사가 먼저 실패를 알린다. 빌드는 테스트를 통과한 뒤에 돈다.
 //   · 검사 단계는 조건(`if:`)으로 건너뛰거나 실패를 무시(`continue-on-error`)하지 않는다.
 //   · PR 은 새 push 가 오면 이전 실행을 취소하고, main push 는 서로 취소하지 않는다.
 import { readFileSync } from 'node:fs'
@@ -52,6 +52,21 @@ function stepsOf(text: string): Step[] {
 }
 
 const steps = stepsOf(workflow)
+const runs = steps.map((step) => step.run)
+
+const INSTALL = 'pnpm install --frozen-lockfile'
+const SECRET_SCAN = 'pnpm run secretlint'
+/** 테스트보다 먼저 도는 정적 검사. 적은 순서는 단언하지 않는다. */
+const STATIC_CHECKS = [
+  'pnpm run format:check',
+  'pnpm run lint:strict',
+  'pnpm run knip',
+  'pnpm run jscpd',
+  'pnpm run typecheck',
+]
+const TEST = 'pnpm run test:coverage'
+const BUILD = 'pnpm run build'
+const REQUIRED_RUNS = [INSTALL, SECRET_SCAN, ...STATIC_CHECKS, TEST, BUILD]
 
 describe('CI 워크플로', () => {
   it('PR 과 main push 에서 돈다', () => {
@@ -115,20 +130,33 @@ describe('CI 워크플로', () => {
     ).toEqual(['Store prod artifact pair'])
   })
 
-  it('이름 붙인 단계가 설치 → 시크릿 검사 → 포맷 → 린트 → 타입 → 테스트+커버리지 → 빌드 → prod 산출물 순으로 돈다', () => {
-    expect(steps.map(({ name, run }) => ({ name, run }))).toEqual([
-      { name: 'Checkout', run: undefined },
-      { name: 'Setup pnpm', run: undefined },
-      { name: 'Setup Node.js', run: undefined },
-      { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
-      { name: 'Secret scan (secretlint)', run: 'pnpm run secretlint' },
-      { name: 'Format check (prettier)', run: 'pnpm run format:check' },
-      { name: 'Lint', run: 'pnpm run lint' },
-      { name: 'Typecheck', run: 'pnpm run typecheck' },
-      { name: 'Test + coverage', run: 'pnpm run test:coverage' },
-      { name: 'Build', run: 'pnpm run build' },
-      { name: 'Verify prod artifact pair', run: '|' },
-      { name: 'Store prod artifact pair', run: undefined },
-    ])
+  it('설치·시크릿 검사·정적 검사·테스트+커버리지·빌드 명령은 각각 정확히 한 단계의 run 이다', () => {
+    // 여러 줄 `run: |` 안에 숨긴 명령은 세지 않는다. 검사는 실패가 그대로 단계 실패가 되는 한 줄 run 이어야 한다.
+    const counts = Object.fromEntries(
+      REQUIRED_RUNS.map((run) => [run, runs.filter((stepRun) => stepRun === run).length]),
+    )
+
+    expect(counts).toEqual(Object.fromEntries(REQUIRED_RUNS.map((run) => [run, 1])))
+  })
+
+  it('시크릿 검사는 의존성 설치 바로 다음 단계다', () => {
+    const install = runs.indexOf(INSTALL)
+
+    expect(install).toBeGreaterThanOrEqual(0)
+    expect(runs[install + 1]).toBe(SECRET_SCAN)
+  })
+
+  it('정적 검사는 모두 테스트+커버리지보다 앞 단계에서 돈다', () => {
+    const test = runs.indexOf(TEST)
+
+    expect(test).toBeGreaterThanOrEqual(0)
+    expect(STATIC_CHECKS.filter((check) => !runs.slice(0, test).includes(check))).toEqual([])
+  })
+
+  it('빌드는 테스트+커버리지 뒤 단계에서 돈다', () => {
+    const test = runs.indexOf(TEST)
+
+    expect(test).toBeGreaterThanOrEqual(0)
+    expect(runs.indexOf(BUILD)).toBeGreaterThan(test)
   })
 })

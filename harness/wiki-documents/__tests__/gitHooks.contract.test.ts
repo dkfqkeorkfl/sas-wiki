@@ -7,9 +7,11 @@
 //     lint-staged 가 고친 최종 스테이징 내용을 두고 억제 승인 검사와 secretlint 억제 금지 검사가 차례로
 //     돈다. 새 승인은 승인 시각부터 정해진 시간 안에만 들어올 수 있으므로 훅이 지금 시각(UTC)을 한 번
 //     계산해 두 검사에 같은 값을 넘긴다. 저장소 전체를 보는 검사라 lint-staged 가 아니라 훅에 직접 둔다.
-//   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 typecheck → lint → format:check → test 를 잇고,
-//     첫 실패에서 멈춘다. 저장소가 WSL 9p 로 연결된 Windows 드라이브(파일시스템 종류 `v9fs`) 위면
-//     파일 I/O 가 수십 배 느려 test 가 시간 초과로 실패하므로, 같은 검사를 Linux 임시 클론에서 도는
+//   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
+//     knip·jscpd·secretlint·test:coverage)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
+//     정적 검사는 모두 test:coverage 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. 저장소가 WSL 9p 로
+//     연결된 Windows 드라이브(파일시스템 종류 `v9fs`) 위면 파일 I/O 가 수십 배 느려 테스트가 시간 초과로
+//     실패하므로, 같은 검사를 Linux 임시 클론에서 도는
 //     `node scripts/prePushSandbox.ts` 에 맡기고 제자리 게이트는 돌지 않는다. 종류를 판단하지 못하면
 //     제자리 게이트로 간다.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -51,7 +53,23 @@ const invocationsOf = (hook: string) =>
       .match(/\b(?:pnpm|node) [^\n\\|&;{}]*/gu) ?? []
   ).map((call) => call.trim())
 
-const GATES = ['pnpm run typecheck', 'pnpm run lint', 'pnpm run format:check', 'pnpm run test']
+/** push 를 막는 정적 검사. 모두 테스트 게이트보다 먼저 돈다. 적은 순서는 단언하지 않는다. */
+const STATIC_GATES = [
+  'pnpm run typecheck',
+  'pnpm run lint:strict',
+  'pnpm run format:check',
+  'pnpm run knip',
+  'pnpm run jscpd',
+  'pnpm run secretlint',
+]
+const TEST_GATE = 'pnpm run test:coverage'
+const REQUIRED_GATES = [...STATIC_GATES, TEST_GATE]
+/** 필수 게이트마다 호출 기록에 몇 번 나왔는지 센다. */
+const gateCounts = (trace: readonly string[]) =>
+  Object.fromEntries(
+    REQUIRED_GATES.map((gate) => [gate, trace.filter((call) => call === gate).length]),
+  )
+const EACH_GATE_ONCE = Object.fromEntries(REQUIRED_GATES.map((gate) => [gate, 1]))
 const SANDBOX = 'node scripts/prePushSandbox.ts'
 const PRE_COMMIT_BASE = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
 const SUPPRESSION_CALLS = ['pnpm run suppression:grants', 'pnpm run suppression:secretlint']
@@ -167,7 +185,7 @@ describe('git 훅 연결', () => {
 })
 
 interface PrePushCase {
-  /** 이 인자로 불린 가짜 pnpm 이 1 로 끝난다(예: `run lint`). */
+  /** 이 인자로 불린 가짜 pnpm 이 1 로 끝난다(예: `run lint:strict`). */
   failGate?: string | undefined
   /** 가짜 `stat` 이 출력할 파일시스템 종류. */
   fsType?: string | undefined
@@ -261,30 +279,37 @@ function runPrePush({
 }
 
 describe('실제 pre-push 의 게이트 순서와 실패 차단', () => {
-  it('Git 저장소 환경을 격리하고 타입 → 린트 → 포맷 → test 를 모두 통과하면 push 를 허용한다', () => {
+  it('Git 저장소 환경을 격리하고 필수 게이트를 각각 한 번씩 모두 통과하면 push 를 허용한다', () => {
     const run = runPrePush()
 
     expect(run.error).toBeUndefined()
     expect(run.status, run.stderr).toBe(0)
-    expect(run.trace).toEqual(GATES)
-    expect(run.gitDirs).toEqual(GATES.map(() => run.foreign))
+    expect(gateCounts(run.trace)).toEqual(EACH_GATE_ONCE)
+    expect(run.gitDirs).toEqual(run.trace.map(() => run.foreign))
     expect(run.configUnchanged).toBe(true)
     expect(run.stderr).not.toContain('[wiki] pre-push:')
   })
 
-  it.each(GATES.map((gate, index) => [gate, GATES.slice(0, index + 1)] as const))(
-    '%s 가 실패하면 뒤 게이트를 부르지 않고 push 를 멈춘다',
-    (gate, called) => {
-      const run = runPrePush({ failGate: gate.slice('pnpm '.length) })
+  it('정적 검사는 모두 test:coverage 보다 먼저 돈다', () => {
+    const run = runPrePush()
+    const testAt = run.trace.indexOf(TEST_GATE)
 
-      expect(run.error).toBeUndefined()
-      expect(run.status).not.toBe(0)
-      expect(run.trace).toEqual(called)
-      expect(run.configUnchanged).toBe(true)
-      expect(run.stderr).toContain('[wiki] pre-push:')
-      expect(run.stderr).toContain('push를 멈췄습니다')
-    },
-  )
+    expect(run.status, run.stderr).toBe(0)
+    expect(testAt).toBeGreaterThanOrEqual(0)
+    expect(STATIC_GATES.filter((gate) => !run.trace.slice(0, testAt).includes(gate))).toEqual([])
+  })
+
+  it.each(REQUIRED_GATES)('%s 가 실패하면 뒤 게이트를 부르지 않고 push 를 멈춘다', (gate) => {
+    const run = runPrePush({ failGate: gate.slice('pnpm '.length) })
+
+    expect(run.error).toBeUndefined()
+    expect(run.status).not.toBe(0)
+    expect(run.trace.at(-1)).toBe(gate)
+    expect(run.trace.filter((call) => call === gate)).toHaveLength(1)
+    expect(run.configUnchanged).toBe(true)
+    expect(run.stderr).toContain('[wiki] pre-push:')
+    expect(run.stderr).toContain('push를 멈췄습니다')
+  })
 })
 
 describe('v9fs 위 pre-push 의 임시 클론 위임', () => {
@@ -315,12 +340,13 @@ describe('v9fs 위 pre-push 의 임시 클론 위임', () => {
     { label: 'overlayfs', fsType: 'overlayfs', statExit: 0 },
     { label: 'v9fs 를 포함한 다른 이름', fsType: 'v9fs2', statExit: 0 },
     { label: 'stat 실패', fsType: 'v9fs', statExit: 1 },
-  ])('$label 이면 제자리에서 네 게이트를 돈다', ({ fsType, statExit }) => {
+  ])('$label 이면 제자리에서 필수 게이트를 돈다', ({ fsType, statExit }) => {
     const run = runPrePush({ fsType, statExit, input: pushLine })
 
     expect(run.error).toBeUndefined()
     expect(run.status, run.stderr).toBe(0)
-    expect(run.trace).toEqual(GATES)
+    expect(run.trace).not.toContain(SANDBOX)
+    expect(gateCounts(run.trace)).toEqual(EACH_GATE_ONCE)
   })
 })
 
