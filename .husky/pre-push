@@ -14,13 +14,17 @@ if [ "$(stat -f -c %T . 2>/dev/null)" = v9fs ]; then
   exit 0
 fi
 
-# sas-devc 순서로 빠른 타입 검사부터 돈다. set -e 의 AND-OR 목록 예외 때문에 체인 전체의 실패를 받는다.
+# sas-devc 순서로 빠른 타입 검사부터 돌고, 정적 검사를 모두 통과한 뒤 테스트+커버리지를 돈다.
+# set -e 의 AND-OR 목록 예외 때문에 체인 전체의 실패를 받는다.
 {
   pnpm run typecheck \
-    && pnpm run lint \
+    && pnpm run lint:strict \
     && pnpm run format:check \
-    && pnpm run test
+    && pnpm run knip \
+    && pnpm run jscpd \
+    && pnpm run secretlint \
+    && pnpm run test:coverage
 } || {
-  echo '[wiki] pre-push: 타입·린트·포맷·test 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
+  echo '[wiki] pre-push: 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
   exit 1
 }

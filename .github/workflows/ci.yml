@@ -54,7 +54,11 @@ jobs:
       - name: Format check (prettier)
         run: pnpm run format:check
       - name: Lint
-        run: pnpm run lint
+        run: pnpm run lint:strict
+      - name: Dead code (knip)
+        run: pnpm run knip
+      - name: Duplicate code (jscpd)
+        run: pnpm run jscpd
       - name: Typecheck
         run: pnpm run typecheck
       - name: Test + coverage

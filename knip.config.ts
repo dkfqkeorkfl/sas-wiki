@@ -18,4 +18,5 @@ export default {
   // Knip 은 .secretlintrc.json 의 룰 id 로 쓰인 패키지를 해석하지 못한다.
   ignoreDependencies: ['@secretlint/secretlint-rule-preset-recommend'],
   treatConfigHintsAsErrors: true,
+  treatTagHintsAsErrors: true,
 } satisfies KnipConfig
