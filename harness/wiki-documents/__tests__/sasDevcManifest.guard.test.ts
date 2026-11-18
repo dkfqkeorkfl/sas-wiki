@@ -79,7 +79,8 @@ function compareManifests(ours: Manifest, theirs: Manifest): ManifestComparison 
 
 describe('sas-devc 매니페스트 관계', () => {
   it('함께 쓰는 패키지 버전과 실행 환경이 sas-devc 와 맞는다', () => {
-    const submoduleManifest = path.join(repoRoot, 'sas-devc', 'package.json')
+    const sourceRoot = process.env.SAS_WIKI_SOURCE_REPO ?? repoRoot
+    const submoduleManifest = path.join(sourceRoot, 'sas-devc', 'package.json')
     expect(
       existsSync(submoduleManifest),
       `${submoduleManifest} 가 없다. 서브모듈 작업 트리가 비어 있으면 git submodule update --init sas-devc 로 받은 뒤 다시 실행한다.`,

@@ -1,6 +1,6 @@
 // 공용 저장소 검사(테스트 대상 소유·사례 ID·규칙 결정 기록·lint 우회)를 실제 저장소에 집행한다.
 // 검사 범위와 테스트 이름 규칙은 ESLint 설정이 export 하는 값을 그대로 써서 lint 와 같은 파일을 본다.
-// 각 검사는 실제 저장소 통과와 함께, 고의 위반 입력에서 붉어지는지도 같은 판정 함수로 확인한다.
+// 각 검사는 실제 저장소의 준수 여부와 같은 판정 함수가 위반 입력을 거부하는지 확인한다.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -10,10 +10,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { code, commonPolicyConfig, testFilenameRules, tests } from '#eslint-config'
 import {
+  formatRepositoryDiagnostics,
   indexNotice,
   readRepositoryJson,
   repositoryLinter,
   repositoryRoot,
+  selectTrackedPaths,
 } from '#harness/test-utils/repositoryPolicy'
 import { assertObjectArray, assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
@@ -33,16 +35,6 @@ const testTargetOptions = {
   sourceExtensions: ['ts'],
   exclude: [],
   e2ePatterns: [],
-}
-
-function diagnosticsOf(result: unknown): string {
-  return `${JSON.stringify(result)}\n${indexNotice}`
-}
-
-async function trackedPaths(include: readonly string[]): Promise<string[]> {
-  const tracked = await core.listTrackedFiles({ repoRoot: repositoryRoot })
-  assert.ok(tracked.ok, JSON.stringify(tracked))
-  return core.selectPaths({ paths: tracked.value, include })
 }
 
 function lintCallers(): core.LintCaller[] {
@@ -77,8 +69,8 @@ describe('테스트 대상 소유', () => {
   let result: cli.TestTargetResult | undefined
 
   beforeAll(async () => {
-    selectedTests = await trackedPaths(tests)
-    selectedSources = await trackedPaths(code)
+    selectedTests = await selectTrackedPaths(tests)
+    selectedSources = await selectTrackedPaths(code)
     result = await cli.runTestTargetCheck({
       repoRoot: repositoryRoot,
       basePath: repositoryRoot,
@@ -96,7 +88,7 @@ describe('테스트 대상 소유', () => {
 
   it('추적 테스트 전부가 대상 소스 옆 __tests__ 에 있다', () => {
     assert.ok(result)
-    expect(result.status, diagnosticsOf(result)).toBe('pass')
+    expect(result.status, formatRepositoryDiagnostics(result)).toBe('pass')
     expect(result.summary?.checked, indexNotice).toBe(selectedTests.length)
   })
 
@@ -131,11 +123,11 @@ describe('사례 ID 소유', () => {
         callNames: caseCallNames,
         ledger,
       })
-      assert.ok(collected.ok, diagnosticsOf(collected))
+      assert.ok(collected.ok, formatRepositoryDiagnostics(collected))
       expect(collected.value.occurrences.length).toBeGreaterThan(0)
 
       const checked = core.checkCaseIds(collected.value)
-      expect(checked.ok, diagnosticsOf(checked)).toBe(true)
+      expect(checked.ok, formatRepositoryDiagnostics(checked)).toBe(true)
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )
@@ -158,10 +150,10 @@ describe('규칙 결정 기록', () => {
     const collected = await core.collectRuleDecisions(
       ruleDecisionInput(readRepositoryJson(ruleDecisionLedgerFile)),
     )
-    assert.ok(collected.ok, diagnosticsOf(collected))
+    assert.ok(collected.ok, formatRepositoryDiagnostics(collected))
 
     const checked = core.checkRuleDecisions(collected.value)
-    expect(checked.ok, diagnosticsOf(checked)).toBe(true)
+    expect(checked.ok, formatRepositoryDiagnostics(checked)).toBe(true)
   })
 
   it('기록과 다른 설정을 적으면 위반으로 본다', async () => {
@@ -207,7 +199,7 @@ describe('lint 우회', () => {
     expect(callers.length).toBeGreaterThan(0)
     expect(blockedRuleIds.length).toBeGreaterThan(0)
     assert.ok(result)
-    expect(result.status, diagnosticsOf(result)).toBe('pass')
+    expect(result.status, formatRepositoryDiagnostics(result)).toBe('pass')
   })
 
   it('보호 규칙을 끄는 주석을 위반으로 본다', () => {

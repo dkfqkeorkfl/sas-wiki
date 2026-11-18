@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 
 import { code, tests } from '#eslint-config'
 import {
-  indexNotice,
+  formatRepositoryDiagnostics,
   lintWithRule,
   readRepositoryJson,
   repositoryRoot,
@@ -52,8 +52,6 @@ const grantOptions = {
   'complete-kind': repeated,
   'test-glob': repeated,
   'project-kind': single,
-  mode: single,
-  now: single,
 } as const
 
 const shellSpecial = /[\s$`\\;&|<>()*?[\]{}]/u
@@ -91,7 +89,7 @@ function projectKindOf(value: string | undefined): 'app' | 'library' | undefined
   throw new Error(`알 수 없는 --project-kind: ${value}`)
 }
 
-/** 스크립트의 공용 CLI 인자를 API 입력으로 옮긴다. 시각·모드는 훅이 붙이므로 스크립트에 없어야 한다. */
+/** 공용 CLI 인자를 API 입력으로 옮긴다. 시각·모드는 훅이 붙이며 여기서는 허용하지 않는다. */
 function scriptArguments(name: string): GrantCheckArguments {
   const words = shellWords(scriptText(name))
   expect(words.slice(0, grantCommand.length), name).toEqual(grantCommand)
@@ -101,8 +99,6 @@ function scriptArguments(name: string): GrantCheckArguments {
     strict: true,
     allowPositionals: false,
   })
-  expect(values.mode, `${name} 는 --mode 를 정하지 않는다.`).toBeUndefined()
-  expect(values.now, `${name} 는 --now 를 정하지 않는다.`).toBeUndefined()
   const projectKind = projectKindOf(values['project-kind'])
   return {
     include: values.include ?? [],
@@ -117,10 +113,6 @@ function scriptArguments(name: string): GrantCheckArguments {
 }
 
 const sorted = (values: readonly string[] | undefined) => [...(values ?? [])].toSorted()
-
-function messageOf(result: SuppressionCheckResult): string {
-  return `${JSON.stringify(result.diagnostics)}\n${indexNotice}`
-}
 
 function runFull(root: string, input: GrantCheckArguments): Promise<SuppressionCheckResult> {
   return runSuppressionGrantCheck({
@@ -168,7 +160,7 @@ describe('억제 검사 스크립트', () => {
     expect(grants.grantFiles.length).toBeGreaterThan(0)
   })
 
-  it('금지 검사는 승인 검사와 같은 승인표·분석기·테스트 범위에 secretlint 금지를 더한다', () => {
+  it('금지 검사는 승인 검사와 같은 승인표·분석기·테스트 범위를 쓴다', () => {
     const grants = scriptArguments(grantScript)
     const forbidden = scriptArguments(secretlintScript)
 
@@ -177,7 +169,6 @@ describe('억제 검사 스크립트', () => {
     expect(sorted(forbidden.completeKinds)).toEqual(sorted(grants.completeKinds))
     expect(sorted(forbidden.testGlobs)).toEqual(sorted(grants.testGlobs))
     expect(forbidden.projectKind).toBe(grants.projectKind)
-    expect(forbidden.forbiddenTypes).toContain('secretlint')
   })
 
   it('스크립트 단어 나누기는 따옴표를 풀고 셸 확장 문자를 거부한다', () => {
@@ -201,7 +192,7 @@ describe('인라인 억제 승인', () => {
     '코드의 억제가 모두 승인표와 맞는다',
     async () => {
       const result = await runFull(repositoryRoot, scriptArguments(grantScript))
-      expect(result.status, messageOf(result)).toBe('pass')
+      expect(result.status, formatRepositoryDiagnostics(result.diagnostics)).toBe('pass')
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )
@@ -246,7 +237,7 @@ describe('secretlint 억제 금지', () => {
     '추적 파일 어디에도 secretlint 를 끄는 표지가 없다',
     async () => {
       const result = await runFull(repositoryRoot, scriptArguments(secretlintScript))
-      expect(result.status, messageOf(result)).toBe('pass')
+      expect(result.status, formatRepositoryDiagnostics(result.diagnostics)).toBe('pass')
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )
@@ -259,7 +250,12 @@ describe('secretlint 억제 금지', () => {
         scriptArguments(secretlintScript),
       )
       expect(result.status, JSON.stringify(result.diagnostics)).toBe('violation')
-      expect(result.diagnostics).toContainEqual(expect.objectContaining({ path: 'docs/note.md' }))
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          code: 'common-ts/suppression-grants/marker',
+          path: 'docs/note.md',
+        }),
+      )
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )

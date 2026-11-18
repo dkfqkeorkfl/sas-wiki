@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 import { code } from '#eslint-config'
 import {
-  indexNotice,
+  formatRepositoryDiagnostics,
   readRepositoryJson,
   repositoryLinter,
   repositoryRoot,
@@ -56,10 +56,10 @@ describe('제약 규칙 안내 문구', () => {
         policy: readRepositoryJson(projectPolicyFile),
         eslint: repositoryLinter(),
       })
-      assert.ok(collected.ok, `${JSON.stringify(collected)}\n${indexNotice}`)
+      assert.ok(collected.ok, formatRepositoryDiagnostics(collected))
 
       const checked = core.checkRestrictedMessages(collected.value)
-      expect(checked.ok, `${JSON.stringify(checked)}\n${indexNotice}`).toBe(true)
+      expect(checked.ok, formatRepositoryDiagnostics(checked)).toBe(true)
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )

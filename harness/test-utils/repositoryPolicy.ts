@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listTrackedFiles, selectPaths } from '@sas/eslint-plugin-common-ts/core'
 import { ESLint } from 'eslint'
 
 import eslintConfig from '#eslint-config'
@@ -15,6 +17,21 @@ export const repositoryRoot = path.resolve(fileURLToPath(new URL('../../', impor
  * 커밋·CI 에서 처음 검사되므로 실패 메시지마다 이 안내를 붙인다.
  */
 export const indexNotice = '공용 검사는 Git 인덱스의 파일만 본다. 새 파일은 git add 뒤 검사된다.'
+
+export function formatRepositoryDiagnostics(diagnostics: unknown): string {
+  return `${JSON.stringify(diagnostics)}\n${indexNotice}`
+}
+
+/**
+ * 공용 검사기와 같은 방식으로 Git 인덱스에서 검사 범위에 해당하는 경로를 고른다.
+ *
+ * @sourceScan
+ */
+export async function selectTrackedPaths(include: readonly string[]): Promise<string[]> {
+  const tracked = await listTrackedFiles({ repoRoot: repositoryRoot })
+  assert.ok(tracked.ok, JSON.stringify(tracked))
+  return selectPaths({ paths: tracked.value, include })
+}
 
 export function readRepositoryJson(file: string): unknown {
   return JSON.parse(readFileSync(path.join(repositoryRoot, file), 'utf8'))

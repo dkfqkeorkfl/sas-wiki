@@ -173,6 +173,35 @@ describe('느린 마운트가 아닐 때 — 제자리 실행', () => {
 })
 
 describe('느린 마운트일 때 — 임시 사본에서 실행', () => {
+  it('사본 실행 환경에 원본 저장소의 절대 경로를 넘긴다', () => {
+    const source = makeSource()
+    try {
+      const inheritedSource = path.join(source.tmpRoot, 'previous-source')
+      const env = { ...process.env, SAS_WIKI_SOURCE_REPO: inheritedSource }
+      const calls: { cwd: string; sourceRepo: string | undefined }[] = []
+
+      const { exitCode } = runWrapper(source, ['vitest', 'run'], {
+        slowMount: true,
+        env,
+        run: (_command, _args, cwd, commandEnv) => {
+          calls.push({ cwd, sourceRepo: commandEnv?.SAS_WIKI_SOURCE_REPO })
+          return 0
+        },
+      })
+
+      expect(exitCode).toBe(0)
+      expect(calls).toEqual([
+        {
+          cwd: sandboxOf(source),
+          sourceRepo: path.resolve(source.repo),
+        },
+      ])
+      expect(env.SAS_WIKI_SOURCE_REPO).toBe(inheritedSource)
+    } finally {
+      cleanup(source.repo, source.tmpRoot)
+    }
+  }, 60_000)
+
   it('사본 cwd 에서 명령을 돌리고 인자와 종료 코드를 그대로 전달한다', () => {
     const source = makeSource()
     try {

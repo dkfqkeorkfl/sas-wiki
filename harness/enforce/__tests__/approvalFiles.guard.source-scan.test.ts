@@ -4,13 +4,16 @@
 //   · 내용: 첫 키가 `$schema` 이고, 그 경로가 파일 위치 기준으로 실재하며 짝 스키마와 이름이 같다.
 // 기능 이름은 설치된 공용 스키마 파일에서 얻는다. 공용 스키마와 관계없는 도구 소유 파일(jscpd
 // 기준선 등)은 대상이 아니다.
-import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
-import * as core from '@sas/eslint-plugin-common-ts/core'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { indexNotice, repositoryRoot } from '#harness/test-utils/repositoryPolicy'
+import {
+  indexNotice,
+  readRepositoryJson,
+  repositoryRoot,
+  selectTrackedPaths,
+} from '#harness/test-utils/repositoryPolicy'
 import { isPlainObject } from '#scripts/lib/schemaValidator'
 
 const approvalFiles = ['harness/enforce/**/*.json']
@@ -48,7 +51,7 @@ function approvalFileProblems(
   stems: ReadonlySet<string>,
 ): string[] | undefined {
   const name = path.posix.basename(file)
-  const [key, value] = firstEntry(content) ?? []
+  const value = isPlainObject(content) ? content.$schema : undefined
   const schemaPath = typeof value === 'string' ? value : undefined
   const namesFeature = name
     .split('.')
@@ -59,6 +62,7 @@ function approvalFileProblems(
 
   const expected = pairedSchema(name, stems)
   if (expected === undefined) return [`${file}: 승인 파일 이름 문법에 맞지 않는다.`]
+  const [key] = firstEntry(content) ?? []
   if (key !== '$schema' || schemaPath === undefined) {
     return [`${file}: 첫 키가 $schema 여야 한다.`]
   }
@@ -81,12 +85,10 @@ describe('승인 파일과 공용 스키마의 짝', () => {
 
   beforeAll(async () => {
     stems = sharedSchemaStems()
-    const tracked = await core.listTrackedFiles({ repoRoot: repositoryRoot })
-    assert.ok(tracked.ok, JSON.stringify(tracked))
-    const selected = core.selectPaths({ paths: tracked.value, include: approvalFiles })
+    const selected = await selectTrackedPaths(approvalFiles)
     checked = selected
       .map((file) => {
-        const content: unknown = JSON.parse(readFileSync(path.join(repositoryRoot, file), 'utf8'))
+        const content = readRepositoryJson(file)
         return { file, problems: approvalFileProblems(file, content, stems) }
       })
       .filter(
@@ -129,6 +131,15 @@ describe('승인 파일과 공용 스키마의 짝', () => {
     expect(
       approvalFileProblems(file, { $schema: '../missing/case-ids.schema.json', items: [] }, stems),
     ).not.toEqual([])
+  })
+
+  it.each([
+    ['잘못된 이름', 'harness/enforce/foo.local.json', '승인 파일 이름 문법에 맞지 않는다.'],
+    ['올바른 이름', 'harness/enforce/case-ids.json', '첫 키가 $schema 여야 한다.'],
+  ])('%s에서 $schema 가 둘째 키여도 위반을 검출한다', (_label, file, problem) => {
+    const content = { items: [], $schema: sharedSchema('case-ids.schema.json') }
+
+    expect(approvalFileProblems(file, content, stems)).toEqual([`${file}: ${problem}`])
   })
 
   it('공용 스키마와 관계없는 도구 소유 파일은 대상이 아니다', () => {

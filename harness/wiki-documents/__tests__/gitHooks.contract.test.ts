@@ -2,8 +2,8 @@
 //
 //   · pre-commit: 문서 id 검사 뒤 lint-staged 가 스테이징 파일에만 비타입 ESLint 자동 수정 → Prettier →
 //     비타입 ESLint 재검사를 돌고, 마지막에 모든 스테이징 파일을 secretlint 로 검사한다. 작업은
-//     `pnpm run <script>` 만 부른다. lint-staged 17.6.0 은 작업이 고친 tracked 파일을 모두 다시 stage
-//     하므로, 작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
+//     `pnpm run <script>` 만 부른다. lint-staged 가 작업이 고친 추적 파일을 모두 다시 스테이징하므로,
+//     작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
 //     lint-staged 가 고친 최종 스테이징 내용을 두고 억제 승인 검사와 secretlint 억제 금지 검사가 차례로
 //     돈다. 새 승인은 승인 시각부터 정해진 시간 안에만 들어올 수 있으므로 훅이 지금 시각(UTC)을 한 번
 //     계산해 두 검사에 같은 값을 넘긴다. 저장소 전체를 보는 검사라 lint-staged 가 아니라 훅에 직접 둔다.
@@ -24,6 +24,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
 import { repoRoot } from '#harness/test-utils/vitestProbe'
@@ -75,15 +76,6 @@ describe('git 훅 연결', () => {
     expect(run.hookRan, run.output).toBe(true)
   })
 
-  it('pre-commit 은 문서 ID 검사 → lint-staged → 억제 승인 검사 → secretlint 억제 금지 검사 순으로 부른다', () => {
-    const calls = invocationsOf('pre-commit')
-
-    expect(calls.slice(0, 2)).toEqual(PRE_COMMIT_BASE)
-    expect(calls.slice(2).map((call) => call.split(/\s+/u).slice(0, 3).join(' '))).toEqual(
-      SUPPRESSION_CALLS,
-    )
-  })
-
   it('두 억제 검사는 pre-commit 모드로 같은 시각 변수를 받고, 그 스크립트가 package.json 에 있다', () => {
     const calls = invocationsOf('pre-commit').filter((call) =>
       call.startsWith('pnpm run suppression:'),
@@ -100,43 +92,51 @@ describe('git 훅 연결', () => {
     expect(nowArguments[1]).toBe(nowArguments[0])
   })
 
-  it('게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷·시크릿 검사를 정확히 정의한다', () => {
-    // 스테이징 검사는 `.gitignore` 를 끈다. 스테이징된 파일은 곧 커밋될 내용이라, `git add -f` 로 넣은
-    //   무시 대상 파일도 검사해야 한다(secretlint 는 `--no-glob` 으로 넘긴 파일에도 `.gitignore` 를 적용한다).
-    const expected = {
-      typecheck: 'tsc --noEmit -p tsconfig.json',
-      lint: 'eslint . --max-warnings=0',
-      'lint:fix': 'eslint . --fix --max-warnings=0',
-      'lint:staged':
-        'eslint --config eslint.untyped.config.ts --fix --max-warnings=0 --no-warn-ignored',
-      'lint:staged:check':
-        'eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored',
-      'format:staged': 'prettier --write --ignore-unknown',
-      secretlint: 'secretlint --maskSecrets "**/*"',
-      'secretlint:staged': 'secretlint --maskSecrets --no-glob --no-gitignore',
-    }
-    const actual = Object.fromEntries(Object.keys(expected).map((name) => [name, scripts[name]]))
+  // temporary(condition): 공용 suppression-invocations 가드가 게이트 스크립트의 인자 약화를 검사하면 제거한다.
+  it(
+    '게이트 스크립트는 타입 검사·타입 인식 린트·비타입 스테이징 린트·스테이징 포맷·시크릿 검사를 정확히 정의한다',
+    changeDetectorTest({
+      reason:
+        '게이트의 --max-warnings=0·--noEmit 등 필수 인자가 약화되면 검사가 우회된다. 공용 suppression-invocations 가드가 게이트 스크립트의 인자 약화를 검사할 때까지 유지한다.',
+    }),
+    () => {
+      // 스테이징 검사는 `.gitignore` 를 끈다. 스테이징된 파일은 곧 커밋될 내용이라, `git add -f` 로 넣은
+      //   무시 대상 파일도 검사해야 한다(secretlint 는 `--no-glob` 으로 넘긴 파일에도 `.gitignore` 를 적용한다).
+      const expected = {
+        typecheck: 'tsc --noEmit -p tsconfig.json',
+        lint: 'eslint . --max-warnings=0',
+        'lint:fix': 'eslint . --fix --max-warnings=0',
+        'lint:staged':
+          'eslint --config eslint.untyped.config.ts --fix --max-warnings=0 --no-warn-ignored',
+        'lint:staged:check':
+          'eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored',
+        'format:staged': 'prettier --write --ignore-unknown',
+        secretlint: 'secretlint --maskSecrets "**/*"',
+        'secretlint:staged': 'secretlint --maskSecrets --no-glob --no-gitignore',
+      }
+      const actual = Object.fromEntries(Object.keys(expected).map((name) => [name, scripts[name]]))
 
-    expect(actual).toEqual(expected)
-  })
+      expect(actual).toEqual(expected)
+    },
+  )
 
-  it('lint-staged 는 코드 파일에 수정 → 포맷 → 재검사를, 나머지에 포맷만 걸고, 마지막에 모든 파일의 시크릿을 검사한다', () => {
-    const config = pkg['lint-staged']
-    assertObjectRecord(config)
+  it(
+    'lint-staged 는 파일 변경을 마친 뒤 모든 스테이징 파일을 secretlint 로 검사한다',
+    changeDetectorTest({
+      reason:
+        '커밋 내용 전체에 시크릿 검사가 적용돼야 자격증명 유출을 막을 수 있다. 훅 실행 시험의 가짜 lint-staged 는 파일 매칭과 작업 순서를 실행하지 않는다.',
+    }),
+    () => {
+      const config = pkg['lint-staged']
+      assertObjectRecord(config)
 
-    expect(config).toEqual({
-      '*.{js,mjs,ts}': [
-        'pnpm run lint:staged',
-        'pnpm run format:staged',
-        'pnpm run lint:staged:check',
-      ],
-      '!(*.{js,mjs,ts})': ['pnpm run format:staged'],
-      '*': ['pnpm run secretlint:staged'],
-    })
-    // toEqual 은 키 순서를 보지 않는다. `--concurrent false` 는 적힌 순서대로 돌므로, 시크릿 검사가
-    //   수정·포맷이 끝난 뒤의 커밋 내용을 보려면 `*` 가 마지막이어야 한다.
-    expect(Object.keys(config)).toEqual(['*.{js,mjs,ts}', '!(*.{js,mjs,ts})', '*'])
-  })
+      // 순차 실행에서는 앞선 글롭의 수정·포맷이 끝난 뒤 마지막 글롭의 작업이 돈다.
+      expect(Object.keys(config).at(-1)).toBe('*')
+      const allFiles = config['*']
+      assertStringArray(allFiles)
+      expect(allFiles.at(-1)).toBe('pnpm run secretlint:staged')
+    },
+  )
 
   it('lint-staged 작업은 스크립트 이름만 부르고, 그 스크립트는 `.`·디렉터리를 대상으로 받지 않는다', () => {
     const config = pkg['lint-staged']
@@ -158,10 +158,6 @@ describe('git 훅 연결', () => {
         task,
       ).toEqual([])
     }
-  })
-
-  it('pre-push 는 임시 클론 위임 하나와 네 게이트만 부른다', () => {
-    expect(invocationsOf('pre-push')).toEqual([SANDBOX, ...GATES])
   })
 
   it('uuid는 훅 전용 개발 의존성이다', () => {

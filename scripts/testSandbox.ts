@@ -169,7 +169,8 @@ export function main({
       const diffGit = makeGitRunner(repo, { env: diffEnv })
       syncWorkingTree(repo, dir, source, git, (args) => diffGit([...safeDirectory, ...args]))
       report(`동기화 ${String(Date.now() - started)}ms`)
-      return execute(dir, copyEnv)
+      // 사본에 없는 서브모듈 작업 트리는 수동 계약에서 원본 경로로 읽는다.
+      return execute(dir, { ...copyEnv, SAS_WIKI_SOURCE_REPO: path.resolve(repo) })
     } finally {
       release()
     }

@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
 import { commandArgs, repoRoot, runVitest, withProbe } from '#harness/test-utils/vitestProbe'
@@ -192,18 +193,23 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     })
   })
 
-  it('test·test:harness 는 느린 마운트 래퍼를 거치고 test:coverage 는 직접 돈다', () => {
-    // 저장소가 WSL 9p 드라이브(v9fs) 위면 래퍼가 작업 트리를 Linux 임시 사본에 맞춰 그곳에서 돈다.
-    // test:coverage 는 CI 단계이고 커버리지 보고서가 저장소에 남아야 하므로 래퍼를 거치지 않는다.
-    const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-    assertObjectRecord(pkg.scripts)
-    const { test, 'test:harness': harness, 'test:coverage': coverage } = pkg.scripts
+  it(
+    'test·test:harness 는 느린 마운트 래퍼를 거치고 test:coverage 는 직접 계측한다',
+    changeDetectorTest({
+      reason:
+        'WSL 9p 의 저장소를 직접 검사하면 시간 초과가 나고 임시 사본에 쓴 커버리지 보고서는 CI 작업 트리에 남지 않는다. 수집 시험은 Vitest 를 직접 실행해 실제 래퍼 사용과 계측을 확인하지 못한다.',
+    }),
+    () => {
+      const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+      assertObjectRecord(pkg.scripts)
+      const { test, 'test:harness': harness, 'test:coverage': coverage } = pkg.scripts
 
-    expect(isWrapped(test)).toBe(true)
-    expect(isWrapped(harness)).toBe(true)
-    expect(isWrapped(coverage)).toBe(false)
-    expect(commandArgs('test:coverage')).toContain('--coverage')
-  })
+      expect(isWrapped(test)).toBe(true)
+      expect(isWrapped(harness)).toBe(true)
+      expect(isWrapped(coverage)).toBe(false)
+      expect(commandArgs('test:coverage')).toContain('--coverage')
+    },
+  )
 
   it.each([
     [
