@@ -15,3 +15,9 @@ da3c3895cc840237b9211e7d336f241e429a025a
 
 # feat(P6): 옛 확장자 참조 352건을 정리해 가드를 통과시킨다(주석·경로 치환 위주)
 bef36feb366b915b2347fcc002d744b3e0b753f6
+
+# refactor(P4): prettier-ignore 표지를 모두 지우고 Prettier 서식을 따른다
+5a81bf5885bbb1d123d5a6eb80d7bc1284286032
+
+# refactor(P4): 테스트 101개를 대상 모듈과 범주 이름으로 바꾼다(경로·파일명 참조 치환 포함)
+64b896f1f23eefe249d7ffe63cbcba9f6fac9e14
