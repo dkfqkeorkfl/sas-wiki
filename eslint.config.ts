@@ -181,6 +181,8 @@ export default defineConfig(
       'import-x/export': 'off',
       'import-x/namespace': 'off',
       'import-x/no-named-as-default-member': 'off',
+      // 순환 import 는 lint:strict 게이트에서만 --rule 로 켠다. 평소 lint 에 넣으면 그래프 탐색 비용이 매번 든다.
+      'import-x/no-cycle': ['off', { ignoreExternal: true }],
       'unicorn/consistent-boolean-name': 'off',
       'unicorn/expiring-todo-comments': 'off',
       'unicorn/filename-case': [

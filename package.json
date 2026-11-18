@@ -27,6 +27,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
+    "lint:strict": "eslint . --max-warnings=0 --rule import-x/no-cycle:error",
     "lint:staged": "eslint --config eslint.untyped.config.ts --fix --max-warnings=0 --no-warn-ignored",
     "lint:staged:check": "eslint --config eslint.untyped.config.ts --max-warnings=0 --no-warn-ignored",
     "format:staged": "prettier --write --ignore-unknown",

@@ -33,6 +33,17 @@
     },
     {
       "scope": "sas-wiki/base",
+      "rule": "import-x/no-cycle",
+      "setting": [
+        "off",
+        {
+          "ignoreExternal": true
+        }
+      ],
+      "content": "순환 import 검사는 그래프 탐색 비용이 커서 기본 lint 에서는 끄고, 게이트의 lint:strict 가 --rule import-x/no-cycle:error 로 켠다. sas-devc 와 같은 형태다."
+    },
+    {
+      "scope": "sas-wiki/base",
       "rule": "unicorn/consistent-boolean-name",
       "setting": "off",
       "content": "저장소에 불리언 접두 규약이 없고 `finished`, `intact` 같은 이름이 자연스럽다. 켜면 자동 23건, 수동 15건이고 규약을 먼저 정해야 한다."
