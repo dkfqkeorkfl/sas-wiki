@@ -1,7 +1,8 @@
 // git 훅 배선 — 커밋·푸시 직전에 어떤 검사가 어떤 순서로 돌고, 실패하면 무엇이 멈추는가.
 //
-//   · pre-commit: 문서 id 검사 뒤 lint-staged 가 스테이징 파일에만 비타입 ESLint 자동 수정 → Prettier →
-//     비타입 ESLint 재검사를 돌고, 마지막에 모든 스테이징 파일을 secretlint 로 검사한다. 작업은
+//   · pre-commit: 문서 id 검사 뒤 lint-staged 가 스테이징 파일에만 ESLint 자동 수정 → Prettier →
+//     ESLint 재검사를 돌고(push·CI 와 같은 타입 인식 설정), 마지막에 모든 스테이징 파일을 secretlint 로
+//     검사한다. 작업은
 //     `pnpm run <script>` 만 부른다. lint-staged 가 작업이 고친 추적 파일을 모두 다시 스테이징하므로,
 //     작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
 //     lint-staged 가 고친 최종 스테이징 내용을 두고 억제 승인 검사와 secretlint 억제 금지 검사가 차례로

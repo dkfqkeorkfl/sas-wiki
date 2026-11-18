@@ -326,7 +326,6 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
       'tsconfig.json',
       'vitest.config.ts',
       'eslint.config.ts',
-      'eslint.untyped.config.ts',
       '.husky/pre-push',
       '.github/workflows/ci.yml',
       'scripts/lib/feed.ts',

@@ -890,7 +890,7 @@ pnpm run jscpd         # 새 코드 중복 검사 → logs/jscpd(pre-push·CI �
 
 `docs/금융 리서치/` 도 prettier 대상에서 제외한다 — 리서치 프롬프트 원고라 prettier 의 마크다운 정리가 원문을 바꾼다(도식에 쓴 단독 `+` 줄을 앞 줄 끝으로 붙이고 표를 다시 정렬하는 등).
 
-ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 스테이징 파일을 검사한다. push 훅과 CI 에서는 타입 인식 설정(`eslint.config.ts`)으로 전체를 `lint:strict`(순환 import 포함)로 검사하며 `tsc` 타입 검사도 수행한다.
+ESLint 설정은 타입 인식 설정 `eslint.config.ts` 하나다. 커밋 훅은 스테이징 파일만, push 훅과 CI 는 저장소 전체를 `lint:strict`(순환 import 포함)로 검사하며 `tsc` 타입 검사도 수행한다. 커밋 단계를 가벼운 설정으로 나누지 않는 것은 사용자 결정(2026-11-19)이다 — 비타입 설정과의 차이(10파일 기준 Linux 약 6초 → 13초, 훅은 두 번 돈다)가 커밋 대기에서 의미가 없고, 같은 규칙을 커밋 때 바로 본다.
 
 `git blame` 에서 기계적 개명 커밋을 건너뛰려면 클론마다 한 번 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 를 실행한다. 전역 설정으로 두지 않는다 — 이 파일이 없는 다른 저장소에서 `git blame` 이 실패한다.
 
@@ -898,11 +898,13 @@ ESLint 는 커밋 훅에서 비타입 설정(`eslint.untyped.config.ts`)으로 �
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                                                                                    |
-| ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(비타입 ESLint 자동 수정 → Prettier → 비타입 ESLint 재검사 → secretlint) → 억제 승인 검사 → secretlint 표지 금지 |
-| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `jscpd` → `secretlint` → `test:coverage`(기능·집행·커버리지)                       |
-| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장       |
+| 단계       | 언제           | 하는 일                                                                                                                              |
+| ---------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → 억제 승인 검사 → secretlint 표지 금지         |
+| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `jscpd` → `secretlint` → `test:coverage`(기능·집행·커버리지)                 |
+| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(커버리지) → `build` → prod 세트 확인·저장 |
+
+두 훅 파일은 sas-devc 와 같은 부분을 「sas-devc 공통」, 이 저장소에만 있는 검사(문서 id·억제 승인·v9fs 임시 클론·실패 안내)를 「sas-wiki 전용」 구역으로 나누고 줄마다 하는 일을 주석으로 적는다.
 
 **설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
@@ -918,7 +920,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 - `git commit <경로>` 처럼 경로를 지정해 커밋하면 git 이 훅에 커밋 뒤 버려지는 임시 인덱스를 넘긴다. 그 인덱스에 쓰면 저장소 인덱스에 남지 않아 다음 커밋이 id 를 지우므로, 훅은 작업 트리에만 id 를 넣고 커밋을 멈춘다. `git add <경로>` 후 다시 커밋하면 된다.
 - `git commit --amend` 는 고치는 대상 커밋과 비교한다. 커밋을 고칠 때는 `git reset --soft` 로 되돌려 다시 커밋한다.
 
-문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `.js`·`.mjs`·`.ts` 파일은 `lint:staged`(비타입 ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(비타입 ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다. 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. `git add -f` 로 넣은 gitignore 대상 파일도 커밋될 내용이므로 검사한다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
+문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `scripts`·`harness` 아래 `.js`·`.mjs`·`.ts`·`.mts` 파일은 `lint:staged`(ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다(루트 설정 파일의 ESLint 는 push·CI 가 본다). 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. lint-staged 구성과 스크립트는 sas-devc 와 같다. secretlint 는 `.gitignore` 를 따르므로 강제 추가한 무시 대상 파일은 검사하지 않는다 — 강제 추가 자체를 `trackedIgnores` 집행 테스트가 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
 lint-staged 뒤에는 UTC 시각을 한 번 계산해 `suppression:grants`(인라인 억제가 `harness/enforce/inline.grants.json` 의 승인과 맞는지, 새 승인의 시간 창)와 `suppression:secretlint`(추적 파일의 secretlint 억제 표지 금지)를 `--mode pre-commit` 으로 부른다. 승인 시간 창은 시계가 필요해 커밋 시점에만 볼 수 있다. 금지 검사는 sas-devc 가 설치한 파일과 `docs/prds/`(표지 이름을 인용하는 PRD 문서)를 뺀다. 공용 수집기가 `.sh`·`.toml`·확장자 없는 파일을 건너뛰어 그런 파일의 표지는 잡히지 않는다(sas-devc #76). 두 스크립트가 인자의 단일 출처이고 집행 테스트가 같은 인자로 전체 검사(`--mode full`)를 돈다. v9fs 위에서는 두 검사가 커밋마다 약 50초를 더한다(실측).
 
