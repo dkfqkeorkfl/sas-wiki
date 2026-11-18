@@ -5,7 +5,8 @@
   "type": "module",
   "imports": {
     "#scripts/*": "./scripts/*.ts",
-    "#harness/*": "./harness/*.ts"
+    "#harness/*": "./harness/*.ts",
+    "#eslint-config": "./eslint.config.ts"
   },
   "packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1",
   "engines": {
@@ -55,6 +56,7 @@
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.2",
+    "@types/semver": "7.8.0",
     "@vitest/coverage-v8": "5.0.5",
     "@vitest/eslint-plugin": "1.6.28",
     "eslint": "10.13.0",
@@ -71,10 +73,12 @@
     "lint-staged": "17.6.0",
     "prettier": "3.9.6",
     "secretlint": "13.1.0",
+    "semver": "7.8.6",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "uuid": "14.0.2",
-    "vitest": "5.0.5"
+    "vitest": "5.0.5",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "hast-util-to-string": "3.0.1",
