@@ -10,6 +10,9 @@
     "**/__tests__/**",
     "**/*.test.ts"
   ],
+  "baseline": "harness/enforce/jscpd.baseline.json",
+  "failOnNewClones": 0,
+  "failOnEmpty": true,
   "reporters": ["console", "json"],
   "output": "logs/jscpd"
 }
