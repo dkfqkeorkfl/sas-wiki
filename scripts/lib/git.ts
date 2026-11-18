@@ -762,13 +762,7 @@ export function makeGitRunner(
   cwd: string,
   { env, timeoutMs, killSignal }: GitRunnerOptions = {},
 ): RunGit {
-  function run(args: readonly string[], options?: GitTextOptions): string
-  function run(args: readonly string[], options: GitBufferOptions): Buffer
-  function run(args: readonly string[], options: GitRunOptions): string | Buffer
-  function run(
-    args: readonly string[],
-    { encoding = 'utf8', input }: GitRunOptions = {},
-  ): string | Buffer {
+  return defineGitRunner((args, { encoding = 'utf8', input }) => {
     return execFileSync('git', args, {
       cwd,
       encoding,
@@ -780,6 +774,18 @@ export function makeGitRunner(
       ...(timeoutMs !== undefined && { timeout: timeoutMs }),
       ...(killSignal !== undefined && { killSignal }),
     })
+  })
+}
+
+/** encoding 별 반환형을 git 실행기와 관측 래퍼가 공유한다. */
+export function defineGitRunner(
+  query: (args: readonly string[], options: GitRunOptions) => string | Buffer,
+): RunGit {
+  function run(args: readonly string[], options?: GitTextOptions): string
+  function run(args: readonly string[], options: GitBufferOptions): Buffer
+  function run(args: readonly string[], options: GitRunOptions): string | Buffer
+  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer {
+    return query(args, options)
   }
   return run
 }
@@ -883,23 +889,25 @@ function parseBlamePorcelain(porcelain: string, relFilePath: string) {
   return { path: filePath, previous, sha } satisfies GitBlameRecord
 }
 
+/** git `quote.c` 의 이름 있는 이스케이프 — 전부 단일 바이트다. */
+const GIT_PATH_ESCAPES: Readonly<Record<string, number>> = {
+  '"': 0x22,
+  '\\': 0x5c,
+  a: 0x07,
+  b: 0x08,
+  f: 0x0c,
+  n: 0x0a,
+  r: 0x0d,
+  t: 0x09,
+  v: 0x0b,
+}
+
 /** git 의 C 식 경로 따옴표를 푼다(`quote.c` `unquote_c_style`: `\\a` 류 이스케이프와 3자리 8진 바이트). */
 function unquoteGitPath(text: string, command: string) {
   if (!text.startsWith('"')) return text
   const invalidPath = () =>
     new Error(`${command} 출력의 인용 경로를 해석할 수 없습니다: ${text.slice(0, 120)}`)
   if (text.length < 2 || !text.endsWith('"')) throw invalidPath()
-  const escapes: Readonly<Record<string, number>> = {
-    '"': 0x22,
-    '\\': 0x5c,
-    a: 0x07,
-    b: 0x08,
-    f: 0x0c,
-    n: 0x0a,
-    r: 0x0d,
-    t: 0x09,
-    v: 0x0b,
-  }
   const bytes: number[] = []
   let index = 1
   while (index < text.length - 1) {
@@ -909,7 +917,7 @@ function unquoteGitPath(text: string, command: string) {
       index += char.length
       continue
     }
-    index = appendGitPathEscape(text, index, escapes, bytes, invalidPath) + 1
+    index = appendGitPathEscape(text, index, bytes, invalidPath) + 1
   }
   return Buffer.from(bytes).toString('utf8')
 }
@@ -917,7 +925,6 @@ function unquoteGitPath(text: string, command: string) {
 function appendGitPathEscape(
   text: string,
   index: number,
-  escapes: Readonly<Record<string, number>>,
   bytes: number[],
   invalidPath: () => Error,
 ) {
@@ -929,7 +936,7 @@ function appendGitPathEscape(
     bytes.push(Number.parseInt(octal, 8))
     return index + 3
   }
-  const escaped = escapes[String(next)]
+  const escaped = GIT_PATH_ESCAPES[String(next)]
   if (escaped === undefined) throw invalidPath()
   bytes.push(escaped)
   return index + 1

@@ -18,8 +18,9 @@
 //   `parseVault` 를 경유하지 않는다. `--out` 만 생성기를 **동적으로** 연다.
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
+import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
 import { envEnumError, isEnv } from './lib/cliEnv.ts'
 import { LIVE_WALK_TIMEOUT_MS, isCursorFormat, walkCursorPage } from './lib/feedCursor.ts'
 import {
@@ -186,15 +187,8 @@ function parseCliArgs(argv: readonly string[]) {
 }
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  let values
-  try {
-    // ★ 이 try 는 인자 파싱 **자체**만 감싼다 — 아래 워크·쓰기의 런타임 실패는 여전히 최상위
-    //   최상위 catch 의 exit 1 을 그대로 탄다.
-    ;({ values } = parseCliArgs(argv))
-  } catch (error) {
-    fail(error instanceof Error ? error.message : String(error))
-    return
-  }
+  const values = parseCliInvocation(() => parseCliArgs(argv).values)
+  if (values === undefined) return
   // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2). 사유는 stderr
   //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
   //   문구 소유자만 다르다: env 는 `scripts/lib/cliEnv.ts`, 나머지는 여기다. **종료는 전부 여기서** 한다
@@ -287,11 +281,4 @@ function resolveFromVault(vault: string, value: string) {
   return path.isAbsolute(value) ? value : path.join(path.resolve(vault), value)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    await main()
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    process.exit(1)
-  }
-}
+if (isDirectRun(import.meta.url)) await runCliEntry(main)

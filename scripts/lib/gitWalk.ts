@@ -330,23 +330,13 @@ function resolveDocRef(status: GitDocStatus, sha: string, context: FeedResolveCo
 function resolveBlobDocRef(
   status: GitDocStatus,
   sha: string,
-  {
-    allHeadIds,
-    headIds,
-    invalidIds,
-    runGit,
-    stats,
-  }: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'runGit' | 'stats'>,
+  context: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'runGit' | 'stats'>,
 ) {
   for (const ref of refsForStatus(sha, status)) {
-    const id = readBlobId(runGit, ref)
-    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
-    if (id && invalidIds.has(id)) {
-      stats.invalidExcludedRefs.push({ path: status.path, sha })
-      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
-    }
-    if (id && allHeadIds.has(id))
-      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
+    const id = readBlobId(context.runGit, ref)
+    if (id && context.headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
+    const excludedRef = resolveExcludedDocRef(id, id, { path: status.path, sha }, context)
+    if (excludedRef !== null) return excludedRef
   }
   return null
 }
@@ -356,12 +346,7 @@ function resolveIndexedDocRef(
   sha: string,
   pathIndex: ReadonlyMap<string, string>,
   invalidPathIndex: ReadonlyMap<string, string>,
-  {
-    allHeadIds,
-    headIds,
-    invalidIds,
-    stats,
-  }: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'stats'>,
+  context: Pick<FeedResolveContext, 'allHeadIds' | 'headIds' | 'invalidIds' | 'stats'>,
 ) {
   const keys = [`${sha}:${status.path}`, status.oldPath ? `${sha}:${status.oldPath}` : null]
   for (const key of keys) {
@@ -370,16 +355,30 @@ function resolveIndexedDocRef(
     }
 
     const id = pathIndex.get(key)
-    if (id && headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
+    if (id && context.headIds.has(id)) return { id, reason: null } satisfies FeedSurvivalRef
     const invalidId = invalidPathIndex.get(key)
-    if (invalidId && invalidIds.has(invalidId)) {
-      stats.invalidExcludedRefs.push({ path: status.path, sha })
-      return { id: null, reason: 'invalid-excluded' } satisfies FeedSurvivalRef
-    }
-    if (id && allHeadIds.has(id))
-      return { id: null, reason: 'draft-excluded' } satisfies FeedSurvivalRef
+    const excludedRef = resolveExcludedDocRef(id, invalidId, { path: status.path, sha }, context)
+    if (excludedRef !== null) return excludedRef
   }
   return null
+}
+
+/** 유효 문서 조회 뒤 제외 사유를 판정한다. 무효 id 는 경로 인덱스에서 별도로 올 수 있다. */
+function resolveExcludedDocRef(
+  id: string | null | undefined,
+  invalidId: string | null | undefined,
+  ref: FeedPathReference,
+  {
+    allHeadIds,
+    invalidIds,
+    stats,
+  }: Pick<FeedResolveContext, 'allHeadIds' | 'invalidIds' | 'stats'>,
+): FeedSurvivalRef | null {
+  if (invalidId && invalidIds.has(invalidId)) {
+    stats.invalidExcludedRefs.push(ref)
+    return { id: null, reason: 'invalid-excluded' }
+  }
+  return id && allHeadIds.has(id) ? { id: null, reason: 'draft-excluded' } : null
 }
 
 /**

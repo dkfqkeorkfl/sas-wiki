@@ -168,6 +168,12 @@ const SHELL_MENTION_RE = new RegExp(
   'u',
 )
 
+// 공용 진입 도우미 테스트가 쓰는 껍데기 이름만 면제한다: 실제 feeds 껍데기·임시 shell 픽스처·껍데기 서술.
+const CLI_ENTRY_SHELL_RE = new RegExp(
+  String.raw`(?:<이름>|feeds|shell)\.${EXT}\b|\.${EXT} 껍데기`,
+  'u',
+)
+
 const README_SHELL_SECTION = `**부모가 쓰는 \`.${EXT}\` 진입점**`
 
 const EXCEPTIONS: ScanException[] = [
@@ -216,6 +222,13 @@ const EXCEPTIONS: ScanException[] = [
       shellsExist() && lines.some((line) => line.includes("name: 'sas-wiki/legacy-shells'")),
     path: 'eslint.config.ts',
     why: '껍데기 파일에 타입 인식 린트를 끄는 설정 블록이다. 껍데기가 남는 동안 필요하다.',
+  },
+  {
+    covers: (hit) => CLI_ENTRY_SHELL_RE.test(hit.text),
+    id: 'M-cli-entry-shell',
+    liveness: (lines) => shellsExist() && lines.some((line) => line.includes(`shell.${EXT}`)),
+    path: 'scripts/lib/__tests__/cliEntry.test.ts',
+    why: '직접 실행 가드가 껍데기 경유 실행에서 main 을 다시 부르지 않는지 검사하므로 껍데기 파일을 이름으로 만든다.',
   },
   {
     covers: (hit, lines) => within(hit, md2BlockRange(lines)),

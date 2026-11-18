@@ -6,10 +6,11 @@
 // validate 로 다시 한다(ID_TAMPERED).
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { writeFileAtomic } from './lib/atomic.ts'
+import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
 import { DOC_ID_FIELD, isDocId, judgeDocId } from './lib/docId.ts'
 import {
   checkGitAvailable,
@@ -267,21 +268,18 @@ export function main(argv?: readonly string[]): Promise<void> {
 }
 
 function runCli(argv: readonly string[] = process.argv.slice(2)) {
-  let values
-  try {
-    values = parseArgs({
-      allowPositionals: false,
-      args: argv,
-      options: {
-        help: { short: 'h', type: 'boolean' },
-        vault: { type: 'string' },
-      },
-    }).values
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    process.exitCode = 2
-    return
-  }
+  const values = parseCliInvocation(
+    () =>
+      parseArgs({
+        allowPositionals: false,
+        args: argv,
+        options: {
+          help: { short: 'h', type: 'boolean' },
+          vault: { type: 'string' },
+        },
+      }).values,
+  )
+  if (values === undefined) return
   if (values.help) {
     console.log(usage())
     return
@@ -328,11 +326,4 @@ function usage() {
   return 'Usage: node scripts/checkDocIds.ts [--vault <vault repo>]'
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    await main()
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    process.exit(1)
-  }
-}
+if (isDirectRun(import.meta.url)) await runCliEntry(main)

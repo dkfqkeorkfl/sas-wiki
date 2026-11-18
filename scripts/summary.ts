@@ -8,8 +8,9 @@
 //   가 재생성 분기에서만 동적으로 열기 때문이다. 이 규칙은 산문이 아니라 인자 오류 실행의 런타임 로드
 //   관측(`servingCostProfile.invariant.test.ts` 의 IG1′·IG6′)이 지킨다.
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
+import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
 import { envEnumError, isEnv } from './lib/cliEnv.ts'
 import { runSummaryGenerator } from './lib/generator.ts'
 
@@ -25,14 +26,8 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..')
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  let options
-  try {
-    options = parseCliArgs(argv)
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    process.exitCode = 2
-    return
-  }
+  const options = parseCliInvocation(() => parseCliArgs(argv))
+  if (options === undefined) return
 
   try {
     const result = await runSummaryGenerator(options)
@@ -95,6 +90,4 @@ function resolveFromVault(vault: string, value: string) {
   return path.isAbsolute(value) ? value : path.join(vault, value)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main()
-}
+if (isDirectRun(import.meta.url)) await runCliEntry(main)

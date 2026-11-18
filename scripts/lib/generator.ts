@@ -71,13 +71,7 @@ export async function runSummaryGenerator({
   vault,
 }: SummaryGeneratorInput): Promise<SummaryGeneratorResult> {
   const vaultDir = path.resolve(vault)
-  const git = memoizeGitRunner(
-    runGit ??
-      makeGitRunner(vaultDir, {
-        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }),
-  )
+  const git = makeGeneratorGitRunner(vaultDir, runGit)
   const sourceCommit = git(['rev-parse', 'HEAD']).trim()
 
   // ★ 여기서 비로소 파싱·렌더 툴체인을 연다(위 헤더 주석 참조). 이 함수 안에는 조기 반환 분기가
@@ -136,13 +130,7 @@ export async function runFeedsGenerator({
   vault,
 }: FeedsGeneratorInput): Promise<FeedsGeneratorResult> {
   const vaultDir = path.resolve(vault)
-  const git = memoizeGitRunner(
-    runGit ??
-      makeGitRunner(vaultDir, {
-        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }),
-  )
+  const git = makeGeneratorGitRunner(vaultDir, runGit)
   const sourceCommit = git(['rev-parse', 'HEAD']).trim()
   const { parseVault } = await import('./parseVault.ts')
   const parsed = parseVault(vaultDir, env, { runGit: git })
@@ -179,6 +167,16 @@ export async function runFeedsGenerator({
 
   writeFileAtomic(artifactPath, `${JSON.stringify(payload)}\n`)
   return { artifactPath, payload, sourceCommit }
+}
+
+function makeGeneratorGitRunner(vaultDir: string, runGit: RunGit | undefined) {
+  return memoizeGitRunner(
+    runGit ??
+      makeGitRunner(vaultDir, {
+        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      }),
+  )
 }
 
 /**

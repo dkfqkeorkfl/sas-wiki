@@ -93,25 +93,13 @@ const REUSE_BODY_V2 = `## 개요\n\n${REUSE_MARKER} — 환율 헤지 비율을 
  * 깊은 티어: 알파가 `ID_TAMPERED` 로 제외되고, 피드는 **생존하되 `docs: []`**(fail-open) 이 된다.
  */
 export function seedTamperedVault(): TamperedVault {
-  const vault = initVault()
-  writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
-  writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V1, id: ID_ORIGINAL, title: '알파' })
-  commit(vault, 'chore: 문서 2건 생성')
-
-  writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V2, id: ID_ORIGINAL, title: '알파' })
-  const feedSha = feedCommit(vault, { date: FEED_TS, subject: DRIFT_FEED_TITLE })
+  const { vault, feedSha } = seedDriftBaseVault()
 
   // 결함 주입 — **id 만** 갈아끼운다. 경로·본문·나머지 frontmatter 는 대조 vault 와 글자까지 같다.
   writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V2, id: ID_TAMPERED_NOW, title: '알파' })
   commit(vault, 'chore: id 사후 변조')
 
-  return {
-    feedId: feedSha.slice(0, 12),
-    feedSha,
-    tamperedPath: DRIFT_PATH,
-    tamperedRel: DRIFT_REL,
-    vault,
-  }
+  return driftVaultResult(vault, feedSha)
 }
 
 /**
@@ -121,6 +109,18 @@ export function seedTamperedVault(): TamperedVault {
  * 다른 것은 **id 를 갈아끼우지 않는다**는 것 하나뿐이다.
  */
 export function seedControlVault(): TamperedVault {
+  const { vault, feedSha } = seedDriftBaseVault()
+
+  // 커밋 수를 맞추되 **드리프트 문서는 손대지 않는다** — 알파의 본문·id 가 tampered vault 와
+  //   글자까지 같아야 "차이의 원인이 id 변조 하나" 라고 말할 수 있다.
+  writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY_V2, id: ID_HEALTHY, title: '정상문서' })
+  commit(vault, 'chore: 변조 없는 대조 커밋')
+
+  return driftVaultResult(vault, feedSha)
+}
+
+/** 변조·대조 vault 가 공유하는 최초 두 커밋만 만든다. */
+function seedDriftBaseVault() {
   const vault = initVault()
   writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY, id: ID_HEALTHY, title: '정상문서' })
   writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V1, id: ID_ORIGINAL, title: '알파' })
@@ -129,11 +129,10 @@ export function seedControlVault(): TamperedVault {
   writeDoc(vault, DRIFT_REL, { body: DRIFT_BODY_V2, id: ID_ORIGINAL, title: '알파' })
   const feedSha = feedCommit(vault, { date: FEED_TS, subject: DRIFT_FEED_TITLE })
 
-  // 커밋 수를 맞추되 **드리프트 문서는 손대지 않는다** — 알파의 본문·id 가 tampered vault 와
-  //   글자까지 같아야 "차이의 원인이 id 변조 하나" 라고 말할 수 있다.
-  writeDoc(vault, HEALTHY_REL, { body: HEALTHY_BODY_V2, id: ID_HEALTHY, title: '정상문서' })
-  commit(vault, 'chore: 변조 없는 대조 커밋')
+  return { vault, feedSha }
+}
 
+function driftVaultResult(vault: string, feedSha: string): TamperedVault {
   return {
     feedId: feedSha.slice(0, 12),
     feedSha,

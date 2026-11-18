@@ -1,6 +1,6 @@
 {
-  "path": ["."],
-  "pattern": "{scripts,harness}/**/*.{ts,mjs}",
+  "path": ["scripts", "harness"],
+  "pattern": "**/*.{ts,mjs}",
   "format": ["typescript", "javascript"],
   "ignore": [
     "harness/common-ts/**",

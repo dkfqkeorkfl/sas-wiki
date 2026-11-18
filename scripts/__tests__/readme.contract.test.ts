@@ -156,15 +156,21 @@ const EN_ENUM_CONTRACTS = [
       unique(captures(scopeText(scope), /exit(?:\s+code)?\s+([1-9])/g)).toSorted(),
     expected: ['1', '2'],
     fromCode: () => {
+      // 진입 실패(1)와 인자 해석 오류(2)는 공용 도우미 `lib/cliEntry.ts` 가 세운다.
       const fromSource = unique(
-        ['scripts/feeds.ts', 'scripts/summary.ts', 'scripts/wiki.ts']
+        ['scripts/feeds.ts', 'scripts/summary.ts', 'scripts/wiki.ts', 'scripts/lib/cliEntry.ts']
           .map((rel) => readSource(rel))
           .flatMap((source) => captures(source, /process\.exit(?:Code)?(?:\(|\s*=\s*)(\d)/g)),
       ).toSorted()
-      // 앵커: `2` 가 **세 엔드포인트 전부**에서 나온다(한 파일만 보고 통과하는 것 배제).
+      // 앵커: **세 엔드포인트 전부**가 인자 해석을 exit 2 경로에 태운다(한 파일만 보고 통과하는 것 배제).
       for (const rel of ['scripts/feeds.ts', 'scripts/summary.ts', 'scripts/wiki.ts']) {
-        assertMatch(readSource(rel), /process\.exitCode = 2/, rel)
+        assertMatch(readSource(rel), /parseCliInvocation\(/, rel)
       }
+      assertMatch(
+        readSource('scripts/lib/cliEntry.ts'),
+        /process\.exitCode = 2/,
+        'scripts/lib/cliEntry.ts',
+      )
       return fromSource
     },
     id: 'EN6',

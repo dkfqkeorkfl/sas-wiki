@@ -7,6 +7,8 @@
 // 세계관(aWorld): active 2 · disable 1 · 피드 2(하나는 disable 문서를 가리킨다).
 //   이 조합은 **불변식 8종을 전부 통과**한다 — 정상적인 disable 운영이 빌드를 죽이면 계약이 틀린 것이다.
 
+import { defineGitRunner } from '../lib/git.ts'
+
 import type {
   ActiveDoc,
   BodyDoc,
@@ -18,7 +20,7 @@ import type {
   SummaryPayload,
   SummaryTreeNode,
 } from '../lib/payloads.ts'
-import type { GitBufferOptions, GitRunOptions, GitTextOptions, RunGit } from '../lib/git.ts'
+import type { RunGit } from '../lib/git.ts'
 import type { JsonSchema, JsonSchemaValue } from '../lib/schemaValidator.ts'
 
 export function assertSchemaObject(
@@ -103,14 +105,10 @@ export function isErrorObject(value: unknown): value is object & ErrorObservatio
 }
 
 export function trackGitCalls(runGit: RunGit, calls: (readonly string[])[]): RunGit {
-  function run(args: readonly string[], options?: GitTextOptions): string
-  function run(args: readonly string[], options: GitBufferOptions): Buffer
-  function run(args: readonly string[], options: GitRunOptions): string | Buffer
-  function run(args: readonly string[], options: GitRunOptions = {}): string | Buffer {
+  return defineGitRunner((args, options) => {
     calls.push(args)
     return runGit(args, options)
-  }
-  return run
+  })
 }
 
 export function assertObjectRecord(value: unknown): asserts value is Record<string, unknown> {
