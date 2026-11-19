@@ -607,7 +607,7 @@ describe('실제 훅·CI·lint-staged 의 게이트 호출', () => {
 
 /** 사본 실행기 앞머리. 테스트 계열 게이트의 합성 입력이 이 뒤에 `-- <도구>` 를 붙인다. */
 const copyRun =
-  'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --map-paths'
+  'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --prepare-when "harness/common-ts/**" --map-paths'
 
 describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () => {
   it.each<[AnalyzerGateScript, string, RegExp]>([

@@ -49,7 +49,7 @@ export function runVitest(args: readonly string[], cwd = repoRoot): VitestResult
   return { ...result, output: `${result.stdout}\n${result.stderr}` }
 }
 
-interface ShellWord {
+export interface ShellWord {
   text: string
   /** 한 글자라도 따옴표 안이거나 역슬래시로 이스케이프돼 왔으면 참이다. 그런 `--` 는 구분자가 아니다. */
   quoted: boolean
@@ -77,7 +77,7 @@ function unquoteWord(word: string): string {
  * package.json 스크립트 한 줄을 sh 처럼 단어로 나눈다. 단어 중간의 따옴표와 역슬래시 이스케이프도 푼다.
  * 단어로 덮이지 않는 글자(닫히지 않은 따옴표, 끝에 남은 역슬래시)가 있으면 undefined 로 알린다.
  */
-function shellWords(command: string): ShellWord[] | undefined {
+export function shellWords(command: string): ShellWord[] | undefined {
   if (command.replaceAll(SHELL_WORD, '').trim() !== '') return undefined
   return (command.match(SHELL_WORD) ?? []).map((word) => ({
     text: unquoteWord(word),

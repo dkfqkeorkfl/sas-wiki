@@ -93,15 +93,28 @@ function isCheckedBy(
   )
 }
 
-/** 같은 규칙의 감도 검사는 처음 활성으로 관측한 파일 하나만 쓴다. */
-function firstFactsByRule(
-  observations: readonly ActiveRestrictions[],
-): Map<string, RestrictedMessageFile> {
-  const firstFact = new Map<string, RestrictedMessageFile>()
+/** 감도 검사 대상 하나. 같은 규칙 id 라도 파일이 연결한 제공자가 다르면 따로 센다. */
+interface RestrictionTarget {
+  id: string
+  fact: RestrictedMessageFile
+}
+
+/** 규칙 id 의 별칭(namespace)을 이 파일이 연결한 제공자 이름으로 바꾼다. 별칭 없는 코어 규칙은 빈 문자열이다. */
+function providerOf(fact: RestrictedMessageFile, id: string): string {
+  const slash = id.lastIndexOf('/')
+  return slash === -1 ? '' : (fact.providers[id.slice(0, slash)] ?? '')
+}
+
+/** 감도 검사는 (규칙 id, 제공자) 조합마다 처음 활성으로 관측한 파일 하나만 쓴다. */
+function firstFactsByRule(observations: readonly ActiveRestrictions[]): RestrictionTarget[] {
+  const first = new Map<string, RestrictionTarget>()
   for (const { fact, active } of observations) {
-    for (const id of active) if (!firstFact.has(id)) firstFact.set(id, fact)
+    for (const id of active) {
+      const key = JSON.stringify([id, providerOf(fact, id)])
+      if (!first.has(key)) first.set(key, { id, fact })
+    }
   }
-  return firstFact
+  return first.values().toArray()
 }
 
 /** 활성 제약 규칙 중 정책이 검사하지 않는 규칙 id. */
@@ -109,10 +122,10 @@ function uncoveredRestrictions(
   policy: RestrictedMessagePolicy,
   observations: readonly ActiveRestrictions[],
 ): string[] {
-  return [...firstFactsByRule(observations)]
-    .filter(([id, fact]) => !isCheckedBy(policy, fact, id))
-    .map(([id]) => id)
-    .toSorted()
+  const missed = firstFactsByRule(observations)
+    .filter(({ id, fact }) => !isCheckedBy(policy, fact, id))
+    .map(({ id }) => id)
+  return new Set(missed).values().toArray().toSorted()
 }
 
 async function observeActiveRestrictions(
@@ -231,6 +244,29 @@ describe('활성 제약 규칙 검사 여부 판정', () => {
 
     expect(uncoveredRestrictions(shared, observed(providers))).toEqual(['no-restricted-properties'])
     expect(uncoveredRestrictions(merged, observed(providers))).toEqual([])
+  })
+
+  it('같은 규칙 id 가 파일마다 다른 제공자에 연결되면 관측 순서와 무관하게 놓친 제공자를 잡는다', () => {
+    const merged = { rules: [...sharedPolicy().rules, ...propertiesPolicy.rules] }
+    const covered = {
+      fact: {
+        file: 'scripts/a.ts',
+        rules: settings,
+        providers: { 'import-x': 'eslint-plugin-import-x' },
+      },
+      active,
+    }
+    const missed = {
+      fact: { file: 'scripts/b.ts', rules: settings, providers: { 'import-x': 'other-plugin' } },
+      active,
+    }
+
+    expect(uncoveredRestrictions(merged, [covered, missed])).toEqual([
+      'import-x/no-restricted-paths',
+    ])
+    expect(uncoveredRestrictions(merged, [missed, covered])).toEqual([
+      'import-x/no-restricted-paths',
+    ])
   })
 
   it('별칭의 제공자 이름이 정책과 다르면 그 플러그인 규칙을 놓친 것으로 본다', () => {

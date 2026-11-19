@@ -10,7 +10,13 @@ import { pathToFileURL } from 'node:url'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
-import { commandArgs, repoRoot, runVitest, withProbe } from '#harness/test-utils/vitestProbe'
+import {
+  commandArgs,
+  repoRoot,
+  runVitest,
+  shellWords,
+  withProbe,
+} from '#harness/test-utils/vitestProbe'
 import {
   assertObjectArray,
   assertObjectRecord,
@@ -80,22 +86,6 @@ const references = (source: string) =>
     })
     .toArray()
 
-interface ShellWord {
-  text: string
-  quoted: boolean
-}
-
-/** 스크립트 문자열을 셸 단어로 나눈다. `--prepare "…"` 처럼 따옴표로 묶은 값은 한 단어다. */
-function shellWords(command: string): ShellWord[] {
-  return command
-    .matchAll(/"([^"]*)"|'([^']*)'|(\S+)/gu)
-    .map(([, double, single, bare]) => ({
-      text: double ?? single ?? bare ?? '',
-      quoted: bare === undefined,
-    }))
-    .toArray()
-}
-
 interface CopyRunParts {
   /** `common-ts copy run` 과 `--` 사이의 사본 실행기 옵션. */
   options: string[]
@@ -109,6 +99,7 @@ const copyRunPrefix = ['common-ts', 'copy', 'run']
 function copyRunParts(command: unknown): CopyRunParts | undefined {
   if (typeof command !== 'string') return undefined
   const words = shellWords(command)
+  if (words === undefined) return undefined
   const isPrefixed = copyRunPrefix.every((word, index) => {
     const current = words[index]
     return current?.text === word && !current.quoted
@@ -335,7 +326,7 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
   })
 
   const copyRun =
-    'common-ts copy run --dest /tmp/x --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --map-paths'
+    'common-ts copy run --dest /tmp/x --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --prepare-when "harness/common-ts/**" --map-paths'
 
   it.each([
     [
@@ -371,6 +362,21 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     'node vitest run',
   ])('commandArgs 는 다른 앞머리·명령 `%s` 를 거부한다', (command) => {
     expect(() => commandArgs('probe', { probe: command })).toThrow(/직접 Vitest run 명령/u)
+  })
+
+  it('copyRunParts 는 단어 중간의 따옴표를 풀어 옵션 값을 읽는다', () => {
+    const parts = copyRunParts(
+      'common-ts copy run --dest /tmp/x --collect logs/"coverage/**" -- vitest run',
+    )
+
+    expect(optionValues(parts?.options ?? [], '--collect')).toEqual(['logs/coverage/**'])
+    expect(parts?.tool).toEqual(['vitest', 'run'])
+  })
+
+  it('copyRunParts 는 닫히지 않은 따옴표가 있는 스크립트를 해석하지 않는다', () => {
+    expect(
+      copyRunParts('common-ts copy run --collect "logs/coverage -- vitest run'),
+    ).toBeUndefined()
   })
 
   it('검사기를 무력화하면 기존 위반 회귀가 실패한다', () => {
