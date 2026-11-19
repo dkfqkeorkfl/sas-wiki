@@ -85,37 +85,41 @@ function shellWords(command: string): ShellWord[] | undefined {
   }))
 }
 
-/** package에 실제 연결한 Vitest 명령을 셸 없이 재현한다. */
-export function commandArgs(name: string, scripts?: Readonly<Record<string, unknown>>): string[] {
-  const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const available = scripts ?? (isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts : {})
-  const command = available[name]
-  if (typeof command !== 'string') {
-    throw new TypeError(`${name}: 직접 Vitest run 명령이어야 합니다.`)
-  }
-  // 사본 실행기와 도구를 가르는 것은 따옴표 밖의 단독 -- 하나다.
+/** 사본 실행기는 따옴표 밖 첫 단독 -- 뒤의 도구만 고른다. 직접 실행은 모든 단어를 쓴다. */
+function toolCommandWords(command: string): ShellWord[] | undefined {
   const words = shellWords(command)
-  if (words === undefined) {
-    throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
-  }
+  if (words === undefined) return undefined
   const wrapped = ['common-ts', 'copy', 'run'].every((word, index) => {
     const found = words[index]
     return found?.text === word && !found.quoted
   })
   const separator = words.findIndex(({ text, quoted }) => text === '--' && !quoted)
-  if (wrapped && separator === -1) {
-    throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+  if (wrapped && separator === -1) return undefined
+  return wrapped ? words.slice(separator + 1) : words
+}
+
+/** package에 실제 연결한 Vitest 명령을 셸 없이 재현한다. */
+export function commandArgs(name: string, scripts?: Readonly<Record<string, unknown>>): string[] {
+  const pkg: unknown = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  const available = scripts ?? (isPlainObject(pkg) && isPlainObject(pkg.scripts) ? pkg.scripts : {})
+  const command = available[name]
+  const invalidCommand = `${name}: 직접 Vitest run 명령이어야 합니다.`
+  if (typeof command !== 'string') {
+    throw new TypeError(invalidCommand)
   }
-  const parts = (wrapped ? words.slice(separator + 1) : words).map(({ text }) => text)
-  const [binary, action, ...args] = parts
+  const words = toolCommandWords(command)
+  if (words === undefined) {
+    throw new Error(invalidCommand)
+  }
+  const [binary, action, ...args] = words.map(({ text }) => text)
   if (binary !== 'vitest' || action !== 'run' || args.some((arg) => /[;&|$`]/u.test(arg))) {
-    throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+    throw new Error(invalidCommand)
   }
   const config = args.indexOf('--config')
   if (config !== -1) {
     const configFile = args[config + 1]
     if (configFile === undefined || configFile === '' || configFile.startsWith('--')) {
-      throw new Error(`${name}: 직접 Vitest run 명령이어야 합니다.`)
+      throw new Error(invalidCommand)
     }
     args[config + 1] = path.resolve(repoRoot, configFile)
   }

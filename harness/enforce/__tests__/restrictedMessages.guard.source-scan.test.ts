@@ -93,16 +93,23 @@ function isCheckedBy(
   )
 }
 
-/** 활성 제약 규칙 중 정책이 검사하지 않는 규칙 id. 규칙마다 처음 나온 파일 하나로 확인한다. */
-function uncoveredRestrictions(
-  policy: RestrictedMessagePolicy,
+/** 같은 규칙의 감도 검사는 처음 활성으로 관측한 파일 하나만 쓴다. */
+function firstFactsByRule(
   observations: readonly ActiveRestrictions[],
-): string[] {
+): Map<string, RestrictedMessageFile> {
   const firstFact = new Map<string, RestrictedMessageFile>()
   for (const { fact, active } of observations) {
     for (const id of active) if (!firstFact.has(id)) firstFact.set(id, fact)
   }
-  return [...firstFact]
+  return firstFact
+}
+
+/** 활성 제약 규칙 중 정책이 검사하지 않는 규칙 id. */
+function uncoveredRestrictions(
+  policy: RestrictedMessagePolicy,
+  observations: readonly ActiveRestrictions[],
+): string[] {
+  return [...firstFactsByRule(observations)]
     .filter(([id, fact]) => !isCheckedBy(policy, fact, id))
     .map(([id]) => id)
     .toSorted()
