@@ -255,7 +255,7 @@ const gateCounts = (trace: readonly string[]) => …
 
 - **ACTION**: 재현 결함과 후속을 검사기별 3건으로 묶어 등록하고, 이 저장소의 보강 규칙에 번호를 연결한다.
 - **IMPLEMENT**:
-  1. 등록 전 열린·닫힌 이슈를 다시 대조한다(GitHub MCP, 읽기).
+  1. 등록 직전에 결함을 다시 확인한다(사용자 2026-11-20 「결함인 것을 확인하고 올린다」). sas-devc 원격 main 의 최신 커밋을 받아(서브모듈 `git fetch`, 이 저장소 gitlink 는 바꾸지 않음) 스크래치패드 클론에서 그 커밋의 common-ts 를 빌드하거나 소스로 각 후보(A01·A02·A05~A13·A15·A16·A19·A20·A22)를 합성 입력으로 다시 재현한다. 6977d52 이후 고쳐진 후보는 빼고 그 커밋을 적는다. 열린·닫힌 이슈도 다시 대조한다(GitHub MCP, 읽기). 남은 결함만 초안에 넣는다.
   2. 본문 3건 초안(#12 형식: 증상·원인·영향·제안·완료 조건, 항목별 체크리스트, 재현 근거는 이 저장소 보강 규칙 위치와 합성 입력, 플랫폼 중립):
      - (i) `suppression-invocations`: A05 금지 인자 정책, A06 검사 없이 끝나는 옵션, A07 tsc 불리언·대소문자(부분), A08 secretlint 옵션, A09 ESLint `--fix`·`--quiet`·`--no-config-lookup`, A10 jscpd `--update-baseline`, A11 빈 수집 통과, A12 확장자 없는 훅·YAML 미수집, A13 Prettier 미지원.
      - (ii) `suppression-settings`: A15 secretlint 설정 모델, A16 실효 제외 경로 수집 범위, A19 knip 키, A20 jscpd 키, A22 기준 트리 증거 수집기.

@@ -15,6 +15,9 @@ export default {
   // 진입점으로 읽는다. 루트에는 include 가 없어 기본 진입점(**/*.test.*)이 서브모듈 테스트까지 잡으므로
   // 기본값을 비운다.
   vitest: { config: ['vitest.config.ts', 'vitest.config.mutation.ts'], entry: [] },
+  // Stryker 는 test:mutation 에서 common-ts copy run 뒤에 실행돼 플러그인이 스크립트로 찾지 못하고,
+  // 설정 파일 이름(.ts)도 플러그인 기본 탐색 이름이 아니어서 명시한다.
+  stryker: { config: ['stryker.config.ts'] },
   // Knip 은 .secretlintrc.json 의 룰 id 로 쓰인 패키지를 해석하지 못한다.
   ignoreDependencies: ['@secretlint/secretlint-rule-preset-recommend'],
   treatConfigHintsAsErrors: true,
