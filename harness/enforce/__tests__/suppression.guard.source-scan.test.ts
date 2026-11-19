@@ -4,7 +4,6 @@
 // 같은 인자로 시계 없는 full 검사를 돈다. 승인 검사는 ESLint 범위의 코드를, secretlint 금지 검사는
 // secretlint 처럼 추적 파일 전체를 보므로 범위가 달라 따로 부른다.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -20,6 +19,7 @@ import {
   readRepositoryJson,
   repositoryRoot,
 } from '#harness/test-utils/repositoryPolicy'
+import { runGitIn } from '#harness/test-utils/toolWorkspace'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
 import type { SuppressionCheckResult } from '@sas/eslint-plugin-common-ts/cli'
@@ -31,7 +31,6 @@ type GrantCheckArguments = Omit<
 >
 
 const REPOSITORY_SCAN_TIMEOUT_MS = 180_000
-const GIT_TIMEOUT_MS = 10_000
 
 const grantScript = 'suppression:grants'
 const secretlintScript = 'suppression:secretlint'
@@ -124,11 +123,6 @@ function runFull(root: string, input: GrantCheckArguments): Promise<SuppressionC
   })
 }
 
-function git(root: string, args: readonly string[]): void {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS })
-  assert.equal(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`)
-}
-
 /** 빈 승인표와 주어진 파일을 인덱스에 올린 임시 저장소에서 스크립트 인자 그대로 full 검사를 돈다. */
 async function inProbeRepository(
   files: Readonly<Record<string, string>>,
@@ -143,8 +137,8 @@ async function inProbeRepository(
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
       writeFileSync(path.join(root, file), source)
     }
-    git(root, ['init', '--quiet'])
-    git(root, ['add', '--', ...entries.map(([file]) => file)])
+    runGitIn(root, ['init', '--quiet'])
+    runGitIn(root, ['add', '--', ...entries.map(([file]) => file)])
     return await runFull(root, input)
   } finally {
     rmSync(root, { recursive: true, force: true })

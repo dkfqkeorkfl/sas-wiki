@@ -34,6 +34,15 @@ export function runTool(name: string, args: readonly string[], cwd: string): Too
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
+/** 임시 저장소에서 Git 한 번의 시간 상한. */
+const GIT_TIMEOUT_MS = 10_000
+
+/** 임시 작업공간에서 Git 을 실행한다. 실패하면 명령과 stderr 를 담아 단언을 깨뜨린다. */
+export function runGitIn(root: string, args: readonly string[]): void {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS })
+  assert.equal(result.status, 0, `git ${args.join(' ')}\n${result.stderr}`)
+}
+
 export function inWorkspace<T>(files: WorkspaceFiles, act: (root: string) => T): T {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-settings-'))
   try {
