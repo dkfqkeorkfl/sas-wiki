@@ -3,7 +3,7 @@
 //
 // 문서 id 는 한번 정해지면 바뀌면 안 되는 내부 키다. 사람이 손으로 만들면 빠뜨리거나 형식을 틀리기
 // 쉬워 기계가 채우고, 한번 정해진 id 를 바꾸는 커밋은 여기서 막는다. push 직전과 CI 는 같은 판단을
-// validate 로 다시 한다(ID_TAMPERED).
+// 일반 테스트에 든 문서 집행 테스트로 다시 한다(ID_TAMPERED).
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

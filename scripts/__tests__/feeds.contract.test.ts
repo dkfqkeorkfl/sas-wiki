@@ -137,8 +137,8 @@ const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) =>
 
 describe('feeds 는 async 다 (FC2)', () => {
   it('FC2: `feeds` 가 함수이고 호출 결과가 **Promise** 다', async () => {
-    // 이후 케이스 전부의 전제이자 규범 C10 의 seam 가드다. 신선도 확보(생성기 재사용)가 async 이므로
-    //   `feeds()` 도 async 다.
+    // 이후 케이스 전부의 전제이자 규범 C10 의 seam 가드다. 호출자가 await 하는 계약이라 `feeds()` 는
+    //   계산을 Promise 로 감싼다(동기 실패도 거부된 Promise 로 전달된다).
     const { vault } = await seedTwoFeedsWithArtifacts()
     const feeds = feedsFunction()
 

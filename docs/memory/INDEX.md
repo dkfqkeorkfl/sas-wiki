@@ -1,7 +1,7 @@
 ---
 title: docs/memory 색인
 tags: [index]
-updated: 2026-11-18
+updated: 2026-11-20
 ---
 
 # docs/memory 색인
@@ -20,4 +20,7 @@ updated: 2026-11-18
 
 ### follow-ups
 
-- [[pre-push-sandbox-copy-run]]: sas-devc #65 해결 뒤 `scripts/prePushSandbox.ts`를 공용 `common-ts copy run`으로 통일할지 검토
+- [[comment-temp-doc-references]]: 주석에 남은 임시 문서 식별자와 지금 동작과 어긋난 주석 정리
+- [[deferred-harness-adoptions]]: 들이지 않은 공용 하네스 선택 기능 넷과 다시 볼 조건
+- [[upstream-issue-candidates]]: 올리지 않은 sas-devc 상류 이슈 후보와 다시 볼 조건
+- [[parent-mjs-entrypoints]]: 부모가 `.ts` 경로로 옮기면 `scripts/*.mjs` 껍데기 삭제
