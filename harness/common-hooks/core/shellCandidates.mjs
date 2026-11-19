@@ -20,16 +20,19 @@ export const OPERATORS = new Set([
 const PATH_PIECE_SPLIT = /[^\w.\-/~${}*?[\]]+/;
 
 // Returns { tokens, quotedWhole }: `tokens` as before (plain strings, quotes
-// stripped), plus a Set of token VALUES that came from a single fully-quoted
+// stripped), plus a Set of token INDICES that came from a single fully-quoted
 // shell word (start to end inside one pair of quotes, nothing unquoted mixed
-// in). Bash does not brace- or glob-expand a fully-quoted word, so a token in
-// `quotedWhole` skips that step in resolveCandidate instead of being expanded
+// in). Bash does not brace- or glob-expand a fully-quoted word, so a candidate
+// whose occurrences are all in `quotedWhole` skips that step instead of being expanded
 // and, if the content happens to look like a huge brace/glob list, wrongly
 // denied. A token that mixes quoted and unquoted parts is NOT added here
 // (conservatively still expanded) — safe because that only risks the
 // over-blocking direction already documented elsewhere in this file.
 function tokenize(command) {
   const spaced = command.replaceAll(OPERATOR_RE, ' $1 ');
+  /**
+   * @type {string[]}
+   */
   const tokens = [];
   const quotedWhole = new Set();
   let current = '';
@@ -42,7 +45,7 @@ function tokenize(command) {
   const pushToken = () => {
     if (current || isCurrentWord) {
       tokens.push(current);
-      if (isCurrentIsQuotedWhole && isCurrentHasChar) quotedWhole.add(current);
+      if (isCurrentIsQuotedWhole && isCurrentHasChar) quotedWhole.add(tokens.length - 1);
     }
     current = '';
     isCurrentIsQuotedWhole = true;
@@ -110,7 +113,7 @@ function substituteVariables(s, variables) {
   return s.replaceAll(VAR_REF, (match, braced, bare) => variables.get(braced || bare) ?? match);
 }
 
-function addShellCandidate(token, raw, quotedWhole, out, quotedCandidates) {
+function addShellCandidate(token, isQuotedWhole, out, quotedCandidates, unquotedCandidates) {
   let core = token;
   if (token.startsWith('-')) {
     const eq = token.indexOf('=');
@@ -121,18 +124,24 @@ function addShellCandidate(token, raw, quotedWhole, out, quotedCandidates) {
   out.add(core);
   // Only the unmodified whole token (not a `--flag=value` extraction) can
   // be attributed to the raw token's quoted-ness.
-  if (core === token && quotedWhole.has(raw)) quotedCandidates.add(core);
+  if (core === token && isQuotedWhole) quotedCandidates.add(core);
+  else unquotedCandidates.add(core);
   const pieces = core.split(PATH_PIECE_SPLIT);
   for (const piece of pieces) {
-    if (piece && piece !== core && (piece.includes('/') || piece.startsWith('~'))) out.add(piece);
+    if (!piece || piece === core || (!piece.includes('/') && !piece.startsWith('~'))) continue;
+    out.add(piece);
+    unquotedCandidates.add(piece);
   }
 }
 
 export function shellCandidates(command, liveCwd, toAbsolute) {
+  /**
+   * @type {Set<string>}
+   */
   const out = new Set();
-  // Candidates that were a single fully-quoted shell word: resolveCandidate
-  // skips brace/glob expansion for these (see `tokenize`).
+  // Candidates whose occurrences were all fully quoted skip brace/glob expansion.
   const quotedCandidates = new Set();
+  const unquotedCandidates = new Set();
   const bases = new Set([liveCwd]);
   const variables = new Map();
   let base = liveCwd;
@@ -146,7 +155,7 @@ export function shellCandidates(command, liveCwd, toAbsolute) {
 
   const { tokens, quotedWhole } = tokenize(foldEchoSubstitutions(command));
   const baseAt = []; // base directory in effect when each token is reached
-  for (const raw of tokens) {
+  for (const [index, raw] of tokens.entries()) {
     baseAt.push(base);
     if (OPERATORS.has(raw)) {
       if (isExpectCdTarget) changeDirectory('~'); // bare `cd` = home
@@ -165,9 +174,11 @@ export function shellCandidates(command, liveCwd, toAbsolute) {
       isExpectCdTarget = true;
     }
 
-    addShellCandidate(token, raw, quotedWhole, out, quotedCandidates);
+    addShellCandidate(token, quotedWhole.has(index), out, quotedCandidates, unquotedCandidates);
   }
   if (isExpectCdTarget) changeDirectory('~');
+  // A value skips expansion only if every occurrence was fully quoted.
+  for (const candidate of unquotedCandidates) quotedCandidates.delete(candidate);
   return {
     candidates: [...out],
     bases: [...bases],
