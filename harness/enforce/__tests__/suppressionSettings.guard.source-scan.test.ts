@@ -987,7 +987,7 @@ describe('검사 설정 약화 승인', () => {
 
   // temporary(condition): 공용 checkSuppressionSettings 가 secretlint 규칙 항목의 options·severity·preset 안
   // rules·규칙 묶음 식별자와 knip 의 ignoreIssues·include·exclude·rules 등을 판정하면 그 항목을 공용 대조의
-  // 선택으로 옮기고 이 블록을 지운다.
+  // 선택으로 옮기고 이 블록을 지운다(sas-devc #83).
   describe('공용이 판정하지 못하는 설정', () => {
     it(
       '실제 설정에는 공용이 판정하지 못하는 약화 설정이 없다',

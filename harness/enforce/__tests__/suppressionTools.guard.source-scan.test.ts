@@ -753,7 +753,7 @@ describe('호출 지점의 약화를 잡는다', () => {
 
 // temporary(condition): 공용 suppression-invocations 가 금지 인자 정책(tsc 불리언 값, secretlint 13 설정
 // 옵션, ESLint 수정 모드·설정 교체·--quiet, knip·jscpd 추가 인자, vitest·stryker 하위 명령·도움말)과 prettier
-// 분석기를 검사하면 그 정책으로 옮기고 지운다.
+// 분석기를 검사하면 그 정책으로 옮기고 지운다(sas-devc #82).
 describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙으로 잡는다', () => {
   it(
     '실제 게이트 스크립트는 보강 규칙을 지킨다',
