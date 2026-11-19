@@ -142,15 +142,15 @@ sas-webfront 등 이 위키를 소비하는 쪽 — 산출물 형식이 바뀌�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                        | Description                                                                                  | Status   | Parallel | Depends | PRP Plan                     |
-| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- | -------- | ------- | ---------------------------- |
-| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | complete | -        | -       | `P1.version-base/plan.md`    |
-| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | complete | with 3   | 1       | `P2.secret-dup-scan/plan.md` |
-| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | complete | with 2   | 1       | `P3.common-eslint/plan.md`   |
-| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | complete | -        | 3       | `P4.rule-violations/plan.md` |
-| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | complete | -        | 4       | `P5.enforce-tests/plan.md`   |
-| 6   | 게이트 승격                  | knip error·jscpd baseline·lint:strict, pre-push 7단계·CI 정렬, 인자·설정 약화 가드           | complete | -        | 2, 5    | `P6.gate-promotion/plan.md`  |
-| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | pending  | -        | 6       | -                            |
+| #   | Phase                        | Description                                                                                  | Status      | Parallel | Depends | PRP Plan                     |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ---------------------------- |
+| 1   | 버전 기반                    | Vitest 5.0.5·coverage-v8, 공용 도구 하한 정렬(정확 고정), coverage 재측정과 기준선 기록      | complete    | -        | -       | `P1.version-base/plan.md`    |
+| 2   | secretlint·knip·jscpd 도입   | secretlint 설정·스크립트·pre-commit·CI, knip·jscpd 설정과 측정(보고 전용)                    | complete    | with 3   | 1       | `P2.secret-dup-scan/plan.md` |
+| 3   | 공용 ESLint 조각과 승인 파일 | 새 API 로 `eslint.config.ts` 재작성(사용자 적용), `harness/enforce/` 승인 파일, 위반 재측정  | complete    | with 2   | 1       | `P3.common-eslint/plan.md`   |
+| 4   | 공용 규칙 위반 해소          | 별칭, Vitest 수명 주기, 주석·제목, 사례 ID, prettier-ignore, test-targets                    | complete    | -        | 3       | `P4.rule-violations/plan.md` |
+| 5   | 집행 테스트·수집과 억제 승인 | `harness/enforce/__tests__` 집행 테스트, Vitest 수집, grants 검사 pre-commit·CI              | complete    | -        | 4       | `P5.enforce-tests/plan.md`   |
+| 6   | 게이트 승격                  | knip error·jscpd baseline·lint:strict, pre-push 7단계·CI 정렬, 인자·설정 약화 가드           | complete    | -        | 2, 5    | `P6.gate-promotion/plan.md`  |
+| 7   | 마무리                       | `copy run` 대체 판단, 상류 이슈 등록, 보호 복구 확인, 커밋 품질 훅 복구, Windows 호스트 검증 | in-progress | -        | 6       | `P7.wrap-up/plan.md`         |
 
 ### Phase Details
 
