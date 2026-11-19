@@ -1,10 +1,12 @@
 // 테스트 수집은 폴더 한 축으로 자동 집행과 수동 회귀를 가른다. scripts 와 harness/enforce 의 테스트는
 // test·test:coverage(pre-push·CI)가, harness/wiki-documents 의 하네스 자기 회귀는 test:harness 가
 // 수동으로 돈다. 각 명령은 Vitest project 를 골라 실행하므로, 명령이 고르는 project 와 실제로 수집되는
-// 파일의 관계를 확인한다. 명령 문자열을 다시 적어 비교하지 않는다.
+// 파일의 관계를 확인한다. 명령 문자열을 다시 적어 비교하지 않는다. 세 명령은 사본 실행기를 거치므로
+// 실행기 옵션끼리, 그리고 실행기 옵션과 Vitest 설정의 관계도 확인한다.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
@@ -78,8 +80,94 @@ const references = (source: string) =>
     })
     .toArray()
 
-const isWrapped = (command: unknown) =>
-  typeof command === 'string' && command.startsWith('node scripts/testSandbox.ts ')
+interface ShellWord {
+  text: string
+  quoted: boolean
+}
+
+/** 스크립트 문자열을 셸 단어로 나눈다. `--prepare "…"` 처럼 따옴표로 묶은 값은 한 단어다. */
+function shellWords(command: string): ShellWord[] {
+  return command
+    .matchAll(/"([^"]*)"|'([^']*)'|(\S+)/gu)
+    .map(([, double, single, bare]) => ({
+      text: double ?? single ?? bare ?? '',
+      quoted: bare === undefined,
+    }))
+    .toArray()
+}
+
+interface CopyRunParts {
+  /** `common-ts copy run` 과 `--` 사이의 사본 실행기 옵션. */
+  options: string[]
+  /** 따옴표 밖 첫 단독 `--` 뒤의 도구 명령. */
+  tool: string[]
+}
+
+const copyRunPrefix = ['common-ts', 'copy', 'run']
+
+/** `common-ts copy run <옵션> -- <도구>` 형태면 옵션과 도구 명령으로 나눈다. */
+function copyRunParts(command: unknown): CopyRunParts | undefined {
+  if (typeof command !== 'string') return undefined
+  const words = shellWords(command)
+  const isPrefixed = copyRunPrefix.every((word, index) => {
+    const current = words[index]
+    return current?.text === word && !current.quoted
+  })
+  const separator = words.findIndex(({ text, quoted }) => text === '--' && !quoted)
+  if (!isPrefixed || separator === -1) return undefined
+  return {
+    options: words.slice(copyRunPrefix.length, separator).map(({ text }) => text),
+    tool: words.slice(separator + 1).map(({ text }) => text),
+  }
+}
+
+const isCopyRun = (command: unknown) => {
+  const tool = copyRunParts(command)?.tool
+  return tool?.[0] === 'vitest' && tool[1] === 'run'
+}
+
+/** 사본 실행기 옵션의 값. `--name value` 와 `--name=value` 를 모두 읽는다. */
+function optionValues(options: readonly string[], name: string): string[] {
+  const values: string[] = []
+  for (const [index, option] of options.entries()) {
+    if (option === name) values.push(options[index + 1] ?? '')
+    else if (option.startsWith(`${name}=`)) values.push(option.slice(name.length + 1))
+  }
+  return values
+}
+
+/** 글롭 문자가 없는 앞쪽 경로. 사본 실행기는 이 폴더를 회수 대상으로 삼는다. */
+function globRoot(pattern: string): string {
+  const segments = pattern.split('/')
+  const glob = segments.findIndex((segment) => /[*?[\]{}!]/u.test(segment))
+  return (glob === -1 ? segments : segments.slice(0, glob)).join('/')
+}
+
+const copiedTestScripts = ['test', 'test:coverage', 'test:harness'] as const
+
+function packageScripts(): Record<string, unknown> {
+  const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  assertObjectRecord(pkg.scripts)
+  return pkg.scripts
+}
+
+/** 저장소 vitest.config.ts 가 정한 커버리지 보고서 폴더. 설정을 실제로 불러와 읽는다. */
+async function coverageReportsDirectory(): Promise<unknown> {
+  const loaded: unknown = await import(pathToFileURL(path.join(repoRoot, 'vitest.config.ts')).href)
+  assertObjectRecord(loaded)
+  const { default: config } = loaded
+  assertObjectRecord(config)
+  assertObjectRecord(config.test)
+  assertObjectRecord(config.test.coverage)
+  return config.test.coverage.reportsDirectory
+}
+
+/** 실제 스크립트를 사본 실행기 옵션으로 나눈다. copy run 이 아니면 실패한다. */
+function copyRunOptions(name: string): string[] {
+  const parts = copyRunParts(packageScripts()[name])
+  expect(parts, `${name} 가 common-ts copy run 으로 감싸지 않았다.`).toBeDefined()
+  return parts?.options ?? []
+}
 
 describe('자동 집행과 수동 회귀의 수집 계약', () => {
   it('훅·CI·자동 명령의 간접 실행에도 수동 회귀를 연결하지 않는다', () => {
@@ -194,45 +282,91 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
   })
 
   it(
-    'test·test:harness 는 느린 마운트 래퍼를 거치고 test:coverage 는 직접 계측한다',
+    'test·test:coverage·test:harness 는 사본 실행기를 거치고 test:coverage 는 계측한다',
     changeDetectorTest({
       reason:
-        'WSL 9p 의 저장소를 직접 검사하면 시간 초과가 나고 임시 사본에 쓴 커버리지 보고서는 CI 작업 트리에 남지 않는다. 수집 시험은 Vitest 를 직접 실행해 실제 래퍼 사용과 계측을 확인하지 못한다.',
+        '필수(파급력이 큰 값): 사본 실행기를 거치지 않으면 WSL 9p 위 저장소에서 테스트가 원본을 직접 읽어 시간 초과로 실패하고, test:coverage 에 --coverage 가 없으면 커버리지 하한 없이 테스트만 돈다. 실행기가 사본을 고르는지는 원본의 마운트 종류에 따라 달라 일반 테스트에서 재현할 수 없고, 수집 시험은 Vitest 를 직접 실행해 실제 래퍼 사용과 계측을 확인하지 못한다.',
     }),
     () => {
-      const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-      assertObjectRecord(pkg.scripts)
-      const { test, 'test:harness': harness, 'test:coverage': coverage } = pkg.scripts
+      const scripts = packageScripts()
 
-      expect(isWrapped(test)).toBe(true)
-      expect(isWrapped(harness)).toBe(true)
-      expect(isWrapped(coverage)).toBe(false)
+      for (const name of copiedTestScripts) {
+        expect(isCopyRun(scripts[name]), `${name}: ${String(scripts[name])}`).toBe(true)
+      }
       expect(commandArgs('test:coverage')).toContain('--coverage')
     },
   )
 
+  it(
+    '사본 실행 세 스크립트는 사본·제자리 선택을 실행기의 마운트 판정에 맡긴다',
+    changeDetectorTest({
+      reason:
+        '필수(파급력이 큰 값): --mode copy 를 적으면 사본이 필요 없는 Linux·CI 에서도 매번 작업 트리를 복사하고 설치하며, --mode in-place 를 적으면 WSL 9p 위 저장소에서 원본을 직접 읽어 시간 초과가 난다. 기본 선택(auto)은 원본의 마운트 종류에 따라 달라 일반 테스트에서 재현할 수 없다.',
+    }),
+    () => {
+      for (const name of copiedTestScripts) {
+        expect(optionValues(copyRunOptions(name), '--mode'), name).toEqual([])
+      }
+    },
+  )
+
+  // 목적지 하나는 원본 하나만 받는다. 세 스크립트가 같은 사본을 쓰면 동기화·설치를 한 번만 치른다.
+  it('사본 실행 세 스크립트는 같은 사본 목적지를 함께 쓴다', () => {
+    const destinations = copiedTestScripts.map((name) =>
+      optionValues(copyRunOptions(name), '--dest'),
+    )
+
+    for (const values of destinations) expect(values).toHaveLength(1)
+    expect(new Set(destinations.flat()).size).toBe(1)
+  })
+
+  it('test:coverage 는 Vitest 커버리지 보고서 폴더를 원본으로 회수한다', async () => {
+    const reportsDirectory = await coverageReportsDirectory()
+    const collected = optionValues(copyRunOptions('test:coverage'), '--collect')
+
+    expect(reportsDirectory, 'vitest.config.ts 에 coverage.reportsDirectory 가 없다.').toBeTypeOf(
+      'string',
+    )
+    expect(collected).toHaveLength(1)
+    const [pattern = ''] = collected
+    // 글롭 문자가 없는 패턴은 파일 하나를 가리킨다. 보고서는 폴더이므로 글롭으로 폴더 아래를 고른다.
+    expect(globRoot(pattern), pattern).not.toBe(pattern)
+    expect(globRoot(pattern)).toBe(path.posix.normalize(String(reportsDirectory)))
+  })
+
+  const copyRun =
+    'common-ts copy run --dest /tmp/x --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --map-paths'
+
   it.each([
     [
-      '래퍼 앞머리와 설정 인자',
-      'node scripts/testSandbox.ts vitest run --config vitest.other.config.ts',
+      '사본 실행기 앞머리와 project 선택',
+      `${copyRun} -- vitest run --project first --project second`,
+      ['--project', 'first', '--project', 'second'],
+    ],
+    [
+      '사본 실행기 앞머리와 설정 인자',
+      `${copyRun} -- vitest run --config vitest.other.config.ts`,
       ['--config', path.join(repoRoot, 'vitest.other.config.ts')],
     ],
     [
-      '래퍼 앞머리와 project 선택',
-      'node scripts/testSandbox.ts vitest run --project first --project second',
-      ['--project', 'first', '--project', 'second'],
+      '사본 실행기 앞머리와 계측·회수',
+      `${copyRun} --collect "logs/coverage/**" -- vitest run --coverage --project first`,
+      ['--coverage', '--project', 'first'],
     ],
-    ['래퍼 앞머리만', 'node scripts/testSandbox.ts vitest run', []],
+    ['사본 실행기 앞머리만', 'common-ts copy run --dest /tmp/x -- vitest run', []],
     ['앞머리 없는 직접 실행', 'vitest run --coverage', ['--coverage']],
   ])('commandArgs 는 %s 에서 vitest run 뒤 인자를 돌려준다', (_label, command, expected) => {
     expect(commandArgs('probe', { probe: command })).toEqual(expected)
   })
 
   it.each([
+    'node scripts/testSandbox.ts vitest run',
     'node scripts/other.ts vitest run',
-    'node scripts/testSandbox.ts vitest list',
-    'node scripts/testSandbox.ts node scripts/testSandbox.ts vitest run',
-    'node scripts/testSandbox.ts vitest run && echo leaked',
+    'common-ts copy run --dest /tmp/x -- vitest list',
+    'common-ts copy run --dest /tmp/x -- vitest run && echo leaked',
+    'common-ts copy run --dest /tmp/x vitest run',
+    'common-ts copy run --dest /tmp/x --prepare "true -- vitest run --project first"',
+    'common-ts copy run --dest /tmp/x -- common-ts copy run --dest /tmp/y -- vitest run',
     'pnpm exec vitest run',
     'node vitest run',
   ])('commandArgs 는 다른 앞머리·명령 `%s` 를 거부한다', (command) => {

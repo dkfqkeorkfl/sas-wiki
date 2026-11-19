@@ -10,11 +10,9 @@
 //     계산해 두 검사에 같은 값을 넘긴다. 저장소 전체를 보는 검사라 lint-staged 가 아니라 훅에 직접 둔다.
 //   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
 //     knip·jscpd·secretlint·test:coverage)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
-//     정적 검사는 모두 test:coverage 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. 저장소가 WSL 9p 로
-//     연결된 Windows 드라이브(파일시스템 종류 `v9fs`) 위면 파일 I/O 가 수십 배 느려 테스트가 시간 초과로
-//     실패하므로, 같은 검사를 Linux 임시 클론에서 도는
-//     `node scripts/prePushSandbox.ts` 에 맡기고 제자리 게이트는 돌지 않는다. 종류를 판단하지 못하면
-//     제자리 게이트로 간다.
+//     정적 검사는 모두 test:coverage 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
+//     파일시스템 종류(WSL 9p 의 `v9fs` 등)와 관계없이 작업 트리에서 게이트를 제자리로 돌고, 다른 곳에
+//     검사를 맡기지 않는다. 커밋 단위의 정확성은 CI 가 본다.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -71,7 +69,23 @@ const gateCounts = (trace: readonly string[]) =>
     REQUIRED_GATES.map((gate) => [gate, trace.filter((call) => call === gate).length]),
   )
 const EACH_GATE_ONCE = Object.fromEntries(REQUIRED_GATES.map((gate) => [gate, 1]))
-const SANDBOX = 'node scripts/prePushSandbox.ts'
+/**
+ * 훅 본문(주석 줄 제외)을 줄마다 셸 구분 기호(공백·`;`·`&`·`|`·괄호·중괄호·따옴표·`$`·`` ` ``·`\`)로
+ * 잘라 낱말 목록으로 만든다. 셸 문법을 정규식으로 다 해석하면 따옴표·명령 치환 중첩에서 틀리기 쉬우므로
+ * 명령 이름이 낱말로 나타나는지만 본다. 안내 문장 속 낱말도 세므로 판정은 막는 쪽으로 기운다.
+ */
+const wordLinesOf = (hook: string) =>
+  commandsOf(hook).map((line) => line.split(/[\s;&|(){}"'`$\\]+/u).filter(Boolean))
+/** 낱말 목록에서 `pnpm run <스크립트>` 호출을 적힌 순서대로 뽑는다. */
+const pnpmRunCallsOf = (wordLines: readonly (readonly string[])[]) =>
+  wordLines.flatMap((words) =>
+    words
+      .map((word, index) =>
+        word === 'pnpm' && words[index + 1] === 'run' ? words[index + 2] : undefined,
+      )
+      .filter((script) => script !== undefined)
+      .map((script) => `pnpm run ${script}`),
+  )
 const PRE_COMMIT_BASE = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
 const SUPPRESSION_CALLS = ['pnpm run suppression:grants', 'pnpm run suppression:secretlint']
 const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u
@@ -110,6 +124,22 @@ describe('git 훅 연결', () => {
     expect(nowArguments[0]).toBeDefined()
     expect(nowArguments[1]).toBe(nowArguments[0])
   })
+
+  it(
+    'pre-push 본문은 필수 게이트만 각각 한 번 pnpm run 으로 부르고 node·stat 는 부르지 않는다',
+    changeDetectorTest({
+      reason:
+        'push 검사는 sas-devc 처럼 작업 트리에서 게이트를 제자리로 돌아야 한다. 실행 시험의 가짜 stat 은 한 가지 파일시스템 판별만 흉내 내므로, node 스크립트·다른 pnpm 스크립트로 검사를 맡기거나 stat 으로 갈리는 분기가 되살아나는 것은 본문의 호출 목록으로만 잡힌다. 게이트를 더하거나 빼면 REQUIRED_GATES 도 함께 고친다.',
+    }),
+    () => {
+      const wordLines = wordLinesOf('pre-push')
+      const runCalls = pnpmRunCallsOf(wordLines)
+
+      expect(gateCounts(runCalls)).toEqual(EACH_GATE_ONCE)
+      expect(runCalls).toHaveLength(REQUIRED_GATES.length)
+      expect(wordLines.flat().filter((word) => word === 'node' || word === 'stat')).toEqual([])
+    },
+  )
 
   it(
     'lint-staged 는 파일 변경을 마친 뒤 모든 스테이징 파일을 secretlint 로 검사한다',
@@ -162,10 +192,6 @@ interface PrePushCase {
   failGate?: string | undefined
   /** 가짜 `stat` 이 출력할 파일시스템 종류. */
   fsType?: string | undefined
-  /** 가짜 `stat` 의 종료 코드. 0 이 아니면 아무것도 출력하지 않는다. */
-  statExit?: number | undefined
-  /** 가짜 `node` 의 종료 코드. */
-  nodeExit?: number | undefined
   /** 훅 표준 입력(git 이 넘기는 push 대상 줄). */
   input?: string | undefined
 }
@@ -181,22 +207,15 @@ function writeExecutable(file: string, source: string) {
 /**
  * 실제 `.husky/pre-push` 를 husky 처럼 `sh -e` 로 돈다. PATH 앞의 가짜 `pnpm`·`node` 는 받은 인자를
  * 호출 기록에 남기고, 호출 때마다 새 bare 저장소의 git 디렉터리를 물어 현재 저장소 환경이 새지 않았는지
- * 남긴다. 가짜 `stat` 은 저장소가 놓인 파일시스템 종류를 흉내 낸다.
+ * 남긴다. 가짜 `stat` 은 저장소가 놓인 파일시스템 종류를 흉내 내, 훅이 그 종류로 갈리지 않는지 보게 한다.
  */
-function runPrePush({
-  failGate = '',
-  fsType = 'ext2/ext3',
-  statExit = 0,
-  nodeExit = 0,
-  input = '',
-}: PrePushCase = {}) {
+function runPrePush({ failGate = '', fsType = 'ext2/ext3', input = '' }: PrePushCase = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-hook-order-'))
   try {
     const source = path.join(dir, 'source')
     const foreign = path.join(dir, 'foreign.git')
     const trace = path.join(dir, 'trace')
     const gitDirs = path.join(dir, 'git-dirs')
-    const stdin = path.join(dir, 'stdin')
     execFileSync('git', ['init', '--quiet', source])
     const gitDir = path.join(source, '.git')
     const originalConfig = readFileSync(path.join(gitDir, 'config'), 'utf8')
@@ -208,12 +227,9 @@ function runPrePush({
     )
     writeExecutable(
       path.join(dir, 'node'),
-      `#!/bin/sh\nset -eu\nprintf 'node %s\\n' "$*" >> "$WIKI_HOOK_TRACE"\n${probeGitDir}cat >> "$WIKI_HOOK_STDIN"\nexit "$WIKI_NODE_EXIT"\n`,
+      `#!/bin/sh\nset -eu\nprintf 'node %s\\n' "$*" >> "$WIKI_HOOK_TRACE"\n${probeGitDir}`,
     )
-    writeExecutable(
-      path.join(dir, 'stat'),
-      '#!/bin/sh\n[ "$WIKI_STAT_EXIT" = 0 ] || exit "$WIKI_STAT_EXIT"\nprintf \'%s\\n\' "$WIKI_STAT_FS"\n',
-    )
+    writeExecutable(path.join(dir, 'stat'), '#!/bin/sh\nprintf \'%s\\n\' "$WIKI_STAT_FS"\n')
     const result = spawnSync('sh', ['-e', path.join(repoRoot, '.husky/pre-push')], {
       cwd: dir,
       encoding: 'utf8',
@@ -229,10 +245,7 @@ function runPrePush({
         WIKI_FAIL_GATE: failGate,
         WIKI_HOOK_FOREIGN: foreign,
         WIKI_HOOK_GIT_DIRS: gitDirs,
-        WIKI_HOOK_STDIN: stdin,
         WIKI_HOOK_TRACE: trace,
-        WIKI_NODE_EXIT: String(nodeExit),
-        WIKI_STAT_EXIT: String(statExit),
         WIKI_STAT_FS: fsType,
       },
     })
@@ -243,7 +256,6 @@ function runPrePush({
       gitDirs: lines(gitDirs),
       status: result.status,
       stderr: result.stderr,
-      stdin: existsSync(stdin) ? readFileSync(stdin, 'utf8') : '',
       trace: lines(trace),
     }
   } finally {
@@ -283,43 +295,16 @@ describe('실제 pre-push 의 게이트 순서와 실패 차단', () => {
     expect(run.stderr).toContain('[wiki] pre-push:')
     expect(run.stderr).toContain('push를 멈췄습니다')
   })
-})
 
-describe('v9fs 위 pre-push 의 임시 클론 위임', () => {
-  const pushLine = `refs/heads/main ${'a'.repeat(40)} refs/heads/main ${'b'.repeat(40)}\n`
-
-  it('v9fs 면 표준 입력을 임시 클론 검사에 넘기고 제자리 게이트는 부르지 않는다', () => {
+  it('저장소가 v9fs 위에 있어도 필수 게이트를 제자리에서 각각 한 번 돌고 node 로 검사를 맡기지 않는다', () => {
+    const pushLine = `refs/heads/main ${'a'.repeat(40)} refs/heads/main ${'b'.repeat(40)}\n`
     const run = runPrePush({ fsType: 'v9fs', input: pushLine })
 
     expect(run.error).toBeUndefined()
     expect(run.status, run.stderr).toBe(0)
-    expect(run.trace).toEqual([SANDBOX])
-    expect(run.stdin).toBe(pushLine)
-    expect(run.gitDirs).toEqual([run.foreign])
-    expect(run.configUnchanged).toBe(true)
-  })
-
-  it('v9fs 에서 임시 클론 검사가 실패하면 제자리 게이트 없이 push 를 멈춘다', () => {
-    const run = runPrePush({ fsType: 'v9fs', input: pushLine, nodeExit: 1 })
-
-    expect(run.error).toBeUndefined()
-    expect(run.status).not.toBe(0)
-    expect(run.trace).toEqual([SANDBOX])
-    expect(run.stderr).toContain('[wiki] pre-push:')
-    expect(run.stderr).toContain('임시 클론')
-  })
-
-  it.each([
-    { label: 'overlayfs', fsType: 'overlayfs', statExit: 0 },
-    { label: 'v9fs 를 포함한 다른 이름', fsType: 'v9fs2', statExit: 0 },
-    { label: 'stat 실패', fsType: 'v9fs', statExit: 1 },
-  ])('$label 이면 제자리에서 필수 게이트를 돈다', ({ fsType, statExit }) => {
-    const run = runPrePush({ fsType, statExit, input: pushLine })
-
-    expect(run.error).toBeUndefined()
-    expect(run.status, run.stderr).toBe(0)
-    expect(run.trace).not.toContain(SANDBOX)
+    expect(run.trace.filter((call) => call.startsWith('node '))).toEqual([])
     expect(gateCounts(run.trace)).toEqual(EACH_GATE_ONCE)
+    expect(run.gitDirs).toEqual(run.trace.map(() => run.foreign))
   })
 })
 

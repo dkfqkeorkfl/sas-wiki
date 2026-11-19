@@ -3,6 +3,8 @@
 //     지켜야 할 최소 인자(requiredArgv)가 빠지거나 바뀌었는지, 끝의 `|| true` 로 실패를 삼키는지,
 //     knip `--no-exit-code` 처럼 공용이 아는 약화 인자가 있는지 본다. 최소 인자는 빠지면 검사가 약해지는
 //     인자만 적는다. 수정 모드처럼 빠져도 검사가 약해지지 않는 인자는 적지 않는다.
+//   · 테스트·커버리지·뮤테이션 게이트(vitest·stryker)도 같은 검사를 받는다. 공용 수집기는 사본 실행기
+//     `common-ts copy run <옵션> -- <도구>` 를 풀어 `--` 뒤의 도구 호출을 검사하고, 설치 준비 명령은 뺀다.
 //   · 스크립트마다 분석기 호출이 1건 이상 수집돼야 한다. 분석기를 바꾸거나 수집기가 모르는 래퍼로 감싸면
 //     0건이 되고, 공용 검사는 빈 입력을 통과시킨다.
 //   · 훅(.husky)·CI(ci.yml)·lint-staged 가 게이트 스크립트를 부르는 지점도 본다. 공용 수집기는 확장자
@@ -92,6 +94,11 @@ const analyzerGates = {
   },
   knip: { analyzer: 'knip', gate: 'report', requiredArgv: [] },
   jscpd: { analyzer: 'jscpd', gate: 'report', requiredArgv: ['--config', jscpdConfigFile] },
+  test: { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
+  // `--coverage` 가 빠지면 계측과 커버리지 하한 확인 없이 테스트만 돈다.
+  'test:coverage': { analyzer: 'vitest', gate: 'coverage', requiredArgv: ['--coverage'] },
+  'test:harness': { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
+  'test:mutation': { analyzer: 'stryker', gate: 'mutation', requiredArgv: [] },
 } as const satisfies Record<string, AnalyzerGate>
 
 type AnalyzerGateScript = keyof typeof analyzerGates
@@ -211,6 +218,8 @@ const helpOptions = ['-h', '--help', '-v', '--version']
 const shortCircuitOptions: Readonly<Record<string, readonly string[]>> = {
   eslint: [...helpOptions, '--init', '--env-info', '--print-config', '--inspect-config', '--stdin'],
   secretlint: [...helpOptions, '--init'],
+  vitest: helpOptions,
+  stryker: helpOptions,
   prettier: [
     ...helpOptions,
     '--find-config-path',
@@ -257,6 +266,12 @@ const secretlintOverride = (argv: readonly string[]) =>
   argv
     .filter((token) => token.startsWith('-') && secretlintOverrideKeys.has(flagKey(token)))
     .map((token) => `${token}: 저장소 secretlint 설정·ignore·비밀값 가리기를 덮어쓴다.`)
+
+// vitest·stryker 는 첫 단어가 하위 명령이다. vitest 의 `list` 는 수집만 하고, 하위 명령 없는 `vitest` 는
+// 터미널에서 감시 모드로 남고, stryker 의 `init` 은 설정을 만든다. 공용 검사는 stryker 의 하위 명령과
+// vitest 의 `run`·`watch`·`related` 밖의 첫 단어를 검사 대상으로 읽어 통과시킨다.
+const runCommand = (argv: readonly string[]) =>
+  argv[0] === 'run' ? [] : [`${argv[0] ?? '(없음)'}: run 하위 명령으로 돌지 않는다.`]
 
 /** 지정한 `옵션 값` 한 쌍만 남기고 나머지 인자를 모두 문제로 본다. */
 function onlyPair(argv: readonly string[], option: string, why: string): string[] {
@@ -319,6 +334,10 @@ const analyzerSupplements: Record<AnalyzerGateScript, (argv: readonly string[]) 
   // jscpd 의 범위·기준선은 .jscpd.json 이 정한다. `--update-baseline` 은 지금 중복을 기준선에 넣는다.
   jscpd: (argv) =>
     onlyPair(argv, '--config', 'jscpd 는 --config .jscpd.json 밖의 인자를 받지 않는다.'),
+  test: runCommand,
+  'test:coverage': runCommand,
+  'test:harness': runCommand,
+  'test:mutation': runCommand,
 }
 
 /** prettier 직접 호출의 단어. 따옴표·셸 연산자처럼 단순 단어가 아닌 형태는 해석하지 않는다. */
@@ -437,7 +456,16 @@ function gateCalls(source: string, text: string): CallSite[] {
   return sites
 }
 
-const directExecutables = new Set(['eslint', 'tsc', 'secretlint', 'knip', 'jscpd', 'prettier'])
+const directExecutables = new Set([
+  'eslint',
+  'tsc',
+  'secretlint',
+  'knip',
+  'jscpd',
+  'prettier',
+  'vitest',
+  'stryker',
+])
 
 /**
  * 셸 본문에서 게이트 분석기를 스크립트 없이 직접 부르는 명령을 뽑는다. 게이트 스크립트 이름이 분석기
@@ -540,7 +568,7 @@ describe('실제 게이트 스크립트의 인자', () => {
     '게이트 스크립트마다 최소 인자와 함께 공용 인자 검사를 통과한다',
     changeDetectorTest({
       reason:
-        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit, 저장소 전체 대상, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 설정 파일 인자는 값을 적지 않고 관계로 정한다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
+        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit, 저장소 전체 대상, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob, --coverage)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 설정 파일 인자는 값을 적지 않고 관계로 정한다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
     }),
     () => {
       expect(
@@ -577,6 +605,10 @@ describe('실제 훅·CI·lint-staged 의 게이트 호출', () => {
 
 // ── 합성 입력: 공용 검사가 막는 약화 ──────────────────────────────────────────
 
+/** 사본 실행기 앞머리. 테스트 계열 게이트의 합성 입력이 이 뒤에 `-- <도구>` 를 붙인다. */
+const copyRun =
+  'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --map-paths'
+
 describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () => {
   it.each<[AnalyzerGateScript, string, RegExp]>([
     ['lint', 'eslint .', /--max-warnings is absent/u],
@@ -595,6 +627,18 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     ['knip', 'knip || true', /swallow/u],
     ['jscpd', 'jscpd', /--config is absent/u],
     ['jscpd', 'jscpd --config .jscpd.json --threshold 100 || :', /swallow/u],
+    ['test:coverage', 'vitest run --project scripts', /--coverage is absent/u],
+    [
+      'test:coverage',
+      'vitest run --coverage --coverage.enabled=false',
+      /--coverage\.enabled weakens/u,
+    ],
+    ['test', 'vitest run --passWithNoTests', /--passWithNoTests weakens/u],
+    ['test:harness', 'vitest run --allowOnly', /--allowOnly weakens/u],
+    ['test', `${copyRun} -- vitest run || true`, /swallow/u],
+    ['test:coverage', `${copyRun} -- vitest run --coverage.enabled=false`, /--coverage is absent/u],
+    ['test:mutation', 'stryker run stryker.config.ts --dryRunOnly', /--dryRunOnly weakens/u],
+    ['test:mutation', `${copyRun} -- stryker run stryker.config.ts || true`, /swallow/u],
   ])('%s 를 `%s` 로 바꾸면 실패한다', (name, text, problem) => {
     const { findings } = definitionOutcome(withScript(name, text), name)
 
@@ -605,6 +649,8 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     ['lint', 'eslint . --max-warnings=0; true'],
     ['lint', 'eslint . --max-warnings=0 || exit 0'],
     ['typecheck', 'node scripts/typecheck.ts tsc --noEmit -p tsconfig.json'],
+    ['test', 'node scripts/testSandbox.ts vitest run'],
+    ['test', 'common-ts copy run --dest /tmp/sas-wiki/test vitest run'],
   ])('%s 를 해석할 수 없는 `%s` 로 바꾸면 실패한다', (name, text) => {
     expect(definitionOutcome(withScript(name, text), name).findings).not.toEqual([])
   })
@@ -616,6 +662,22 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     expect(definitionOutcome(withScript(name, text), name).findings).toEqual([
       `${analyzerGates[name].analyzer} 호출을 찾지 못했다.`,
     ])
+  })
+
+  // 공용 수집기는 `--` 뒤의 도구 호출만 검사하고 `--prepare` 의 설치 명령은 분석기 호출로 세지 않는다.
+  it.each<[AnalyzerGateScript, string]>([
+    ['test', `${copyRun} -- vitest run --project scripts --project harness-enforce`],
+    [
+      'test:coverage',
+      `${copyRun} --collect "logs/coverage/**" -- vitest run --coverage --project scripts`,
+    ],
+    ['test:harness', `${copyRun} -- vitest run --project harness-self`],
+    ['test:mutation', `${copyRun} --collect "logs/mutation/**" -- stryker run stryker.config.ts`],
+  ])('사본 실행기로 감싼 %s 의 `%s` 는 공용 검사를 통과한다', (name, text) => {
+    const { findings, invocations } = definitionOutcome(withScript(name, text), name)
+
+    expect(findings).toEqual([])
+    expect(invocations).toHaveLength(1)
   })
 
   it('더 엄격한 인자를 더한 스크립트는 통과한다', () => {
@@ -690,14 +752,14 @@ describe('호출 지점의 약화를 잡는다', () => {
 // ── 공용이 못 막는 약화의 보강 ──────────────────────────────────────────────
 
 // temporary(condition): 공용 suppression-invocations 가 금지 인자 정책(tsc 불리언 값, secretlint 13 설정
-// 옵션, ESLint 수정 모드·설정 교체·--quiet, knip·jscpd 추가 인자)과 prettier 분석기를 검사하면 그 정책으로
-// 옮기고 지운다.
+// 옵션, ESLint 수정 모드·설정 교체·--quiet, knip·jscpd 추가 인자, vitest·stryker 하위 명령·도움말)과 prettier
+// 분석기를 검사하면 그 정책으로 옮기고 지운다.
 describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙으로 잡는다', () => {
   it(
     '실제 게이트 스크립트는 보강 규칙을 지킨다',
     changeDetectorTest({
       reason:
-        '필수(게이트 무력화 방지): 금지 인자가 없음을 확인한다. 들어가면 타입 검사·린트·시크릿·미사용 코드·중복·포맷 게이트가 통과한 채 검사를 건너뛴다. 실제 분석기를 저장소 전체에 돌려 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
+        '필수(게이트 무력화 방지): 금지 인자가 없음을 확인한다. 들어가면 타입 검사·린트·시크릿·미사용 코드·중복·포맷·테스트·뮤테이션 게이트가 통과한 채 검사를 건너뛴다. 실제 분석기를 저장소 전체에 돌려 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
     }),
     () => {
       const gates: GateScript[] = [...analyzerGateNames, ...formatGateNames]
@@ -773,6 +835,11 @@ describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙
     ['format:check', 'prettier --check . || true', /prettier 직접 호출로 해석할 수 없다/u],
     ['format:staged', 'prettier --ignore-unknown', /^--write 가 없어/u],
     ['format:staged', 'prettier --write --ignore-unknown .', /^\.:/u],
+    ['test', `${copyRun} -- vitest list --project scripts`, /^list: run 하위 명령/u],
+    ['test:harness', `${copyRun} -- vitest --project harness-self`, /^--project: run 하위 명령/u],
+    ['test', `${copyRun} -- vitest run --help`, /^--help:/u],
+    ['test:mutation', 'stryker init', /^init: run 하위 명령/u],
+    ['test:mutation', 'stryker run stryker.config.ts --version', /^--version:/u],
   ])('%s 를 `%s` 로 바꾸면 실패한다', (name, text, problem) => {
     expect(supplementFindings(withScript(name, text), name)).toContainEqual(
       expect.stringMatching(problem),
@@ -786,6 +853,8 @@ describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙
     ['jscpd', 'jscpd --config .jscpd.json'],
     ['format:check', 'prettier --check .'],
     ['format:staged', 'prettier --write --ignore-unknown'],
+    ['test:coverage', `${copyRun} -- vitest run --coverage --project scripts`],
+    ['test:mutation', 'stryker run stryker.config.ts'],
   ])('%s 의 `%s` 는 보강 규칙을 지킨다', (name, text) => {
     expect(supplementFindings(withScript(name, text), name)).toEqual([])
   })
