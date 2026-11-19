@@ -644,7 +644,8 @@ function qualityClassPaths(grants: readonly SuppressionGrant[]): string[] {
 
 /**
  * 품질 제외 경로 안의 대표 자리는 prettier 가 빼고, 소유 코드 폴더의 대표 파일은 검사한다. 벤더 쪽은
- * 내용을 읽지 않도록 첫 추적 파일의 폴더에 둔 가상 파일 이름으로 묻는다.
+ * 내용을 읽지 않도록 첫 추적 파일의 폴더에 둔 가상 파일 이름으로 묻는다. 무시 여부만 보므로 설정을 찾지
+ * 않는다(찾으면 벤더 폴더의 prettier 설정이 이 저장소에 없는 플러그인을 불러오다 실패한다).
  */
 async function prettierProblems(source: TargetSource, ignoreFile: string): Promise<string[]> {
   const vendor = qualityClassPaths(source.grants).map((root) => ({
@@ -657,7 +658,10 @@ async function prettierProblems(source: TargetSource, ignoreFile: string): Promi
   }))
   const problems: string[] = []
   for (const { file, ignored } of [...vendor, ...owned]) {
-    const info = await getFileInfo(path.join(repositoryRoot, file), { ignorePath: ignoreFile })
+    const info = await getFileInfo(path.join(repositoryRoot, file), {
+      ignorePath: ignoreFile,
+      resolveConfig: false,
+    })
     if (info.ignored !== ignored) problems.push(`${file}: prettier ignored=${String(info.ignored)}`)
   }
   return problems
