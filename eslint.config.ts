@@ -418,12 +418,7 @@ export default defineConfig(
     name: 'sas-wiki/env-boundary',
     files: ['scripts/*.ts', 'scripts/lib/*.ts', 'harness/wiki-documents/*.ts'],
     // CLI 진입점은 환경을 읽는 경계다. 읽은 값은 main 의 옵션으로 넘긴다.
-    ignores: [
-      'scripts/checkDocIds.ts',
-      'scripts/lib/parseVault.ts',
-      'scripts/prePushSandbox.ts',
-      'scripts/testSandbox.ts',
-    ],
+    ignores: ['scripts/checkDocIds.ts', 'scripts/lib/parseVault.ts'],
     rules: {
       'no-restricted-properties': [
         'error',
@@ -431,6 +426,31 @@ export default defineConfig(
           object: 'process',
           property: 'env',
           message: 'process.env 는 경계 모듈에서만 읽고 타입이 있는 값으로 넘긴다.',
+        },
+      ],
+    },
+  },
+  {
+    name: 'sas-wiki/mount-detection',
+    files: ['{scripts,harness}/**/*.ts'],
+    // 느린 마운트(WSL 9p 의 v9fs) 판정은 테스트 스크립트를 감싼 common-ts copy run 이 맡는다. 저장소 코드가
+    // 따로 판정하면 실행 경로가 둘로 갈린다.
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'node:fs',
+              importNames: ['statfs', 'statfsSync'],
+              message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+            },
+            {
+              name: 'node:fs/promises',
+              importNames: ['statfs'],
+              message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+            },
+          ],
         },
       ],
     },
