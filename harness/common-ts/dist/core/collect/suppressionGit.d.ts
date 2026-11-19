@@ -1,4 +1,5 @@
 import type { ValidationResult } from '../pure/result.js';
+import { type TrackedEntry } from './trackedFiles.js';
 export interface SuppressionGitOptions {
     repoRoot: string;
     basePath: string;
@@ -17,6 +18,12 @@ export interface SuppressionGitOptions {
     projectKind?: 'app' | 'library';
     previousGrantFiles?: string[];
 }
+export interface SuppressionGitReader {
+    listEntries(options: {
+        repoRoot: string;
+    }): Promise<ValidationResult<TrackedEntry[]>>;
+}
+export declare function inspectSuppressionGit(options: SuppressionGitOptions, reader: SuppressionGitReader): Promise<ValidationResult<undefined>>;
 /**
 @sourceScan
 */

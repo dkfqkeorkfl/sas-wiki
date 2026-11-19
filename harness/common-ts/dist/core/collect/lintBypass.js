@@ -4,7 +4,7 @@ import { LintSourceError, probeLintDirectives } from '#common-ts/eslint/lintBypa
 import { lintBypassProperties, validateLintBypassFacts, } from '../pure/lintBypass.js';
 import { createValidator, schemaDiagnostics, compareText } from '../pure/validation.js';
 import { repositoryDiagnostic } from '../pure/repositoryValidation.js';
-import { repositoryFiles, repositorySelectionProperties, relativeRepositoryFile, } from './repositoryFiles.js';
+import { repositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
 import { isWithin } from './isWithin.js';
 import { calculateRepositoryConfig } from './eslintConfig.js';
 const hasStructure = createValidator({
@@ -56,7 +56,7 @@ async function collectDirectives(input, files, selected) {
             const read = await files.read(file);
             if (!read.ok)
                 return withDiagnostics(read, diagnostics);
-            const relativeFile = relativeRepositoryFile(files, file);
+            const relativeFile = path.posix.relative(files.prefix, file);
             const config = await calculateRepositoryConfig(input.eslint, absolute);
             if (config === undefined)
                 return withDiagnostics(failure('config', relativeFile, 'No ESLint configuration applies to the selected source.'), diagnostics);
@@ -85,15 +85,15 @@ async function collectDirectives(input, files, selected) {
         ? failure('empty-selection', '', 'Select at least one source that ESLint does not ignore.')
         : { ok: true, value: directives };
 }
-async function callerDirectory(files, caller) {
+async function callerDirectory(files, caller, reader) {
     const directory = path.resolve(files.root, files.prefix, caller.cwd);
     if (!isWithin(files.root, directory))
         return failure('outside', caller.file, 'Caller cwd escapes repoRoot.');
     try {
-        const physical = await realpath(directory);
+        const physical = await reader.realpath(directory);
         if (!isWithin(files.root, physical))
             return failure('outside', caller.file, 'Caller cwd resolves outside repoRoot.');
-        const metadata = await stat(physical);
+        const metadata = await reader.stat(physical);
         return metadata.isDirectory()
             ? { ok: true, value: physical }
             : failure('cwd', caller.file, 'Caller cwd must be an existing directory.');
@@ -102,16 +102,16 @@ async function callerDirectory(files, caller) {
         return failure('cwd', caller.file, 'Cannot resolve the caller working directory.');
     }
 }
-async function localSuppression(files, caller) {
-    const directory = await callerDirectory(files, caller);
+async function localSuppression(files, caller, reader) {
+    const directory = await callerDirectory(files, caller, reader);
     if (!directory.ok)
         return directory;
     const local = path.join(directory.value, 'eslint-suppressions.json');
     try {
-        const metadata = await lstat(local);
+        const metadata = await reader.lstat(local);
         if (!metadata.isFile())
             return failure('bulk', caller.file, 'A local suppression path must be a regular file.');
-        if (!isWithin(files.root, await realpath(local)))
+        if (!isWithin(files.root, await reader.realpath(local)))
             return failure('outside', caller.file, 'The caller suppression path escapes repoRoot.');
         return { ok: true, value: path.relative(files.root, local).split(path.sep).join('/') };
     }
@@ -121,7 +121,7 @@ async function localSuppression(files, caller) {
             : failure('bulk', caller.file, 'Cannot inspect the caller suppression path.');
     }
 }
-async function collectBulkFiles(files, callers) {
+async function collectBulkFiles(files, callers, reader) {
     const bulk = new Set();
     for (const entry of files.entries) {
         if (path.posix.basename(entry.path).toLowerCase() !== 'eslint-suppressions.json')
@@ -132,7 +132,7 @@ async function collectBulkFiles(files, callers) {
         bulk.add(entry.path);
     }
     for (const caller of callers) {
-        const local = await localSuppression(files, caller);
+        const local = await localSuppression(files, caller, reader);
         if (!local.ok)
             return local;
         if (local.value !== undefined)
@@ -144,6 +144,9 @@ async function collectBulkFiles(files, callers) {
 @sourceScan
 */
 export async function collectLintBypass(input) {
+    return collectLintBypassFromReader(input, { openFiles: repositoryFiles, realpath, stat, lstat });
+}
+export async function collectLintBypassFromReader(input, reader) {
     if (!hasStructure(input))
         return {
             ok: false,
@@ -162,7 +165,7 @@ export async function collectLintBypass(input) {
     if (typeof input.eslint.isPathIgnored !== 'function' ||
         typeof input.eslint.calculateConfigForFile !== 'function')
         return failure('host', '', 'Provide an ESLint host with ignore and configuration APIs.');
-    const opened = await repositoryFiles(input);
+    const opened = await reader.openFiles(input);
     if (!opened.ok)
         return opened;
     const files = opened.value;
@@ -176,7 +179,7 @@ export async function collectLintBypass(input) {
         const directives = await collectDirectives(input, files, selected.value);
         if (!directives.ok)
             return directives;
-        const bulkFiles = await collectBulkFiles(files, input.callers);
+        const bulkFiles = await collectBulkFiles(files, input.callers, reader);
         if (!bulkFiles.ok)
             return bulkFiles;
         return {

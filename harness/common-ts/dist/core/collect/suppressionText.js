@@ -99,22 +99,22 @@ function rawCoverageRanges(source) {
     }
     return found;
 }
+function hasSupportedForbiddenTypes(forbiddenTypes) {
+    return (forbiddenTypes === undefined ||
+        (Array.isArray(forbiddenTypes) &&
+            forbiddenTypes.length === 1 &&
+            forbiddenTypes[0] === 'secretlint'));
+}
+function appendRawOccurrences(occurrences, input, shouldScanRawSecretlint) {
+    if (shouldScanRawSecretlint)
+        occurrences.push(...rawForbidden(input.source, secretlintDirective, 'forbidden'));
+    if (sourceExtension.test(input.file) && !input.file.endsWith('.css'))
+        occurrences.push(...rawCoverageRanges(input.source));
+    if (!sourceExtension.test(input.file))
+        occurrences.push(...rawForbidden(input.source, unknownDirective, 'unknown'));
+}
 export function collectSuppressionText(input) {
-    if (!isSupportedSuppressionTextFile(input.file))
-        return {
-            ok: false,
-            diagnostics: [
-                {
-                    code: 'common-ts/suppression/text',
-                    path: input.file,
-                    message: 'Unsupported source or text file.',
-                },
-            ],
-        };
-    if (input.forbiddenTypes !== undefined &&
-        (!Array.isArray(input.forbiddenTypes) ||
-            input.forbiddenTypes.length !== 1 ||
-            input.forbiddenTypes[0] !== 'secretlint'))
+    if (!hasSupportedForbiddenTypes(input.forbiddenTypes))
         return {
             ok: false,
             diagnostics: [
@@ -125,6 +125,27 @@ export function collectSuppressionText(input) {
                 },
             ],
         };
+    const hasRawAnalyzer = input.forbiddenTypes !== undefined;
+    const isSecretlintIgnored = input.isSecretlintIgnored;
+    const shouldScanRawSecretlint = hasRawAnalyzer && !isSecretlintIgnored;
+    if (!isSupportedSuppressionTextFile(input.file))
+        return hasRawAnalyzer
+            ? {
+                ok: true,
+                value: shouldScanRawSecretlint
+                    ? rawForbidden(input.source, secretlintDirective, 'forbidden')
+                    : [],
+            }
+            : {
+                ok: false,
+                diagnostics: [
+                    {
+                        code: 'common-ts/suppression/text',
+                        path: input.file,
+                        message: 'Unsupported source or text file.',
+                    },
+                ],
+            };
     if (sourceExtension.test(input.file) && input.comments === undefined)
         return {
             ok: false,
@@ -147,15 +168,11 @@ export function collectSuppressionText(input) {
         testFiles: input.testFiles,
         projectKind: input.projectKind,
         requireAffectedSpan: input.comments !== undefined,
+        isSecretlintIgnored,
     });
     if (!inspected.ok)
         return inspected;
     const occurrences = [...inspected.value];
-    if (input.forbiddenTypes?.includes('secretlint'))
-        occurrences.push(...rawForbidden(input.source, secretlintDirective, 'forbidden'));
-    if (sourceExtension.test(input.file) && !input.file.endsWith('.css'))
-        occurrences.push(...rawCoverageRanges(input.source));
-    if (!sourceExtension.test(input.file))
-        occurrences.push(...rawForbidden(input.source, unknownDirective, 'unknown'));
+    appendRawOccurrences(occurrences, input, shouldScanRawSecretlint);
     return { ok: true, value: occurrences.toSorted((left, right) => left.start - right.start) };
 }

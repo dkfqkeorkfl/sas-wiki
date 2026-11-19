@@ -40,22 +40,26 @@ function summarize(input) {
         belowRecommended: [],
         skipped: [],
         staleExceptions: [],
+        scoreRegressions: [],
     };
-    const exceptions = new Set(input.exceptions.items.map(({ id }) => id));
+    const exceptions = new Map(input.exceptions.items.map(({ id, score }) => [id, score]));
     for (const { file, score } of summary.files) {
+        const baseline = exceptions.get(file);
         if (score === null)
             summary.skipped.push({ file, reason: 'no-valid-mutants' });
-        else if (exceptions.has(file)) {
-            summary.skipped.push({ file, reason: 'exception' });
-            if (score >= input.floor)
-                summary.staleExceptions.push(file);
-        }
-        else {
+        else if (baseline === undefined) {
             summary.checked++;
             if (score < input.floor)
                 summary.violations.push(file);
             else if (score < input.recommended)
                 summary.belowRecommended.push(file);
+        }
+        else {
+            summary.skipped.push({ file, reason: 'exception' });
+            if (score < baseline)
+                summary.scoreRegressions.push(file);
+            if (score >= input.floor)
+                summary.staleExceptions.push(file);
         }
     }
     return summary;
@@ -100,6 +104,11 @@ export function evaluateMutationFloor(input) {
 export function mutationFloorDiagnostics(summary) {
     return [
         ...summary.violations.map((file) => mutationDiagnostic('below-floor', file, 'The file mutation score is below the floor.')),
+        ...summary.scoreRegressions.map((file) => ({
+            code: 'common-ts/mutation-floor/score-regression',
+            path: file,
+            message: 'The file mutation score fell below its recorded exception score.',
+        })),
         ...summary.staleExceptions.map((file) => mutationDiagnostic('stale-exception', file, 'The exception has reached the floor; remove it.')),
     ];
 }

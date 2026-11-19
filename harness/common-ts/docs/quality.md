@@ -58,8 +58,12 @@ What a run checks:
   sandbox inside the copy uses the same store through `pnpm_config_store_dir`
   (see `stryker.config.mjs`).
 - Coverage and mutation reports return to the source paths above, so tools that
-  read them there keep working. `pnpm run mutation:floor` is still a separate
-  script that reads the returned mutation report. Absolute paths inside a
+  read them there keep working. After Stryker succeeds, `test:mutation` and
+  `test:harness:mutation` each check the returned report against a per-file floor
+  of 65 (fails) and recommended score of 75 (warns). Because the floor check is
+  the last command of each script, set the Stryker worker count with an
+  environment variable instead of a trailing flag, for example
+  `STRYKER_CONCURRENCY=7 pnpm run test:mutation`. Absolute paths inside a
   collected report may name the copy; see the constraints in
   [copy](checks/copy.md#constraints).
 - The self coverage command in the table above calls `vitest` directly and runs

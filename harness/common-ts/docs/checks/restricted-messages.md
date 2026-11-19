@@ -83,6 +83,43 @@ lint 규칙 실행, 별도 worker 생성을 하지 않습니다.
 
 ## 별도 정책
 
+공용 목록을 유지하면서 프로젝트 항목을 더하려면 추가 파일 경로를 명시합니다.
+`restricted-messages.project.json`은 권장 이름이며 자동으로 탐색하지 않습니다.
+
+```json
+{
+  "rules": [{ "provider": "eslint", "rule": "no-restricted-properties" }]
+}
+```
+
+```sh
+common-ts restricted-messages check --eslint-config eslint.config.mjs \
+  --include 'src/**/*.ts' --additional-file policy/restricted-messages.project.json
+```
+
+API에서는 `collectRestrictedMessageFacts` 또는 `runRestrictedMessageCheck` 입력에
+`additionalFile: 'policy/restricted-messages.project.json'`을 지정합니다. 수집기와
+CLI는 `basePath` 안의 일반 파일을 가리키는 정확한 상대 경로를 받습니다. 추가
+파일이나 경로의 중간 폴더가 심볼릭 링크이면 오류입니다.
+
+선택 파일은 API의 `optionalAdditionalFile` 또는 CLI의 `--optional-additional-file`로
+연결합니다. 수집기와 CLI는 파일 또는 상위 폴더가 실제로 없을 때 기본 정책을
+사용합니다. 끊어진 심볼릭 링크와 JSON·스키마·권한·파일 유형 오류는 보고합니다.
+추가 파일에 중복 JSON 멤버가 있으면 스키마 검증 전에 파일 경로와 함께 보고합니다.
+필수·선택 추가 파일을 함께 지정하거나 `policy`·`--policy`와 추가 파일을 함께
+지정하면 파일을 읽기 전에 오류입니다.
+
+core의 `loadRestrictedMessagePolicy({ additionalFile })`도 같은 검증·병합 경로를
+사용합니다. 직접 로더는 문자열 경로와 파일 URL을 받으며 문자열의 상대 경로는
+현재 작업 폴더 기준입니다. `{}` 또는 인자 생략은 공용 목록을 반환합니다.
+
+각 문서를 검증한 뒤 공용 `rules` 다음에 프로젝트 `rules`를 연결하고 다시 검증합니다.
+같은 provider와 rule에서 namespace 생략 항목은 해당 제공자의 모든 별칭을 선택하므로
+같은 조합의 명시 항목과 충돌합니다. namespace를 명시한 항목끼리는 namespace와 rule
+조합이 같으면 충돌하고, 서로 다른 namespace는 허용합니다. 한 파일에서 반복하거나
+공용과 프로젝트 파일 사이에 중복되면 중복 항목의 위치를 `<file>#/rules/<index>`
+형식으로 보고합니다. 추가 파일에는 기존에 지원하는 제한 규칙을 선택할 수 있습니다.
+
 기존 `policy` 인자나 CLI의 `--policy` 옵션에 프로젝트 정책 JSON 파일을 전달해 목록을
 명시하면 공용 기본 목록 전체를 대체합니다. CLI 정책 파일은 `basePath` 안의 일반
 상대 경로 파일이어야 합니다. 잘못된 명시적 정책을 기본값으로 바꾸지 않습니다.

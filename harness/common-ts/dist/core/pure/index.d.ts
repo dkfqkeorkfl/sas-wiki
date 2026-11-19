@@ -13,6 +13,7 @@ export { checkSuppressionSettings, type ConfigSettingSelection, type PathClassSe
 export { selectPaths, validatePatterns } from './paths.js';
 export { checkSourceScan, type SourceScanFact, type SourceScanFacts, type SourceScanInput, type SourceScanPending, type SourceScanRule, } from './sourceScan.js';
 export { checkStrykerConfig, type StrykerConfigFacts } from './strykerConfig.js';
+export { checkTestProjectOwnership, type TestProjectOwnershipInput, type TestProjectAssignment, type ExpectedTestOwner, } from './testProjectOwnership.js';
 export { checkTestTargets, summarizeTestTargets, type TestSkipReason, type TestTargetSummary, type TestTargetFacts, type TestTargetOptions, } from './testTargets.js';
 export { checkCaseIds, type CaseIdFacts, type CaseLedger, type CaseOccurrence } from './caseIds.js';
 export { checkLintBypass, type LintBypassFacts, type LintDirective, type LintCaller, } from './lintBypass.js';

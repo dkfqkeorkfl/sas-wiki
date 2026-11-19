@@ -1,6 +1,7 @@
 import schema from '#common-ts/schemas/grants.schema' with { type: 'json' };
 import { compareLedger } from './ledger.js';
 import { compareText, createValidator, schemaDiagnostics, sortDiagnostics } from './validation.js';
+import { suppressionGrantMessage } from './suppressionMessages.js';
 const hasValidStructure = createValidator(schema);
 const diagnostic = (code, path, message) => ({
     code: `common-ts/grants/${code}`,
@@ -470,7 +471,7 @@ function inlineUsageDiagnostics(grants, observations) {
             continue;
         const key = grantAuthorizationKey(item);
         if (!approved.has(key)) {
-            diagnostics.push(diagnostic('missing', `/observations/${String(index)}`, 'No matching approval ID and scope.'));
+            diagnostics.push(diagnostic('missing', `/observations/${String(index)}`, suppressionGrantMessage(item, 'missing')));
             continue;
         }
         const count = (used.get(key) ?? 0) + (item.count ?? 1);
@@ -484,7 +485,7 @@ function inlineUsageDiagnostics(grants, observations) {
         if (count === 0)
             diagnostics.push(diagnostic('unused', `/grants/${item.id}`, 'Approval is not used.'));
         else if (count > item.count)
-            diagnostics.push(diagnostic('count', `/grants/${item.id}`, 'Current usage exceeds the approved count.'));
+            diagnostics.push(diagnostic('count', `/grants/${item.id}`, suppressionGrantMessage(item, 'count', count)));
     }
     return diagnostics;
 }

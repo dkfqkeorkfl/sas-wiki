@@ -7,6 +7,9 @@ const checkId = 'common-ts/filename-tokens';
 */
 export async function runFilenameTokenCheck(input) {
     const result = await runCollectedCheck(checkId, () => collectFilenameTokens(input), checkFilenameTokens);
+    return rewriteFilenameTokenDiagnostics(result);
+}
+export function rewriteFilenameTokenDiagnostics(result) {
     if (result.status !== 'error')
         return result;
     return {

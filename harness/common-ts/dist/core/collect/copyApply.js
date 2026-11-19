@@ -72,12 +72,33 @@ async function writeCopyFile(sourceRoot, root, entry) {
     }
 }
 async function writeCopyEntry(source, root, entry) {
-    if (entry.type === 'symlink') {
+    if (entry.type === 'gitlink') {
+        await checkCopyParents(root, entry.path, true);
+        const target = path.join(root, entry.path);
+        const stats = await copyStats(target);
+        if (stats?.isDirectory())
+            return;
+        if (stats)
+            await unlink(target);
+        await mkdir(target, { mode: 0o700 });
+    }
+    else if (entry.type === 'symlink') {
         const target = await prepareCopyTarget(root, entry.path);
         await symlink(entry.target, target);
     }
     else
         await writeCopyFile(source, root, entry);
+}
+// A directory that gained files since it was copied holds generated files the manifest does not
+// list, so it stays in place.
+async function removeEmptyDirectory(target) {
+    try {
+        await rmdir(target);
+    }
+    catch (error) {
+        if (!hasErrorCode(error, 'ENOTEMPTY') && !hasErrorCode(error, 'EEXIST'))
+            throw error;
+    }
 }
 async function applyCopyOperation(input) {
     try {
@@ -89,10 +110,12 @@ async function applyCopyOperation(input) {
                 throw new Error(`Missing copy entry: ${input.file}`);
             await writeCopyEntry(input.sourceRoot, input.copyRoot, entry);
         }
-        else if (await copyStats(target)) {
-            if (input.kind === 'directory')
-                await rmdir(target);
-            else
+        else {
+            const stats = await copyStats(target);
+            // A placeholder folder may have become a link or a file; never follow it.
+            if (stats && input.kind === 'directory' && stats.isDirectory())
+                await removeEmptyDirectory(target);
+            else if (stats)
                 await unlink(target);
         }
         return { ok: true, value: undefined };

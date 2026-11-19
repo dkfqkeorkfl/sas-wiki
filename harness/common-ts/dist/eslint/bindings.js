@@ -119,7 +119,10 @@ function importedOrigin(variable) {
         const node = definition.node;
         if (!isSyntaxNode(node))
             continue;
-        const module = definition.parent.source.value;
+        const parent = definition.parent;
+        if (!isSyntaxNode(parent) || parent.type !== AST_NODE_TYPES.ImportDeclaration)
+            continue;
+        const module = parent.source.value;
         if (typeof module !== 'string')
             continue;
         const path = importSpecifierPath(node);

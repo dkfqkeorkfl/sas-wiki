@@ -28,6 +28,49 @@ import policy from '@sas/eslint-plugin-common-ts/explicit-rules.json' with { typ
 `loadExplicitRulePolicy(file)`로 읽을 수 있습니다. 인자를 생략한
 `loadExplicitRulePolicy()`는 공용 기본 목록을 반환합니다.
 
+공용 목록을 유지하며 프로젝트 룰을 추가하려면 수집기에 경로를 명시합니다.
+`explicit-rules.project.json`은 권장 이름이며 자동 탐색하지 않습니다.
+
+```ts
+const facts = await collectExplicitRules({
+  basePath: process.cwd(),
+  additionalFile: 'policy/explicit-rules.project.json',
+});
+```
+
+```json
+{
+  "rules": [
+    {
+      "tool": "eslint",
+      "plugin": "eslint-plugin-project",
+      "rule": "project-boundary",
+      "reason": "프로젝트 경계 룰의 사용 여부를 결정한다."
+    }
+  ]
+}
+```
+
+수집기는 `basePath` 안의 일반 파일을 가리키는 정확한 상대 경로를 받습니다. 추가
+파일이나 경로의 중간 폴더가 심볼릭 링크이면 오류입니다. 직접 로더는
+`loadExplicitRulePolicy({ additionalFile })` 형식과 기존 문자열·URL 인자를 모두
+지원합니다. 직접 로더의 문자열 상대 경로는 현재 작업 폴더 기준이며 파일 URL도
+그대로 읽습니다. 기존 문자열·URL 인자와 수집기의 `policy`는 공용 목록 전체를
+대체합니다. 빈 옵션 객체 `{}`와 인자 생략은 공용 기본 목록을 반환합니다.
+
+선택 파일은 `optionalAdditionalFile`로 지정합니다. 수집기는 파일 또는 상위 폴더가
+실제로 없을 때 기본 정책을 사용합니다. 끊어진 심볼릭 링크와 JSON·스키마·권한·파일
+유형 오류는 보고합니다. 추가 파일에 중복 JSON 멤버가 있으면 스키마 검증 전에 파일
+경로와 함께 보고합니다. 필수·선택 추가 파일을 함께 지정하거나 `policy`와 추가
+파일을 함께 지정하면 읽기·분석 전에 오류입니다.
+
+각 문서를 검증한 뒤 공용 `rules` 다음에 프로젝트 `rules`를 연결하고 다시 검증합니다.
+`tool`은 현재 `eslint`만 지원하며 식별 키는 plugin·rule 조합입니다. 같은 키는
+이유가 같아도 중복 오류이며 덮어쓰거나 중복 제거하지 않습니다. 기본 목록을
+복제하지 않으므로 이후 공용 항목 추가도 반영됩니다. 병합 후에도 최종 ESLint
+설정의 존재를 검사하며 `off`와 프리셋 상속을 인정합니다.
+추가 파일의 룰 항목 오류 위치는 `<file>#/rules/<index>` 형식으로 보고합니다.
+
 ## 집행 테스트 연결
 
 ```ts

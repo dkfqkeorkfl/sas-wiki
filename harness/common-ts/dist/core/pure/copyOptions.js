@@ -12,6 +12,7 @@ function optionsValidator(action) {
             'mode',
             'format',
             'also',
+            'excludeSubmodule',
             'prepare',
             'collect',
             'mapPaths',
@@ -25,6 +26,7 @@ function optionsValidator(action) {
             format: { enum: ['text', 'json'] },
             output: { type: 'string', minLength: 1 },
             also: stringListSchema,
+            excludeSubmodule: stringListSchema,
             prepare: {
                 type: 'array',
                 ...runOnlyLimit,
@@ -78,6 +80,10 @@ function appendOption(options, token, diagnostics) {
             options[token.name].push(token.value ?? '');
             break;
         }
+        case 'exclude-submodule': {
+            options.excludeSubmodule.push(token.value ?? '');
+            break;
+        }
         case 'map-paths': {
             options.mapPaths = true;
             break;
@@ -106,6 +112,7 @@ export function validateCopyOptions(input) {
         mode: 'auto',
         format: 'text',
         also: [],
+        excludeSubmodule: [],
         prepare: [],
         collect: [],
         mapPaths: false,
@@ -143,6 +150,7 @@ export function validateCopyOptions(input) {
             message: 'The destination must be an absolute path.',
         });
     options.also = normalizedPatterns(options.also, '/also', diagnostics);
+    options.excludeSubmodule = normalizedPatterns(options.excludeSubmodule, '/excludeSubmodule', diagnostics);
     options.collect = normalizedPatterns(options.collect, '/collect', diagnostics);
     for (const [index, prepare] of options.prepare.entries())
         prepare.when = normalizedPatterns(prepare.when, `/prepare/${String(index)}/when`, diagnostics);

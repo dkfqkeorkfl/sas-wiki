@@ -1,6 +1,6 @@
-import { type AliasCollectionInput } from '../core/collect/aliasSources.js';
-import { type DeclarationCommentInput } from '../core/collect/declarationComments.js';
-import { type CitationCollectionInput } from '../core/collect/citationFacts.js';
+import { collectAliasSources, type AliasCollectionInput } from '../core/collect/aliasSources.js';
+import { collectDeclarationComments, type DeclarationCommentInput } from '../core/collect/declarationComments.js';
+import { collectCitationFacts, type CitationCollectionInput } from '../core/collect/citationFacts.js';
 import { type ReferencePattern } from '../core/pure/commentPatterns.js';
 import type { Diagnostic } from '../core/pure/result.js';
 export { parseCliArguments, type CliArguments } from './arguments.js';
@@ -25,14 +25,17 @@ export interface CheckResult {
 @sourceScan
 */
 export declare function runCitationCheck(options: CitationCollectionInput): Promise<CheckResult>;
+export declare function runCitationCheckFromReader(options: CitationCollectionInput, read: typeof collectCitationFacts): Promise<CheckResult>;
 /**
 @sourceScan
 */
 export declare function runDeclarationCheck(options: DeclarationCheckOptions): Promise<CheckResult>;
+export declare function runDeclarationCheckFromReader(options: DeclarationCheckOptions, read: typeof collectDeclarationComments): Promise<CheckResult>;
 /**
 @sourceScan
 */
 export declare function runAliasCheck(options: AliasCollectionInput): Promise<CheckResult>;
+export declare function runAliasCheckFromReader(options: AliasCollectionInput, read: typeof collectAliasSources): Promise<CheckResult>;
 export declare function exitCodeFor(result: CheckResult): 0 | 1 | 2;
 export declare function renderCheckResult(result: CheckResult, format: 'json' | 'text'): string;
 export { type AliasCollectionInput } from '../core/collect/aliasSources.js';

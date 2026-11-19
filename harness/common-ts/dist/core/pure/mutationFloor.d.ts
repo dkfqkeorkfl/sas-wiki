@@ -25,6 +25,7 @@ export interface MutationFloorSummary {
         reason: 'exception' | 'no-valid-mutants';
     }[];
     staleExceptions: string[];
+    scoreRegressions: string[];
 }
 export declare function evaluateMutationFloor(input: unknown): ValidationResult<MutationFloorSummary>;
 export declare function mutationFloorDiagnostics(summary: MutationFloorSummary): Diagnostic[];

@@ -11,6 +11,9 @@ export const repositorySelectionProperties = {
     exclude: { type: 'array', items: { type: 'string', minLength: 1 } },
 };
 export async function repositoryFiles(input) {
+    return repositoryFilesFromReader(input, { realpath, listEntries: listTrackedEntries });
+}
+export async function repositoryFilesFromReader(input, reader) {
     const diagnostics = validateRepositoryPatterns({
         include: input.include,
         exclude: input.exclude,
@@ -20,8 +23,8 @@ export async function repositoryFiles(input) {
     if (diagnostics.length > 0)
         return { ok: false, diagnostics };
     try {
-        const root = await realpath(input.repoRoot);
-        const base = await realpath(input.basePath);
+        const root = await reader.realpath(input.repoRoot);
+        const base = await reader.realpath(input.basePath);
         if (!isWithin(input.repoRoot, input.basePath) || !isWithin(root, base))
             return {
                 ok: false,
@@ -29,7 +32,7 @@ export async function repositoryFiles(input) {
                     repositoryDiagnostic('repository', 'outside', input.basePath, 'basePath must remain inside repoRoot.'),
                 ],
             };
-        const entries = await listTrackedEntries({ repoRoot: root });
+        const entries = await reader.listEntries({ repoRoot: root });
         return entries.ok
             ? {
                 ok: true,

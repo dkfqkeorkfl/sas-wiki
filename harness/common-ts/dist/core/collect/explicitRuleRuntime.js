@@ -1,11 +1,14 @@
 import { Worker } from 'node:worker_threads';
-export function collectEffectiveExplicitRules(input, rules) {
+export async function collectEffectiveExplicitRules(input, rules) {
+    const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './explicitRuleWorker.ts' : './explicitRuleWorker.js', import.meta.url), {
+        workerData: { basePath: input.basePath, configFile: input.configFile, rules },
+        // ESLint uses Node's normal loader, independent of a host test runner's bootstrap flags.
+        execArgv: [],
+    });
+    return awaitExplicitRuleResponse(worker);
+}
+export function awaitExplicitRuleResponse(worker) {
     return new Promise((resolve, reject) => {
-        const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './explicitRuleWorker.ts' : './explicitRuleWorker.js', import.meta.url), {
-            workerData: { basePath: input.basePath, configFile: input.configFile, rules },
-            // ESLint uses Node's normal loader, independent of a host test runner's bootstrap flags.
-            execArgv: [],
-        });
         let hasResponse = false;
         worker.once('message', (message) => {
             hasResponse = true;

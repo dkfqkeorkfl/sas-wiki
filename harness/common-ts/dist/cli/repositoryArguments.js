@@ -15,6 +15,8 @@ export const repositoryCommands = [
 const repositoryCommandNames = new Set(repositoryCommands);
 export const repositoryArgumentOptions = {
     policy: { type: 'string' },
+    'additional-file': { type: 'string' },
+    'optional-additional-file': { type: 'string' },
     options: { type: 'string' },
     'filename-tokens': { type: 'string' },
     ledger: { type: 'string' },
@@ -96,7 +98,16 @@ function allowedOptions(command) {
             return [...common, 'include', 'exclude', 'filename-tokens'];
         }
         case 'restricted-messages': {
-            return ['base-path', 'format', 'policy', 'eslint-config', 'include', 'exclude'];
+            return [
+                'base-path',
+                'format',
+                'policy',
+                'additional-file',
+                'optional-additional-file',
+                'eslint-config',
+                'include',
+                'exclude',
+            ];
         }
         case 'test-targets': {
             return [...common, 'include', 'exclude', 'source-include', 'source-exclude'];
@@ -157,6 +168,10 @@ function filenameTokenArguments(common, values, options) {
 }
 function restrictedMessageArguments(common, values) {
     if ((values.policy !== undefined && !values.policy.trim()) ||
+        (values['additional-file'] !== undefined && !values['additional-file'].trim()) ||
+        (values['optional-additional-file'] !== undefined &&
+            !values['optional-additional-file'].trim()) ||
+        [values.policy, values['additional-file'], values['optional-additional-file']].filter((value) => value !== undefined).length > 1 ||
         !values['eslint-config']?.trim() ||
         !values.include?.length)
         return argumentFailure('restricted-messages');
@@ -170,6 +185,10 @@ function restrictedMessageArguments(common, values) {
             ...selected.value,
             command: 'restricted-messages',
             ...(values.policy !== undefined && { policy: values.policy }),
+            ...(values['additional-file'] !== undefined && { additionalFile: values['additional-file'] }),
+            ...(values['optional-additional-file'] !== undefined && {
+                optionalAdditionalFile: values['optional-additional-file'],
+            }),
             eslintConfig: values['eslint-config'],
         },
     };

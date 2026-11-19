@@ -360,12 +360,14 @@ function classifyJs(input, comment, pair, raw) {
         return knipDirective(input, comment, raw);
     return isUnknownPrefix(raw) ? unknown : nonapproval;
 }
+function isSecretlintDirective(raw) {
+    return raw.startsWith('secretlint-disable') || raw.startsWith('secretlint-enable');
+}
 function classifyComment(input, comment, pair) {
     const raw = body(comment);
     if (raw.startsWith('prettier-ignore'))
         return nonapproval;
-    if (raw.startsWith('secretlint-disable') ||
-        raw.startsWith('secretlint-enable') ||
+    if ((!input.isSecretlintIgnored && isSecretlintDirective(raw)) ||
         raw.startsWith('global ') ||
         raw.startsWith('exported ') ||
         raw.startsWith('eslint-enable') ||
@@ -399,8 +401,7 @@ function classifyCommentDecisions(input, comment, pair) {
             const decision = knipDirective(input, comment, line, offset);
             return decision.classification === 'nonapproval' ? [] : [decision];
         }
-        if (line.startsWith('secretlint-disable') ||
-            line.startsWith('secretlint-enable') ||
+        if ((!input.isSecretlintIgnored && isSecretlintDirective(line)) ||
             line.startsWith('eslint-enable') ||
             line.startsWith('stylelint-enable') ||
             line.startsWith('global ') ||
@@ -543,7 +544,13 @@ export function inspectSuppressionOccurrences(input) {
                 return { ...span, decision: { classification: decision.classification } };
             const observation = decision.observation;
             if (!observation?.approvalId)
-                return { ...span, decision: { classification: 'forbidden' } };
+                return {
+                    ...span,
+                    decision: {
+                        classification: 'forbidden',
+                        ...(observation && { missingApproval: observation }),
+                    },
+                };
             return {
                 ...span,
                 decision: {

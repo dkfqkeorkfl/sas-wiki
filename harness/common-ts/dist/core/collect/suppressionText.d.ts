@@ -10,6 +10,7 @@ export interface SuppressionTextInput {
     testFiles?: string[];
     projectKind?: 'app' | 'library';
     forbiddenTypes?: string[];
+    isSecretlintIgnored?: boolean;
 }
 export declare function isSupportedSuppressionTextFile(file: string): boolean;
 export declare function collectSuppressionText(input: SuppressionTextInput): ValidationResult<RawSuppressionOccurrence[]>;

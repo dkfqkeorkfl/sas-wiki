@@ -12,17 +12,16 @@ function failure(kind, file, message) {
         diagnostics: [{ code: `common-ts/declarations/${kind}`, path: file, message }],
     };
 }
-async function readDeclaration(repositoryRoot, file) {
+async function readDeclaration(repositoryRoot, file, reader) {
     if (!/\.d\.(?:ts|mts|cts)$/u.test(file))
         return failure('unsupported-source', file, 'Declaration inputs must use .d.ts, .d.mts or .d.cts.');
     try {
         const fullPath = path.join(repositoryRoot, file);
-        const metadata = await lstat(fullPath);
-        if (!metadata.isFile())
+        if (!(await reader.isFile(fullPath)))
             return failure('index', file, 'A selected declaration must be a regular file.');
-        const physicalPath = await realpath(fullPath);
+        const physicalPath = await reader.resolvePath(fullPath);
         return isWithin(repositoryRoot, physicalPath)
-            ? collectSourceComments({ file, source: await readFile(physicalPath, 'utf8') })
+            ? collectSourceComments({ file, source: await reader.read(physicalPath) })
             : failure('outside', file, 'A selected declaration resolves outside repoRoot.');
     }
     catch {
@@ -54,12 +53,12 @@ function selectDeclarations(entries, scope) {
         ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
         : { ok: true, value: [...selected].toSorted(compareText) };
 }
-async function collectWithinRepository(input, repositoryRoot) {
+async function collectWithinRepository(input, repositoryRoot, reader) {
     const lexicalRoot = path.resolve(input.repoRoot);
     const lexicalBase = path.resolve(input.basePath);
     if (!isWithin(lexicalRoot, lexicalBase))
         return failure('outside', '', 'basePath must be inside repoRoot.');
-    const basePath = await realpath(lexicalBase);
+    const basePath = await reader.resolvePath(lexicalBase);
     if (!isWithin(repositoryRoot, basePath))
         return failure('outside', '', 'basePath must resolve inside repoRoot.');
     const includes = validatePatterns(input.include);
@@ -70,7 +69,7 @@ async function collectWithinRepository(input, repositoryRoot) {
         return excludes;
     if (includes.value.length === 0)
         return failure('empty-selection', '', 'Declare at least one nonempty include.');
-    const entries = await listTrackedEntries({ repoRoot: repositoryRoot });
+    const entries = await reader.listEntries({ repoRoot: repositoryRoot });
     if (!entries.ok)
         return entries;
     const prefix = path.relative(lexicalRoot, lexicalBase).split(path.sep).join('/');
@@ -84,7 +83,7 @@ async function collectWithinRepository(input, repositoryRoot) {
     const comments = [];
     const diagnostics = [];
     for (const file of selected.value) {
-        const result = await readDeclaration(repositoryRoot, file);
+        const result = await readDeclaration(repositoryRoot, file, reader);
         if (result.ok)
             comments.push(...result.value);
         else
@@ -98,8 +97,19 @@ async function collectWithinRepository(input, repositoryRoot) {
 @sourceScan
 */
 export async function collectDeclarationComments(input) {
+    return collectDeclarationCommentsFromReader(input, {
+        resolvePath: realpath,
+        listEntries: listTrackedEntries,
+        isFile: async (file) => {
+            const metadata = await lstat(file);
+            return metadata.isFile();
+        },
+        read: (file) => readFile(file, 'utf8'),
+    });
+}
+export async function collectDeclarationCommentsFromReader(input, reader) {
     try {
-        return await collectWithinRepository(input, await realpath(input.repoRoot));
+        return await collectWithinRepository(input, await reader.resolvePath(input.repoRoot), reader);
     }
     catch {
         return failure('read', '', 'Cannot resolve declaration input paths.');

@@ -24,6 +24,9 @@ A single Git snapshot selects both tests and helpers; Compiler APIs stay private
 @sourceScan
 */
 export async function collectSourceScanFacts(input) {
+    return collectSourceScanFactsFromReader(input, { openFiles: repositoryFiles });
+}
+export async function collectSourceScanFactsFromReader(input, reader) {
     if (!hasStructure(input))
         return {
             ok: false,
@@ -34,7 +37,7 @@ export async function collectSourceScanFacts(input) {
     const patterns = validateRepositoryPatterns({ helperInclude, helperExclude });
     if (patterns.length > 0)
         return { ok: false, diagnostics: patterns };
-    const opened = await repositoryFiles(input);
+    const opened = await reader.openFiles(input);
     if (!opened.ok)
         return opened;
     const repository = opened.value;

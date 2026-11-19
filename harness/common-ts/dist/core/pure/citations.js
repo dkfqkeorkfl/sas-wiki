@@ -1,6 +1,8 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { toString } from 'mdast-util-to-string';
 import { checkCommentPatterns } from './commentPatterns.js';
 import { validateCitationFacts } from './citationValidation.js';
-import { compareText, sortDiagnostics } from './validation.js';
+import { sortDiagnostics } from './validation.js';
 function citationDiagnostic(citation, kind, message) {
     return {
         code: `common-ts/citations/${kind}`,
@@ -18,7 +20,7 @@ function pathCandidates(files) {
             parts.pop();
         }
     }
-    return [...candidates].toSorted(compareText);
+    return candidates;
 }
 export function localTarget(citation) {
     const target = citation.target;
@@ -41,7 +43,7 @@ function resolveTarget(citation, candidates) {
     const target = localTarget(citation);
     if (target === undefined)
         return undefined;
-    return candidates.includes(target) ? [target] : [];
+    return candidates.has(target) ? [target] : [];
 }
 const identifier = /^[$_\p{ID_Start}][$\u{200C}\u{200D}\p{ID_Continue}]*$/u;
 export function isCitationIdentifier(value) {
@@ -77,11 +79,17 @@ function checkHeading(citation, target, facts) {
     const headings = facts.headings.find((row) => row.file === target);
     if (!headings)
         return citationDiagnostic(citation, 'configuration', `Missing heading fact row for ${target}.`);
-    const requested = normalizedHeading(citation.title);
-    if (headings.titles.some((title) => {
+    const title = citation.wiki
+        ? toString(fromMarkdown(`# ${citation.title.replaceAll(/[\r\n]+/gu, ' ')}`))
+        : citation.title;
+    const requested = normalizedHeading(title);
+    const titles = citation.wiki ? (headings.wikiTitles ?? []) : headings.titles;
+    if (titles.some((title) => {
         const normalized = normalizedHeading(title);
         return (normalized === requested ||
-            (normalized.startsWith(requested) && /^[\s—(=]/u.test(normalized.slice(requested.length))));
+            (!citation.wiki &&
+                normalized.startsWith(requested) &&
+                /^[\s—(=]/u.test(normalized.slice(requested.length))));
     }))
         return undefined;
     return citationDiagnostic(citation, 'missing-heading', `No heading matches ${citation.title} in ${target}.`);
@@ -121,17 +129,21 @@ export function checkCitations(facts) {
     const checked = validateCitationFacts(facts);
     if (!checked.ok)
         return checked;
-    const policy = checkCommentPatterns({
-        comments: checked.value.sources,
-        patterns: checked.value.patterns,
-    });
+    const policy = checked.value.patterns.length === 0
+        ? { ok: true, value: { checked: 0 } }
+        : checkCommentPatterns({
+            comments: checked.value.sources,
+            patterns: checked.value.patterns,
+        });
     if (!policy.ok &&
         policy.diagnostics.some((diagnostic) => diagnostic.code.startsWith('common-ts/comments/configuration')))
         return policy;
     const diagnostics = policy.ok ? [] : [...policy.diagnostics];
     const candidates = pathCandidates(checked.value.trackedPaths);
+    const tracked = new Set(checked.value.trackedPaths);
     for (const citation of checked.value.citations) {
-        const diagnostic = checkCitation(citation, candidates, checked.value);
+        const isWiki = citation.kind !== 'symbol' && citation.wiki;
+        const diagnostic = checkCitation(citation, isWiki ? tracked : candidates, checked.value);
         if (diagnostic)
             diagnostics.push(diagnostic);
     }

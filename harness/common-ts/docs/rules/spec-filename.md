@@ -43,6 +43,7 @@ Pass one object with required `basePath` and `roleSuffixes`, and optional
 configuration directory. Extensions default to `js`, `mjs`, `cjs`, `jsx`, `ts`,
 `mts`, `cts` and `tsx`. `forbiddenPatterns` matches whole name or role fragments
 as `^(?:pattern)$` with the `u` flag; whitespace is meaningful.
+Omitting `forbiddenPatterns` selects `[]`; successful option validators always return this array.
 
 `folderCases` contains `{ folder, pattern, format }` entries. These are normalized
 folder globs without leading ./, basename patterns and a format of `camelCase`,

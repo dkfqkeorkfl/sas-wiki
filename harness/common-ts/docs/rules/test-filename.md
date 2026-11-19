@@ -45,6 +45,7 @@ Kinds use lower camelCase or kebab-case, including names such as `i18n`.
 
 Pass one object with required `basePath` and `roleSuffixes`, plus optional
 `extensions`, `nameCases`, `folderCases` and `forbiddenPatterns`.
+Omitting `forbiddenPatterns` selects `[]`; successful option validators always return this array.
 `basePath` is the absolute configuration directory. `extensions` defaults to all
 eight source extensions: `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts` and `tsx`.
 `nameCases` permits `camelCase`, `camelCaseWithAcronyms`, `pascalCase` and

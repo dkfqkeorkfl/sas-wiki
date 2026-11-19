@@ -16,8 +16,8 @@ function failure(file, message) {
         diagnostics: [{ code: 'common-ts/prefer-package-imports/configuration', path: file, message }],
     };
 }
-function readConfig(basePath, file) {
-    const compiler = loadCompiler('The prefer-package-imports rule');
+function readConfig(basePath, file, reader) {
+    const compiler = reader.loadCompiler('The prefer-package-imports rule');
     const diagnostics = [];
     const sources = new Map();
     const parsed = compiler.getParsedCommandLineOfConfigFile(file, {}, {
@@ -52,8 +52,8 @@ function readConfig(basePath, file) {
         : [];
     return { compiler, sources, files: [file, ...inherited] };
 }
-function collectDeclarations(basePath, file, declarations) {
-    const { compiler, sources, files } = readConfig(basePath, file);
+function collectDeclarations(basePath, file, declarations, reader) {
+    const { compiler, sources, files } = readConfig(basePath, file, reader);
     for (const filename of files) {
         const text = sources.get(path.resolve(filename));
         if (text === undefined)
@@ -73,6 +73,9 @@ function collectDeclarations(basePath, file, declarations) {
 @sourceScan
 */
 export function collectTsconfigPaths(input) {
+    return collectTsconfigPathsFromReader(input, { exists: existsSync, loadCompiler });
+}
+export function collectTsconfigPathsFromReader(input, reader) {
     if (!path.isAbsolute(input.basePath))
         return failure('/basePath', 'Use an absolute configuration basePath.');
     if (input.tsconfigs !== undefined &&
@@ -82,10 +85,10 @@ export function collectTsconfigPaths(input) {
     const declarations = new Set();
     for (const config of configs) {
         const file = path.resolve(input.basePath, config);
-        if (input.tsconfigs === undefined && !existsSync(file))
+        if (input.tsconfigs === undefined && !reader.exists(file))
             continue;
         try {
-            collectDeclarations(input.basePath, file, declarations);
+            collectDeclarations(input.basePath, file, declarations, reader);
         }
         catch (error) {
             return failure(config, error instanceof Error ? error.message : 'Cannot read the TypeScript configuration.');

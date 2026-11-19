@@ -12,6 +12,12 @@ export type CopyEntry = {
     mtimeMs: number;
     mode: number;
     target: string;
+} | {
+    path: string;
+    type: 'gitlink';
+    size: 0;
+    mtimeMs: 0;
+    mode: 0;
 };
 export interface CopySyncPlan {
     copy: string[];

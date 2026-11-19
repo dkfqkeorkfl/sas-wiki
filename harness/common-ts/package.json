@@ -99,6 +99,7 @@
     "@eslint/plugin-kit": "^0.7.3",
     "@typescript-eslint/types": "^8.72.1",
     "ajv": "^8.20.0",
+    "ignore": "^7.0.14",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-to-string": "^4.0.0",
     "minimatch": "^11.0.3",

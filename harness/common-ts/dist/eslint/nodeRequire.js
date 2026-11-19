@@ -1,12 +1,16 @@
 import { AST_NODE_TYPES } from '@typescript-eslint/types';
 import { isSyntaxNode, variableFor } from './bindings.js';
 export function isCreateRequireFactory(sourceCode, identifier) {
-    return (variableFor(sourceCode, identifier)?.defs.some((definition) => definition.type === 'ImportBinding' &&
-        (definition.parent.source.value === 'node:module' ||
-            definition.parent.source.value === 'module') &&
-        definition.node.type === 'ImportSpecifier' &&
-        definition.node.imported.type === 'Identifier' &&
-        definition.node.imported.name === 'createRequire') ?? false);
+    return (variableFor(sourceCode, identifier)?.defs.some((definition) => {
+        const parent = definition.parent;
+        return (definition.type === 'ImportBinding' &&
+            isSyntaxNode(parent) &&
+            parent.type === AST_NODE_TYPES.ImportDeclaration &&
+            (parent.source.value === 'node:module' || parent.source.value === 'module') &&
+            definition.node.type === 'ImportSpecifier' &&
+            definition.node.imported.type === 'Identifier' &&
+            definition.node.imported.name === 'createRequire');
+    }) ?? false);
 }
 export function isNodeRequireBinding(sourceCode, identifier) {
     const variable = variableFor(sourceCode, identifier);

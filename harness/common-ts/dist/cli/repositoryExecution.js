@@ -9,14 +9,19 @@ import { runTestTargetCheck, runCaseIdCheck } from './repositoryChecks.js';
 import { runFilenameTokenCheck } from './filenameTokenChecks.js';
 import { runLintBypassCheck, runRuleDecisionCheck } from './lintDecisionChecks.js';
 import { runRestrictedMessageCheck } from './restrictedMessages.js';
-import { resolveRestrictedMessagePolicy } from '../core/pure/restrictedMessages.js';
+import { resolveRestrictedMessagePolicy, } from '../core/pure/restrictedMessages.js';
+import { loadRestrictedMessagePolicy } from '../core/collect/restrictedMessages.js';
+import { resolveAdditionalPolicyFile } from '../core/collect/jsonDocument.js';
 const hasCaseLedger = createValidator(caseLedgerSchema);
 const hasDecisionLedger = createValidator(decisionLedgerSchema, false);
+function inputDiagnostic(checkId, file, message) {
+    return { code: `${checkId}/input`, path: file, message };
+}
 function inputError(checkId, file, message) {
     return {
         checkId,
         status: 'error',
-        diagnostics: [{ code: `${checkId}/input`, path: file, message }],
+        diagnostics: [inputDiagnostic(checkId, file, message)],
     };
 }
 async function insideFile(basePath, file) {
@@ -59,31 +64,58 @@ async function eslintHost(basePath, config) {
     const { ESLint: Host } = await import('eslint');
     return new Host({ cwd: basePath, overrideConfigFile });
 }
-async function executeRestrictedMessages(arguments_, location, checkId) {
+function policyInputFailure(checkId, file, message) {
+    return { ok: false, diagnostics: [inputDiagnostic(checkId, file, message)] };
+}
+function withPolicyGuidance(policy, replacementFile) {
+    if (policy.ok)
+        return policy;
+    return {
+        ok: false,
+        diagnostics: policy.diagnostics.map((diagnostic) => {
+            const pointer = diagnostic.path === '' ? '' : `#${diagnostic.path}`;
+            return {
+                ...diagnostic,
+                path: replacementFile === undefined ? diagnostic.path : replacementFile + pointer,
+                message: `Check the policy rules and supported target fields: ${diagnostic.message}`,
+            };
+        }),
+    };
+}
+async function readReplacementPolicy(basePath, file, checkId) {
     let value;
-    const policyFile = arguments_.policy;
-    if (policyFile !== undefined) {
+    try {
+        value = JSON.parse(await readFile(await insideFile(basePath, file), 'utf8'));
+    }
+    catch {
+        return policyInputFailure(checkId, file, 'Provide a readable regular policy file inside basePath and check that it contains valid JSON.');
+    }
+    return withPolicyGuidance(resolveRestrictedMessagePolicy(value), file);
+}
+async function loadExtendedPolicy(location, file, isOptional, checkId) {
+    let selectedExtra;
+    if (file !== undefined) {
         try {
-            value = JSON.parse(await readFile(await insideFile(location.basePath, policyFile), 'utf8'));
+            selectedExtra = await resolveAdditionalPolicyFile(location, file, isOptional);
         }
         catch {
-            return inputError(checkId, policyFile, 'Provide a readable regular policy file inside basePath and check that it contains valid JSON.');
+            return policyInputFailure(checkId, file, 'Provide a readable regular additional policy file inside basePath without symbolic links.');
         }
     }
-    const policy = resolveRestrictedMessagePolicy(value);
+    return withPolicyGuidance(loadRestrictedMessagePolicy({ additionalFile: selectedExtra }));
+}
+async function selectRestrictedMessagePolicy({ policy: policyFile, additionalFile, optionalAdditionalFile }, location, checkId) {
+    if ([policyFile, additionalFile, optionalAdditionalFile].filter((file) => file !== undefined)
+        .length > 1)
+        return policyInputFailure(checkId, '', 'Choose either a replacement policy or one required or optional additional file.');
+    if (policyFile !== undefined)
+        return readReplacementPolicy(location.basePath, policyFile, checkId);
+    return loadExtendedPolicy(location, additionalFile ?? optionalAdditionalFile, optionalAdditionalFile !== undefined, checkId);
+}
+async function executeRestrictedMessages(arguments_, location, checkId) {
+    const policy = await selectRestrictedMessagePolicy(arguments_, location, checkId);
     if (!policy.ok)
-        return {
-            checkId,
-            status: 'error',
-            diagnostics: policy.diagnostics.map((diagnostic) => {
-                const pointer = diagnostic.path === '' ? '' : `#${diagnostic.path}`;
-                return {
-                    ...diagnostic,
-                    path: policyFile === undefined ? diagnostic.path : policyFile + pointer,
-                    message: `Check the policy rules and supported target fields: ${diagnostic.message}`,
-                };
-            }),
-        };
+        return { checkId, status: 'error', diagnostics: policy.diagnostics };
     let eslint;
     try {
         eslint = await eslintHost(location.basePath, arguments_.eslintConfig);

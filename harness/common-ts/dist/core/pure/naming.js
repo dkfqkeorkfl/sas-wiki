@@ -153,7 +153,7 @@ export function checkSpecFilename(input) {
     const name = checkFilenameTarget('spec-filename', path, target, ['kebabCase']);
     if (!name.ok)
         return name;
-    const fragments = checkFilenameFragments('spec-filename', path, [target, ...segments], options.forbiddenPatterns);
+    const fragments = checkFilenameFragments('spec-filename', path, [target, ...segments], options.forbiddenPatterns ?? []);
     return fragments.ok ? checkSpecRoles(path, segments, options.roleSuffixes) : fragments;
 }
 function checkTestPlacement(path) {
@@ -183,7 +183,7 @@ export function parseTestFilename(input) {
         target,
         ...segments.filter((token) => token !== SOURCE_SCAN_TEST_MARKER),
     ];
-    const fragments = checkFilenameFragments('test-filename', path, ordinarySegments, options.forbiddenPatterns);
+    const fragments = checkFilenameFragments('test-filename', path, ordinarySegments, options.forbiddenPatterns ?? []);
     if (!fragments.ok)
         return fragments;
     const parsed = parseSegments(path, segments, options);

@@ -1,9 +1,19 @@
 import { normalizedPatterns } from './paths.js';
 import { compareText, createValidator, sortDiagnostics, schemaDiagnostics } from './validation.js';
 import { featureDefinitions } from './featureSchemas.js';
+// Citation-only checks may select no prose patterns in their documentation options.
 const hasDocumentationStructure = createValidator({
     $ref: '#/definitions/documentation',
-    definitions: featureDefinitions,
+    definitions: {
+        ...featureDefinitions,
+        documentation: {
+            ...featureDefinitions.documentation,
+            properties: {
+                ...featureDefinitions.documentation.properties,
+                patternIds: { ...featureDefinitions.documentation.properties.patternIds, minItems: 0 },
+            },
+        },
+    },
 });
 export function validateDocumentation(input, patterns) {
     if (!hasDocumentationStructure(input))
@@ -85,7 +95,7 @@ const hasFactsStructure = createValidator({
                         type: 'object',
                         additionalProperties: false,
                         required: ['file', 'start', 'end', 'target', 'historical', 'kind'],
-                        properties: { ...citationProperties, kind: { const: 'path' } },
+                        properties: { ...citationProperties, kind: { const: 'path' }, wiki: { const: true } },
                     },
                     {
                         type: 'object',
@@ -105,6 +115,7 @@ const hasFactsStructure = createValidator({
                             ...citationProperties,
                             kind: { const: 'heading' },
                             title: nonemptyTextSchema,
+                            wiki: { const: true },
                         },
                     },
                 ],
@@ -134,6 +145,7 @@ const hasFactsStructure = createValidator({
                 properties: {
                     file: nonemptyTextSchema,
                     titles: { type: 'array', items: nonemptyTextSchema },
+                    wikiTitles: { type: 'array', items: nonemptyTextSchema },
                 },
             },
         },
@@ -162,6 +174,10 @@ function validateSourceFiles(input, diagnostics) {
 function validateCitationSpans(input, diagnostics) {
     const citationKeys = new Set();
     for (const citation of input.citations) {
+        if (citation.wiki && !citation.file.endsWith('.md')) {
+            diagnostics.push(configDiagnostic(citation.file, 'Wiki citations must come from Markdown documents.'));
+            continue;
+        }
         const key = JSON.stringify(citation);
         if (citation.end <= citation.start ||
             input.sources.every((source) => !(source.file === citation.file &&

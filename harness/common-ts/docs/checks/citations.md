@@ -2,7 +2,7 @@
 
 Check that the local files, declarations and sections that tracked Markdown and
 source comments point at still exist. Only explicit notation counts as a
-citation: a Markdown link in a document or a JSDoc-style tag in a source comment.
+citation: a Markdown link or wiki link in a document, or a JSDoc-style tag in a source comment.
 Inline code and plain words are never inferred to be citations.
 
 ```sh
@@ -33,9 +33,13 @@ exclusions or lint ignores. CLI flags `--document`, `--config-comment`, `--exclu
 `--heading-root` and `--pattern` are repeatable. The CLI derives selected pattern
 IDs from supplied patterns. Its base defaults to cwd or `--base-path`.
 
+For a citation-only API check, supply `patterns: []` and `patternIds: []`.
+This skips forbidden-prose matching while retaining fact validation and all file,
+symbol and heading checks.
+
 ## Citation notation
 
-Every path is relative to the file that contains the citation. Repository-root
+Ordinary Markdown links and source-comment paths are relative to the file that contains the citation. Repository-root
 paths (a leading slash) and name or suffix searches are not supported. A citation
 exists only when it equals a tracked path or a directory above one exactly;
 there is no suffix, basename or omitted-extension matching, so a missing path is
@@ -71,18 +75,66 @@ patterns.
   call suffix. A fragment on any other extension is unsupported.
 - Fragments are percent-decoded. Use the angle-bracket destination form for a
   title with spaces.
-- A destination with a scheme (`https:`, `mailto:`), a leading slash, or only a
-  fragment is not a local citation. A query in the path part, before the first
+- A destination with a scheme (`https:`, `mailto:`), a network-path prefix (`//host/`),
+  or only a fragment is not a local citation. A single leading slash is an
+  unsupported repository-root citation; use a path relative to the citing file.
+  A query in the path part, before the first
   `#`, is an unsupported citation. A `?` after the `#` belongs to the fragment, so
   `guide.md#Ready?` and `guide.md#Ready%3F` cite the same heading.
 - A `./` prefix is optional; `foo.ts` and `./foo.ts` mean the same file.
-- Fenced or indented code and HTML regions are excluded.
+- Fenced or indented code and HTML blocks are excluded. In inline HTML, only the
+  tags are excluded. Markdown links and text between the tags still participate
+  in citation and forbidden reference checks.
 
 Heading comparison normalizes whitespace and accepts an exact title or a prefix
 ending at a whitespace, em dash, parenthesis or equals boundary. ATX and Setext
 headings use standard Markdown syntax; a blockquote callout title also counts,
 including foldable callouts. Heading targets must stay within the configured
 roots.
+
+### Wiki links
+
+The explicit `basePath` is the note vault; no extra vault option is needed.
+
+```md
+[[Note]]
+[[Note.md#Setup]]
+[[#Local section]]
+[[folder/Note|Display alias]]
+[[./Sibling]]
+[[../Parent#Setup]]
+[[assets/config.json]]
+```
+
+- An extensionless target adds only `.md`. A bare Markdown note name must match
+  one tracked basename within the vault. Multiple matches are an error listing
+  the qualified paths; choose a folder path to disambiguate.
+- A folder path starts at the vault root. An explicit `./` or `../` path starts
+  at the citing file and must stay within the vault. A fragment without a file
+  names the citing note. Notes outside the vault do not participate in lookup.
+- An explicit non-Markdown extension cites only that exact file path. Extensions
+  other than `.md` are never inferred, and directories and gitlinks are not wiki
+  file targets. A missing wiki file produces a `missing-path` violation alongside
+  other citation violations in the same run. Index conflicts, symbolic links and
+  read failures remain errors. A tracked target's real path must stay inside the
+  vault and, for heading citations, inside a configured heading root.
+- A Markdown fragment always cites a heading, including a title such as `L12`.
+  The fragment must match the whole heading title after normalizing whitespace
+  and Markdown inline formatting on both sides. `[[Note#**Setup**]]` and
+  `[[Note#Setup]]` both match `# **Setup**`. Wiki heading facts use only the
+  actual titles (`wikiTitles`). Non-Markdown fragments, block references and
+  multiple heading fragments are unsupported.
+- Text after `|` is a display alias. An alias can include emphasis and inline
+  code. A wiki citation records the target's UTF-16 span from after `[[` to
+  the first `|`, or to `]]` when the link has no alias.
+- Wiki links are excluded inside code, HTML blocks and inline HTML elements,
+  ordinary link labels and image alt text. Embedded notes and escaped openers
+  are also excluded. Obsidian `%%` comments are not recognized; see
+  [Known limitations](#known-limitations).
+
+The collector resolves wiki targets before returning the existing citation
+facts. Passing those facts to `checkCitations` uses exact normalized paths and
+does not enable basename lookup for ordinary citations.
 
 ### Source comments
 
@@ -156,3 +208,10 @@ Selected comment sources support the JS/TS extensions documented by the
 [declaration check](declarations.md); JSONC, YAML, shell and MDX are unsupported.
 CSS and other tracked regular files can be plain path targets, but do not supply
 JS/TS symbol facts. Analysis failures take precedence over ordinary violations.
+
+Obsidian `%%` comments are not recognized. Obsidian hides text between `%%`
+markers in reading view, but the citation check reads it as ordinary Markdown,
+so a wiki link written inside such a comment is still checked and a link to a
+missing note is reported. Support is left out on purpose: `%%` is not Markdown
+syntax, and pairing the markers across code, HTML and link text would add
+ambiguous boundaries to the wiki link scan.

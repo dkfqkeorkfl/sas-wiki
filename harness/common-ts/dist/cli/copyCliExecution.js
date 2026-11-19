@@ -7,12 +7,22 @@ import { syncCopyWorktree } from '../core/collect/copyWorktree.js';
 import { escapeTextField } from './text.js';
 import { runCopyCommand } from './copyExecution.js';
 import { renderCheckResult } from './index.js';
+function copyResultData(data) {
+    const { exitCode, mode, copyRoot, excludedSubmodules } = data;
+    return {
+        exitCode,
+        mode,
+        ...(copyRoot !== undefined && { copyRoot }),
+        ...(excludedSubmodules?.length && { excludedSubmodules }),
+    };
+}
 async function syncCopy(sourceRoot, options) {
     const location = await inspectCopyDestination(sourceRoot, options.dest);
     // Check the size before creating the destination needed by the lock.
     await collectCopySource({
         sourceRoot: location.sourceRoot,
         also: options.also,
+        excludeSubmodule: options.excludeSubmodule,
         maxBytes: options.maxBytes,
     });
     await mkdir(location.destination, { recursive: true, mode: 0o700 });
@@ -28,6 +38,7 @@ async function syncCopy(sourceRoot, options) {
             sourceRoot: location.sourceRoot,
             destination: location.destination,
             also: options.also,
+            excludeSubmodule: options.excludeSubmodule,
             maxBytes: options.maxBytes,
         });
         return {
@@ -35,7 +46,12 @@ async function syncCopy(sourceRoot, options) {
             status: result.ok ? 'pass' : 'error',
             diagnostics: result.ok ? [] : result.diagnostics,
             data: result.ok
-                ? { exitCode: 0, mode: 'copy', copyRoot: result.value.copyRoot }
+                ? copyResultData({
+                    exitCode: 0,
+                    mode: 'copy',
+                    copyRoot: result.value.copyRoot,
+                    excludedSubmodules: result.value.excludedSubmodules,
+                })
                 : { exitCode: 2, mode: 'copy' },
         };
     }
@@ -57,11 +73,7 @@ export async function executeCopyCommand(sourceRoot, options) {
             checkId: 'common-ts/copy',
             status: copyStatus(result.exitCode),
             diagnostics: result.diagnostics,
-            data: {
-                exitCode: result.exitCode,
-                mode: result.mode,
-                ...(result.copyRoot !== undefined && { copyRoot: result.copyRoot }),
-            },
+            data: copyResultData(result),
         };
     }
     catch (error) {

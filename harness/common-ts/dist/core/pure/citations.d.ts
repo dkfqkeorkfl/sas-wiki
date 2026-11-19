@@ -14,12 +14,15 @@ export type CitationFact = {
     historical: boolean;
 } & ({
     kind: 'path';
+    wiki?: true;
 } | {
     kind: 'symbol';
     symbol: string;
+    wiki?: never;
 } | {
     kind: 'heading';
     title: string;
+    wiki?: true;
 });
 export interface CitationFacts {
     sources: CitationSourceFact[];
@@ -34,6 +37,7 @@ export interface CitationFacts {
     headings: {
         file: string;
         titles: string[];
+        wikiTitles?: string[];
     }[];
     patterns: ReferencePattern[];
 }

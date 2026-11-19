@@ -29,15 +29,20 @@ function internalError(checkId) {
 @sourceScan
 */
 export async function runCitationCheck(options) {
+    return runCitationCheckFromReader(options, collectCitationFacts);
+}
+export async function runCitationCheckFromReader(options, read) {
     const checkId = 'common-ts/citations';
     try {
-        const patterns = validateReferencePatterns(options.patterns);
+        const patterns = Array.isArray(options.patterns) && options.patterns.length === 0
+            ? { ok: true, value: [] }
+            : validateReferencePatterns(options.patterns);
         if (!patterns.ok)
             return { checkId, status: 'error', diagnostics: patterns.diagnostics };
         const documentation = validateDocumentation(options.documentation, patterns.value);
         if (!documentation.ok)
             return { checkId, status: 'error', diagnostics: documentation.diagnostics };
-        const collected = await collectCitationFacts({
+        const collected = await read({
             ...options,
             documentation: documentation.value,
             patterns: selectReferencePatterns(patterns.value, documentation.value.patternIds),
@@ -67,12 +72,15 @@ export async function runCitationCheck(options) {
 @sourceScan
 */
 export async function runDeclarationCheck(options) {
+    return runDeclarationCheckFromReader(options, collectDeclarationComments);
+}
+export async function runDeclarationCheckFromReader(options, read) {
     const checkId = 'common-ts/declarations';
     try {
         const patterns = validateReferencePatterns(options.patterns);
         if (!patterns.ok)
             return { checkId, status: 'error', diagnostics: patterns.diagnostics };
-        const collected = await collectDeclarationComments(options);
+        const collected = await read(options);
         if (!collected.ok)
             return { checkId, status: 'error', diagnostics: collected.diagnostics };
         const checked = checkCommentPatterns({ comments: collected.value, patterns: patterns.value });
@@ -94,6 +102,9 @@ export async function runDeclarationCheck(options) {
 @sourceScan
 */
 export async function runAliasCheck(options) {
+    return runAliasCheckFromReader(options, collectAliasSources);
+}
+export async function runAliasCheckFromReader(options, read) {
     const checkId = 'common-ts/aliases';
     try {
         if (!hasAliasOwner(options.source) || options.tools.some((tool) => !hasAliasTool(tool)))
@@ -108,7 +119,7 @@ export async function runAliasCheck(options) {
                     },
                 ],
             };
-        const collected = await collectAliasSources(options);
+        const collected = await read(options);
         if (!collected.ok)
             return { checkId, status: 'error', diagnostics: collected.diagnostics };
         const checked = checkAliasSources(collected.value);

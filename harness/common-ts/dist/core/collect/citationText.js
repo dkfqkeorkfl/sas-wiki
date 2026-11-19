@@ -6,8 +6,7 @@ import { sortDiagnostics } from '../pure/validation.js';
 function visibleSources(context, excluded) {
     const sources = [];
     let cursor = 0;
-    const orderedSpans = excluded.toSorted((left, right) => left.start - right.start);
-    for (const span of orderedSpans) {
+    for (const span of excluded) {
         if (span.end <= cursor)
             continue;
         if (span.start > cursor)
@@ -155,11 +154,7 @@ function bareDestinationEnd(source, span, isLink) {
     }
     return cursor;
 }
-function markdownDestinationSpan(context, node, quoteDepth) {
-    const nodeStart = node.position?.start.offset;
-    const nodeEnd = node.position?.end.offset;
-    if (nodeStart === undefined || nodeEnd === undefined)
-        return undefined;
+function markdownDestinationSpan(context, { node, span: { start: nodeStart, end: nodeEnd }, quoteDepth }) {
     // Child positions end before the link's closing label, including escaped or nested labels.
     const labelStart = node.type === 'link'
         ? (node.children.at(-1)?.position?.end.offset ?? nodeStart + 1)
@@ -175,39 +170,216 @@ function markdownDestinationSpan(context, node, quoteDepth) {
         : bareDestinationEnd(context.source, span, node.type === 'link');
     return start < end && end <= nodeEnd ? { start, end } : undefined;
 }
-export function collectMarkdownCitations(context) {
-    const excluded = [];
+function parseWikiCitation(context, written, span) {
+    const destination = written.trim();
+    const hash = destination.indexOf('#');
+    const file = hash === -1 ? destination : destination.slice(0, hash);
+    const title = hash === -1 ? undefined : destination.slice(hash + 1);
+    if (!destination ||
+        title?.includes('#') ||
+        title?.startsWith('^') ||
+        (title !== undefined && !title.trim()) ||
+        file.startsWith('/') ||
+        /[\0\\:?]/u.test(file))
+        return unsupportedCitation(context, span.start, 'Use a wiki file link or one Markdown heading; block references and heading chains are unsupported.');
+    const writtenFile = file || `./${path.posix.basename(context.file)}`;
+    const target = path.posix.extname(writtenFile) ? writtenFile : `${writtenFile}.md`;
+    const base = {
+        file: context.file,
+        ...span,
+        target,
+        historical: false,
+        wiki: true,
+        kind: 'path',
+    };
+    if (title === undefined)
+        return { ok: true, value: base };
+    return target.endsWith('.md')
+        ? { ok: true, value: { ...base, kind: 'heading', title } }
+        : unsupportedCitation(context, span.start, 'Wiki heading fragments require standard Markdown.');
+}
+function isEscapedWikiOpener(source, start) {
+    let escapes = 0;
+    for (let offset = start - 1; source[offset] === '\\'; offset--)
+        escapes++;
+    return escapes % 2 !== 0;
+}
+function mergeSpans(spans) {
+    const merged = [];
+    const ordered = spans.toSorted((left, right) => left.start - right.start);
+    for (const span of ordered) {
+        const previous = merged.at(-1);
+        if (previous && span.start <= previous.end)
+            previous.end = Math.max(previous.end, span.end);
+        else
+            merged.push({ ...span });
+    }
+    return merged;
+}
+function hasSpanOverlap(spans, start, end) {
+    let low = 0;
+    let high = spans.length;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (spans[middle].end <= start)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < spans.length && spans[low].start < end;
+}
+function excludeInlineHtmlElements(tags, excluded) {
+    if (tags.length === 0)
+        return;
+    const open = [];
+    const latestByName = new Map();
+    function closeElement(name, end) {
+        const index = latestByName.get(name);
+        if (index === undefined)
+            return;
+        excluded.push({ start: open[index].start, end });
+        for (let openIndex = open.length - 1; openIndex >= index; openIndex--) {
+            const item = open[openIndex];
+            if (item.previous === undefined)
+                latestByName.delete(item.name);
+            else
+                latestByName.set(item.name, item.previous);
+        }
+        open.length = index;
+    }
+    for (const { start, end, value } of tags) {
+        const tag = /^<(\/?)([a-z][\w-]*)(?=[\s/>])/iu.exec(value);
+        if (!tag)
+            continue;
+        const name = tag[2].toLowerCase();
+        if (tag[1] === '/') {
+            closeElement(name, end);
+        }
+        else if (!value.endsWith('/>')) {
+            const previous = latestByName.get(name);
+            latestByName.set(name, open.length);
+            open.push({ name, start, previous });
+        }
+    }
+}
+function* wikiCitationSpans(source, excluded) {
+    const boundaryPattern = /[\r\n]|\]\]/gu;
+    let cursor = 0;
+    let lineBreak = -1;
+    for (let opener = source.indexOf('[[', cursor); opener !== -1; opener = source.indexOf('[[', cursor)) {
+        cursor = opener + 1;
+        const start = opener + 2;
+        if (start <= lineBreak ||
+            isEscapedWikiOpener(source, opener) ||
+            hasSpanOverlap(excluded, opener, start))
+            continue;
+        boundaryPattern.lastIndex = start;
+        const boundary = boundaryPattern.exec(source);
+        if (!boundary)
+            return;
+        const end = boundary.index;
+        if (boundary[0] !== ']]') {
+            // No closer remains before this line break for any later opener on the line.
+            lineBreak = end;
+            continue;
+        }
+        cursor = end + 2;
+        const pipe = source.slice(start, end).indexOf('|');
+        const targetEnd = pipe === -1 ? end : start + pipe;
+        const overlapEnd = pipe === -1 ? cursor : targetEnd;
+        if (source[opener - 1] !== '!' && !hasSpanOverlap(excluded, opener, overlapEnd))
+            yield { start, end: targetEnd };
+    }
+}
+function collectWikiCitations(context, excluded, resolve) {
     const citations = [];
     const diagnostics = [];
-    function collectDestination(node, start, quoteDepth) {
-        if (/^(?:[a-z][a-z0-9+.-]*:|\/|#)/iu.test(node.url))
+    const spans = wikiCitationSpans(context.source, excluded);
+    for (const span of spans) {
+        const parsed = parseWikiCitation(context, context.source.slice(span.start, span.end), span);
+        const resolved = parsed.ok ? resolve(parsed.value) : parsed;
+        if (resolved.ok)
+            citations.push(resolved.value);
+        else
+            diagnostics.push(...resolved.diagnostics);
+    }
+    return { citations, diagnostics };
+}
+const wikiExcludedNodeTypes = new Set([
+    'inlineCode',
+    'link',
+    'linkReference',
+    'image',
+    'imageReference',
+    'definition',
+]);
+function markdownRanges(tree) {
+    const destinations = [];
+    const referenceExcluded = [];
+    const wikiOnlyExcluded = [];
+    function recordRanges(node, span, quoteDepth, htmlTags) {
+        if (node.type === 'html')
+            htmlTags?.push({ ...span, value: node.value });
+        if (node.type === 'code' || node.type === 'html')
+            referenceExcluded.push(span);
+        else if (wikiExcludedNodeTypes.has(node.type))
+            wikiOnlyExcluded.push(span);
+        if (node.type === 'link' || node.type === 'definition')
+            destinations.push({ node, span, quoteDepth });
+    }
+    function visit(node, quoteDepth = 0, htmlTags) {
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        if (start === undefined || end === undefined)
             return;
-        const span = markdownDestinationSpan(context, node, quoteDepth);
+        recordRanges(node, { start, end }, quoteDepth, htmlTags);
+        if (!('children' in node))
+            return;
+        // Pair inline HTML tags only within the paragraph or heading that contains them.
+        const localTags = node.type === 'paragraph' || node.type === 'heading' ? [] : undefined;
+        const childQuoteDepth = node.type === 'blockquote' ? quoteDepth + 1 : quoteDepth;
+        for (const child of node.children)
+            visit(child, childQuoteDepth, localTags ?? htmlTags);
+        if (localTags)
+            excludeInlineHtmlElements(localTags, wikiOnlyExcluded);
+    }
+    visit(tree);
+    return {
+        destinations,
+        referenceExcluded: mergeSpans(referenceExcluded),
+        wikiExcluded: mergeSpans([...referenceExcluded, ...wikiOnlyExcluded]),
+    };
+}
+function collectMarkdownDestinations(context, destinations) {
+    const citations = [];
+    const diagnostics = [];
+    for (const destination of destinations) {
+        const { url } = destination.node;
+        if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu.test(url))
+            continue;
+        const span = markdownDestinationSpan(context, destination);
         const result = span
-            ? parseDestination(context, node.url, span)
-            : unsupportedCitation(context, start, 'A citation needs a nonempty destination.');
+            ? parseDestination(context, url, span)
+            : unsupportedCitation(context, destination.span.start, 'A citation needs a nonempty destination.');
         if (result.ok)
             citations.push(result.value);
         else
             diagnostics.push(...result.diagnostics);
     }
-    function visit(node, quoteDepth = 0) {
-        const start = node.position?.start.offset;
-        const end = node.position?.end.offset;
-        if (start === undefined || end === undefined)
-            return;
-        if (node.type === 'code' || node.type === 'html') {
-            excluded.push({ start, end });
-            return;
-        }
-        if (node.type === 'link' || node.type === 'definition')
-            collectDestination(node, start, quoteDepth);
-        if ('children' in node)
-            for (const child of node.children)
-                visit(child, node.type === 'blockquote' ? quoteDepth + 1 : quoteDepth);
-    }
-    visit(fromMarkdown(context.source));
-    const value = { sources: visibleSources(context, excluded), citations };
+    return { citations, diagnostics };
+}
+export function collectMarkdownCitations(context, resolveWiki = (citation) => ({
+    ok: true,
+    value: citation,
+})) {
+    const ranges = markdownRanges(fromMarkdown(context.source));
+    const markdown = collectMarkdownDestinations(context, ranges.destinations);
+    const wiki = collectWikiCitations(context, ranges.wikiExcluded, resolveWiki);
+    const diagnostics = [...markdown.diagnostics, ...wiki.diagnostics];
+    const value = {
+        sources: visibleSources(context, ranges.referenceExcluded),
+        citations: [...markdown.citations, ...wiki.citations].toSorted((left, right) => left.start - right.start),
+    };
     return diagnostics.length > 0
         ? { ok: false, value, diagnostics: sortDiagnostics(diagnostics) }
         : { ok: true, value };
@@ -259,30 +431,46 @@ function headingSlug(title, counts) {
     counts.set(slug, 0);
     return slug;
 }
-export function collectCitationHeadings(file, source) {
+function calloutHeadingTitle(node) {
+    const first = node.children.at(0);
+    if (first?.type !== 'paragraph')
+        return undefined;
+    const text = first.children
+        .map((child) => (child.type === 'break' ? '\n' : toString(child)))
+        .join('');
+    const callout = /^\[![^\]]+\][+-]?[\t ]+([^\r\n]+)/u.exec(text);
+    return callout?.[1].trim();
+}
+export function collectCitationHeadings(file, source, shouldIncludeWikiTitles = false) {
     const titles = [];
+    const wikiTitles = new Set();
     const slugCounts = new Map();
+    function addTitle(title) {
+        titles.push(title);
+        if (shouldIncludeWikiTitles)
+            wikiTitles.add(title);
+    }
     function visit(node) {
         if (node.type === 'heading') {
             const title = toString(node).replaceAll(/\s+/gu, ' ').trim();
-            titles.push(title);
+            addTitle(title);
             const slug = headingSlug(title, slugCounts);
             if (slug)
                 titles.push(slug);
         }
         else if (node.type === 'blockquote') {
-            const first = node.children.at(0);
-            if (first?.type === 'paragraph') {
-                const callout = /^\[![^\]]+\][+-]?[\t ]+([^\r\n]+)/u.exec(toString(first));
-                const title = callout?.[1].trim();
-                if (title)
-                    titles.push(title);
-            }
+            const title = calloutHeadingTitle(node);
+            if (title)
+                addTitle(title);
         }
         if ('children' in node)
             for (const child of node.children)
                 visit(child);
     }
     visit(fromMarkdown(source));
-    return { file, titles: [...new Set(titles)] };
+    return {
+        file,
+        titles: [...new Set(titles)],
+        ...(shouldIncludeWikiTitles && { wikiTitles: [...wikiTitles] }),
+    };
 }

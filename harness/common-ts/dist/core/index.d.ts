@@ -17,7 +17,7 @@ export { collectCaseIds, type CaseCollectionInput } from './collect/caseIds.js';
 export { collectLintBypass, type LintBypassInput } from './collect/lintBypass.js';
 export { collectRuleDecisions, type RuleDecisionInput } from './collect/ruleDecisions.js';
 export type { RepositoryLintHost } from './collect/repositoryLintHost.js';
-export { collectRestrictedMessageFacts, type RestrictedMessageInput, } from './collect/restrictedMessages.js';
+export { collectRestrictedMessageFacts, loadRestrictedMessagePolicy, type RestrictedMessageInput, } from './collect/restrictedMessages.js';
 export { collectCssComments } from './collect/cssComments.js';
 export { collectCitationFacts, type CitationCollectionInput } from './collect/citationFacts.js';
 export { collectSourceComments } from './collect/sourceComments.js';

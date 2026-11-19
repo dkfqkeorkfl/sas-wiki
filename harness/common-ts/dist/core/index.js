@@ -16,7 +16,7 @@ export { collectTsconfigPaths } from './collect/tsconfigPaths.js';
 export { collectCaseIds } from './collect/caseIds.js';
 export { collectLintBypass } from './collect/lintBypass.js';
 export { collectRuleDecisions } from './collect/ruleDecisions.js';
-export { collectRestrictedMessageFacts, } from './collect/restrictedMessages.js';
+export { collectRestrictedMessageFacts, loadRestrictedMessagePolicy, } from './collect/restrictedMessages.js';
 export { collectCssComments } from './collect/cssComments.js';
 export { collectCitationFacts } from './collect/citationFacts.js';
 export { collectSourceComments } from './collect/sourceComments.js';

@@ -6,13 +6,14 @@ Existing aliases, declarations and citations commands continue to use their exis
 
 ## Public entries
 
-| Check           | Pure function in `/core/pure` | Collector in `/core`    | Runner in `/cli`        |
-| --------------- | ----------------------------- | ----------------------- | ----------------------- |
-| Test targets    | `checkTestTargets`            | `collectTestTargets`    | `runTestTargetCheck`    |
-| Filename tokens | `checkFilenameTokens`         | `collectFilenameTokens` | `runFilenameTokenCheck` |
-| Case IDs        | `checkCaseIds`                | `collectCaseIds`        | `runCaseIdCheck`        |
-| Lint bypass     | `checkLintBypass`             | `collectLintBypass`     | `runLintBypassCheck`    |
-| Rule decisions  | `checkRuleDecisions`          | `collectRuleDecisions`  | `runRuleDecisionCheck`  |
+| Check                  | Pure function in `/core/pure` | Collector in `/core`    | Runner in `/cli`        |
+| ---------------------- | ----------------------------- | ----------------------- | ----------------------- |
+| Test targets           | `checkTestTargets`            | `collectTestTargets`    | `runTestTargetCheck`    |
+| Test project ownership | `checkTestProjectOwnership`   | None                    | None                    |
+| Filename tokens        | `checkFilenameTokens`         | `collectFilenameTokens` | `runFilenameTokenCheck` |
+| Case IDs               | `checkCaseIds`                | `collectCaseIds`        | `runCaseIdCheck`        |
+| Lint bypass            | `checkLintBypass`             | `collectLintBypass`     | `runLintBypassCheck`    |
+| Rule decisions         | `checkRuleDecisions`          | `collectRuleDecisions`  | `runRuleDecisionCheck`  |
 
 Pure functions accept facts without filesystem access. File collectors accept an absolute `repoRoot`
 and an absolute `basePath` inside that repository. Selected paths and ledger owner paths are
@@ -116,6 +117,38 @@ const result = await runTestTargetCheck({
 
 Pass the same options object as JSON to `common-ts test-targets check --options '<JSON>'
 --include 'src/**/__tests__/*.test.ts' --source-include 'src/**/*.ts' --format json`.
+
+## Test project ownership
+
+`checkTestProjectOwnership({ testPaths, assignments, expectedOwners? })` checks that each distinct
+test path belongs to exactly one Vitest project. The consumer selects `testPaths`, such as
+Git-tracked test files, and supplies the `{ file, projectName }` rows from
+`vitest list --filesOnly --json` as `assignments`. Drop rows for files outside the repository and
+convert the remaining file paths to repository-relative POSIX paths. Vitest 5.0.5 omits
+`projectName` for unnamed projects. Before calling the pure function, supply a distinct and
+consistent `projectName` for each unnamed project. Vitest applies the projects' `include`,
+`exclude`, defaults, `root`, and `dir` when producing the listing.
+
+Both `testPaths` and assignment `file` values are literal POSIX file paths relative to the
+repository root. Paths must be nonempty, with no leading slash, backslash, NUL, or empty, `.`,
+or `..` segments. Characters such as `[` and `]` are literal. `testPaths` must contain at least one path, while
+the assignment list may be empty.
+Repeated rows for the same file and project count once, and only assignments for `testPaths`
+contribute to the ownership check.
+
+Each `expectedOwners` rule names a project and supplies repository-relative `include` patterns.
+Omit `expectedOwners` when there are no rules; an empty list is an input error.
+The shared repository pattern normalization removes `.` and empty path segments before matching.
+A leading `!` is rejected. Narrow the rule's `include` or add a later rule to handle an exception.
+The last matching rule sets the expected owner. Paths matching no rule are checked only for a
+single owner. Vitest lists projects only when they have files, so a rule can name a project with
+no files. A misspelled name produces `unexpected-owner` when the rule matches a path with one owner.
+
+On success the function returns `{ ok: true, value: { checked } }`, where `checked` counts distinct
+test paths. On failure it returns `{ ok: false, diagnostics }`. Input errors are reported before
+ownership is evaluated. An invalid test path is reported under the supplied path, and an invalid
+assignment file under `/assignments/<index>/file`. Ownership diagnostics use the literal file path
+and report `unowned`, `multiple-owners`, or `unexpected-owner`.
 
 ## Filename tokens and kind registration
 
@@ -271,7 +304,13 @@ recorded declarations; it is not an approval lock or a census of all lint decisi
 
 Compare source expressions without importing or executing the config, following variables,
 calculating paths, or resolving imported presets. Comments, whitespace and quote style do not
-change the setting. Literal object key order is irrelevant; option array order remains significant.
+change the setting. Direct array and object literals are compared recursively; object key order
+is irrelevant when their properties can be normalized, while array order remains significant.
+Other expressions, including function calls and objects with spread properties, are compared
+as normalized printed source rather than evaluated results. Objects inside those expressions
+are not recursively key-sorted: `fn({ a: 1, b: 2 })` and `fn({ b: 2, a: 1 })` can therefore
+produce a setting mismatch. This check compares recorded declarations, not whether arbitrary
+expressions have the same meaning or runtime result.
 Equivalent literal severities and scalar/one-element array forms are normalized. An explicit
 `off` is distinct from an absent rule. Named blocks and recorded rules must be directly identifiable
 in the supplied source. This check does not reconstruct arbitrary dynamic configurations or the

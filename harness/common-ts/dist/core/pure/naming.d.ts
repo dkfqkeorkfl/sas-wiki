@@ -8,7 +8,7 @@ export interface TestFilenameLayoutOptions {
 export interface SpecFilenameOptions extends TestFilenameLayoutOptions {
     folderCases?: readonly FolderCaseEntry[];
     roleSuffixes: readonly string[];
-    forbiddenPatterns: readonly string[];
+    forbiddenPatterns?: readonly string[];
 }
 export interface TestFilenameOptions extends SpecFilenameOptions {
     nameCases?: readonly TestNameCase[];

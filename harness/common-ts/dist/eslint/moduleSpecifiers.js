@@ -1,14 +1,19 @@
 import { AST_NODE_TYPES } from '@typescript-eslint/types';
-import { variableFor } from './bindings.js';
+import { isSyntaxNode, variableFor } from './bindings.js';
 import { isCreateRequireFactory, isNodeRequireBinding } from './nodeRequire.js';
 const mockMethods = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock']);
 function isVitestBinding(sourceCode, identifier) {
     const variable = variableFor(sourceCode, identifier);
-    return (variable?.defs.some((definition) => definition.type === 'ImportBinding' &&
-        definition.parent.source.value === 'vitest' &&
-        definition.node.type === 'ImportSpecifier' &&
-        definition.node.imported.type === 'Identifier' &&
-        definition.node.imported.name === 'vi') ?? false);
+    return (variable?.defs.some((definition) => {
+        const parent = definition.parent;
+        return (definition.type === 'ImportBinding' &&
+            isSyntaxNode(parent) &&
+            parent.type === AST_NODE_TYPES.ImportDeclaration &&
+            parent.source.value === 'vitest' &&
+            definition.node.type === 'ImportSpecifier' &&
+            definition.node.imported.type === 'Identifier' &&
+            definition.node.imported.name === 'vi');
+    }) ?? false);
 }
 function memberCallUsage(sourceCode, callee) {
     if (callee.computed || callee.property.type !== AST_NODE_TYPES.Identifier)
@@ -40,11 +45,6 @@ function callUsage(sourceCode, node) {
         ? memberCallUsage(sourceCode, callee)
         : undefined;
 }
-// ESLint's JavaScript visitor declarations omit TypeScript nodes. The host parser owns
-// node construction; narrowing that boundary keeps all syntax handling on its official AST.
-function isSyntaxNode(node) {
-    return typeof node === 'object' && node !== null && 'type' in node;
-}
 export function moduleSpecifierVisitor(sourceCode, onSpecifier) {
     function emit(owner, node, usage, isTypeOnly = false) {
         if (node?.type === AST_NODE_TYPES.Literal && typeof node.value === 'string')
@@ -55,6 +55,8 @@ export function moduleSpecifierVisitor(sourceCode, onSpecifier) {
                 onSpecifier({ owner, node, specifier, usage, isTypeOnly });
         }
     }
+    // ESLint's JavaScript visitor declarations omit TypeScript nodes. The host parser owns
+    // node construction; narrowing that boundary keeps all syntax handling on its official AST.
     function visit(node) {
         if (!isSyntaxNode(node))
             return;

@@ -7,7 +7,7 @@ import { loadJsonDocument } from './jsonDocument.js';
 import { featureDefinitions, filenameTokenOptionsSchema } from '../pure/featureSchemas.js';
 import { isExactRepositoryPath } from '../pure/repositoryValidation.js';
 import { isWithin } from './isWithin.js';
-import { repositoryFiles, repositorySelectionProperties, relativeRepositoryFile, } from './repositoryFiles.js';
+import { repositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
 const hasCollectionInput = createValidator({
     type: 'object',
     additionalProperties: false,
@@ -59,9 +59,9 @@ function tableFileFailure(file) {
         ],
     };
 }
-async function loadCollectionTokens(files, tableFile) {
+async function loadCollectionTokens(files, tableFile, reader) {
     if (tableFile === undefined)
-        return loadFilenameTokens();
+        return reader.loadTokens();
     if (!isExactRepositoryPath(tableFile))
         return tableFileFailure(tableFile);
     const file = path.posix.join(files.prefix, tableFile);
@@ -70,15 +70,15 @@ async function loadCollectionTokens(files, tableFile) {
         return tableFileFailure(tableFile);
     const base = path.join(files.root, files.prefix);
     return isWithin(base, verified.value) && verified.value === path.join(files.root, file)
-        ? loadFilenameTokens({ additionalFile: verified.value })
+        ? reader.loadTokens({ additionalFile: verified.value })
         : tableFileFailure(tableFile);
 }
-async function collectTokenFacts(input) {
-    const opened = await repositoryFiles(input);
+async function collectTokenFacts(input, reader) {
+    const opened = await reader.openFiles(input);
     if (!opened.ok)
         return opened;
     const files = opened.value;
-    const tokens = await loadCollectionTokens(files, input.filenameTokens);
+    const tokens = await loadCollectionTokens(files, input.filenameTokens, reader);
     if (!tokens.ok)
         return tokens;
     const facts = {
@@ -104,7 +104,7 @@ async function collectTokenFacts(input) {
                 ok: false,
                 diagnostics: verified.diagnostics.map((diagnostic) => ({
                     ...diagnostic,
-                    path: relativeRepositoryFile(files, diagnostic.path),
+                    path: path.posix.relative(files.prefix, diagnostic.path),
                 })),
             };
     }
@@ -112,7 +112,7 @@ async function collectTokenFacts(input) {
         ok: true,
         value: {
             ...facts,
-            paths: selected.value.map((file) => relativeRepositoryFile(files, file)),
+            paths: selected.value.map((file) => path.posix.relative(files.prefix, file)),
         },
     };
 }
@@ -120,12 +120,18 @@ async function collectTokenFacts(input) {
 @sourceScan
 */
 export async function collectFilenameTokens(input) {
+    return collectFilenameTokensFromReader(input, {
+        openFiles: repositoryFiles,
+        loadTokens: loadFilenameTokens,
+    });
+}
+export async function collectFilenameTokensFromReader(input, reader) {
     if (!hasCollectionInput(input))
         return {
             ok: false,
             diagnostics: schemaDiagnostics(hasCollectionInput.errors, 'common-ts/filename-tokens/options').map((diagnostic) => ({ ...diagnostic, code: 'common-ts/filename-tokens/options' })),
         };
-    const result = await collectTokenFacts(input);
+    const result = await collectTokenFacts(input, reader);
     if (result.ok)
         return result;
     const { basePath } = input;

@@ -13,6 +13,7 @@ export { checkSuppressionSettings, } from './suppressionSettings.js';
 export { selectPaths, validatePatterns } from './paths.js';
 export { checkSourceScan, } from './sourceScan.js';
 export { checkStrykerConfig } from './strykerConfig.js';
+export { checkTestProjectOwnership, } from './testProjectOwnership.js';
 export { checkTestTargets, summarizeTestTargets, } from './testTargets.js';
 export { checkCaseIds } from './caseIds.js';
 export { checkLintBypass, } from './lintBypass.js';

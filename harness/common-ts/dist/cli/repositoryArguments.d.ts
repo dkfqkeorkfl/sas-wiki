@@ -41,6 +41,8 @@ export type RepositoryCliArguments = CommonArguments & ((SelectionArguments & {
 }) | (SelectionArguments & {
     command: 'restricted-messages';
     policy?: string;
+    additionalFile?: string;
+    optionalAdditionalFile?: string;
     eslintConfig: string;
 }) | {
     command: 'rule-decisions';
@@ -49,6 +51,12 @@ export type RepositoryCliArguments = CommonArguments & ((SelectionArguments & {
 });
 export declare const repositoryArgumentOptions: {
     readonly policy: {
+        readonly type: "string";
+    };
+    readonly 'additional-file': {
+        readonly type: "string";
+    };
+    readonly 'optional-additional-file': {
         readonly type: "string";
     };
     readonly options: {
@@ -74,6 +82,8 @@ export declare const repositoryArgumentOptions: {
 };
 interface RepositoryArgumentValues {
     policy?: string;
+    'additional-file'?: string;
+    'optional-additional-file'?: string;
     options?: string;
     'filename-tokens'?: string;
     ledger?: string;

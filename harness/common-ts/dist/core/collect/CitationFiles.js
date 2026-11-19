@@ -11,10 +11,19 @@ export class CitationFiles {
     root;
     prefix;
     entries;
+    entriesByPath = new Map();
     constructor(root, prefix, entries) {
         this.root = root;
         this.prefix = prefix;
         this.entries = entries;
+        for (const [position, entry] of entries.entries()) {
+            const matching = this.entriesByPath.get(entry.path) ?? [];
+            matching.push({ entry, position });
+            this.entriesByPath.set(entry.path, matching);
+        }
+    }
+    entriesAt(file) {
+        return this.entriesByPath.get(file)?.map(({ entry }) => entry) ?? [];
     }
     select(include, exclude) {
         const paths = this.entries
@@ -31,10 +40,15 @@ export class CitationFiles {
         return { ok: true, value: [...selected].toSorted(compareText) };
     }
     inspectIndex(paths, canIncludeGitlinks = false) {
-        const entries = canIncludeGitlinks
-            ? this.entries.filter((entry) => entry.kind !== 'gitlink' || entry.stage !== 0)
-            : this.entries;
-        const indexDiagnostics = selectedEntryDiagnostics(entries, new Set(paths));
+        const selected = new Set(paths);
+        const matches = [...selected].flatMap((file) => this.entriesByPath.get(file) ?? []);
+        // Report diagnostics in the original index order, independent of candidate order.
+        if (selected.size > 1)
+            matches.sort((left, right) => left.position - right.position);
+        const entries = matches
+            .map(({ entry }) => entry)
+            .filter((entry) => !canIncludeGitlinks || entry.kind !== 'gitlink' || entry.stage !== 0);
+        const indexDiagnostics = selectedEntryDiagnostics(entries, selected);
         return indexDiagnostics.length > 0
             ? {
                 ok: false,

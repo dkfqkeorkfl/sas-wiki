@@ -74,6 +74,10 @@ is called inline, as in `createRequire(import.meta.url)('x')`. A local function,
 or a `createRequire` that is not imported from `node:module` or `module`, is not
 treated as a loader.
 
+Provider bindings for `createRequire` and `vi` are recognized from ESM import
+declarations. TypeScript import-equals module paths are checked, but their bindings
+do not establish these providers.
+
 Dynamic expressions and arbitrary loader aliases are not evaluated. These forms
 are outside the supported sites: `import.meta.glob(...)`, whose argument is a glob
 pattern rather than one module path, and `new URL(path, import.meta.url)`, which

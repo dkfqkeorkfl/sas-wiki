@@ -18,9 +18,11 @@ The numbers and source paths above are example consumer values. The library supp
 
 ## Project values
 
-The consumer owns report paths, the actual Stryker configuration's mutate array, thresholds and an optional independent exception ledger. A ledger has `$schema` and `items` containing `{id, reason, score, rechallenge}`. `id` is an exact relative file path; `reason` and `rechallenge` are nonblank single-line text. The recorded score is historical evidence and need not equal the current score.
+The consumer owns report paths, the actual Stryker configuration's mutate array, thresholds and an optional independent exception ledger. A ledger has `$schema` and `items` containing `{id, reason, score, rechallenge}`. `id` is an exact relative file path; `reason` and `rechallenge` are nonblank single-line text. The recorded score is the baseline: a lower non-null current score fails with `common-ts/mutation-floor/score-regression`; an equal or higher score passes the baseline check. Record the measured score rounded down to one decimal place (for example, 33.333 becomes 33.3). Current scores retain their full precision for comparisons. New files never have an exception and always face the floor.
 
-An observed exception that reaches the floor must be removed. Exceptions belonging to another report are allowed to remain when inspecting one report. A null-score exception is not declared recovered.
+An observed exception that reaches the floor must be removed. A file can produce both score-regression and stale-exception diagnostics. Exceptions belonging to another report are allowed to remain when inspecting one report. A null-score exception is neither a regression nor declared recovered. The summary exposes regressing paths in `scoreRegressions`, including in JSON output. Diagnostics are ordered by below-floor, score-regression, then stale-exception, with paths sorted within each group.
+
+The repository command accepts `--scope .|<name> --floor <number> --recommended <number> [--ledger <path>]`. The optional ledger path is relative to the repository root and is passed as `exceptionsPath`; omitting it uses an empty ledger, and an explicitly missing ledger is an error.
 
 ## Prerequisites
 

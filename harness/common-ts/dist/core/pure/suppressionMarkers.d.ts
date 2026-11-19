@@ -19,10 +19,12 @@ export interface SuppressionCommentInput {
     testFiles?: string[];
     customTags?: string[];
     requireAffectedSpan?: boolean;
+    isSecretlintIgnored?: boolean;
 }
 export interface SuppressionDecision {
     classification: 'approval' | 'forbidden' | 'nonapproval' | 'unknown';
     observation?: SuppressionObservation;
+    missingApproval?: RawInlineObservation;
 }
 export interface SuppressionOccurrence {
     decision: SuppressionDecision;

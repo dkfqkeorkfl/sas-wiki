@@ -2,7 +2,8 @@ import { featureDefinitions } from '../pure/featureSchemas.js';
 import { isTargetSource, testTargetOptionsSchema, validateTestTargetFacts, } from '../pure/testTargets.js';
 import { createValidator, schemaDiagnostics } from '../pure/validation.js';
 import { stringListSchema, validateRepositoryPatterns } from '../pure/repositoryValidation.js';
-import { repositoryFiles, repositorySelectionProperties, relativeRepositoryFile, } from './repositoryFiles.js';
+import { repositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
+import path from 'node:path';
 const hasStructure = createValidator({
     type: 'object',
     additionalProperties: false,
@@ -27,6 +28,9 @@ const hasStructure = createValidator({
 @sourceScan
 */
 export async function collectTestTargets(input) {
+    return collectTestTargetsFromReader(input, { openFiles: repositoryFiles });
+}
+export async function collectTestTargetsFromReader(input, reader) {
     if (!hasStructure(input))
         return {
             ok: false,
@@ -45,7 +49,7 @@ export async function collectTestTargets(input) {
     });
     if (diagnostics.length > 0)
         return { ok: false, diagnostics };
-    const opened = await repositoryFiles(input);
+    const opened = await reader.openFiles(input);
     if (!opened.ok)
         return opened;
     const files = opened.value;
@@ -74,8 +78,8 @@ export async function collectTestTargets(input) {
             return read;
     }
     return validateTestTargetFacts({
-        testPaths: tests.value.map((file) => relativeRepositoryFile(files, file)),
-        sourcePaths: selectedSources.map((file) => relativeRepositoryFile(files, file)),
+        testPaths: tests.value.map((file) => path.posix.relative(files.prefix, file)),
+        sourcePaths: selectedSources.map((file) => path.posix.relative(files.prefix, file)),
         options: input.options,
     });
 }

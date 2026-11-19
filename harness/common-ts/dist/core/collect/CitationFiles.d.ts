@@ -5,7 +5,9 @@ export declare class CitationFiles {
     readonly root: string;
     readonly prefix: string;
     readonly entries: readonly TrackedEntry[];
+    private readonly entriesByPath;
     constructor(root: string, prefix: string, entries: readonly TrackedEntry[]);
+    entriesAt(file: string): readonly TrackedEntry[];
     select(include: readonly string[], exclude: readonly string[]): ValidationResult<string[]>;
     inspectIndex(paths: readonly string[], canIncludeGitlinks?: boolean): ValidationResult<undefined>;
     verify(file: string): Promise<ValidationResult<string>>;

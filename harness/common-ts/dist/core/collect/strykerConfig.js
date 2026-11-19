@@ -17,12 +17,15 @@ const hasStructure = createValidator({
 @sourceScan
 */
 export async function collectStrykerConfigFacts(input) {
+    return collectStrykerConfigFactsFromReader(input, { openFiles: repositoryFiles });
+}
+export async function collectStrykerConfigFactsFromReader(input, reader) {
     if (!hasStructure(input))
         return {
             ok: false,
             diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/stryker-config/input'),
         };
-    const opened = await repositoryFiles({ ...input, include: ['**/*'], exclude: [] });
+    const opened = await reader.openFiles({ ...input, include: ['**/*'], exclude: [] });
     if (!opened.ok)
         return opened;
     const files = opened.value;

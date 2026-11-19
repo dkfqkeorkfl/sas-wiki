@@ -73,10 +73,7 @@ function resultFor(value, diagnostics) {
 }
 // Structural schemas run at public configuration and ESLint boundaries before semantic checks.
 export function validateTestFilenameOptionsWithDefaults(options) {
-    return validateTestFilenameOptions({
-        ...options,
-        forbiddenPatterns: options.forbiddenPatterns ?? [],
-    });
+    return validateTestFilenameOptions(options);
 }
 export function validateTestFilenameOptions(options) {
     const diagnostics = [];
@@ -99,7 +96,7 @@ export function validateTestFilenameOptions(options) {
         ...(options.folderCases !== undefined &&
             folderCases.ok && { folderCases: folderCases.value }),
         roleSuffixes,
-        forbiddenPatterns: normalizedRegexes(options.forbiddenPatterns, diagnostics),
+        forbiddenPatterns: normalizedRegexes(options.forbiddenPatterns ?? [], diagnostics),
     }, diagnostics);
 }
 export function validateSpecFilenameOptions(options) {

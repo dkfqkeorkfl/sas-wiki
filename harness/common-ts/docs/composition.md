@@ -25,10 +25,15 @@ lockfile or tool configuration, so the consumer connects the directory itself:
 - After running the installer again, run `pnpm install`. Whether a rebuilt
   directory dependency is refreshed depends on the pnpm version, so use the pnpm
   in sas-devc's root `packageManager` or newer.
-- When it finishes, the installer warns about an ignored `harness/common-ts/dist`,
-  an `.mcp.json` that still points at an old authentication helper, and missing
-  executable bits. Resolve those in the consumer; a consumer that commits the
-  installed copy needs the `dist` directory to stay tracked.
+- When it finishes, the installer warns about an ignored `harness/common-ts/dist`
+  and missing executable bits. Resolve those in the consumer; a consumer that
+  commits the installed copy needs the `dist` directory to stay tracked.
+- It also lists files absent from the current installation in a tree, including
+  local settings and excluded test files. Only folders managed by this invocation
+  are compared; `common-ts` uses the packaged file list. These are review notices,
+  not deletion requests, and no files are removed. The report reads paths only
+  and does not follow symlinks. Without Node, installation continues with a notice
+  that this comparison was skipped.
 
 ### Archive placement
 

@@ -22,6 +22,18 @@ const entriesSchema = {
                 required: ['path', 'type', 'size', 'mtimeMs', 'mode', 'target'],
                 properties: { ...entryProperties, type: { const: 'symlink' }, target: { type: 'string' } },
             },
+            {
+                type: 'object',
+                additionalProperties: false,
+                required: ['path', 'type', 'size', 'mtimeMs', 'mode'],
+                properties: {
+                    path: entryProperties.path,
+                    type: { const: 'gitlink' },
+                    size: { const: 0 },
+                    mtimeMs: { const: 0 },
+                    mode: { const: 0 },
+                },
+            },
         ],
     },
 };
@@ -66,14 +78,17 @@ function entryDiagnostics(entries, field) {
     }
     return diagnostics;
 }
-function transitionParents(path, currentPaths) {
+function transitionParents(path, current) {
     const segments = path.split('/');
     const parents = [];
     segments.pop();
     while (segments.length > 0) {
         const parent = segments.join('/');
+        const replacement = current.get(parent);
+        if (replacement?.type === 'gitlink')
+            return parents;
         parents.push(parent);
-        if (currentPaths.has(parent))
+        if (replacement)
             return parents;
         segments.pop();
     }
@@ -81,8 +96,30 @@ function transitionParents(path, currentPaths) {
     // may still contain generated files that are absent from the manifest.
     return [];
 }
-function transitionDirectories(previous, currentPaths) {
-    const directories = new Set(previous.flatMap((entry) => transitionParents(entry.path, currentPaths)));
+// Empty directories required by Git may have no file entries in the manifest.
+function requiredGitDirectories(entryPath, directories) {
+    if (!entryPath.endsWith('/HEAD'))
+        return [];
+    const directory = entryPath.slice(0, -'/HEAD'.length);
+    return directory.split('/').includes('.git') && directories.has(directory)
+        ? [`${directory}/objects`, `${directory}/refs`]
+        : [];
+}
+function transitionDirectories(previous, current) {
+    const directories = new Set(previous.flatMap((entry) => transitionParents(entry.path, current)));
+    const currentParents = new Set();
+    for (const file of current.keys()) {
+        for (let end = file.indexOf('/'); end !== -1; end = file.indexOf('/', end + 1))
+            currentParents.add(file.slice(0, end));
+    }
+    for (const entry of previous) {
+        if (entry.type === 'gitlink' &&
+            current.get(entry.path)?.type !== 'gitlink' &&
+            !currentParents.has(entry.path))
+            directories.add(entry.path);
+        for (const required of requiredGitDirectories(entry.path, directories))
+            directories.add(required);
+    }
     return [...directories].toSorted((left, right) => right.split('/').length - left.split('/').length || compareText(left, right));
 }
 export function planCopySync(input) {
@@ -98,7 +135,7 @@ export function planCopySync(input) {
     if (diagnostics.length > 0)
         return { ok: false, diagnostics: sortDiagnostics(diagnostics) };
     const previous = new Map(input.previous.map((entry) => [entry.path, entry]));
-    const currentPaths = new Set(input.entries.map((entry) => entry.path));
+    const current = new Map(input.entries.map((entry) => [entry.path, entry]));
     const copy = [];
     const update = [];
     for (const entry of input.entries) {
@@ -115,9 +152,9 @@ export function planCopySync(input) {
             copy,
             update,
             remove: input.previous
-                .filter((entry) => !currentPaths.has(entry.path))
+                .filter((entry) => entry.type !== 'gitlink' && !current.has(entry.path))
                 .map((entry) => entry.path),
-            removeDirectories: transitionDirectories(input.previous, currentPaths),
+            removeDirectories: transitionDirectories(input.previous, current),
         },
     };
 }

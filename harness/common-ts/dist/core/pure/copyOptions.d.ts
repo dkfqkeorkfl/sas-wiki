@@ -22,6 +22,7 @@ export interface CopyOptions {
     format: 'text' | 'json';
     output?: string;
     also: string[];
+    excludeSubmodule: string[];
     prepare: CopyPrepare[];
     collect: string[];
     mapPaths: boolean;

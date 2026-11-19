@@ -64,6 +64,20 @@ method declarations, and method signatures in `.d.ts` files are also supported.
 Published declarations must retain the tag. A wrapper needs its own tag: the
 collector does not follow its body.
 
+The tag is an explicit classification owned by the project or function author,
+not an inferred file-reading effect. Authors decide which functions and wrappers
+need a tag; the shared check does not require tags by inspecting helper bodies or
+propagating tags through a call graph. This boundary is intentional: automatic
+classification adds analysis and maintenance costs beyond the benefit of checking
+the project's declared categories. Missing wrapper tags remain an authoring and
+review responsibility, not a violation this check promises to detect.
+
+After tagging a function, authors add `.source-scan` to test filenames that
+directly call it. The check reports a mismatch; it does not add tags or rename
+files. The project's mutation runner must explicitly exclude those marked tests.
+Neither the tag nor this check changes runner selection automatically, and the
+marker does not remove tests from normal or strict runs.
+
 Use tags for functions that read repository file contents or lists. Functions
 that only process supplied values do not need a tag. Review functions that only
 sometimes read project files individually; `loadFilenameTokens`, for example, has no

@@ -13,7 +13,7 @@ export type CitationTextResult = ValidationResult<CitationTextFacts> | {
     value: CitationTextFacts;
     diagnostics: Diagnostic[];
 };
-export declare function collectMarkdownCitations(context: TextContext): CitationTextResult;
+export declare function collectMarkdownCitations(context: TextContext, resolveWiki?: (citation: CitationFact) => ValidationResult<CitationFact>): CitationTextResult;
 export declare function collectCommentCitations(context: TextContext, comments: readonly CitationSourceFact[]): CitationTextResult;
-export declare function collectCitationHeadings(file: string, source: string): CitationFacts['headings'][number];
+export declare function collectCitationHeadings(file: string, source: string, shouldIncludeWikiTitles?: boolean): CitationFacts['headings'][number];
 export {};

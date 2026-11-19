@@ -15,6 +15,7 @@ export interface CopyCommandResult {
     exitCode: 0 | 1 | 2;
     mode: 'copy' | 'in-place';
     copyRoot?: string;
+    excludedSubmodules?: string[];
     prepare: {
         command: string;
         status: 'ran' | 'skipped' | 'failed';

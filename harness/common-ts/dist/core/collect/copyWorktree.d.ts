@@ -4,6 +4,7 @@ export interface CopyWorktreeInput {
     sourceRoot: string;
     destination: string;
     also?: string[];
+    excludeSubmodule?: string[];
     maxBytes?: number;
     beforeApply?: (operation: {
         path: string;
@@ -17,6 +18,7 @@ export interface CopyWorktreeResult {
     copy: string[];
     update: string[];
     remove: string[];
+    excludedSubmodules?: string[];
 }
 /**
  * The caller must hold acquireCopyLock's destination lock for the whole sync.

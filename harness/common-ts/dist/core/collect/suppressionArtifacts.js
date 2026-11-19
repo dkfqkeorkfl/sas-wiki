@@ -9,25 +9,32 @@ function failure(at, message) {
         diagnostics: [{ code: 'common-ts/suppression-artifacts/input', path: at, message }],
     };
 }
-async function isRegularWithin(root, file, isDirectory) {
+async function isRegularWithin(root, file, isDirectory, reader) {
     if (!isWithin(root, file))
         return false;
     let current = root;
     for (const part of ['', ...path.relative(root, file).split(path.sep).filter(Boolean)]) {
         current = path.join(current, part);
-        const metadata = await lstat(current);
+        const metadata = await reader.lstat(current);
         if (metadata.isSymbolicLink())
             return false;
         if (current !== file && !metadata.isDirectory())
             return false;
     }
-    const metadata = await lstat(file);
+    const metadata = await reader.lstat(file);
     return isDirectory ? metadata.isDirectory() : metadata.isFile();
 }
 /**
 @sourceScan
 */
 export async function collectSuppressionArtifacts(input) {
+    return collectSuppressionArtifactsFromReader(input, {
+        lstat,
+        realpath,
+        readText: (file) => readFile(file, 'utf8'),
+    });
+}
+export async function collectSuppressionArtifactsFromReader(input, reader) {
     if (!isPlainRecord(input) ||
         typeof input.repoRoot !== 'string' ||
         typeof input.basePath !== 'string' ||
@@ -40,19 +47,19 @@ export async function collectSuppressionArtifacts(input) {
     try {
         const root = path.resolve(input.repoRoot);
         const base = path.resolve(input.basePath);
-        if (!(await isRegularWithin(root, base, true)))
+        if (!(await isRegularWithin(root, base, true, reader)))
             return failure('/basePath', 'Base path must be a directory inside the repository without symlinks.');
-        const physicalRoot = await realpath(root);
-        const physicalBase = await realpath(base);
+        const physicalRoot = await reader.realpath(root);
+        const physicalBase = await reader.realpath(base);
         if (!isWithin(physicalRoot, physicalBase))
             return failure('/basePath', 'Base path resolves outside the repository.');
         const file = path.resolve(physicalBase, input.reportPath);
-        if (!(await isRegularWithin(physicalBase, file, false)))
+        if (!(await isRegularWithin(physicalBase, file, false, reader)))
             return failure('/reportPath', 'Report must be a regular file inside the base path without symlinks.');
-        const physicalFile = await realpath(file);
+        const physicalFile = await reader.realpath(file);
         if (!isWithin(physicalBase, physicalFile))
             return failure('/reportPath', 'Report resolves outside the base path.');
-        report = JSON.parse(await readFile(physicalFile, 'utf8'));
+        report = JSON.parse(await reader.readText(physicalFile));
     }
     catch {
         return failure('/reportPath', 'Cannot resolve or read the explicit regular JSON report.');

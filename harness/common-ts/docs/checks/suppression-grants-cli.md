@@ -14,11 +14,45 @@ Each baseline item carries its own nested `baseline.commit`. There is no separat
 
 Baseline evidence reads the exact approved source files from the anchor, including literal filenames containing glob characters. Only valid approval candidates with affected source can establish matching scope. Unrelated historical markers do not become evidence or trigger a baseline-wide policy census. Current snapshots and each checked range snapshot retain their full selected-source policy checks.
 
-The collector performs a complete inline census only. Set `completeKinds` to `['inline']`; requesting config or path-class completeness is an input error. `assignedTypes` accepts `eslint`, `stylelint`, `stryker`, `coverage`, `typescript`, `jscpd`, and `knip`. Supported text files include Markdown, YAML, JSON, plain text, and `.env` files as well as JS, TS, and CSS. A snapshot with no selected supported file is an input error.
+The collector performs a complete inline census only. Set `completeKinds` to `['inline']`; requesting config or path-class completeness is an input error. `assignedTypes` accepts `eslint`, `stylelint`, `stryker`, `coverage`, `typescript`, `jscpd`, and `knip`. Supported text files include Markdown, YAML, JSON, plain text, and `.env` files as well as JS, TS, and CSS. Without a forbidden analyzer selection, a snapshot with no selected supported file is an input error.
 
-`--forbidden-type secretlint` additionally rejects Secretlint suppression controls. It does not make Secretlint an approvable inline analyzer. The API option is `forbiddenTypes: ['secretlint']`. `assignedTypes: []` is valid when this forbidden-only check is selected. Other unsupported analyzer selectors remain input errors.
+`--forbidden-type secretlint` additionally rejects Secretlint suppression controls
+in selected files regardless of extension. The scan applies Secretlint's built-in
+ignore patterns and the repository-root `.secretlintignore` using gitignore syntax.
+An explicit ignore or re-include from `.secretlintignore` takes precedence over
+the built-in patterns for each path. Excluding a directory skips everything
+under it, even if a rule re-includes a file there. Gitlinks are evaluated as
+directories for ignore matching.
+Patterns are relative to the repository root, even with a nested `basePath`.
+The index, worktree, or commit tree supplies both the scanned content and its
+ignore file. Nested `.secretlintignore` files are outside this configuration scope.
+Paths used only by the Secretlint scan are skipped before validating the file
+type, checking its size, or reading it when an ignore applies. When approval
+types are assigned, supported files remain subject to approval and other
+forbidden-marker checks even if Secretlint ignores them.
+
+With the Secretlint forbidden scan enabled, selected grant tables and source
+files are checked against the read limit (16 MiB by default) before their
+contents are read. This includes the `HEAD` grant tables used for pre-commit
+comparison and the grant tables of parents outside a checked range. The range
+scan checks every selected commit before evaluating marker violations and
+reports each oversized path once. Approval-only checks apply the Git read limit
+when reading blobs. For a file read only by the Secretlint scan, use the root
+`.secretlintignore` to exclude it. For logs
+or build output that should be untracked, remove them from Git and list them in
+`.gitignore`. For a source file also needed by approval checks, check the file
+size or the approval check's include and exclude patterns. Keep grant tables
+below the limit, for example by removing expired grants. The root
+`.secretlintignore` also has the read limit. Raw scanning includes ASCII
+controls after NUL or invalid UTF-8 bytes, and selected file read failures report
+the affected path. The API uses
+`forbiddenTypes: ['secretlint']` and allows `assignedTypes: []` for this scan.
+Secretlint has no inline approval form. Other unsupported analyzer selectors
+remain input errors.
 
 Inline comments carry `[approval:<id>]` immediately before the human reason. The collector compares the ID, file, analyzer, targets, exact reason, lines, and current usage count with the approval. Historical baseline evidence requires an approval ID, as does current source. Grant tables in every snapshot must conform to [`grants.schema.json`](../../schemas/grants.schema.json). Native ESLint, TypeScript, and Stylelint form policies remain the consumer responsibility. The collector does not infer approval from a comment's native form or from the age of a grant.
+
+For a missing ID or an unmatched grant, first obtain approval from the user or an authorized approver, then register a grant with matching scope and count. An ID is nonempty and contains no whitespace or brackets. Missing-grant and count diagnostics show the observed ID, type, file, targets, lines, and usage count; the reason must also match exactly, but its text is not included in these diagnostics. An increased count needs approval before registration. Forbidden forms and protected rules must be removed or replaced; registering a grant does not authorize them.
 
 ## Collection boundaries
 

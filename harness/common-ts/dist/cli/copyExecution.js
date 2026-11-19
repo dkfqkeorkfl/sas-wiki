@@ -4,6 +4,7 @@ import { setImmediate as waitForOutputEvents } from 'node:timers/promises';
 import { inspectCopyDestination } from '../core/collect/copyDestination.js';
 import { CopyFailure } from '../core/collect/copyFilesystem.js';
 import { acquireCopyLock } from '../core/collect/copyLock.js';
+import { collectCopySource } from '../core/collect/copySource.js';
 import { syncCopyWorktree } from '../core/collect/copyWorktree.js';
 import { readFilesystemType } from '../core/collect/filesystemType.js';
 import { selectCopyMode } from '../core/pure/copyOptions.js';
@@ -27,6 +28,7 @@ async function executeInCopy(input) {
         sourceRoot: location.sourceRoot,
         destination: location.destination,
         also: options.also,
+        excludeSubmodule: options.excludeSubmodule,
         maxBytes: options.maxBytes,
     });
     if (!sync.ok) {
@@ -34,6 +36,8 @@ async function executeInCopy(input) {
         result.diagnostics = sync.diagnostics;
         return;
     }
+    if (sync.value.excludedSubmodules?.length)
+        result.excludedSubmodules = sync.value.excludedSubmodules;
     result.copyRoot = await realpath(sync.value.copyRoot);
     const copyIdentity = await lstat(result.copyRoot);
     const processInput = await createCopyProcess(input.process, { sourceRoot: location.sourceRoot, copyRoot: result.copyRoot }, options.mapPaths);
@@ -68,6 +72,15 @@ async function runLockedCopy(input, processInput, result) {
     const sourceRoot = await realpath(sourcePath);
     await inspectCopyCollect({ sourceRoot, targets, environment: processInput.environment });
     const location = await inspectCopyDestination(sourceRoot, input.options.dest);
+    if (location.isNew) {
+        // Validate Git dependencies before creating the destination. The locked sync checks size.
+        await collectCopySource({
+            sourceRoot: location.sourceRoot,
+            also: input.options.also,
+            excludeSubmodule: input.options.excludeSubmodule,
+            maxBytes: Infinity,
+        });
+    }
     await mkdir(location.destination, { recursive: true, mode: 0o700 });
     await chmod(location.destination, 0o700);
     const release = await acquireRunLock(location.destination, processInput.stderr);

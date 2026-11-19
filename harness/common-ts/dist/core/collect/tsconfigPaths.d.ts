@@ -7,3 +7,8 @@ export interface TsconfigPathsInput {
 @sourceScan
 */
 export declare function collectTsconfigPaths(input: TsconfigPathsInput): ValidationResult<string[]>;
+export interface TsconfigPathsReader {
+    exists(file: string): boolean;
+    loadCompiler(feature: string): unknown;
+}
+export declare function collectTsconfigPathsFromReader(input: TsconfigPathsInput, reader: TsconfigPathsReader): ValidationResult<string[]>;

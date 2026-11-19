@@ -17,6 +17,12 @@ const hasStructure = createValidator({
  * @sourceScan
  */
 export async function readTrackedFile(input) {
+    return readTrackedFileFromReader(input, {
+        open: repositoryFiles,
+        read: (file) => readFile(file, 'utf8'),
+    });
+}
+export async function readTrackedFileFromReader(input, reader) {
     if (!hasStructure(input))
         return {
             ok: false,
@@ -29,7 +35,7 @@ export async function readTrackedFile(input) {
                 repositoryDiagnostic('tracked-file', 'input', input.file, 'Use an exact file path relative to repoRoot.'),
             ],
         };
-    const opened = await repositoryFiles({
+    const opened = await reader.open({
         repoRoot: input.repoRoot,
         basePath: input.repoRoot,
         include: [input.file],
@@ -56,7 +62,7 @@ export async function readTrackedFile(input) {
         };
     // Read the path that passed the symlink check; resolving it again could follow a swapped link.
     try {
-        return { ok: true, value: await readFile(verified.value, 'utf8') };
+        return { ok: true, value: await reader.read(verified.value) };
     }
     catch {
         return {

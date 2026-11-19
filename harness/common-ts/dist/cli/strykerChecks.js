@@ -14,8 +14,11 @@ import { escapeTextField } from './text.js';
 @sourceScan
 */
 export async function runStrykerConfigCheck(input) {
+    return runStrykerConfigCheckFromReader(input, collectStrykerConfigFacts);
+}
+export async function runStrykerConfigCheckFromReader(input, read) {
     const checkId = 'common-ts/stryker-config';
-    const result = await runCollectedCheck(checkId, () => collectStrykerConfigFacts(input), checkStrykerConfig);
+    const result = await runCollectedCheck(checkId, () => read(input), checkStrykerConfig);
     return {
         ...result,
         status: result.status === 'violation' &&
@@ -28,6 +31,9 @@ export async function runStrykerConfigCheck(input) {
 @sourceScan
 */
 export async function runSourceScanCheck(input) {
+    return runSourceScanCheckFromReader(input, collectSourceScanFacts);
+}
+export async function runSourceScanCheckFromReader(input, read) {
     const checkId = 'common-ts/source-scan';
     try {
         const values = optionsObject(input);
@@ -45,7 +51,7 @@ export async function runSourceScanCheck(input) {
                     },
                 ],
             };
-        const collected = await collectSourceScanFacts({
+        const collected = await read({
             ...Object.fromEntries(Object.entries(values).filter(([key]) => !['testFilenameOptions', 'pending'].includes(key))),
         });
         if (!collected.ok)
@@ -98,8 +104,11 @@ function optionsObject(input) {
 @sourceScan
 */
 export async function runMutationFloorCheck(input) {
+    return runMutationFloorCheckFromReader(input, collectMutationReport);
+}
+export async function runMutationFloorCheckFromReader(input, read) {
     const checkId = 'common-ts/mutation-floor';
-    const collected = await collectMutationReport(input);
+    const collected = await read(input);
     if (!collected.ok)
         return { checkId, status: 'error', diagnostics: collected.diagnostics };
     const evaluated = evaluateMutationFloor({ ...optionsObject(input), ...collected.value });
@@ -154,8 +163,11 @@ function artifactLines(file) {
 @sourceScan
 */
 export async function runMutationTargetExtraction(input) {
+    return runMutationTargetExtractionFromReader(input, collectMutationReport);
+}
+export async function runMutationTargetExtractionFromReader(input, read) {
     const checkId = 'common-ts/mutation-targets';
-    const collected = await collectMutationReport(input);
+    const collected = await read(input);
     if (!collected.ok)
         return { checkId, status: 'error', diagnostics: collected.diagnostics };
     const extracted = extractMutationTargets({

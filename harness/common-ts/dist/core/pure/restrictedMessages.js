@@ -33,14 +33,23 @@ function diagnostic(kind, path, message) {
 function validateRestrictedMessagePolicy(input) {
     if (!hasPolicy(input))
         return { ok: false, diagnostics: schemaDiagnostics(hasPolicy.errors, prefix) };
-    const seen = new Set();
+    const automatic = new Set();
+    const explicitProviders = new Set();
+    const explicitIds = new Set();
     const diagnostics = [];
     for (const [index, target] of input.rules.entries()) {
         const id = restrictedRuleId(target);
-        const key = target.namespace === undefined ? JSON.stringify([target.provider, target.rule]) : id;
-        if (seen.has(key))
+        const providerRule = JSON.stringify([target.provider, target.rule]);
+        const isAutomatic = target.namespace === undefined;
+        if (automatic.has(providerRule) ||
+            (isAutomatic ? explicitProviders.has(providerRule) : explicitIds.has(id)))
             diagnostics.push(diagnostic('duplicate', `/rules/${String(index)}`, `Select ${id} only once, including across provider aliases.`));
-        seen.add(key);
+        if (isAutomatic)
+            automatic.add(providerRule);
+        else {
+            explicitProviders.add(providerRule);
+            explicitIds.add(id);
+        }
     }
     return diagnostics.length > 0 ? { ok: false, diagnostics } : { ok: true, value: input };
 }

@@ -3,6 +3,7 @@ import { resolveRestrictedMessagePolicy, restrictedRuleId, restrictedProviderDia
 import { createValidator, schemaDiagnostics } from '../pure/validation.js';
 import { repositoryFiles, repositorySelectionProperties, relativeRepositoryFile, } from './repositoryFiles.js';
 import { calculateRepositoryConfig } from './eslintConfig.js';
+import { loadJsonDocument, mergeAdditionalPolicy, resolveAdditionalPolicyFile, } from './jsonDocument.js';
 const hasInput = createValidator({
     type: 'object',
     additionalProperties: false,
@@ -11,12 +12,20 @@ const hasInput = createValidator({
         ...repositorySelectionProperties,
         policy: { type: 'object' },
         eslint: { type: 'object' },
+        additionalFile: { type: 'string', minLength: 1, pattern: '\\S' },
+        optionalAdditionalFile: { type: 'string', minLength: 1, pattern: '\\S' },
     },
 });
 const failure = (kind, message, file = '') => ({
     ok: false,
     diagnostics: [{ code: `common-ts/restricted-messages/${kind}`, path: file, message }],
 });
+export function loadRestrictedMessagePolicy(options = {}) {
+    const loaded = loadJsonDocument(options, 'common-ts/restricted-messages/file', 'restricted-message policy', 'common-ts/restricted-messages/options', undefined, true);
+    return loaded.ok
+        ? mergeAdditionalPolicy(resolveRestrictedMessagePolicy(), loaded.value, resolveRestrictedMessagePolicy)
+        : loaded;
+}
 function selectedMessageFile(config, policy, file) {
     const fact = { file, rules: {}, providers: {} };
     const settings = Object.entries(config.rules ?? {});
@@ -66,6 +75,25 @@ async function collectSelectedFiles(input, repository, selected) {
         ? failure('empty-selection', 'Select at least one tracked file that ESLint does not ignore.')
         : { ok: true, value: { policy: input.policy, files } };
 }
+async function selectMessagePolicy(input) {
+    if ((input.additionalFile !== undefined && input.optionalAdditionalFile !== undefined) ||
+        (input.policy !== undefined &&
+            (input.additionalFile !== undefined || input.optionalAdditionalFile !== undefined)))
+        return failure('options', 'Choose either a replacement policy or one required or optional additional file.', '/additionalFile');
+    const extraFile = input.additionalFile ?? input.optionalAdditionalFile;
+    let selectedExtra;
+    if (extraFile !== undefined) {
+        try {
+            selectedExtra = await resolveAdditionalPolicyFile(input, extraFile, input.optionalAdditionalFile !== undefined);
+        }
+        catch (error) {
+            return failure('file', error instanceof Error ? error.message : 'Cannot select the additional policy file.', extraFile);
+        }
+    }
+    return input.policy === undefined
+        ? loadRestrictedMessagePolicy({ additionalFile: selectedExtra })
+        : resolveRestrictedMessagePolicy(input.policy);
+}
 /**
 @sourceScan
 */
@@ -75,7 +103,7 @@ export async function collectRestrictedMessageFacts(input) {
             ok: false,
             diagnostics: schemaDiagnostics(hasInput.errors, 'common-ts/restricted-messages'),
         };
-    const policy = resolveRestrictedMessagePolicy(input.policy);
+    const policy = await selectMessagePolicy(input);
     if (!policy.ok)
         return policy;
     if (typeof input.eslint.isPathIgnored !== 'function' ||

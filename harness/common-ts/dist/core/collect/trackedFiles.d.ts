@@ -15,10 +15,25 @@ export interface TrackedListOptions {
     timeoutMs?: number;
     maxBuffer?: number;
 }
+export interface GitExecutionOptions {
+    cwd: string;
+    env: Readonly<Record<string, string | undefined>>;
+    encoding: 'utf8';
+    timeout: number;
+    maxBuffer: number;
+}
+export interface TrackedGitReader {
+    realpath(file: string): Promise<string>;
+    git(arguments_: readonly string[], options: GitExecutionOptions): Promise<{
+        stdout: string;
+    }>;
+}
+export declare function listTrackedEntriesFromReader(options: TrackedListOptions, reader: TrackedGitReader): Promise<ValidationResult<TrackedEntry[]>>;
 /**
 @sourceScan
 */
 export declare function listTrackedEntries(options: TrackedListOptions): Promise<ValidationResult<TrackedEntry[]>>;
+export declare function listTrackedFilesFromReader(options: TrackedListOptions, reader: TrackedGitReader): Promise<ValidationResult<string[]>>;
 /**
 @sourceScan
 */

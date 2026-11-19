@@ -67,15 +67,16 @@ function gitFailureResult(error, limits, repositoryRoot) {
         ? gitDiagnostic(`common-ts/git/${failure.kind}`, repositoryRoot, failure.message + (limitRemedies[failure.kind] ?? ''))
         : gitDiagnostic('common-ts/git/execute', repositoryRoot, 'Cannot read the Git index. Verify the repository root and Git installation.');
 }
-/**
-@sourceScan
-*/
-export async function listTrackedEntries(options) {
+const gitReader = {
+    realpath: (file) => realpath(file),
+    git: (arguments_, options) => executeFile('git', [...arguments_], options),
+};
+export async function listTrackedEntriesFromReader(options, reader) {
     const limits = resolveGitLimits(options);
     if (!limits)
         return gitDiagnostic('common-ts/git/options', options.repoRoot, 'timeoutMs and maxBuffer must be positive integers.');
     try {
-        const repositoryRoot = await realpath(options.repoRoot);
+        const repositoryRoot = await reader.realpath(options.repoRoot);
         const executionOptions = {
             cwd: repositoryRoot,
             env: gitExecutionEnvironment(),
@@ -83,9 +84,9 @@ export async function listTrackedEntries(options) {
             timeout: limits.timeoutMs,
             maxBuffer: limits.maxBuffer,
         };
-        const root = await executeFile('git', ['rev-parse', '--show-toplevel'], executionOptions);
+        const root = await reader.git(['rev-parse', '--show-toplevel'], executionOptions);
         const reportedRoot = root.stdout.endsWith('\n') ? root.stdout.slice(0, -1) : root.stdout;
-        if ((await realpath(reportedRoot)) !== repositoryRoot)
+        if ((await reader.realpath(reportedRoot)) !== repositoryRoot)
             return {
                 ok: false,
                 diagnostics: [
@@ -96,7 +97,7 @@ export async function listTrackedEntries(options) {
                     },
                 ],
             };
-        const index = await executeFile('git', ['ls-files', '--cached', '--stage', '--full-name', '-z'], executionOptions);
+        const index = await reader.git(['ls-files', '--cached', '--stage', '--full-name', '-z'], executionOptions);
         return parseIndex(index.stdout);
     }
     catch (error) {
@@ -106,8 +107,11 @@ export async function listTrackedEntries(options) {
 /**
 @sourceScan
 */
-export async function listTrackedFiles(options) {
-    const result = await listTrackedEntries(options);
+export async function listTrackedEntries(options) {
+    return listTrackedEntriesFromReader(options, gitReader);
+}
+export async function listTrackedFilesFromReader(options, reader) {
+    const result = await listTrackedEntriesFromReader(options, reader);
     if (!result.ok)
         return result;
     const conflicts = result.value.filter((entry) => entry.stage !== 0);
@@ -124,4 +128,10 @@ export async function listTrackedFiles(options) {
             ok: true,
             value: result.value.filter((entry) => entry.kind === 'file').map((entry) => entry.path),
         };
+}
+/**
+@sourceScan
+*/
+export async function listTrackedFiles(options) {
+    return listTrackedFilesFromReader(options, gitReader);
 }

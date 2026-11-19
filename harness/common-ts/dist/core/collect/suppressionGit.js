@@ -2,11 +2,15 @@ import { execFile } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { deserialize, serialize } from 'node:v8';
+import ignore from 'ignore';
+import { minimatch } from 'minimatch';
 import { selectPaths, validatePatterns } from '../pure/paths.js';
 import { checkSuppressionBaseline, checkSuppressionGrantWindow } from '../pure/grantHistory.js';
 import { grantIdentityKey, isPlainRecord, mergeSuppressionGrantTables, parseExactGrantTimestamp, parseGrantWindow, reconcileSuppressionGrants, validateSuppressionGrants, } from '../pure/grants.js';
 import { isSupportedInlineSuppressionType } from '../pure/suppressionTypes.js';
-import { collectSuppressionText, isSupportedSuppressionTextFile } from './suppressionText.js';
+import { forbiddenSuppressionMessage, missingSuppressionApprovalMessage, } from '../pure/suppressionMessages.js';
+import { collectSuppressionText, isSupportedSuppressionTextFile, } from './suppressionText.js';
 import { collectCssComments } from './cssComments.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
 import { defaultGitLimits, describeGitFailure, GitCauseError } from './gitFailure.js';
@@ -22,16 +26,44 @@ const issue = (code, file, message) => ({
     message,
 });
 const fail = (diagnostics) => ({ ok: false, diagnostics });
-async function git(root, arguments_) {
+function inspectionFailure(error) {
+    return issue('input', '', error instanceof Error ? error.message : 'Cannot inspect Git inputs.');
+}
+const secretlintIgnoreFile = '.secretlintignore';
+const secretlintBuiltInPatterns = [
+    '**/.git',
+    '**/node_modules',
+    '**/.secretlintrc',
+    '**/.secretlintrc.json',
+    '**/.secretlintrc.yaml',
+    '**/.secretlintrc.yml',
+    '**/.secretlintrc.js',
+    '**/.secretlintignore*',
+];
+class SnapshotSelectionError extends Error {
+    diagnostics;
+    constructor(diagnostics) {
+        super('Cannot select files from the snapshot.');
+        this.diagnostics = diagnostics;
+    }
+}
+async function git(root, arguments_, { input, encoding = 'utf8' } = {}) {
     try {
-        const { stdout } = await executeFile('git', arguments_, {
+        const execution = executeFile('git', arguments_, {
             cwd: root,
             env: gitExecutionEnvironment(),
-            encoding: 'utf8',
+            encoding,
             timeout: defaultGitLimits.timeoutMs,
             maxBuffer: defaultGitLimits.maxBuffer,
         });
-        return stdout;
+        if (input !== undefined) {
+            const stdin = execution.child.stdin;
+            // The Git process error is reported by execFile if it closes the pipe early.
+            stdin?.on('error', () => { });
+            stdin?.end(input);
+        }
+        const { stdout } = await execution;
+        return typeof stdout === 'string' ? stdout : stdout.toString('utf8');
     }
     catch (error) {
         // The reported message names the cause; other failures keep their original error.
@@ -58,15 +90,12 @@ async function oid(root, reference) {
         throw new Error('Invalid commit OID.');
     return value.toLowerCase();
 }
-// Reading and parsing share one failure message, except a named Git cause, which must reach
-// the caller instead of being replaced by it.
 async function parseGrantTable(snapshot, file) {
+    const text = await readSelectedFile(snapshot, file);
     try {
-        return { ok: true, value: JSON.parse(await snapshot.read(file)) };
+        return { ok: true, value: JSON.parse(text) };
     }
-    catch (error) {
-        if (error instanceof GitCauseError)
-            throw error;
+    catch {
         return fail([issue('grant-file', file, 'Cannot read or parse the grant table.')]);
     }
 }
@@ -167,7 +196,9 @@ function parseTree(output) {
     return output
         .split('\0')
         .filter(Boolean)
-        .map((record) => {
+        .map((line) => {
+        // Retained paths and object IDs must not keep the complete tree output alive.
+        const record = Buffer.from(line).toString();
         const tab = record.indexOf('\t');
         const [mode = '', , objectId = ''] = record.slice(0, tab).split(' ', 3);
         if (tab === -1 || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/u.test(objectId))
@@ -189,82 +220,281 @@ function parseTree(output) {
         return { path: record.slice(tab + 1), mode, objectId, stage: 0, kind };
     });
 }
-async function indexSnapshot(root, isWorktree) {
-    const listed = await listTrackedEntries({ repoRoot: root });
-    if (!listed.ok)
-        throw new Error(listed.diagnostics[0]?.message ?? 'Cannot read index.');
+function snapshotPaths(entries) {
     const byPath = new Map();
-    for (const entry of listed.value)
-        if (entry.stage === 0 && !byPath.has(entry.path))
+    const collisions = new Map();
+    for (const entry of entries) {
+        if (entry.stage !== 0)
+            continue;
+        if (byPath.has(entry.path))
+            collisions.set(entry.path, issue('selection', entry.path, 'Multiple Git entries decode to this path.'));
+        else
             byPath.set(entry.path, entry);
-    return {
-        entries: listed.value,
-        byPath,
-        read: async (file) => {
-            const entry = byPath.get(file);
-            if (!entry)
-                throw new Error('Selected file has no stage-zero blob.');
-            if (!isWorktree)
-                return git(root, ['cat-file', 'blob', entry.objectId]);
-            const full = path.join(root, file);
-            let ancestor = root;
-            const ancestors = file.split('/').slice(0, -1);
-            for (const part of ancestors) {
-                ancestor = path.join(ancestor, part);
-                const stat = await lstat(ancestor);
-                if (!stat.isDirectory() || stat.isSymbolicLink())
-                    throw new Error('Selected worktree path traverses a symlink or non-directory.');
-            }
-            const stat = await lstat(full);
-            const resolved = await realpath(full);
-            if (!isWithin(root, full) || !stat.isFile() || !isWithin(root, resolved))
-                throw new Error('Selected worktree path is not a regular file inside the repository.');
-            return readFile(full, 'utf8');
-        },
-    };
+    }
+    for (const file of collisions.keys())
+        byPath.delete(file);
+    return { byPath, collisions };
 }
-async function treeSnapshot(root, commit) {
-    const entries = parseTree(await git(root, ['ls-tree', '-rz', '--full-tree', commit]));
-    const byPath = new Map();
-    for (const entry of entries)
-        if (!byPath.has(entry.path))
-            byPath.set(entry.path, entry);
+function readFailure(file, error) {
+    return issue('selection', file, error instanceof Error ? error.message : 'Cannot read the selected snapshot file.');
+}
+async function readSelectedFile(snapshot, file) {
+    try {
+        return await snapshot.read(file);
+    }
+    catch (error) {
+        throw new SnapshotSelectionError([readFailure(file, error)]);
+    }
+}
+async function worktreeFile(root, file) {
+    const full = path.join(root, file);
+    if (!isWithin(root, full))
+        throw new Error('Selected worktree path escapes the repository.');
+    let ancestor = root;
+    const directories = file.split('/').slice(0, -1);
+    for (const part of directories) {
+        ancestor = path.join(ancestor, part);
+        const stat = await lstat(ancestor);
+        if (!stat.isDirectory())
+            throw new Error('Selected worktree path traverses a symlink or non-directory.');
+    }
+    const stat = await lstat(full);
+    if (!stat.isFile() || !isWithin(root, await realpath(full)))
+        throw new Error('Selected worktree path is not a regular file inside the repository.');
+    return { full, size: stat.size };
+}
+function isMissing(error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+const maxCachedBlobSizes = 16_384;
+const maxCachedProjectIgnores = 8;
+class ProjectIgnoreCache {
+    reads = new Map();
+    successfulIds = new Set();
+    async getOrRead(id, read) {
+        const cached = this.reads.get(id);
+        if (cached)
+            return cached;
+        const pending = read(id);
+        this.reads.set(id, pending);
+        // Keep rejected reads so snapshots that share the blob also share the diagnostic.
+        const matcher = await pending;
+        this.successfulIds.add(id);
+        if (this.successfulIds.size > maxCachedProjectIgnores) {
+            const oldest = this.successfulIds.values().next();
+            if (!oldest.done) {
+                this.successfulIds.delete(oldest.value);
+                this.reads.delete(oldest.value);
+            }
+        }
+        return matcher;
+    }
+}
+async function queryBlobSizes(root, pending, sizes) {
+    const failures = new Map();
+    const batchSize = 4096;
+    for (let offset = 0; offset < pending.length; offset += batchSize) {
+        const batch = pending.slice(offset, offset + batchSize);
+        try {
+            const output = await git(root, ['cat-file', '--batch-check=%(objectsize)'], {
+                input: batch.join('\n') + '\n',
+            });
+            const lines = output.trimEnd().split('\n');
+            if (lines.length !== batch.length)
+                throw new Error('Cannot determine the size of the selected Git blobs.');
+            for (const [index, id] of batch.entries()) {
+                if (/^\d+$/u.test(lines[index]))
+                    sizes.set(id, Number(lines[index]));
+            }
+        }
+        catch (error) {
+            for (const id of batch)
+                failures.set(id, error);
+        }
+    }
+    return failures;
+}
+async function readBlobSizes(root, objectIds, cachedSizes) {
+    // Keep every result needed by this selection, even if it exceeds the cache limit.
+    const sizes = new Map();
+    const pending = [];
+    const uniqueIds = new Set(objectIds);
+    for (const id of uniqueIds) {
+        const size = cachedSizes.get(id);
+        if (size === undefined)
+            pending.push(id);
+        else
+            sizes.set(id, size);
+    }
+    const failures = await queryBlobSizes(root, pending, sizes);
+    for (const id of pending) {
+        const size = sizes.get(id);
+        if (size === undefined)
+            continue;
+        cachedSizes.set(id, size);
+        if (cachedSizes.size <= maxCachedBlobSizes)
+            continue;
+        const oldest = cachedSizes.keys().next();
+        if (!oldest.done)
+            cachedSizes.delete(oldest.value);
+    }
+    return { sizes, failures };
+}
+function blobSnapshot(root, entries, cache) {
+    const paths = snapshotPaths(entries);
+    const objectId = (file) => {
+        const entry = paths.byPath.get(file);
+        if (entry?.kind !== 'file')
+            throw new Error('Selected path has no regular Git blob.');
+        return entry.objectId;
+    };
+    const readBlob = (id) => git(root, ['cat-file', 'blob', id], { encoding: 'buffer' });
+    async function readIgnoreBlob(id) {
+        try {
+            return ignore().add(id === undefined ? '' : await readBlob(id));
+        }
+        catch (error) {
+            throw new SnapshotSelectionError([readFailure(secretlintIgnoreFile, error)]);
+        }
+    }
     return {
         entries,
-        byPath,
-        read: async (file) => {
-            const entry = byPath.get(file);
-            if (!entry)
-                throw new Error('Selected file is absent from the tree.');
-            return git(root, ['cat-file', 'blob', entry.objectId]);
+        ...paths,
+        sourceAnalysis: cache.sourceAnalysis,
+        read: (file) => readBlob(objectId(file)),
+        checkSizes: async (files) => {
+            const objectIds = files.map((file) => objectId(file));
+            const { sizes, failures } = await readBlobSizes(root, objectIds, cache.sizes);
+            const oversized = [];
+            const diagnostics = [];
+            for (const [index, file] of files.entries()) {
+                const id = objectIds[index];
+                const size = sizes.get(id);
+                if (size === undefined) {
+                    const error = failures.get(id) ?? new Error('Cannot determine the size of the selected Git blob.');
+                    diagnostics.push(readFailure(file, error));
+                }
+                else if (size > defaultGitLimits.maxBuffer)
+                    oversized.push(file);
+            }
+            return { oversized, diagnostics };
+        },
+        loadSecretlintIgnore: async () => {
+            const id = entries.some((entry) => entry.path === secretlintIgnoreFile)
+                ? objectId(secretlintIgnoreFile)
+                : undefined;
+            // Reuse the rules while keeping each snapshot's memoized path matches local.
+            return cache.projectIgnores
+                ? ignore().add(await cache.projectIgnores.getOrRead(id, readIgnoreBlob))
+                : readIgnoreBlob(id);
         },
     };
 }
-function selected(snapshot, prefix, include, exclude) {
+async function indexSnapshot(root, isWorktree, reader) {
+    const listed = await reader.listEntries({ repoRoot: root });
+    if (!listed.ok)
+        throw new Error(listed.diagnostics[0]?.message ?? 'Cannot read index.');
+    if (!isWorktree)
+        return blobSnapshot(root, listed.value, { sizes: new Map() });
+    const paths = snapshotPaths(listed.value);
+    const read = async (file) => {
+        const { full } = await worktreeFile(root, file);
+        return readFile(full, 'utf8');
+    };
+    return {
+        entries: listed.value,
+        ...paths,
+        read,
+        checkSizes: async (files) => {
+            const oversized = [];
+            const diagnostics = [];
+            for (const file of files) {
+                try {
+                    const { size } = await worktreeFile(root, file);
+                    if (size > defaultGitLimits.maxBuffer)
+                        oversized.push(file);
+                }
+                catch (error) {
+                    diagnostics.push(readFailure(file, error));
+                }
+            }
+            return { oversized, diagnostics };
+        },
+        loadSecretlintIgnore: async () => {
+            let file;
+            try {
+                file = await worktreeFile(root, secretlintIgnoreFile);
+            }
+            catch (error) {
+                if (isMissing(error))
+                    return ignore();
+                throw error;
+            }
+            if (file.size > defaultGitLimits.maxBuffer)
+                throw new Error(`${secretlintIgnoreFile} is larger than the ${String(defaultGitLimits.maxBuffer)}-byte read limit.`);
+            return ignore().add(await readFile(file.full, 'utf8'));
+        },
+    };
+}
+async function treeSnapshot(root, commit, cache) {
+    const entries = parseTree(await git(root, ['ls-tree', '-rz', '--full-tree', commit]));
+    return blobSnapshot(root, entries, cache ?? { sizes: new Map() });
+}
+function selectedPaths(snapshot, prefix, include, exclude) {
     const paths = snapshot.entries
         .map((entry) => entry.path)
         .filter((file) => !prefix || file.startsWith(`${prefix}/`))
         .map((file) => (prefix ? file.slice(prefix.length + 1) : file));
-    const names = selectPaths({ paths, include, exclude }).map((file) => prefix ? `${prefix}/${file}` : file);
-    const selectedNames = new Set(names);
-    const bad = snapshot.entries.filter((entry) => selectedNames.has(entry.path) && (entry.stage !== 0 || entry.kind !== 'file'));
-    return bad.length > 0
-        ? fail(bad.map((entry) => issue('selection', entry.path, 'Selected file must be a resolved regular file.')))
-        : { ok: true, value: names };
+    return selectPaths({ paths, include, exclude }).map((file) => prefix ? `${prefix}/${file}` : file);
+}
+function invalidSelections(snapshot, files, collisionFiles) {
+    const selected = new Set(files);
+    const reportedCollisions = new Set(collisionFiles.filter((file) => snapshot.collisions.has(file)));
+    return snapshot.entries
+        .filter((entry) => selected.has(entry.path) &&
+        !reportedCollisions.has(entry.path) &&
+        (entry.stage !== 0 || entry.kind !== 'file'))
+        .map((entry) => issue('selection', entry.path, 'Selected file must be a resolved regular file.'));
+}
+function selectionDiagnostics(snapshot, files, collisionFiles = files) {
+    const diagnostics = invalidSelections(snapshot, files, collisionFiles);
+    for (const file of collisionFiles) {
+        const collision = snapshot.collisions.get(file);
+        if (collision)
+            diagnostics.push(collision);
+    }
+    return diagnostics;
+}
+async function checkSelectedSizes(snapshot, files) {
+    const invalid = selectionDiagnostics(snapshot, files);
+    const ignoreCollision = snapshot.collisions.get(secretlintIgnoreFile);
+    if (ignoreCollision && !files.includes(secretlintIgnoreFile))
+        invalid.push(ignoreCollision);
+    const invalidPaths = new Set(invalid.map((diagnostic) => diagnostic.path));
+    const { oversized, diagnostics } = await snapshot.checkSizes(files.filter((file) => !invalidPaths.has(file)));
+    return { oversized, diagnostics: [...invalid, ...diagnostics] };
 }
 // Current tables must match a file; historical snapshots may predate every table.
-async function tables(snapshot, prefix, patterns, { allowEmpty = false } = {}) {
-    const files = selected(snapshot, prefix, patterns, []);
-    if (!files.ok)
-        return files;
-    if (files.value.some((file) => !file.endsWith('.grants.json')))
+async function tables(snapshot, prefix, patterns, { allowEmpty = false, precheckSizes = false, } = {}) {
+    const files = selectedPaths(snapshot, prefix, patterns, []);
+    if (precheckSizes) {
+        const { oversized, diagnostics } = await checkSelectedSizes(snapshot, files.filter((file) => file.endsWith('.grants.json')));
+        for (const file of oversized)
+            diagnostics.push(oversizedDiagnostic(file, 'grant'));
+        if (diagnostics.length > 0)
+            return fail(diagnostics);
+    }
+    const diagnostics = selectionDiagnostics(snapshot, files);
+    if (diagnostics.length > 0)
+        return fail(diagnostics);
+    if (files.some((file) => !file.endsWith('.grants.json')))
         return fail([
             issue('grant-file', '', 'Grant tables must use the .grants.json filename suffix.'),
         ]);
-    if (!allowEmpty && files.value.length === 0)
+    if (!allowEmpty && files.length === 0)
         return fail([issue('grant-files', patterns.join(','), 'No grant table matched.')]);
     const found = [];
-    for (const file of files.value) {
+    for (const file of files) {
         const checked = await readGrantTable(snapshot, file);
         if (!checked.ok)
             return checked;
@@ -288,6 +518,36 @@ function reconcileCurrent(items, found, options) {
         assignedTypes: options.assignedTypes,
         completeKinds: options.completeKinds,
     });
+}
+const maxBlobAnalyses = 4096;
+const maxBlobAnalysisBytes = 16 * 1024 * 1024;
+class BlobAnalysisCache {
+    entries = new Map();
+    bytes = 0;
+    get(key) {
+        const encoded = this.entries.get(key);
+        if (!encoded)
+            return undefined;
+        this.entries.delete(key);
+        this.entries.set(key, encoded);
+        return deserialize(encoded);
+    }
+    retain(key, analysis) {
+        // Serialization detaches comment-derived strings from the original blob's backing storage.
+        const encoded = serialize(analysis);
+        const size = encoded.buffer.byteLength;
+        if (size <= maxBlobAnalysisBytes) {
+            for (const [oldKey, oldValue] of this.entries) {
+                if (this.bytes + size <= maxBlobAnalysisBytes && this.entries.size < maxBlobAnalyses)
+                    break;
+                this.entries.delete(oldKey);
+                this.bytes -= oldValue.buffer.byteLength;
+            }
+            this.entries.set(key, encoded);
+            this.bytes += size;
+        }
+        return deserialize(encoded);
+    }
 }
 function lowerBound(items, offset, position) {
     let low = 0;
@@ -405,71 +665,233 @@ function withAffectedSpans(file, source, comments) {
         }),
     };
 }
-async function occurrences(snapshot, prefix, options, isEmptyAllowed = false) {
-    const files = selected(snapshot, prefix, options.include, options.exclude);
-    if (!files.ok)
-        return files;
-    const found = [];
-    const supported = files.value.filter(isSupportedSuppressionTextFile);
-    if (!isEmptyAllowed && supported.length === 0)
+function oversizedDiagnostic(file, reason) {
+    const limit = defaultGitLimits.maxBuffer / (1024 * 1024);
+    const size = `${file} is larger than the ${String(limit)} MiB read limit`;
+    if (reason === 'grant')
+        return issue('selection', file, `${size} for approval grant tables. Keep the table below this limit, for example by removing expired grants.`);
+    if (reason === 'approval')
+        return issue('selection', file, `${size}, so its suppression markers cannot be checked. Check the file size or the approval check selection (include and exclude patterns).`);
+    return issue('selection', file, `${size}, so its suppression markers cannot be checked. If the file belongs in the repository, add its path to .secretlintignore so that neither Secretlint nor this check reads it for Secretlint controls. If it should not be tracked (a log or a build output), remove it from Git and add it to .gitignore.`);
+}
+async function selectSecretlintFiles(snapshot, files) {
+    // The selection precheck reports a collision for the ignore file alongside other path errors.
+    if (files.length === 0 || snapshot.collisions.has(secretlintIgnoreFile))
+        return { ok: true, value: new Set() };
+    let projectIgnores;
+    try {
+        projectIgnores = await snapshot.loadSecretlintIgnore();
+    }
+    catch (error) {
+        return fail(error instanceof SnapshotSelectionError
+            ? error.diagnostics
+            : [readFailure(secretlintIgnoreFile, error)]);
+    }
+    const builtInIgnores = ignore().add(secretlintBuiltInPatterns);
+    const isIgnored = (file) => {
+        const { ignored, unignored } = projectIgnores.test(file);
+        return ignored || (!unignored && builtInIgnores.ignores(file));
+    };
+    const selected = files.filter((file) => {
+        // Secretlint prunes excluded directories before visiting their children.
+        for (let slash = file.indexOf('/'); slash !== -1; slash = file.indexOf('/', slash + 1)) {
+            if (isIgnored(file.slice(0, slash + 1)))
+                return false;
+        }
+        return !isIgnored(snapshot.byPath.get(file)?.kind === 'gitlink' ? `${file}/` : file);
+    });
+    return { ok: true, value: new Set(selected) };
+}
+async function selectScanOccurrences(snapshot, prefix, options) {
+    const files = selectedPaths(snapshot, prefix, options.include, options.exclude);
+    const approvalFiles = new Set(options.assignedTypes.length > 0 ? files.filter(isSupportedSuppressionTextFile) : []);
+    const selected = await selectSecretlintFiles(snapshot, files);
+    const secretlintFiles = selected.ok ? selected.value : new Set();
+    return {
+        files: files.filter((file) => approvalFiles.has(file) || secretlintFiles.has(file)),
+        approvalFiles,
+        secretlintFiles,
+        ignoreDiagnostics: selected.ok ? [] : selected.diagnostics,
+        hasSourceCandidates: files.length > 0,
+    };
+}
+async function checkOccurrenceSelection(snapshot, { files, approvalFiles, ignoreDiagnostics }, grantPaths) {
+    const oversized = new Map();
+    const grantFiles = new Set(grantPaths.filter((file) => file.endsWith('.grants.json')));
+    const filesToRead = [...new Set([...files, ...grantFiles])];
+    const { oversized: paths, diagnostics } = await checkSelectedSizes(snapshot, filesToRead);
+    for (const file of paths) {
+        if (grantFiles.has(file)) {
+            oversized.set(file, 'grant');
+            continue;
+        }
+        oversized.set(file, approvalFiles.has(file) ? 'approval' : 'secretlint');
+    }
+    return { oversized, diagnostics: [...ignoreDiagnostics, ...diagnostics] };
+}
+async function occurrences(snapshot, prefix, options, selection, isEmptyAllowed = false) {
+    if (!selection) {
+        const selected = selectedPaths(snapshot, prefix, options.include, options.exclude);
+        const files = selected.filter(isSupportedSuppressionTextFile);
+        const diagnostics = selectionDiagnostics(snapshot, selected, files);
+        if (diagnostics.length > 0)
+            return fail(diagnostics);
+        selection = { files, hasSourceCandidates: files.length > 0 };
+    }
+    const { files, secretlintFiles, ignoreDiagnostics, hasSourceCandidates } = selection;
+    if (ignoreDiagnostics?.length)
+        return fail(ignoreDiagnostics);
+    if (!isEmptyAllowed && !hasSourceCandidates)
         return fail([
             issue('selection', options.include.join(','), 'No supported source or text file was selected.'),
         ]);
-    for (const file of supported) {
-        const result = await occurrencesInFile(snapshot, prefix, options, file);
+    const found = [];
+    for (const file of files) {
+        const result = await occurrencesInFile(snapshot, prefix, options, file, secretlintFiles?.has(file) ?? false);
         if (!result.ok)
             return result;
         found.push(...result.value);
     }
     return { ok: true, value: found };
 }
-async function inspectOccurrencesInFile(snapshot, prefix, options, file) {
-    const source = await snapshot.read(file);
+async function inspectOccurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint = options.forbiddenTypes?.includes('secretlint') === true) {
     const relative = prefix ? file.slice(prefix.length + 1) : file;
-    const isCode = /\.(?:[cm]?[jt]sx?|css)$/u.test(relative);
-    const ranged = isCode
-        ? commentsWithAffectedSpans(relative, source)
-        : { ok: true, value: [] };
-    if (!ranged.ok)
-        return ranged;
-    const inspected = collectSuppressionText({
-        file: relative,
-        source,
-        comments: ranged.value,
-        testFiles: options.testGlobs,
-        projectKind: options.projectKind,
-        forbiddenTypes: options.forbiddenTypes,
-    });
-    return inspected.ok
-        ? { ok: true, value: { source, relative, occurrences: inspected.value } }
-        : inspected;
+    const cache = snapshot.sourceAnalysis;
+    const entry = snapshot.byPath.get(file);
+    if (!cache || entry?.kind !== 'file') {
+        const source = await readSelectedFile(snapshot, file);
+        const comments = occurrenceComments(relative, source);
+        return comments.ok
+            ? analyzeOccurrences({ file: relative, source, comments: comments.value }, options, shouldScanSecretlint, options.testGlobs)
+            : comments;
+    }
+    const analysisFile = blobAnalysisFile(relative);
+    const key = `${entry.objectId}:${analysisFile}`;
+    const analysis = cache.get(key) ??
+        cache.retain(key, analyzeBlob(await readSelectedFile(snapshot, file), analysisFile, options));
+    return occurrencesAtPath(analysis, analysisFile, relative, options, shouldScanSecretlint);
 }
-async function occurrencesInFile(snapshot, prefix, options, file) {
-    const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file);
+const suppressionCodeSuffix = /\.(?:[cm]?[jt]sx?|css)$/u;
+function blobAnalysisFile(file) {
+    const suffix = suppressionCodeSuffix.exec(file)?.[0];
+    if (!suffix)
+        return isSupportedSuppressionTextFile(file) ? 'source.txt' : 'source';
+    const isDeclaration = suffix === '.ts' ? /\.d\.[^/\\]*$/u.test(file) : /\.d\.[cm]ts$/u.test(file);
+    return `source${isDeclaration ? '.d' : ''}${suffix}`;
+}
+function occurrenceComments(file, source) {
+    return suppressionCodeSuffix.test(file)
+        ? commentsWithAffectedSpans(file, source)
+        : { ok: true, value: [] };
+}
+function analyzeBlob(source, file, options) {
+    const comments = occurrenceComments(file, source);
+    if (!comments.ok)
+        return comments;
+    const input = { file, source, comments: comments.value };
+    const hasSecretlint = options.forbiddenTypes?.includes('secretlint') === true;
+    // Test globs only affect TypeScript directives in JavaScript or TypeScript comments.
+    const hasTestVariant = Boolean(options.testGlobs?.length) &&
+        suppressionCodeSuffix.test(file) &&
+        !file.endsWith('.css') &&
+        source.includes('@ts-');
+    const hasIgnoredVariant = hasSecretlint && (file === 'source' || source.includes('secretlint-'));
+    function inspect(shouldScanSecretlint, testFiles) {
+        try {
+            return analyzeOccurrences(input, options, shouldScanSecretlint, testFiles);
+        }
+        catch (error) {
+            // Report a variant's failure only when the file is checked in that context.
+            return fail([inspectionFailure(error)]);
+        }
+    }
+    function variants(shouldScanSecretlint) {
+        return {
+            regular: inspect(shouldScanSecretlint),
+            ...(hasTestVariant && { test: inspect(shouldScanSecretlint, [file]) }),
+        };
+    }
+    return {
+        ok: true,
+        value: {
+            initial: variants(hasSecretlint),
+            ...(hasIgnoredVariant && { ignored: variants(false) }),
+        },
+    };
+}
+function occurrencesAtPath(analysis, analysisFile, file, options, shouldScanSecretlint) {
+    let result;
+    if (analysis.ok) {
+        const variants = (shouldScanSecretlint ? undefined : analysis.value.ignored) ?? analysis.value.initial;
+        result =
+            variants.test && options.testGlobs?.some((pattern) => minimatch(file, pattern))
+                ? variants.test
+                : variants.regular;
+    }
+    else
+        result = analysis;
+    if (!result.ok)
+        return fail(result.diagnostics.map((entry) => ({
+            ...entry,
+            path: entry.path ? file + entry.path.slice(analysisFile.length) : '',
+        })));
+    return {
+        ok: true,
+        value: result.value.map((occurrence) => {
+            const { decision } = occurrence;
+            return decision.observation
+                ? {
+                    ...occurrence,
+                    decision: { ...decision, observation: { ...decision.observation, file } },
+                }
+                : occurrence;
+        }),
+    };
+}
+function analyzeOccurrences(input, options, shouldScanSecretlint, testFiles) {
+    const inspected = collectSuppressionText({
+        ...input,
+        testFiles,
+        projectKind: options.projectKind,
+        forbiddenTypes: shouldScanSecretlint ? options.forbiddenTypes : undefined,
+        isSecretlintIgnored: !shouldScanSecretlint && options.forbiddenTypes?.includes('secretlint'),
+    });
     if (!inspected.ok)
         return inspected;
-    const { source, relative, occurrences } = inspected.value;
+    const { source } = input;
     let lineIndex;
-    const found = [];
-    for (const occurrence of occurrences) {
+    const value = [];
+    for (const occurrence of inspected.value) {
         const { decision } = occurrence;
+        if (decision.classification === 'nonapproval')
+            continue;
+        let isAffectedSourcePresent = false;
+        if (decision.observation?.approvalId) {
+            lineIndex ??= indexSourceLines(source);
+            isAffectedSourcePresent = hasAffectedSource(source, lineIndex, occurrence, decision.observation.form);
+        }
+        value.push({ decision, isAffectedSourcePresent });
+    }
+    return { ok: true, value };
+}
+async function occurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint) {
+    const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint);
+    if (!inspected.ok)
+        return inspected;
+    const relative = prefix ? file.slice(prefix.length + 1) : file;
+    const found = [];
+    for (const { decision, isAffectedSourcePresent } of inspected.value) {
         if (decision.classification === 'forbidden' || decision.classification === 'unknown')
-            return fail([
-                issue('marker', relative, `Forbidden or unknown suppression marker: ${decision.classification}.`),
-            ]);
+            return fail([issue('marker', relative, forbiddenSuppressionMessage)]);
         if (!decision.observation)
             continue;
         if (!decision.observation.approvalId)
-            return fail([issue('marker', relative, 'A current suppression needs an approval ID.')]);
-        const observation = {
-            ...decision.observation,
-            approvalId: decision.observation.approvalId,
-        };
-        lineIndex ??= indexSourceLines(source);
-        const materialized = materializeOccurrence(source, relative, lineIndex, occurrence, observation);
-        if (!materialized.ok)
-            return materialized;
-        found.push(materialized.value);
+            return fail([issue('marker', relative, missingSuppressionApprovalMessage)]);
+        if (!isAffectedSourcePresent)
+            return fail([issue('marker', relative, 'A suppression marker has no affected source line.')]);
+        found.push({
+            observation: { ...decision.observation, approvalId: decision.observation.approvalId },
+        });
     }
     return { ok: true, value: found };
 }
@@ -481,14 +903,11 @@ function commentsWithAffectedSpans(file, source) {
         return comments;
     return file.endsWith('.css') ? comments : withAffectedSpans(file, source, comments.value);
 }
-function materializeOccurrence(source, relative, lineIndex, occurrence, observation) {
+function hasAffectedSource(source, lineIndex, occurrence, form) {
     const statement = target(source, lineIndex, occurrence.end);
     const lineStart = source.lastIndexOf('\n', occurrence.start - 1) + 1;
     const sameLineSource = source.slice(lineStart, occurrence.start).trim();
-    const isAffectedSourcePresent = Boolean(observation.form === 'same-line' ? sameLineSource : statement.text);
-    return isAffectedSourcePresent
-        ? { ok: true, value: { observation } }
-        : fail([issue('marker', relative, 'A suppression marker has no affected source line.')]);
+    return Boolean(form === 'same-line' ? sameLineSource : statement.text);
 }
 function historicalGrantPatterns(options) {
     return [...new Set([...options.grantFiles, ...(options.previousGrantFiles ?? [])])];
@@ -536,6 +955,9 @@ function checkChangedContracts(current, parents, timestamp) {
     return { ok: true, value: undefined };
 }
 async function baselineFileEvidence(snapshot, prefix, options, file) {
+    const collision = snapshot.collisions.get(file);
+    if (collision)
+        return fail([collision]);
     const entry = snapshot.byPath.get(file);
     if (!entry || !isSupportedSuppressionTextFile(file))
         return { ok: true, value: [] };
@@ -544,23 +966,14 @@ async function baselineFileEvidence(snapshot, prefix, options, file) {
     const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file);
     if (!inspected.ok)
         return inspected;
-    const { source, relative, occurrences } = inspected.value;
     const evidence = [];
-    let lineIndex;
-    for (const occurrence of occurrences) {
-        const { decision } = occurrence;
-        if (decision.classification === 'forbidden' ||
+    for (const { decision, isAffectedSourcePresent } of inspected.value) {
+        if (!isAffectedSourcePresent ||
+            decision.classification === 'forbidden' ||
             decision.classification === 'unknown' ||
             !decision.observation?.approvalId)
             continue;
-        const observation = {
-            ...decision.observation,
-            approvalId: decision.observation.approvalId,
-        };
-        lineIndex ??= indexSourceLines(source);
-        if (!materializeOccurrence(source, relative, lineIndex, occurrence, observation).ok)
-            continue;
-        evidence.push(observation);
+        evidence.push({ ...decision.observation, approvalId: decision.observation.approvalId });
     }
     return { ok: true, value: evidence };
 }
@@ -577,8 +990,8 @@ function baselineFilesByReference(items, prefix) {
     }
     return filesByReference;
 }
-async function anchorFileEvidence(root, anchor, files, prefix, options, cache) {
-    const snapshot = await treeSnapshot(root, anchor);
+async function anchorFileEvidence(readSnapshot, anchor, files, prefix, options, cache) {
+    const snapshot = await readSnapshot(anchor);
     const observed = [];
     for (const file of files) {
         const key = JSON.stringify([anchor, file]);
@@ -594,7 +1007,7 @@ async function anchorFileEvidence(root, anchor, files, prefix, options, cache) {
     }
     return { ok: true, value: observed };
 }
-async function checkFixedBaseline(root, prefix, options, table, lineageHead, observationsByAnchor) {
+async function checkFixedBaseline(root, prefix, options, table, lineageHead, observationsByAnchor, readSnapshot = (commit) => treeSnapshot(root, commit)) {
     const items = table.items.filter((item) => Boolean(item.baseline));
     if (items.length === 0)
         return { ok: true, value: undefined };
@@ -607,7 +1020,7 @@ async function checkFixedBaseline(root, prefix, options, table, lineageHead, obs
     for (const [reference, files] of baselineFilesByReference(items, prefix)) {
         const anchor = await oid(root, reference);
         await git(root, ['merge-base', '--is-ancestor', anchor, lineageHead]);
-        const checked = await anchorFileEvidence(root, anchor, files, prefix, options, observationsByAnchor);
+        const checked = await anchorFileEvidence(readSnapshot, anchor, files, prefix, options, observationsByAnchor);
         if (!checked.ok)
             return checked;
         grouped.set(anchor, [...(grouped.get(anchor) ?? []), ...checked.value]);
@@ -627,13 +1040,14 @@ async function parentsOf(root, commit) {
         throw new Error('Cannot inspect commit parents.');
     return parents.slice(1);
 }
-async function parentTables(root, prefix, options, commit) {
+async function parentTables(commit, { root, prefix, options, readTree, precheckedCommits }) {
     const parents = [];
     const parentCommits = await parentsOf(root, commit);
     for (const parent of parentCommits) {
-        const snapshot = await treeSnapshot(root, parent);
+        const snapshot = await readTree(parent);
         const checked = await tables(snapshot, prefix, historicalGrantPatterns(options), {
             allowEmpty: true,
+            precheckSizes: options.forbiddenTypes?.includes('secretlint') && !precheckedCommits.has(parent),
         });
         if (!checked.ok)
             return checked;
@@ -652,31 +1066,56 @@ function checkRangeCensus(commit, table, found, state) {
 }
 async function checkRangeSnapshot(commit, state) {
     const { root, prefix, options } = state;
-    const snapshot = commit === state.head ? state.headSnapshot : await treeSnapshot(root, commit);
-    const checked = commit === state.head
-        ? { ok: true, value: state.current }
-        : await tables(snapshot, prefix, historicalGrantPatterns(options), { allowEmpty: true });
-    if (!checked.ok)
-        return checked;
-    const found = commit === state.head
-        ? { ok: true, value: state.headFound }
-        : await occurrences(snapshot, prefix, options, true);
-    if (!found.ok)
-        return found;
-    const inspected = checkRangeCensus(commit, checked.value, found.value, state);
+    let table = state.current;
+    let found = state.headFound;
+    if (commit !== state.head) {
+        const snapshot = await state.readTree(commit);
+        const checked = await tables(snapshot, prefix, historicalGrantPatterns(options), {
+            allowEmpty: true,
+        });
+        if (!checked.ok)
+            return checked;
+        const selection = await state.selectOccurrences?.(snapshot);
+        const scanned = await occurrences(snapshot, prefix, options, selection, true);
+        if (!scanned.ok)
+            return scanned;
+        table = checked.value;
+        found = scanned.value;
+    }
+    const inspected = checkRangeCensus(commit, table, found, state);
     if (!inspected.ok)
         return inspected;
-    const baseline = await checkFixedBaseline(root, prefix, options, checked.value, commit, state.observationsByAnchor);
+    const baseline = await checkFixedBaseline(root, prefix, options, table, commit, state.observationsByAnchor, state.readTree);
     if (!baseline.ok)
         return baseline;
-    const parents = await parentTables(root, prefix, options, commit);
+    const parents = await parentTables(commit, state);
     if (!parents.ok)
         return parents;
     const output = await git(root, ['show', '-s', '--format=%cI', commit]);
     const date = output.trim();
     return parseExactGrantTimestamp(date)
-        ? checkChangedContracts(checked.value, parents.value, date)
+        ? checkChangedContracts(table, parents.value, date)
         : fail([issue('input', commit, 'Invalid committer timestamp.')]);
+}
+async function checkRangeSelections(commits, prefix, options, head, readTree, selectOccurrences) {
+    const oversized = new Map();
+    // The same ignore blob shares its read diagnostic across snapshots.
+    const diagnostics = new Set();
+    for (const commit of commits) {
+        const snapshot = await readTree(commit);
+        const selection = await selectOccurrences(snapshot);
+        const grantPatterns = commit === head ? options.grantFiles : historicalGrantPatterns(options);
+        const grantPaths = selectedPaths(snapshot, prefix, grantPatterns, []);
+        const checked = await checkOccurrenceSelection(snapshot, selection, grantPaths);
+        for (const diagnostic of checked.diagnostics)
+            diagnostics.add(diagnostic);
+        for (const [file, reason] of checked.oversized)
+            if (reason === 'grant' || !oversized.has(file))
+                oversized.set(file, reason);
+    }
+    for (const [file, reason] of oversized)
+        diagnostics.add(oversizedDiagnostic(file, reason));
+    return diagnostics.size > 0 ? fail([...diagnostics]) : { ok: true, value: undefined };
 }
 async function checkRange(root, prefix, options) {
     const base = await oid(root, options.base ?? '');
@@ -695,16 +1134,53 @@ async function checkRange(root, prefix, options) {
     const commits = output.trim().split('\n').filter(Boolean);
     if (commits.length > 10_000)
         return fail([issue('history', head, 'Grant range exceeds the 10000 commit inspection limit.')]);
-    const headSnapshot = await treeSnapshot(root, head);
-    const headTable = await tables(headSnapshot, prefix, options.grantFiles);
+    const blobCache = {
+        sizes: new Map(),
+        projectIgnores: new ProjectIgnoreCache(),
+        sourceAnalysis: new BlobAnalysisCache(),
+    };
+    // Keep only the last tree. Baseline paths can fall outside the scan selection.
+    let lastTree;
+    async function readTree(commit) {
+        if (lastTree?.commit === commit)
+            return lastTree.snapshot;
+        const snapshot = await treeSnapshot(root, commit, blobCache);
+        lastTree = { commit, snapshot };
+        return snapshot;
+    }
+    const selectOccurrences = options.forbiddenTypes?.includes('secretlint')
+        ? (snapshot) => selectScanOccurrences(snapshot, prefix, options)
+        : undefined;
+    const precheckedCommits = new Set(selectOccurrences ? [head, ...commits] : []);
+    if (selectOccurrences) {
+        const prechecked = await checkRangeSelections(precheckedCommits, prefix, options, head, readTree, selectOccurrences);
+        if (!prechecked.ok)
+            return prechecked;
+    }
+    const snapshot = await readTree(head);
+    const headTable = await tables(snapshot, prefix, options.grantFiles);
     if (!headTable.ok)
         return headTable;
-    const headFound = await occurrences(headSnapshot, prefix, options);
+    const selection = await selectOccurrences?.(snapshot);
+    const headFound = await occurrences(snapshot, prefix, options, selection);
     if (!headFound.ok)
         return headFound;
-    const current = headTable.value;
-    const observationsByAnchor = new Map();
-    const anchorScopes = new Map();
+    return checkRangeHistory(commits, {
+        root,
+        prefix,
+        options,
+        head,
+        precheckedCommits,
+        selectOccurrences,
+        readTree,
+        headFound: headFound.value,
+        current: headTable.value,
+        anchorScopes: new Map(),
+        observationsByAnchor: new Map(),
+    });
+}
+async function checkRangeHistory(commits, state) {
+    const { root, prefix, options, head, headFound, current, anchorScopes, observationsByAnchor } = state;
     for (const item of current.items) {
         if (!item.baseline)
             continue;
@@ -713,26 +1189,15 @@ async function checkRange(root, prefix, options) {
         scopes.add(grantIdentityKey(item));
         anchorScopes.set(anchor, scopes);
     }
-    const state = {
-        root,
-        prefix,
-        options,
-        head,
-        headSnapshot,
-        headFound: headFound.value,
-        current,
-        anchorScopes,
-        observationsByAnchor,
-    };
     for (const commit of commits) {
         const checked = await checkRangeSnapshot(commit, state);
         if (!checked.ok)
             return checked;
     }
     if (commits.length === 0) {
-        const headCensus = checkCensus(current, headFound.value, options);
+        const headCensus = checkCensus(current, headFound, options);
         return headCensus.ok
-            ? checkFixedBaseline(root, prefix, options, current, head, observationsByAnchor)
+            ? checkFixedBaseline(root, prefix, options, current, head, observationsByAnchor, state.readTree)
             : headCensus;
     }
     return { ok: true, value: undefined };
@@ -765,12 +1230,22 @@ async function repositoryScope(options) {
     }
     return { ok: true, value: { root, prefix } };
 }
-async function checkLocalSnapshot(root, prefix, options) {
-    const snapshot = await indexSnapshot(root, options.mode === 'full' && options.snapshot === 'worktree');
+async function checkLocalSnapshot(root, prefix, options, reader) {
+    const snapshot = await indexSnapshot(root, options.mode === 'full' && options.snapshot === 'worktree', reader);
+    let selection;
+    if (options.forbiddenTypes?.includes('secretlint')) {
+        const scan = await selectScanOccurrences(snapshot, prefix, options);
+        const { oversized, diagnostics } = await checkOccurrenceSelection(snapshot, scan, selectedPaths(snapshot, prefix, options.grantFiles, []));
+        for (const [file, reason] of oversized)
+            diagnostics.push(oversizedDiagnostic(file, reason));
+        if (diagnostics.length > 0)
+            return fail(diagnostics);
+        selection = scan;
+    }
     const checked = await tables(snapshot, prefix, options.grantFiles);
     if (!checked.ok)
         return checked;
-    const found = await occurrences(snapshot, prefix, options);
+    const found = await occurrences(snapshot, prefix, options, selection);
     if (!found.ok)
         return found;
     const current = checked.value;
@@ -785,17 +1260,14 @@ async function checkLocalSnapshot(root, prefix, options) {
         return { ok: true, value: undefined };
     const parents = [];
     if (parent) {
-        const previous = await tables(await treeSnapshot(root, parent), prefix, historicalGrantPatterns(options), { allowEmpty: true });
+        const previous = await tables(await treeSnapshot(root, parent), prefix, historicalGrantPatterns(options), { allowEmpty: true, precheckSizes: options.forbiddenTypes?.includes('secretlint') });
         if (!previous.ok)
             return previous;
         parents.push(previous.value);
     }
     return checkChangedContracts(current, parents, options.now ?? '');
 }
-/**
-@sourceScan
-*/
-export async function collectSuppressionGit(options) {
+export async function inspectSuppressionGit(options, reader) {
     try {
         const scope = await repositoryScope(options);
         if (!scope.ok)
@@ -803,11 +1275,15 @@ export async function collectSuppressionGit(options) {
         const { root, prefix } = scope.value;
         return options.mode === 'range'
             ? await checkRange(root, prefix, options)
-            : await checkLocalSnapshot(root, prefix, options);
+            : await checkLocalSnapshot(root, prefix, options, reader);
     }
     catch (error) {
-        return fail([
-            issue('input', '', error instanceof Error ? error.message : 'Cannot inspect Git inputs.'),
-        ]);
+        return fail(error instanceof SnapshotSelectionError ? error.diagnostics : [inspectionFailure(error)]);
     }
+}
+/**
+@sourceScan
+*/
+export async function collectSuppressionGit(options) {
+    return inspectSuppressionGit(options, { listEntries: listTrackedEntries });
 }

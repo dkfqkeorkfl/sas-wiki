@@ -3,6 +3,7 @@ export const copyArgumentOptions = {
     dest: { type: 'string' },
     mode: { type: 'string' },
     also: { type: 'string', multiple: true },
+    'exclude-submodule': { type: 'string', multiple: true },
     prepare: { type: 'string', multiple: true },
     'prepare-when': { type: 'string', multiple: true },
     collect: { type: 'string', multiple: true },

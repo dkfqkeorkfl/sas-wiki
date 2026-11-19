@@ -35,7 +35,8 @@ The command is available through the `common-ts` binary only; no function API is
 | ----------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--dest <path>`               | sync, run  | Required absolute destination folder. The copy root is `<dest>/worktree`.                                                                                        |
 | `--mode auto\|copy\|in-place` | sync, run  | `auto` (default) copies when the source filesystem is `v9fs` and runs in place otherwise. `copy` and `in-place` force one choice. `sync` always copies.          |
-| `--also <glob>`               | sync, run  | Repeatable. Also copies Git-ignored files that match this relative POSIX glob.                                                                                   |
+| `--also <glob>`               | sync, run  | Repeatable. Also copies Git-ignored files that match this source-root-relative POSIX glob.                                                                       |
+| `--exclude-submodule <glob>`  | sync, run  | Repeatable. Leaves submodules matching this source-root-relative POSIX glob as empty folders.                                                                    |
 | `--prepare <command>`         | run        | Repeatable. A command run in the copy root before the tool, split into words without a shell.                                                                    |
 | `--prepare-when <glob>`       | run        | Repeatable. Attaches a condition to the preceding `--prepare`; it is an error before the first `--prepare`.                                                      |
 | `--collect <glob>`            | run        | Repeatable. Result files copied from the copy back to the source after the tool ends. The glob needs a fixed leading folder.                                     |
@@ -53,6 +54,17 @@ The command is available through the `common-ts` binary only; no function API is
 A prepare command is split by a small tokenizer that understands quotes and backslash escapes. Commands containing `$`, backticks, `;`, `&`, `|`, `<`, `>` or a newline outside single quotes are rejected before anything runs.
 
 A prepare command runs when the copy is new, when its previous run did not finish successfully, or when the command text changed. After a success it is skipped while its `--prepare-when` files are unchanged. A condition-less command runs once per copy. The runner compares each matching file's path, type, size, modification time and mode. A prepare command that exits nonzero ends the run with code 2, so neither the tool nor collection runs. The next run retries it.
+
+Git-ignored dependencies such as `node_modules` are omitted from submodules, too. Add a prepare command for a submodule with its own lockfile. The following command prepares both lockfiles.
+
+```sh
+common-ts copy run --dest /tmp/<name>/test \
+  --prepare "pnpm install --offline --frozen-lockfile" --prepare-when "pnpm-lock.yaml" \
+  --prepare "pnpm --dir vendor/lib install --offline --frozen-lockfile" --prepare-when "vendor/lib/pnpm-lock.yaml" \
+  -- vitest run
+```
+
+If the root pnpm workspace includes the submodule and they share a lockfile, use just the root prepare command.
 
 ### Collect patterns
 
@@ -72,7 +84,7 @@ Collection runs after a failing tool and after a tool ended by a signal. It repl
 | 1         | The tool failed: it exited nonzero, was ended by a signal, or the runner received a signal.                              |
 | 2         | The copy could not be prepared or collected, the prepare command or tool could not start, or the arguments were invalid. |
 
-`copy run` prints only the tool's output on standard output and standard error. `copy`'s own result goes to standard error after the tool ends, or to `--output`. `copy sync` prints its result on standard output, or to `--output`. The text result shows `common-ts/copy` and its status, then any diagnostics, and for a copy run the copy root on its own line. The JSON result carries `data.exitCode`, `data.mode` and, when a copy was used, `data.copyRoot`. The tool's exact exit code is not reported; every failure is `1`.
+`copy run` prints only the tool's output on standard output and standard error. `copy`'s own result goes to standard error after the tool ends, or to `--output`. `copy sync` prints its result on standard output, or to `--output`. The text result shows `common-ts/copy` and its status, then any diagnostics, and for a copy run the copy root on its own line. The JSON result carries `data.exitCode`, `data.mode` and, when a copy was used, `data.copyRoot`. When a sync or run excludes submodules, the JSON result includes their sorted paths in `data.excludedSubmodules`. The tool's exact exit code is not reported; every failure is `1`.
 
 The runner forwards `SIGINT` and `SIGTERM` to the running tool or prepare command, waits for it, collects results, releases the lock and returns the exit code. A tool failure does not hide a copy or collection failure: the latter wins with code 2.
 
@@ -89,11 +101,15 @@ Included:
 - The whole `.git` folder.
 - Ignored files that match `--also`.
 
-Not copied: files Git ignores, such as `node_modules`, `dist` and `logs`, unless `--also` names them. Tracked files deleted in the working tree are removed from the copy. Nested repositories and submodules are an error.
+Not copied: files Git ignores, such as `node_modules`, `dist` and `logs`, unless `--also` names them. Tracked files deleted in the working tree are removed from the copy. Submodules and untracked nested repositories are copied recursively. Git applies each repository's own index and ignore rules. `--also` matches paths relative to the source root, including paths inside nested repositories.
 
-Copying is incremental: a file is rewritten when its type, size, modification time, mode or symlink target changed. Files that were synchronized earlier and are now gone from the source are removed. The copy never deletes ignored files it did not create, so installed dependencies and build output in the copy survive across runs. File modes and symlinks are preserved; only regular files and symlinks can be copied.
+An initialized submodule keeps its Git metadata. A relative `.git` file is copied as a file and points to the copied metadata inside the source root's `.git`. A repository with its own `.git` folder keeps that folder. A submodule folder without `.git` is represented by an empty folder, which Git sees as uninitialized. A missing submodule path stays absent, and a file or symbolic link that replaced a submodule is copied as-is.
 
-The copy is rejected when its `.git` would depend on another location: `.git` that is not a folder, `commondir`, `objects/info/alternates`, `core.worktree`, or an `includeIf "gitdir:"` condition.
+`--exclude-submodule` matches indexed submodule folders at any depth and leaves each match as an empty folder. Files and nested submodules inside it are skipped. Untracked repositories and ordinary paths are unaffected, and an unmatched pattern is allowed. The total size includes nested repository files and Git metadata, including any submodule metadata stored in the source root's `.git`.
+
+Copying is incremental: a file is rewritten when its type, size, modification time, mode or symlink target changed. Files that were synchronized earlier and are now gone from the source are removed. The copy never deletes ignored files it did not create, so installed dependencies and build output in the copy survive across runs. The runner preserves file modes and symbolic links and creates empty folders for submodule placeholders.
+
+The source root needs a real `.git` folder and rejects any `core.worktree` setting. Every copied repository rejects `commondir`, `objects/info/alternates`, and `includeIf "gitdir:"` conditions. A nested repository can use a relative `core.worktree` that identifies its own working tree, both as written and after Git resolves links along the path. A submodule's `.git` file must point inside the source root's `.git` by a relative path. Both that pointer and `core.worktree` must be relative and already in normal form, with no `.` or inner `..` segments, as `git submodule add` writes them. An untracked nested repository must have its own `.git` folder.
 
 The destination holds the copy root and the runner's own records outside it:
 
@@ -131,7 +147,8 @@ Before the tool starts, the runner changes its environment so that it sees the c
 - Variables that route Git to a repository (those from `git rev-parse --local-env-vars`) are removed, so Git in the copy uses the copy's `.git`.
 - `PATH` begins with the copy's `node_modules/.bin`, and any `PATH` entry inside the source moves to the same place in the copy.
 - `INIT_CWD`, `npm_package_json`, `PNPM_SCRIPT_SRC_DIR` and `npm_lifecycle_*` values that point into the source are moved to the copy.
-- A Node loader or module path in `NODE_OPTIONS` (`--require`, `-r`, `--import`, `--loader`, `--experimental-loader`) or `NODE_PATH` that reaches the source is rejected, because it would load source files into the copy's process.
+- A Node loader or module path in `NODE_OPTIONS` (`--require`, `-r`, `--import`, `--loader`, `--experimental-loader`) that reaches the source is rejected, because it would load source files into the copy's process.
+- A `NODE_PATH` entry that reaches the source, by its spelling or through a link, moves to the same place in the copy. Entries outside the source stay as they are.
 - When the source has `pnpm-lock.yaml` or `pnpm-workspace.yaml`, the source's pnpm store path, from `pnpm store path`, is passed as `pnpm_config_store_dir`. A prepare command such as an offline `pnpm install` then reuses the existing store.
 
 ## Project values
@@ -145,6 +162,14 @@ The consumer chooses the destination, the prepare commands and their conditions,
 - Absolute paths inside collected files, such as the file paths in a coverage JSON report, name the copy and not the source. `--map-paths` covers only the tool's console output.
 - A run in place, chosen by `--mode in-place` or by `auto` on a source that is not `v9fs`, does not prepare, collect or create the destination. `--dest` is still required.
 - The runner reads the working tree through Git, so it needs the `git` executable. `pnpm` is needed only when the source has a pnpm file.
+- The copy is made by and for the same user. Synchronization never writes to the source; on the source side the runner writes only collected results, into the chosen result folders, and the `--output` result file. The following gaps are accepted because anything that could exploit them already runs with that user's rights:
+  - Synchronization checks that every parent of an entry is a real directory and then writes or removes the entry by path. A same-user program that swaps a parent folder for a symbolic link between the check and the operation can redirect it outside the copy.
+  - Collection checks the source targets and the copy's result folders again after the tool ends, then removes, creates and copies by path. A folder in the source or the copy that is swapped for a symbolic link in between can redirect collection outside the chosen result folders.
+  - The runner runs `git ls-files` and `git config` in the source and in each nested repository, so a program named by repository configuration, such as `core.fsmonitor`, runs just as it would for `git status`.
+  - Symbolic links inside `.git` are copied as links, like any other link. A link that points outside the copy lets Git in the copy write through it.
+  - A plain `include.path` is not checked. If the included file is missing from the copy, for example an ignored file outside `.git`, Git in the copy reads different settings.
+- A submodule whose `core.worktree` no longer matches its folder, for example after the folder was moved without Git, fails with Git's own error instead of a `copy-git/dependent` diagnostic.
+- When an initialized submodule folder is deleted from the source while its gitlink stays in the index, the copy removes its files and keeps the empty folder, which Git in the copy treats as an uninitialized submodule. Parent folders are removed only when a current entry takes their place, because they may hold files the copy generated. A placeholder folder that gained files in the copy is likewise kept when its submodule leaves the source.
 
 ## When not to use
 

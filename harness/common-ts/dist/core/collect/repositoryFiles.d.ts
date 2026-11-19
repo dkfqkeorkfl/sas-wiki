@@ -1,5 +1,6 @@
 import type { ValidationResult } from '../pure/result.js';
 import { CitationFiles } from './CitationFiles.js';
+import { type TrackedEntry } from './trackedFiles.js';
 export interface RepositorySelectionInput {
     repoRoot: string;
     basePath: string;
@@ -31,5 +32,12 @@ export declare const repositorySelectionProperties: {
         };
     };
 };
+export interface RepositoryFilesReader {
+    realpath(file: string): Promise<string>;
+    listEntries(options: {
+        repoRoot: string;
+    }): Promise<ValidationResult<TrackedEntry[]>>;
+}
 export declare function repositoryFiles(input: RepositorySelectionInput): Promise<ValidationResult<CitationFiles>>;
+export declare function repositoryFilesFromReader(input: RepositorySelectionInput, reader: RepositoryFilesReader): Promise<ValidationResult<CitationFiles>>;
 export declare function relativeRepositoryFile(files: CitationFiles, file: string): string;

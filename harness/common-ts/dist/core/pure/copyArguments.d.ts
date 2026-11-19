@@ -9,6 +9,10 @@ export declare const copyArgumentOptions: {
         readonly type: "string";
         readonly multiple: true;
     };
+    readonly 'exclude-submodule': {
+        readonly type: "string";
+        readonly multiple: true;
+    };
     readonly prepare: {
         readonly type: "string";
         readonly multiple: true;
@@ -43,6 +47,7 @@ export declare function readCopyArguments(arguments_: string[]): {
         dest?: string | undefined;
         mode?: string | undefined;
         also?: string[] | undefined;
+        'exclude-submodule'?: string[] | undefined;
         prepare?: string[] | undefined;
         'prepare-when'?: string[] | undefined;
         collect?: string[] | undefined;
@@ -84,6 +89,13 @@ export declare function readCopyArguments(arguments_: string[]): {
         kind: "option";
         index: number;
         name: "also";
+        rawName: string;
+        value: string;
+        inlineValue: boolean;
+    } | {
+        kind: "option";
+        index: number;
+        name: "exclude-submodule";
         rawName: string;
         value: string;
         inlineValue: boolean;

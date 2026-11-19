@@ -15,7 +15,10 @@ const violationCodes = new Set([
 @sourceScan
 */
 export async function runSuppressionGrantCheck(options) {
-    const checked = await collectSuppressionGit(options);
+    return runSuppressionGrantCheckFromReader(options, collectSuppressionGit);
+}
+export async function runSuppressionGrantCheckFromReader(options, read) {
+    const checked = await read(options);
     if (checked.ok)
         return { checkId, status: 'pass', diagnostics: [] };
     return {
@@ -43,9 +46,12 @@ export function runSuppressionInvocationCheck(options) {
 @sourceScan
 */
 export async function runSuppressionArtifactCheck(options) {
+    return runSuppressionArtifactCheckFromReader(options, collectSuppressionArtifacts);
+}
+export async function runSuppressionArtifactCheckFromReader(options, read) {
     const artifactCheckId = 'common-ts/suppression-artifacts';
     try {
-        const checked = await collectSuppressionArtifacts(options);
+        const checked = await read(options);
         if (checked.ok)
             return { checkId: artifactCheckId, status: 'pass', diagnostics: [] };
         return {
