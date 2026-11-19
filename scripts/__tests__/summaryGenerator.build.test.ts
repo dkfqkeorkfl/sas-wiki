@@ -49,8 +49,8 @@ import type { Env } from '../lib/cliEnv.ts'
 import type { runSummaryGenerator } from '../lib/generator.ts'
 import { ID_A, seedCleanVault, seedPollutedVault } from '../test-utils/pollutedVault.ts'
 
-// runSummaryGenerator 는 CLI 파일이 아닌 lib/generator.ts 에서 직접 가져온다.
-//   경로만 바뀐다(§4 원장 ⑬) — 단언·시그니처는 무변경이다.
+// runSummaryGenerator 는 CLI 파일이 아닌 lib/generator.ts 에서 직접 가져온다 — 함수가 그곳에 산다
+//   (CLI 밖에 두는 이유는 `scripts/lib/generator.ts` 헤더).
 const loaded = await import('../lib/generator.ts')
 
 function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
@@ -173,9 +173,9 @@ describe('runSummaryGenerator — 캐시 발행 (GN1~GN3)', () => {
 
 describe('runSummaryGenerator — 주입한 runGit 이 실제로 쓰인다 (FR7)', () => {
   it('FR7: `runGit` 을 주입하면 기본 `makeGitRunner(vault)` 대신 그 러너가 불린다', async () => {
-    // ★ 헤더(§ :13)가 "runGit 기본값 = makeGitRunner(vault) — 테스트가 주입해 호출을 계수한다" 고
-    //   주장하는데, 그 주장을 실행하는 케이스가 이 파일에 하나도 없었다. 주입 자리가 있어도 안
-    //   쓰이는(조용히 기본 러너로 되돌아가는) 구현을 잡으려면 **호출을 실제로 계수**해야 한다 —
+    // ★ 이 파일 헤더가 "runGit 기본값 = makeGitRunner(vault) — 테스트가 주입해 호출을 계수한다" 고
+    //   약속한다. 주입 자리가 있어도 안 쓰이는(조용히 기본 러너로 되돌아가는) 구현을 잡으려면
+    //   **호출을 실제로 계수**해야 한다 —
     //   `generate()` 가 실제로 산출물을 냈다는 앵커만으로는 어느 러너가 불렸는지 구분되지 않는다.
     const vault = freshClean()
     const calls: (readonly string[])[] = []
@@ -277,12 +277,12 @@ describe('runSummaryGenerator — 부작용 없는 조회 · 전역 실패 (GN7�
 // ────────────────────────────────────────────────────────────────────────────
 // RG — **항상 생성한다** (생성 생략 방지)
 //
-// 항상 새로 계산한다 — 같은 관측 기법으로 "두 번째도 갱신한다" 를 문다(§4.2 승계표).
+// 항상 새로 계산한다 — 같은 관측 기법으로 "두 번째도 갱신한다" 를 문다.
 //
 // ★ 층을 셋으로 나눈 이유: 층이 하나면 그 층을 우회하는 구현이 통과한다. 그리고
 //   _"2회 다 갱신한다"_ 만 단언하면 **매번 다른 값을 만드는 구현**(비결정적 생성기)도 통과한다 —
 //   결정성 축(RG3)을 함께 물어야 "항상 생성 = 항상 같은 것을 생성" 이라는 진짜 계약이 선다.
-//   그것이 D3 의 `build` 가 성립하는 전제다.
+//   그것이 `build` 가 매번 다시 생성해도 같은 커밋이면 같은 산출물을 내는 전제다.
 // ☞ 프로세스 층(RG4 stdout 결정성 · RG5 제거된 플래그 exit 2)은 **`scripts/__tests__/summary.errors.test.ts`** 가
 //   진다 — 이 파일은 헤더가 선언한 대로 **반환 객체와 파일만** 본다(GN6 ↔ PC3 가 이미 그 쌍이었다).
 // ────────────────────────────────────────────────────────────────────────────

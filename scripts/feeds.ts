@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // feeds 엔드포인트 — **커서 기반 라이브 워크**.
 //
-// ★ "모드" 개념이 없다(설계 §3-3). 캐시 빌드(`--out`)든 라이브 조회(stdout)든 하는 일은 하나 —
+// ★ "모드" 개념이 없다. 캐시 빌드(`--out`)든 라이브 조회(stdout)든 하는 일은 하나 —
 //   git 로그를 커서 위치에서 읽어 feed JSON 을 **계산**한다. 용도는 호출자가 인자로 구분한다:
 //     캐시 빌드: `scripts/feeds.ts --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json`
 //     라이브   : `scripts/feeds.ts --env prod --after <12hex> --count 40 --ignore <경로>`
 //   그래서 stdout 응답과 `--out` 파일이 **같은 형태**(6키)다.
 //
 // ★ 조회는 아티팩트를 읽지 않고 매번 계산한다 — 호환 분기를 두면 옛
-//   `{feedId,ts}` 커서와 새 12-hex 커서가 공존해 "어느 쪽이 계약인가" 가 사라진다(D8).
+//   `{feedId,ts}` 커서와 새 12-hex 커서가 공존해 "어느 쪽이 계약인가" 가 사라진다.
 //
-// ★ 억제는 **명시 인자로만** 걸린다(D20). 예전에는 이 파일이 vault 기준으로 `ignore-feeds.json` 을
-//   암묵 로드했는데, 그러면 배선이 두 곳(빌드 체인과 이 파일)이 되어 한쪽만 고쳐도 조용히 어긋난다.
+// ★ 억제는 **명시 인자로만** 걸린다. 이 파일이 vault 기준으로 `ignore-feeds.json` 을 암묵 로드하면
+//   배선이 두 곳(빌드 체인과 이 파일)이 되어 한쪽만 고쳐도 조용히 어긋난다.
 //   필터의 단일 구현은 여전히 `scripts/lib/ignore.ts` 이고, 이 파일은 **호출부**일 뿐이다.
 //
 // ★ 파싱·렌더·파생 툴체인을 정적으로도 런타임으로도 물지 않는다(PU2 로드 관측) — 커서 워크는
@@ -78,8 +78,8 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  * @param vault git vault repository root
  * @param [window]
  *   `after` 는 12-hex 커서(미지정 = HEAD 부터) · `count` 는 페이지 크기(**미지정 = 상한 없음**;
- *   지정 시 1 이상의 안전정수여야 한다 · CLI 층은 D15 로 필수다) · `doc` 은 문서 id 필터 ·
- *   `ignore` 는 억제 목록 파일 경로(미지정 = 억제 없음 · D20).
+ *   지정 시 1 이상의 안전정수여야 한다 · CLI 층에서는 기본값 없는 필수 인자다 — `countValueError`) · `doc` 은 문서 id 필터 ·
+ *   `ignore` 는 억제 목록 파일 경로(미지정 = 억제 없음 — 암묵 로드하지 않는다).
  */
 export function feeds(
   vault: string,
@@ -98,7 +98,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
   }
   const vaultDir = path.resolve(vault)
   // 러너가 둘인 것이 계약이다(`scripts/lib/feedCursor.ts` 의 `LIVE_WALK_TIMEOUT_MS` 「적용 범위」 참조):
-  //   · `walkGit`    — 워크 자신의 호출(가용성 확인·커서 검증·배치 워크). D23 spawn 타임아웃이 붙는다.
+  //   · `walkGit`    — 워크 자신의 호출(가용성 확인·커서 검증·배치 워크). `LIVE_WALK_TIMEOUT_MS` spawn 타임아웃이 붙는다.
   //   · `resolveGit` — 문서 해석 계층. 비용 분포가 자릿수로 달라 `walkGit` 과 **같은 값의** 촘촘한
   //     상한은 걸지 않는다 — 그 계층은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑어 정상 범위에서도
   //     초 단위로 걸리고(부하 상태의 실측이 초 단위대 — 아래 주석), `walkGit` 값을 그대로 물리면 정상
@@ -114,7 +114,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
     }),
   )
   // git 자체의 가용성은 워크보다 **먼저** 가른다 — 여기서 끊지 않으면 러너 실패가 커서 해석 실패
-  //   (= 빈 페이지)로 접혀 「피드 끝」으로 오독된다. spawn 타임아웃(D23)도 이 지점에서 드러난다.
+  //   (= 빈 페이지)로 접혀 「피드 끝」으로 오독된다. spawn 타임아웃(`LIVE_WALK_TIMEOUT_MS`)도 이 지점에서 드러난다.
   checkGitAvailable(walkGit)
 
   const { items, nextCursor } = walkCursorPage(vaultDir, {
@@ -140,7 +140,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
 }
 
 /**
- * `--ignore <경로>` → 억제 엔트리. 미지정이면 **빈 배열**(억제 없음 · D20 — 암묵 로드 금지).
+ * `--ignore <경로>` → 억제 엔트리. 미지정이면 **빈 배열**(억제 없음 — 암묵 로드 금지).
  *
  * 상대 경로는 `--vault` 기준으로 해석하고 **그 경로를 그대로** 로더에 넘긴다 — basename 을 버리고
  * 디렉토리만 넘기면 `--ignore <dir>/my-ignore.json` 이 조용히 `<dir>/ignore-feeds.json` 을 읽는
@@ -208,8 +208,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     return
   }
 
-  // D10 ① — 형식 검사는 **git 을 부르기 전에** 한다. `--after=--all`·`--after=--output=<path>` 가
-  //   하위 프로세스의 옵션으로 재해석되는 것을 막는 주력 층이다(②③ 은 워크가 진다 · D11).
+  // 커서 3단 검증의 ① — 형식 검사는 **git 을 부르기 전에** 한다. `--after=--all`·`--after=--output=<path>` 가
+  //   하위 프로세스의 옵션으로 재해석되는 것을 막는 주력 층이다(②③ 은 워크의 `resolveCursorCommit` 이 진다).
   if (values.after !== undefined && !isCursorFormat(values.after)) {
     fail(
       `--after 커서 형식이 아닙니다: ${JSON.stringify(values.after)} — 12자리 소문자 16진수(예: 65fc53636938)여야 합니다.`,
@@ -258,12 +258,12 @@ function fail(message: string) {
 const MAX_COUNT = 10_000
 
 /**
- * D15·D16 — `--count` 는 **필수**이고 값은 **1 이상 `MAX_COUNT` 이하의 정수**다. 위반이면 사유 문구,
+ * `--count` 는 **필수**이고 값은 **1 이상 `MAX_COUNT` 이하의 정수**다. 위반이면 사유 문구,
  * 정상이면 `null`.
  *
  * ★ `Number.isFinite(n) && n > 0` 만으로는 부족하다(실측): `parseInt('1.9')=1` · `parseInt('5e2')=5`
  *   (500 이 아니다) · `parseInt(' 7')=7` · `parseInt('0x10')=0`. 앞의 셋은 **조용히 다른 수**가 되어
- *   통과한다 — 오배선이 관측되지 않는 것이 정확히 D16 이 없애려는 상태다. 그래서 파싱 결과를 다시
+ *   통과한다 — 오배선이 관측되지 않는 것이 정확히 이 검사가 없애려는 상태다. 그래서 파싱 결과를 다시
  *   문자열로 만들어 **원문과 대조**한다(`plugin.ts` 의 `parseCountParam` 이 이미 그 형태다).
  */
 function countValueError(raw: string) {

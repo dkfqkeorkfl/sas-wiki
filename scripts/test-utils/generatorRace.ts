@@ -69,7 +69,7 @@ export interface GeneratorOnceOptions {
 const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ARTIFACT_MODULE = path.join(SCRIPTS_DIR, 'lib', 'artifact.ts')
 
-/** 생성기가 발행하는 아티팩트 2종. 리포트는 관측 로그이며 생성기 발행물이 아니다(C3 §4.10 MW2-b). */
+/** 생성기가 발행하는 아티팩트 2종. 리포트는 문서 집행 테스트가 쓰는 관측 로그이며 생성기 발행물이 아니다. */
 const PUBLICATIONS = [
   { kind: 'summary', rel: ['cache', 'summary.<env>.json'] },
   { kind: 'feeds', rel: ['cache', 'feeds.<env>.json'] },
@@ -259,7 +259,8 @@ function runChild(scriptPath: string, args: readonly string[], timeoutMs: number
  * ★ 값이 없는 상관 토큰 축을 쓰면 `new Set(...).size === 1` 이 값 전부
  *   `null` 로 **공허 통과**한다(`Set{null}.size === 1`). 그래서 이 하네스가 **`sourceCommit`·
  *   `generatedAt` 두 축을 함께** 실어 보낸다.
- *   두 축이 "판정" 이 아니라 **관측**이라는 점이 v3 D1 과 충돌하지 않는 이유다(§3.12 주석 계약).
+ *   두 축은 "판정" 이 아니라 **관측**이다 — `readArtifact` 의 판정 경로(신선도 판정)에 넣지 않으므로
+ *   "아티팩트 신선도 판정은 없다" 는 계약과 충돌하지 않는다.
  */
 function readPublication(file: string) {
   try {

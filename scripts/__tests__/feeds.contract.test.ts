@@ -6,15 +6,15 @@
 //   **읽는다**는
 //   전제가 사라진다. 그러나 이 파일이 물던 계약 대부분은 **더 강한 형태로 살아남는다**:
 //     · FC3 — 옛 뜻: "feeds 는 item 을 만들지 않는다(파일에서 고른다)". 새 뜻: **캐시 경로와 라이브
-//       경로가 같은 해석기를 쓴다** — 두 산출의 item 이 여전히 deep-equal 이어야 한다(D48 등가
-//       불변식의 **item 층**). 재구현이 생기면 여기서 갈린다.
-//     · FC4·FC7·FC10 — 억제 축. D20 이후 억제는 **명시 인자**로만 걸리므로(암묵 로드 소멸 · IW6)
+//       경로가 같은 해석기를 쓴다** — 두 산출의 item 이 여전히 deep-equal 이어야 한다("캐시 슬라이스와
+//       라이브 워크가 같은 페이지를 낸다" 는 등가 불변식의 **item 층**). 재구현이 생기면 여기서 갈린다.
+//     · FC4·FC7·FC10 — 억제 축. 억제는 **명시 인자**로만 걸리므로(암묵 로드하지 않는다 · IW6)
 //       각 arm 이 `{ ignore }` 를 넘긴다. 무는 계약(응답에 없다 · generatedAt 은 억제 후 · malformed
 //       는 fail-loud)은 **한 글자도 약해지지 않는다**.
 //     · FC5 — 재구현 금지 트립와이어. 소유자가 `scripts/lib/gitWalk.ts`(`pageFeeds`)에서
 //       `scripts/lib/feedCursor.ts`(`walkCursorPage`)로 옮겨간다.
 //       소스 텍스트를 읽는 검사라 `feeds.contract.source-scan.test.ts` 에 있고, 실행으로 보는 짝 FC5b 는 여기 남는다.
-//     · FC6 — `from`/`to` 축은 **개념 소멸**(D6)이라 삭제하고 `count`·`after` 만 남긴다.
+//     · FC6 — `from`/`to` 날짜 구간은 이 층의 계약이 아니다(화면 기간 프리셋은 클라이언트 로컬 필터다). `count`·`after` 만 문다.
 //
 // 렌더 툴체인을 로드하지 않는 축과 git 프로파일은 `servingCostProfile.invariant.test.ts` 의 **TR3′·PU4** 가
 //   문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
@@ -138,7 +138,7 @@ const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) =>
 describe('feeds 는 async 다 (FC2)', () => {
   it('FC2: `feeds` 가 함수이고 호출 결과가 **Promise** 다', async () => {
     // 이후 케이스 전부의 전제이자 규범 C10 의 seam 가드다. 신선도 확보(생성기 재사용)가 async 이므로
-    //   `feeds()` 도 async 가 된다 — 이관 비용은 §4.3 이 22파일로 전수 계상했다.
+    //   `feeds()` 도 async 다.
     const { vault } = await seedTwoFeedsWithArtifacts()
     const feeds = feedsFunction()
 

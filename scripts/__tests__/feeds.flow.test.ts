@@ -42,7 +42,7 @@ import {
 
 /** 12-hex 정규식 — 리터럴이다(스키마·프로덕션에서 유도하지 않는다). */
 const HEX12 = /^[0-9a-f]{12}$/u
-/** 순회 상한 — 리터럴. 초과하면 그 사실 자체가 실패다(무한 루프 방지 · §3.9 G1). */
+/** 순회 상한 — 리터럴. 초과하면 그 사실 자체가 실패다(무한 루프 방지). */
 const MAX_PAGES = 20
 /** 실 git 을 훑는 케이스의 케이스별 상한. **전역 `testTimeout` 은 올리지 않는다**. */
 const WALK_TIMEOUT = 300_000
@@ -58,7 +58,7 @@ const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => it
 const sortedUnique = (values: readonly string[]) => [...new Set(values)].toSorted()
 
 // ────────────────────────────────────────────────────────────────────────────
-// WA4·WA5·WA6 — 인접 페이지 경계 (CJ2 · D45)
+// WA4·WA5·WA6 — 인접 페이지 경계 (CJ2)
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2)', () => {
@@ -73,7 +73,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2)', () => {
       tmps.push(seeded.vault)
 
       const page1 = readFeedPage(seeded.vault, { count: 3 })
-      // 앵커: 커서가 **12-hex 문자열**이다(옛 `{feedId, ts}` 객체면 여기서 죽는다 · D7·D8).
+      // 앵커: 커서가 **12-hex 문자열**이다(옛 `{feedId, ts}` 객체면 여기서 죽는다).
       expect(typeof page1.nextCursor, `nextCursor=${JSON.stringify(page1.nextCursor)}`).toBe(
         'string',
       )
@@ -133,7 +133,7 @@ describe('페이지 경계 — 중복 0 · 누락 0 (WA4·WA5 · CJ2)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// WA7·WA8 — 0건 페이지에서 커서가 이어진다 (CJ3 · D45 · GW12 대체)
+// WA7·WA8 — 0건 페이지에서 커서가 이어진다 (CJ3 · GW12 대체)
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('0건 페이지 커서 (WA7·WA8 · CJ3)', () => {
@@ -155,7 +155,7 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3)', () => {
 
       const page0 = readFeedPage(seeded.vault, { count: 1, ignore: seeded.ignorePath })
       expect(page0.items, '억제 밀집 구간인데 항목이 나왔다').toHaveLength(0)
-      // ★ D45 — 0건이어도 커서를 낸다. 여기서 null 을 내면 「끝」을 거짓 신고하는 것이다.
+      // ★ 0건이어도 커서를 낸다. 여기서 null 을 내면 「끝」을 거짓 신고하는 것이다.
       expect(page0.nextCursor, '0건 페이지가 커서를 끊었다').not.toBeNull()
       expect(page0.nextCursor).toMatch(HEX12)
 
@@ -208,7 +208,7 @@ describe('0건 페이지 커서 (WA7·WA8 · CJ3)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// WA10 — 무유실 (G1 · GW16 대체 · §7 논거의 실행 형태)
+// WA10 — 무유실 (G1 · GW16 대체)
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('무유실 — 합집합 == 전체 (WA10 · G1)', () => {
@@ -261,7 +261,7 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
     { timeout: WALK_TIMEOUT },
     () => {
       // 🔴 `feeds` 가 vault 기준으로 억제를 **암묵 로드**하면 명시 인자 없이도 억제가 걸린다.
-      //   D20 이후 억제 배선은 **호출부의 책임**이며(캐시 빌드·서버 라이브 폴백 둘 다 붙인다) 그래야
+      //   억제 배선은 **호출부의 책임**이며(캐시 빌드·서버 라이브 폴백 둘 다 붙인다) 그래야
       //   "두 번째 필터 경로" 가 생기지 않는다. ★ `scripts/lib/ignore.ts` 자체는 무변경 pin 이다(단일 구현).
       const seeded = seedFeedVault({ feedCount: 4, suppressLatest: 1 })
       tmps.push(seeded.vault)
@@ -335,7 +335,7 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       expect(page.items.length).toBeGreaterThan(0)
 
       expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedSurvival.ts'))).toBe(true)
-      // ★ §4.2 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 3종은 **0회**여야 한다.
+      // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 3종은 **0회**여야 한다.
       for (const forbidden of ['/lib/render.ts', '/lib/derive.ts', '/node_modules/']) {
         const hits = run.loadedUrls.filter((url) => url.includes(forbidden))
         expect(hits, `조회가 ${forbidden} 를 열었다`).toEqual([])
@@ -386,7 +386,7 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// QX — D48 등가 불변식 (N1)
+// QX — 캐시·라이브 조회의 등가 불변식 (N1)
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 억제 2건이 반영된 6건 윈도우 캐시를 굽는다. */
@@ -415,7 +415,7 @@ describe('캐시·라이브 조회의 등가 불변식 (QX1·QX2 · N1)', () => 
     { timeout: WALK_TIMEOUT },
     () => {
       // ★★ 비교축은 **`items` 의 id 배열 + `nextCursor`** 다. 봉투를 통째로 `toEqual` 하면 **정상 동작이
-      //   red 로 뒤집힌다** — D50(경계 함정 ⑦): 캐시는 **빌드 시점 HEAD**, 라이브는 **요청 시점 HEAD** 를
+      //   red 로 뒤집힌다** — 캐시는 **빌드 시점 HEAD**, 라이브는 **요청 시점 HEAD** 를
       //   `sourceCommit` 에 싣고 그 차이는 무해하다. `generatedAt` 도 같은 이유로 비교축이 아니다.
       // ★ 이 케이스의 참조 슬라이스는 캐시 id 배열에서 직접 구한다.
       const { cache, seeded } = bakeCache()
@@ -443,7 +443,7 @@ describe('캐시·라이브 조회의 등가 불변식 (QX1·QX2 · N1)', () => 
     'QX2: **중간 페이지**의 `nextCursor` 가 파일 전체의 꼬리 커서가 **아니다**',
     { timeout: WALK_TIMEOUT },
     () => {
-      // ★ D48 함정의 본체다 — 아티팩트에 `nextCursor` 를 싣는 순간 "중간 페이지에서 **파일 꼬리 커서**를
+      // ★ 등가 불변식이 빠지기 쉬운 함정의 본체다 — 아티팩트에 `nextCursor` 를 싣는 순간 "중간 페이지에서 **파일 꼬리 커서**를
       //   흘리는" 경로가 신설된다. 한 축만 두면 방향을 못 가르므로 마지막 페이지 arm 을 짝으로 둔다.
       const { cache, seeded } = bakeCache()
       const cacheIds = cache.items.map((item) => item.id)

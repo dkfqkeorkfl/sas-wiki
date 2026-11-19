@@ -206,13 +206,6 @@ const EXCEPTIONS: ScanException[] = [
   },
   {
     covers: (hit) => hit.text.includes('const SUBJECTS'),
-    id: 'E8-harness',
-    liveness: (lines) => lines.some((line) => /it\(['"]FS4:/.test(line)),
-    path: 'harness/wiki-documents/__tests__/documentInvariantsPrefix.commits.test.ts',
-    why: '접두사 무관성의 정책 회귀로 옮긴 동일한 입력이다. 실제 기능 FS2와 판정 FS4의 책임을 나눈다.',
-  },
-  {
-    covers: (hit) => hit.text.includes('const SUBJECTS'),
     id: 'E8',
     // 입력은 공용 도우미에 있고, 그 입력이 필요한 이유(FS2)는 기능 테스트에 있다.
     liveness: () =>

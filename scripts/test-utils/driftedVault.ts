@@ -1,11 +1,11 @@
 // **드리프트** vault 시딩 원자 (`ID_TAMPERED` · `DELETED_ID_REUSE`). **`expect` 금지**.
 //
-// 왜 신설인가(tdd M8 · §13): `scripts/test-utils/pollutedVault.ts`·`scripts/test-utils/survivalVault.ts` 어디에도 **id 사후 변조 시더가
-//   없다**. 그리고 실 vault 에는 드리프트 사례가 **0건**이라 얕은/깊은 두 티어의 결과가 완전히 같다
-//   (tdd M7). 즉 이 픽스처가 없으면 §3.5 DR(드리프트 반전) 전량이 **원리적으로 작성 불가**하고,
+// 왜 필요한가: `scripts/test-utils/pollutedVault.ts`·`scripts/test-utils/survivalVault.ts` 어디에도 **id 사후 변조 시더가
+//   없다**. 그리고 실 vault 에는 드리프트 사례가 **0건**이라 얕은/깊은 두 티어의 결과가 완전히 같다.
+//   즉 이 픽스처가 없으면 드리프트 문서를 입력으로 삼는 테스트를 **원리적으로 작성할 수 없고**,
 //   실 vault 로 드리프트를 검증하려는 시도는 전부 공허하다.
 //
-// 무엇이 드리프트인가: 깊은 티어(생성기·validate)만 내리는 판정 **둘**이다(tdd B6).
+// 무엇이 드리프트인가: 깊은 티어(생성기·validate)만 내리는 판정 **둘**이다.
 //   · `ID_TAMPERED`      — id 줄을 마지막으로 바꾼 커밋의 바로 전 id ≠ 지금 frontmatter 의 id
 //   · `DELETED_ID_REUSE` — 삭제된 문서의 id 를 살아 있는 문서가 재사용
 //   얕은 티어(오늘의 서빙)는 둘 다 못 보므로 **제외되지 않은 채 서빙된다** — 그것이 B7·B8 결함이다.

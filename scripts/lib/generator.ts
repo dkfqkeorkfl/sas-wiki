@@ -103,13 +103,11 @@ export async function runSummaryGenerator({
 /**
  * feeds 아티팩트 생성기 — `scripts/feeds.ts --out` 의 동적 import 대상이다.
  *
- * ★ **페이지 계산을 조회 경로와 같은 코드로 한다.** 이 함수가
- * `parseVault` 가 전량 수집한 items 를 `byRecencyThenId` 로 다시 정렬한 뒤 잘랐고, 그 근거는
- * "조회 경로(`pageFeeds`)도 같은 정렬 권위를 쓴다" 였다. **이 전제는 성립하지 않는다** —
- * 조회는 커서 기반 git 워크가 되고 정렬 권위가 워크 순서로 이전된다(D39). 두 경로가 다른 순서를
- * 쓰면 D48 등가 불변식("캐시 슬라이스와 라이브 워크가 같은 페이지를 낸다")이 **구조적으로** 깨지므로,
+ * ★ **페이지 계산을 조회 경로와 같은 코드로 한다.** 조회는 커서 기반 git 워크이고 정렬 권위는
+ * 워크 순서다. 이 함수가 `parseVault` 가 전량 수집한 items 를 다른 기준으로 다시 정렬해 자르면
+ * 등가 불변식("캐시 슬라이스와 라이브 워크가 같은 페이지를 낸다")이 **구조적으로** 깨지므로,
  * 여기서도 `walkCursorPage` 를 부른다. 그 결과 캐시 파일과 라이브 응답이 형태뿐 아니라 **계산까지**
- * 같아진다(설계 §3-3 "모드 개념이 없다" 의 귀결).
+ * 같아진다(`scripts/feeds.ts` 헤더의 "모드 개념이 없다" 의 귀결).
  *
  * ★ `generatedAt` 만 `parseVault` 에서 온다 — 아티팩트의 그 값은 **`max(doc.updated)`**(D-B)이고
  * summary 아티팩트와 같아야 한다(FA12: 두 산출물은 같은 커밋·같은 세대에서 나온다). 응답 층의
@@ -138,7 +136,7 @@ export async function runFeedsGenerator({
   //   `feed:` 커밋을 해석해 뒀고(`wire.items`), 그것이 `resolveItems` 가 낼 값 **그 자체**다 —
   //   같은 HEAD·같은 생존 판정이므로 다시 부르면 HEAD 문서 상태와 경로 역인덱스를 통째로 재구성하는
   //   비용만 낸다. 커서 워크에는 **순서·경계·`nextCursor`** 만 맡긴다(그것이 이 함수가 워크를 부르는
-  //   유일한 이유다 — D48 등가 불변식이 두 경로의 페이지 계산을 같게 요구한다).
+  //   유일한 이유다 — 캐시와 라이브 응답이 같은 페이지를 내려면 두 경로의 페이지 계산이 같아야 한다).
   // ★ `parsed.context.runGit` 은 메모이즈된 러너다. 같은 리포는 한 파싱 안에서 변하지 않으므로 배치
   //   워크가 내는 질의도 그 캐시를 그대로 탄다.
   const walkGit = parsed.context.runGit
@@ -180,7 +178,7 @@ function makeGeneratorGitRunner(vaultDir: string, runGit: RunGit | undefined) {
 }
 
 /**
- * `--ignore <경로>` → 억제 목록 **파일 경로**. 상대 경로는 vault 기준이다(D20).
+ * `--ignore <경로>` → 억제 목록 **파일 경로**. 상대 경로는 vault 기준이다.
  * basename 을 버리면 사용자가 지정하지 않은 파일을 조용히 읽게 된다 — 경로를 그대로 보존한다.
  */
 function resolveIgnorePath(vaultDir: string, ignoreArg: string) {
