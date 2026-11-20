@@ -4,7 +4,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 
-import { sanitizeSchema } from './sanitizeSchema.ts'
+import { createSanitizeSchema } from './sanitizeSchema.ts'
 import { rehypeSlugSas } from './slugPlugin.ts'
 import { remarkWikiLink } from './wikilinkPlugin.ts'
 
@@ -26,7 +26,7 @@ export function renderMarkdownToHtml(body: string, resolve: ResolveWikiLink): st
     .use(remarkWikiLink, resolve)
     .use(remarkRehype, { allowDangerousHtml: false })
     .use(rehypeSlugSas)
-    .use(rehypeSanitize, sanitizeSchema)
+    .use(rehypeSanitize, createSanitizeSchema())
     .use(rehypeStringify, { characterReferences: { useNamedReferences: true } })
     .processSync(body)
   return String(file)

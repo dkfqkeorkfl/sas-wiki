@@ -1,7 +1,7 @@
 import { toString } from 'hast-util-to-string'
 import { visit } from 'unist-util-visit'
 
-import type { Properties, Root } from 'hast'
+import type { Root } from 'hast'
 import type { Transformer } from 'unified'
 
 import { slugifyHeading, withDedupSuffix } from './parse.ts'
@@ -24,13 +24,6 @@ function addHeadingIds(tree: Root) {
       return
     }
 
-    const target: { properties?: Properties | null | undefined } = node
-    const properties = target.properties
-    if (properties) {
-      node.properties = properties
-    } else {
-      node.properties = {}
-    }
     node.properties.id = withDedupSuffix(slugifyHeading(toString(node)), used)
   })
   return tree
