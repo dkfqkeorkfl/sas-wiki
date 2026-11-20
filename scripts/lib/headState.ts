@@ -41,7 +41,6 @@ interface HeadDoc extends HeadDocRef {
 }
 
 export interface HeadDocState extends HeadDocumentSnapshot {
-  draftExcludedDocs: HeadDocument[]
   excluded: readonly HeadDocExclusion[]
   headDocs: HeadDoc[]
   invalidDocs: HeadDocument[]
@@ -94,7 +93,6 @@ export function createHeadDocState(
   const invalidSet = new Set(invalidDocs)
   const candidates = env === 'dev' ? parsedDocs : parsedDocs.filter((doc) => !isDraft(doc))
   const visibleDocs = candidates.filter((doc) => !invalidSet.has(doc))
-  const draftExcludedDocs = env === 'dev' ? [] : parsedDocs.filter((doc) => isDraft(doc))
   const invalidRefs = invalidDocs
     .map((doc) => ({ filePath: docPath(doc), id: doc.frontmatter.id }))
     .filter((doc): doc is HeadDocRef => typeof doc.id === 'string')
@@ -105,7 +103,6 @@ export function createHeadDocState(
       return typeof id === 'string' ? { draft: isDraft(doc), filePath: docPath(doc), id } : []
     })
   return {
-    draftExcludedDocs,
     excluded,
     headDocs,
     invalidDocs,
