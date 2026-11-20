@@ -1,5 +1,5 @@
 import { createHarnessTestPatterns } from '@sas/eslint-plugin-common-ts/vitest'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config'
 
 const patterns = createHarnessTestPatterns({
   selfRoots: ['harness/wiki-documents'],
@@ -7,6 +7,28 @@ const patterns = createHarnessTestPatterns({
   extensions: ['ts'],
 })
 if (!patterns.ok) throw new Error(JSON.stringify(patterns.diagnostics))
+export const harnessTestPatterns = patterns.value
+
+export const scriptsProject = {
+  extends: true,
+  test: { name: 'scripts', include: ['scripts/**/*.test.ts'] },
+} satisfies TestProjectInlineConfiguration
+
+export const harnessEnforceProject = {
+  extends: true,
+  test: {
+    name: 'harness-enforce',
+    include: harnessTestPatterns.enforce,
+    // 저장소 전체 검사는 다른 프로젝트가 자원을 해제한 뒤 워커 하나에서 순서대로 실행한다.
+    sequence: { groupOrder: 1 },
+    fileParallelism: false,
+  },
+} satisfies TestProjectInlineConfiguration
+
+export const harnessSelfProject = {
+  extends: true,
+  test: { name: 'harness-self', include: harnessTestPatterns.self },
+} satisfies TestProjectInlineConfiguration
 
 export default defineConfig({
   test: {
@@ -15,20 +37,7 @@ export default defineConfig({
     unstubEnvs: true,
     unstubGlobals: true,
     passWithNoTests: false,
-    projects: [
-      { extends: true, test: { name: 'scripts', include: ['scripts/**/*.test.ts'] } },
-      {
-        extends: true,
-        test: {
-          name: 'harness-enforce',
-          include: patterns.value.enforce,
-          // 저장소 전체 검사는 다른 프로젝트가 자원을 해제한 뒤 워커 하나에서 순서대로 실행한다.
-          sequence: { groupOrder: 1 },
-          fileParallelism: false,
-        },
-      },
-      { extends: true, test: { name: 'harness-self', include: patterns.value.self } },
-    ],
+    projects: [scriptsProject, harnessEnforceProject, harnessSelfProject],
     coverage: {
       include: ['scripts/**/*.ts'],
       // 테스트와 지원 코드는 분모에서 제외해 프로덕션 코드의 커버리지를 측정한다.

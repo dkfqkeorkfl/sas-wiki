@@ -16,8 +16,7 @@ export default {
   // 점수에서 빼고 Ignored 로 보고한다(sas-devc 와 같음).
   ignoreStatic: true,
   concurrency: Number(process.env.STRYKER_CONCURRENCY ?? defaultConcurrency),
-  // sas-devc 의 하한(65 미만 실패, 75 권장)을 Stryker 의 기본 임계값 옵션으로 둔다.
-  thresholds: { high: 75, low: 65, break: 65 },
+  // 파일별 하한(65 미만 실패, 75 권장)은 실행 뒤 common-ts mutation-floor check 가 검사한다.
   reporters: ['clear-text', 'progress', 'json', 'html'],
   jsonReporter: { fileName: 'logs/mutation/mutation-report.json' },
   htmlReporter: { fileName: 'logs/mutation/index.html' },

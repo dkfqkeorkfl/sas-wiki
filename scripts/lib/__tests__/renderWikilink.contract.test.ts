@@ -119,8 +119,11 @@ describe('renderMarkdownToHtml — 위키링크 <a> 계약 (급소①)', () => {
     const LINEAR_RATIO_LIMIT = 6
     const unit = '[[word '
     const unclosed = (chars: number) => unit.repeat(Math.ceil(chars / unit.length))
-    const small = unclosed(125_000)
-    const large = unclosed(500_000)
+    // 입력을 각각 1/4 로 줄여 커버리지 계측·병렬 부하에서 렌더링 비용을 낮춘다.
+    // 31,250/125,000자 실측: 상한 적용 뒤 49/143ms, 수정 전 무제한 `+` 는 437/7,546ms 로
+    // 약 17배 늘어 같은 비율 문턱을 넘는다. 입력 크기 4배와 회귀 검출력은 유지한다.
+    const small = unclosed(31_250)
+    const large = unclosed(125_000)
     renderMarkdownToHtml(unclosed(10_000), resolve) // 첫 호출의 모듈 초기화·JIT 비용을 측정에서 뺀다
 
     const smallMs = measure(small)

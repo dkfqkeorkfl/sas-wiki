@@ -29,8 +29,12 @@
     "scripts",
     "harness",
     "vitest.config.ts",
+    "vitest.config.strict.ts",
+    "vitest.config.strict-harness.ts",
     "vitest.config.mutation.ts",
+    "vitest.config.mutation-harness.ts",
     "stryker.config.ts",
+    "stryker.config.harness.ts",
     "eslint.config.ts",
     "knip.config.ts"
   ],

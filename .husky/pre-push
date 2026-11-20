@@ -13,12 +13,12 @@ unset pre_push_git_env_names pre_push_git_env_name
 #   lint:strict    ESLint 저장소 전체 + 순환 import
 #   format:check   Prettier 서식
 #   knip           쓰지 않는 파일·export·의존성
-#   jscpd          새 코드 중복(기준선 harness/enforce/jscpd.baseline.json 밖)
+#   dup:report     새 코드 중복(기준선 harness/enforce/jscpd.baseline.json 밖)
 #   secretlint     저장소 전체 시크릿
-#   test:coverage  테스트 + 커버리지 하한(느린 WSL 9p 마운트면 common-ts copy run 이 Linux 사본에서 돌리고
+#   test:strict    테스트 + 순서 섞기 + 커버리지 하한(느린 WSL 9p 마운트면 common-ts copy run 이 Linux 사본에서 돌리고
 #                  보고서를 logs/coverage 로 가져온다)
-# sas-devc 와 다른 점: 테스트 단계가 test:strict 대신 test:coverage 다(사용자 결정). sas-devc 의
-# lint:harness:docs 는 이 저장소에 하네스 패키지가 없어 두지 않는다.
+# sas-devc 와 다른 점: 테스트 게이트는 sas-devc 처럼 test:strict 이되, 하네스 자체 회귀(harness-self)는
+# 넣지 않는다(하네스와 제품 구분, 사용자 결정). lint:harness:docs 는 하네스 패키지가 없어 두지 않는다.
 # ── sas-wiki 전용: 실패하면 안내를 띄운다. `sh -e` 는 && 로 이은 줄 중간의 실패로는 멈추지 않으므로
 # 체인을 { } 로 묶어 그 실패를 받는다.
 {
@@ -26,9 +26,9 @@ unset pre_push_git_env_names pre_push_git_env_name
     && pnpm run lint:strict \
     && pnpm run format:check \
     && pnpm run knip \
-    && pnpm run jscpd \
+    && pnpm run dup:report \
     && pnpm run secretlint \
-    && pnpm run test:coverage
+    && pnpm run test:strict
 } || {
   echo '[wiki] pre-push: 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
   exit 1
