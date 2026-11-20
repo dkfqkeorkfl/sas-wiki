@@ -87,6 +87,62 @@ function tmpTarget(name: string) {
   return path.join(dir, name)
 }
 
+/**
+ * 재시도 경로를 벽시계·실제 대기와 떼어 놓는다. 시계는 `clock.now` 를 바꿀 때만 흐르고(0 이 아닌
+ * 시각에서 시작한다), `Atomics.wait` 는 기다리지 않고 받은 인자만 기록한다.
+ */
+function freezeClock() {
+  const clock = { now: 1_700_000_000_000 }
+  vi.spyOn(Date, 'now').mockImplementation(() => clock.now)
+  const waits = vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out')
+  return { clock, waits }
+}
+
+/** `Atomics.wait(view, index, value, ms)` 에 넘긴 대기 시간(ms) 목록. */
+function waitedMs(waits: ReturnType<typeof freezeClock>['waits']) {
+  return waits.mock.calls.map((call) => call[3])
+}
+
+/** 재시도 상한이 사라진 구현에서도 테스트가 끝나도록, 이 횟수를 넘으면 치명 오류로 멈춘다. */
+const RUNAWAY_RENAMES = 20
+
+/** rename 이 매번 재시도 가능 오류로 실패한다. 던진 오류를 순서대로 모은다. */
+function failRenameAlways(beforeThrow?: () => void) {
+  const errors: Error[] = []
+  vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+    beforeThrow?.()
+    const error = fsError(errors.length >= RUNAWAY_RENAMES ? 'ENOSPC' : 'EBUSY')
+    errors.push(error)
+    throw error
+  })
+  return errors
+}
+
+/** rename 이 `failures` 번 재시도 가능 오류로 실패한 뒤 실제로 성공한다. */
+function succeedRenameAfter(failures: number, beforeThrow?: () => void) {
+  const real = fs.renameSync.bind(fs)
+  let calls = 0
+  vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    calls += 1
+    if (calls > failures) {
+      real(from, to)
+      return
+    }
+    beforeThrow?.()
+    throw fsError('EBUSY')
+  })
+}
+
+/** 던진 값을 그대로 붙잡는다 — `null`·`undefined` 처럼 Error 가 아닌 값도 구분한다. */
+function catchThrown(run: () => void): { caught: unknown } | { returned: true } {
+  try {
+    run()
+    return { returned: true }
+  } catch (error) {
+    return { caught: error }
+  }
+}
+
 describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
   it('AG2: 재시도 가능 오류 뒤 성공하고, 치명 오류는 **즉시** throw 한다', () => {
     // ★ AG1 만 두면 "sleep 을 통째로 지운" 구현이 통과한다 — 이 행은 그 반대편(분류·재시도가
@@ -157,6 +213,92 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     const waitOrder = waitSpy.mock.invocationCallOrder[0]
     expect(waitOrder, 'wait 가 1차 rename 전에 불렸다').toBeGreaterThan(firstRename)
     expect(waitOrder, 'wait 가 2차 rename 후에 불렸다').toBeLessThan(secondRename)
+  })
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('rename 이 %s 를 던지면 그 값을 그대로 전달하고 재시도하지 않는다', (_label, value) => {
+    const thrown: unknown = value
+    let calls = 0
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      calls += 1
+      throw thrown
+    })
+
+    expect(
+      catchThrown(() => {
+        writeFileAtomic(tmpTarget('nullish.json'), 'x')
+      }),
+    ).toEqual({
+      caught: value,
+    })
+    expect(calls).toBe(1)
+  })
+
+  it('재시도 횟수가 2 면 rename 을 세 번까지 시도하고 마지막 오류를 그대로 던진다', () => {
+    const { waits } = freezeClock()
+    const errors = failRenameAlways()
+
+    const outcome = catchThrown(() => {
+      writeFileAtomic(tmpTarget('retries.json'), 'x', { retries: 2, retryBudgetMs: 60_000 })
+    })
+
+    expect(errors).toHaveLength(3)
+    expect(outcome).toEqual({ caught: errors.at(-1) })
+    expect(waits).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [99, 2],
+    [100, 1],
+    [150, 1],
+  ])(
+    '시간 예산 100ms 에서 rename 한 번에 %sms 가 흐르면 rename 은 %s 번이다 — 예산과 같은 순간에도 멈춘다',
+    (elapsedPerRename, expectedRenames) => {
+      const { clock } = freezeClock()
+      const errors = failRenameAlways(() => {
+        clock.now += elapsedPerRename
+      })
+
+      const outcome = catchThrown(() => {
+        writeFileAtomic(tmpTarget('budget.json'), 'x', { retries: 5, retryBudgetMs: 100 })
+      })
+
+      expect(errors).toHaveLength(expectedRenames)
+      expect(outcome).toEqual({ caught: errors.at(-1) })
+    },
+  )
+
+  it('충분한 예산에서 대기는 25ms 로 시작해 재시도마다 두 배가 된다', () => {
+    const { waits } = freezeClock()
+    succeedRenameAfter(2)
+
+    writeFileAtomic(tmpTarget('backoff.json'), 'backoff', { retries: 5, retryBudgetMs: 10_000 })
+
+    expect(waitedMs(waits)).toEqual([25, 50])
+  })
+
+  it('대기는 남은 시간 예산을 넘지 않는다 — 예산 500ms 중 490ms 가 흘렀으면 10ms 만 기다린다', () => {
+    const { clock, waits } = freezeClock()
+    succeedRenameAfter(1, () => {
+      clock.now += 490
+    })
+
+    writeFileAtomic(tmpTarget('remaining.json'), 'remaining', { retries: 5, retryBudgetMs: 500 })
+
+    expect(waitedMs(waits)).toEqual([10])
+  })
+
+  it('시간 예산이 NaN 이어도 NaN 대기(무한 대기)를 걸지 않고 재시도해 쓴다', () => {
+    const { waits } = freezeClock()
+    succeedRenameAfter(1)
+    const target = tmpTarget('nan-budget.json')
+
+    writeFileAtomic(target, 'nan', { retries: 5, retryBudgetMs: NaN })
+
+    expect(readFileSync(target, 'utf8')).toBe('nan')
+    expect(waitedMs(waits).filter((ms) => Number.isNaN(ms))).toEqual([])
   })
 })
 

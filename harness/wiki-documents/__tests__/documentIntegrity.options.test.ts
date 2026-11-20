@@ -1,4 +1,6 @@
 // 문서 검사 정책의 정상·위반 회귀. 실제 wiki 대신 격리 fixture를 사용한다.
+import path from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import { inspectVault } from '../documentIntegrity.ts'
@@ -64,6 +66,76 @@ describe('데드링크는 빌드를 죽이지 않는다', () => {
     try {
       expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/데드링크 1건/)
       expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/warn.*ignore/)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('자기 문서 앵커는 있는 앵커를 통과시키고 없는 앵커만 「대상 앵커 없음」 진단 하나로 남긴다', () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'company/삼성', {
+        body: '## 정의\n\n[[#정의]] 와 [[#없는앵커]] 를 본다.\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
+      commit(vault, 'chore: 문서 생성')
+
+      const { stats } = inspectVault({ env: 'dev', vault })
+
+      expect(stats.deadlinks).toEqual([
+        {
+          anchor: '없는앵커',
+          from: path.join(vault, 'wiki', 'company', '삼성.md'),
+          reason: '대상 앵커 없음',
+          target: 'company/삼성',
+        },
+      ])
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('다른 문서 링크는 앵커 없는 링크와 있는 앵커를 통과시키고 없는 앵커만 「대상 앵커 없음」 진단 하나로 남긴다', () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/대상', { body: '## 정의\n\n대상 문서.\n', id: ID_B, wikiRoot: 'wiki' })
+      writeDoc(vault, 'company/삼성', {
+        body: '## 개요\n\n[[대상]] · [[대상#정의]] · [[대상#없는앵커]]\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
+      commit(vault, 'chore: 문서 2건 생성')
+
+      const { stats } = inspectVault({ env: 'dev', vault })
+
+      expect(stats.deadlinks).toEqual([
+        {
+          anchor: '없는앵커',
+          from: path.join(vault, 'wiki', 'company', '삼성.md'),
+          reason: '대상 앵커 없음',
+          target: '대상',
+        },
+      ])
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('죽은 링크가 없는 vault 는 `error` 정책에서도 통과하고 진단이 비어 있다', () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/대상', { body: '## 정의\n\n대상 문서.\n', id: ID_B, wikiRoot: 'wiki' })
+      writeDoc(vault, 'company/삼성', {
+        body: '## 개요\n\n[[대상]] · [[대상#정의]] · [[#개요]]\n',
+        id: ID_A,
+        wikiRoot: 'wiki',
+      })
+      commit(vault, 'chore: 문서 2건 생성')
+
+      const { stats } = inspectVault({ deadlinks: 'error', env: 'dev', vault })
+
+      expect(stats.deadlinks).toEqual([])
     } finally {
       cleanup(vault)
     }

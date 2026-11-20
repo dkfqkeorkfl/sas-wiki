@@ -13,10 +13,11 @@
 //      알 수 없는 인자 오류) 메시지를 stderr 에 쓰고 exit 2(호출 오류)로 가른다. 정상이면 해석한
 //      값을 돌려준다.
 //
-// 관측 층: 1 은 순수 함수라 직접 부른다. 2·3 은 종료 코드와 stderr 가 계약이라 실제 프로세스로
-//   본다. vitest 는 console 을 가로채고, 작업자 프로세스의 종료 코드를 테스트가 바꾸면 안 되므로
-//   같은 프로세스에서 spy 로 보지 않는다. 임시 디렉터리에 도우미를 쓰는 작은 진입 파일을 만들어
-//   `node` 로 띄운다.
+// 관측 층: 1 은 순수 함수라 직접 부른다. 2·3 은 종료 코드와 stderr 가 계약이라 두 층에서 본다.
+//   실제 프로세스 층은 임시 디렉터리에 도우미를 쓰는 작은 진입 파일을 만들어 `node` 로 띄운다.
+//   같은 프로세스 층은 뮤테이션 도구가 자식 프로세스 안의 실행을 보지 못하므로 같은 계약을
+//   테스트 프로세스 안에서 다시 본다. 이 층은 가로챈 출력과 `process.exitCode` 를 실행마다
+//   되돌리는 `runCliInProcess` 로 작업자 프로세스의 종료 코드를 남기지 않는다.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,8 +26,9 @@ import { pathToFileURL } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { runCliInProcess } from '#scripts/test-utils/inProcessCli'
 import { cleanup } from '#scripts/test-utils/tmpGitVault'
-import { isDirectRun } from '../cliEntry.ts'
+import { isDirectRun, parseCliInvocation, runCliEntry } from '../cliEntry.ts'
 
 /** 종료 코드 — 사용법 오류 = 2, 기능 실행 실패 = 1 (README 「종료 코드」). */
 const EXIT_OK = 0
@@ -196,5 +198,97 @@ describe('parseCliInvocation — 호출 인자 해석', () => {
     expect(result.status).toBe(EXIT_USAGE)
     expect(result.stdout).toBe('')
     expect(result.stderr.trim()).toBe('알 수 없는 인자: --')
+  })
+})
+
+describe('runCliEntry — 같은 프로세스에서 본 진입 실행', () => {
+  it('main 이 Error 로 거부되면 그 메시지를 stderr 에 쓰고 종료 코드 1 을 세운다', async () => {
+    const result = await runCliInProcess(() =>
+      runCliEntry(() =>
+        Promise.reject(new Error('보고서를 쓰지 못했습니다: /srv/wiki/logs/report.json')),
+      ),
+    )
+
+    expect(result).toEqual({
+      exitCode: EXIT_FAILURE,
+      stderr: '보고서를 쓰지 못했습니다: /srv/wiki/logs/report.json\n',
+      stdout: '',
+    })
+  })
+
+  it('main 이 Error 가 아닌 값으로 거부되면 그 값을 문자열로 stderr 에 쓰고 종료 코드 1 을 세운다', async () => {
+    const reason: unknown = '문자열로 던진 실패'
+
+    const result = await runCliInProcess(() =>
+      runCliEntry(async () => {
+        await Promise.resolve()
+        throw reason
+      }),
+    )
+
+    expect(result).toEqual({ exitCode: EXIT_FAILURE, stderr: '문자열로 던진 실패\n', stdout: '' })
+  })
+
+  it('main 이 정상 반환하면 main 이 세운 종료 코드를 그대로 두고 stderr 에 아무것도 쓰지 않는다', async () => {
+    const result = await runCliInProcess(() =>
+      runCliEntry(() => {
+        process.exitCode = EXIT_USAGE
+        return Promise.resolve()
+      }),
+    )
+
+    expect(result).toEqual({ exitCode: EXIT_USAGE, stderr: '', stdout: '' })
+  })
+
+  it('main 이 종료 코드를 세우지 않고 정상 반환하면 종료 코드도 세우지 않는다', async () => {
+    const result = await runCliInProcess(() => runCliEntry(() => Promise.resolve()))
+
+    expect(result.exitCode).toBeUndefined()
+    expect(result.stderr).toBe('')
+  })
+})
+
+describe('parseCliInvocation — 같은 프로세스에서 본 호출 인자 해석', () => {
+  it('해석기가 던지면 메시지를 stderr 에 쓰고 종료 코드 2 를 세운 뒤 undefined 를 돌려준다', async () => {
+    let parsed: unknown = 'not-called'
+
+    const result = await runCliInProcess(() => {
+      parsed = parseCliInvocation<string>(() => {
+        throw new Error('알 수 없는 인자: --bogus')
+      })
+      return Promise.resolve()
+    })
+
+    expect(parsed).toBeUndefined()
+    expect(result).toEqual({
+      exitCode: EXIT_USAGE,
+      stderr: '알 수 없는 인자: --bogus\n',
+      stdout: '',
+    })
+  })
+
+  it('해석기가 Error 가 아닌 값을 던져도 그 값을 문자열로 stderr 에 쓰고 종료 코드 2 를 세운다', async () => {
+    const reason: unknown = '잘못된 인자 값'
+
+    const result = await runCliInProcess(() => {
+      parseCliInvocation<string>(() => {
+        throw reason
+      })
+      return Promise.resolve()
+    })
+
+    expect(result).toEqual({ exitCode: EXIT_USAGE, stderr: '잘못된 인자 값\n', stdout: '' })
+  })
+
+  it('해석이 성공하면 그 값을 돌려주고 종료 코드와 stderr 를 건드리지 않는다', async () => {
+    let parsed: unknown
+
+    const result = await runCliInProcess(() => {
+      parsed = parseCliInvocation(() => ({ file: 'a.md' }))
+      return Promise.resolve()
+    })
+
+    expect(parsed).toEqual({ file: 'a.md' })
+    expect(result).toEqual({ exitCode: undefined, stderr: '', stdout: '' })
   })
 })

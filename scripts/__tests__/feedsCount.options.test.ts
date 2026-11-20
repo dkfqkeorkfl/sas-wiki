@@ -17,6 +17,10 @@
 // ★ 픽스처는 전부 **커밋 1건 이상**을 갖는다 — `feeds()` 는 응답 `sourceCommit` 을 위해 무조건
 //   `git rev-parse HEAD` 를 부르므로, 진짜 0-커밋(HEAD 부재) vault 는 count/env 값과 무관하게
 //   그 호출에서 죽는다. 그 경로는 이 배치의 대상이 아니므로(범위 밖 관찰) 여기서는 피한다.
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { cleanup, commit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
@@ -54,6 +58,18 @@ describe('feeds() 모듈 API — count/env 미검증 회귀 프로브', () => {
 
     await expect(feeds(vault, 'dev', { count: 0 })).rejects.toThrow(/count/u)
   })
+
+  it.each([0, 1.5])(
+    'count:%s 는 Git 을 부르기 전에 거절한다 — Git 저장소가 아닌 경로에서도 Git 오류가 아니라 count 사유다',
+    async (count) => {
+      const notRepository = mkdtempSync(path.join(tmpdir(), 'feeds-count-norepo-'))
+      tmps.push(notRepository)
+
+      await expect(feeds(notRepository, 'dev', { count })).rejects.toThrow(
+        /count 는 1 이상의 안전정수/u,
+      )
+    },
+  )
 
   it('회귀 방지 앵커: 정상 count 값은 그대로 통과한다', async () => {
     const vault = seedNoFeedVault()

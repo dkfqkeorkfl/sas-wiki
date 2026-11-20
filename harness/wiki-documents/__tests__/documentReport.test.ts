@@ -7,6 +7,7 @@ import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { cleanup, commit, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectionReportResult } from '../documentIntegrity.ts'
+import { buildReport, writeReport } from '../documentReport.ts'
 import type { DocumentReport } from '../documentReport.ts'
 import {
   assertError,
@@ -125,6 +126,32 @@ describe('문서 집행 보고와 실패 관측', () => {
     },
   )
 
+  it('정책 실패와 보고서 쓰기 실패가 함께 나면 원래 정책 오류를 Error.cause 로 남긴다', () => {
+    const vault = initVault(),
+      out = makeOut()
+    try {
+      writeDoc(vault, 'concept/문서', { id })
+      writeDoc(vault, 'concept/복사', { id })
+      commit(vault, 'chore: 문서 생성')
+      const blocker = path.join(out, 'file')
+      writeFileSync(blocker, 'directory blocker')
+      let thrown: unknown
+      try {
+        inspectVault({ vault, env: 'dev', reportDir: path.join(blocker, 'logs') })
+      } catch (error) {
+        thrown = error
+      }
+
+      assertError(thrown)
+      expect(thrown.message).toMatch(/리포트 쓰기 실패/u)
+      assertError(thrown.cause)
+      expect(thrown.cause.message).toMatch(/DUPLICATE_ID/u)
+      expect(thrown.cause.message).not.toMatch(/리포트 쓰기 실패/u)
+    } finally {
+      cleanup(vault, out)
+    }
+  })
+
   it('정책 실패 전 제외와 참조의 진단을 파일과 관측 채널에 남긴다', () => {
     const vault = initVault(),
       reportDir = makeOut()
@@ -156,6 +183,126 @@ describe('문서 집행 보고와 실패 관측', () => {
       expect(validateItem(saved, schema)).toEqual([])
     } finally {
       cleanup(vault, reportDir)
+    }
+  })
+})
+
+// 문서 안에서 `needle` 을 담은 첫 줄. 없으면 빈 문자열이다.
+function lineWith(text: string, needle: string) {
+  return text.split('\n').find((line) => line.includes(needle)) ?? ''
+}
+
+// README 「문서 검사」는 TXT 보고서를 JSON 과 같은 내용의 사람용 보고서로 정한다. 제외·prune·미해석
+//   진단이 TXT 에도 남아야 사람이 JSON 을 열지 않고 원인을 찾는다. 줄 모양은 정하지 않고, JSON 의 각
+//   값이 TXT 에 있는지만 본다(집계는 JSON 의 키 이름 옆에 값이 있는지 본다).
+describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => {
+  const excludedWithoutId = {
+    id: null,
+    message: 'frontmatter 블록이 없습니다',
+    path: 'wiki/concept/머리말없음.md',
+    reasonCode: 'NO_FRONTMATTER',
+  }
+  const excludedWithId = {
+    id: '0192a000-0000-7000-8000-0000000000ab',
+    message: '살아 있는 문서끼리 id 가 겹칩니다',
+    path: 'wiki/concept/복사본.md',
+    reasonCode: 'DUPLICATE_ID',
+  }
+  const unresolved = {
+    path: 'wiki/tech/옛경로.md',
+    sha: '0123456789abcdef0123456789abcdef01234567',
+  }
+  const invalidRefs = ['1111', '2222', '3333'].map((prefix) => ({
+    path: excludedWithId.path,
+    sha: prefix.repeat(10),
+  }))
+
+  // 진단 항목이 든 보고서를 써서 JSON 과 TXT 를 함께 읽는다. 집계는 서로 다른 값으로 구분한다.
+  function writeDiagnosticReport(env: 'dev' | 'prod', dir: string) {
+    const written = writeReport({
+      dir,
+      env,
+      report: buildReport({
+        env,
+        excluded: [excludedWithoutId, excludedWithId],
+        invalidExcludedRefs: invalidRefs,
+        prunedFeeds: 11,
+        sourceCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+        total: 6,
+        unresolvedPaths: [unresolved],
+      }),
+    })
+    assertString(written.jsonPath)
+    assertString(written.txtPath)
+    return {
+      json: parseObjectJson(readFileSync(written.jsonPath, 'utf8')),
+      text: readFileSync(written.txtPath, 'utf8'),
+    }
+  }
+
+  it.each(['dev', 'prod'] as const)(
+    '%s 보고서의 TXT 에 생성 시각·sourceCommit·env·집계 여섯 값이 JSON 과 같게 있다',
+    (env) => {
+      const dir = makeOut()
+      try {
+        const { json, text } = writeDiagnosticReport(env, dir)
+
+        assertString(json.generatedAt)
+        expect(text).toContain(json.generatedAt)
+        expect(text).toContain('fedcba9876543210fedcba9876543210fedcba98')
+        expect(text).toMatch(new RegExp(String.raw`env\W+${env}\b`, 'u'))
+        assertObjectRecord(json.summary)
+        assertObjectArray(json.unresolvedPaths)
+        assertObjectArray(json.invalidExcludedRefs)
+        const counts = {
+          ...json.summary,
+          invalidExcludedRefs: json.invalidExcludedRefs.length,
+          prunedFeeds: json.prunedFeeds,
+          unresolvedPaths: json.unresolvedPaths.length,
+        }
+        expect(counts).toEqual({
+          excluded: 2,
+          included: 4,
+          invalidExcludedRefs: 3,
+          prunedFeeds: 11,
+          total: 6,
+          unresolvedPaths: 1,
+        })
+        for (const [key, value] of Object.entries(counts)) {
+          expect(text, key).toMatch(new RegExp(String.raw`\b${key}\W*${String(value)}\b`, 'u'))
+        }
+      } finally {
+        cleanup(dir)
+      }
+    },
+  )
+
+  it('TXT 의 제외 항목마다 경로·사유 코드·id(없으면 null)·사유가 한 줄에 있다', () => {
+    const dir = makeOut()
+    try {
+      const { text } = writeDiagnosticReport('dev', dir)
+
+      const withoutId = lineWith(text, excludedWithoutId.path)
+      expect(withoutId).toContain(excludedWithoutId.reasonCode)
+      expect(withoutId).toContain(excludedWithoutId.message)
+      expect(withoutId).toMatch(/\bnull\b/u)
+      const withId = lineWith(text, excludedWithId.path)
+      expect(withId).toContain(excludedWithId.reasonCode)
+      expect(withId).toContain(excludedWithId.message)
+      expect(withId).toContain(excludedWithId.id)
+    } finally {
+      cleanup(dir)
+    }
+  })
+
+  it('TXT 의 미해석 항목은 경로와 커밋을 한 줄에 담는다', () => {
+    const dir = makeOut()
+    try {
+      const { text } = writeDiagnosticReport('dev', dir)
+
+      expect(lineWith(text, unresolved.path)).toContain(unresolved.sha.slice(0, 12))
+    } finally {
+      cleanup(dir)
     }
   })
 })

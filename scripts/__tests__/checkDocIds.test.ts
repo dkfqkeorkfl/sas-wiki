@@ -17,6 +17,8 @@
 import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
+  copyFileSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -30,9 +32,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { checkDocIds } from '../checkDocIds.ts'
+import { checkDocIds, main } from '../checkDocIds.ts'
+import { runCliEntry } from '../lib/cliEntry.ts'
+import { runCliInProcess } from '../test-utils/inProcessCli.ts'
 import { assertString, readFirst } from '../test-utils/payloadBuilders.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
@@ -298,6 +302,24 @@ describe('checkDocIds — 미등록이면 채운다', () => {
     }
   })
 
+  it('스테이징 뒤 작업 트리에서 지운 문서는 인덱스만 채우고 작업 트리 파일을 되살리지 않는다', () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/HBM', { title: 'HBM' })
+      git(vault, ['add', '-A'])
+      rmSync(path.join(vault, HBM))
+
+      const result = checkDocIds({ vault })
+
+      const id = insertedId(staged(vault, HBM))
+      expect(id).toMatch(UUIDV7)
+      expect(result).toEqual({ blocked: [], filled: [{ id, path: HBM }], skipped: [] })
+      expect(existsSync(path.join(vault, HBM))).toBe(false)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
   it('파일 이름이 길어도 채운다', () => {
     const vault = initVault()
     try {
@@ -468,6 +490,37 @@ describe('checkDocIds — 훼손·변경이면 커밋을 막는다', () => {
     }
   })
 
+  it.each([
+    ['null', 'null'],
+    ['숫자', '5'],
+    ['불리언', 'true'],
+  ])(
+    '이미 커밋된 이력이 유효한 id 를 %s 값으로 훼손했으면 그렇게 알리고 README 의 정정 방법을 가리킨다',
+    (_label, damagedValue) => {
+      const vault = initWithRoot()
+      try {
+        writeDoc(vault, 'tech/HBM', { id: X, title: 'HBM' })
+        commit(vault, 'chore: HBM 생성')
+        const damaged = (body: string) =>
+          `---\nid: ${damagedValue}\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n${body}\n`
+        writeRaw(vault, damaged('본문'))
+        commit(vault, 'chore: 훅 없이 들어온 id 훼손')
+        writeRaw(vault, damaged('본문만 수정.'))
+        git(vault, ['add', '-A'])
+
+        const { blocked } = checkDocIds({ vault })
+
+        expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/이미 이력/u) }])
+        const { reason } = readFirst(blocked)
+        expect(reason).toContain(X)
+        expect(reason).toContain('README 의 "id 를 고쳐야 할 때"')
+        expect(reason).not.toMatch(/되돌리세요/u)
+      } finally {
+        cleanup(vault)
+      }
+    },
+  )
+
   it('frontmatter 만 깨지고 id 줄은 그대로면 frontmatter 를 고치라고 알린다(id 를 되돌리라고 하지 않는다)', () => {
     const vault = initWithRoot()
     try {
@@ -528,6 +581,46 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
       expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/frontmatter/u) }])
       expect(staged(vault, HBM)).toBe(text)
       expect(worktree(vault, HBM)).toBe(text)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('인덱스 쪽만 채우면 frontmatter 가 깨지고 작업 트리는 멀쩡해도 막고 양쪽을 그대로 둔다', () => {
+    const vault = initVault()
+    const unfillable = '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n'
+    const fillable = '---\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n'
+    try {
+      writeRaw(vault, unfillable)
+      git(vault, ['add', '-A'])
+      writeRaw(vault, fillable)
+
+      const { blocked, filled } = checkDocIds({ vault })
+
+      expect(filled).toEqual([])
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/frontmatter/u) }])
+      expect(staged(vault, HBM)).toBe(unfillable)
+      expect(worktree(vault, HBM)).toBe(fillable)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('작업 트리 쪽만 채우면 frontmatter 가 깨지고 인덱스는 멀쩡해도 막고 양쪽을 그대로 둔다', () => {
+    const vault = initVault()
+    const fillable = '---\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n'
+    const unfillable = '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n'
+    try {
+      writeRaw(vault, fillable)
+      git(vault, ['add', '-A'])
+      writeRaw(vault, unfillable)
+
+      const { blocked, filled } = checkDocIds({ vault })
+
+      expect(filled).toEqual([])
+      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/작업 트리.*frontmatter/u) }])
+      expect(staged(vault, HBM)).toBe(fillable)
+      expect(worktree(vault, HBM)).toBe(unfillable)
     } finally {
       cleanup(vault)
     }
@@ -853,6 +946,110 @@ describe('CLI 계약', () => {
       const result = runCli(['--vault', dir], { cwd: dir })
 
       expect(result.status).toBe(1)
+      expect(result.stderr).not.toBe('')
+    } finally {
+      cleanup(dir)
+    }
+  })
+})
+
+// 위 「CLI 계약」과 같은 계약을 `main(argv)` 를 같은 프로세스에서 불러 다시 본다. 뮤테이션 도구는 자식
+//   프로세스 안의 실행을 관측하지 못한다. 직접 실행할 때와 같은 종료 코드가 나오도록 `runCliEntry` 로
+//   감싸 부르고, `main` 의 기본 인자는 테스트 러너의 `process.argv` 이므로 인자를 항상 넘긴다.
+function runEntry(argv: readonly string[]) {
+  return runCliInProcess(() => runCliEntry(() => main(argv)))
+}
+
+/** 저장소 인덱스(`.git/index`)의 내용 — 환경의 `GIT_INDEX_FILE` 과 무관하게 읽는다. */
+function stagedInRepositoryIndex(vault: string, rel: string) {
+  const env = { ...process.env }
+  delete env.GIT_INDEX_FILE
+  return spawnSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8', env }).stdout
+}
+
+describe('CLI 계약 — 같은 프로세스', () => {
+  it('막은 문서가 있으면 경로·원래 id·멈춤 안내를 stderr 에 쓰고 종료 코드 1 이다', async () => {
+    const vault = initWithRoot()
+    try {
+      writeDoc(vault, 'tech/HBM', { id: X, title: 'HBM' })
+      commit(vault, 'chore: HBM 생성')
+      writeDoc(vault, 'tech/HBM', { id: Y, title: 'HBM' })
+      git(vault, ['add', '-A'])
+
+      const result = await runEntry(['--vault', vault])
+
+      expect(result.exitCode).toBe(1)
+      expect(result.stdout).toBe('')
+      expect(result.stderr).toContain(`${HBM}: `)
+      expect(result.stderr).toContain(X)
+      expect(result.stderr).toMatch(/커밋을 멈췄습니다/u)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('채운 문서를 stdout 에 경로와 id 로 알리고 종료 코드를 세우지 않는다', async () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/HBM', { title: 'HBM' })
+      git(vault, ['add', '-A'])
+
+      const result = await runEntry(['--vault', vault])
+
+      const id = insertedId(staged(vault, HBM))
+      assertString(id)
+      expect(result.exitCode).toBeUndefined()
+      expect(result.stdout).toContain(HBM)
+      expect(result.stdout).toContain(id)
+      expect(result.stderr).toBe('')
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('경로 지정 커밋의 임시 인덱스면 작업 트리에만 id 를 넣고, 다시 스테이징할 명령을 안내하며 종료 코드 1 이다', async () => {
+    const vault = initVault()
+    try {
+      writeDoc(vault, 'tech/HBM', { title: 'HBM' })
+      git(vault, ['add', '-A'])
+      const before = staged(vault, HBM)
+      const temporaryIndex = path.join(vault, '.git', 'next-index')
+      copyFileSync(path.join(vault, '.git', 'index'), temporaryIndex)
+      vi.stubEnv('GIT_INDEX_FILE', temporaryIndex)
+
+      const result = await runEntry(['--vault', vault])
+
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain(`git add -- ':(top)${HBM}'`)
+      expect(insertedId(worktree(vault, HBM))).toMatch(UUIDV7)
+      expect(stagedInRepositoryIndex(vault, HBM)).toBe(before)
+    } finally {
+      cleanup(vault)
+    }
+  })
+
+  it('알 수 없는 인자는 호출 계약 위반이라 stdout 을 비우고 종료 코드 2 이다', async () => {
+    const result = await runEntry(['--bogus'])
+
+    expect(result.exitCode).toBe(2)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain('--bogus')
+  })
+
+  it('--help 는 사용법을 stdout 에 쓰고 종료 코드를 세우지 않는다', async () => {
+    const result = await runEntry(['--help'])
+
+    expect(result.exitCode).toBeUndefined()
+    expect(result.stdout).toMatch(/checkDocIds/u)
+  })
+
+  it('git 저장소가 아닌 경로는 실행 실패라 stdout 을 비우고 종료 코드 1 이다', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'check-doc-ids-nogit-'))
+    try {
+      const result = await runEntry(['--vault', dir])
+
+      expect(result.exitCode).toBe(1)
+      expect(result.stdout).toBe('')
       expect(result.stderr).not.toBe('')
     } finally {
       cleanup(dir)
