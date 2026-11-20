@@ -49,11 +49,13 @@ function parseCollected(text: string, base: string): CollectedFile[] {
 
 const filesOf = (entries: readonly CollectedFile[]) => entries.map(({ file }) => file).toSorted()
 
-function collected(name: string) {
-  const result = runVitest(['list', ...commandArgs(name), '--filesOnly', '--json'])
+function collectFiles(args: readonly string[], root = repoRoot): string[] {
+  const result = runVitest(['list', ...args, '--filesOnly', '--json'], root)
   expect(result.status, result.output).toBe(0)
-  return filesOf(parseCollected(result.stdout, repoRoot))
+  return filesOf(parseCollected(result.stdout, root))
 }
+
+const collected = (name: string) => collectFiles(commandArgs(name))
 
 function configuredArgs(name: string): string[] {
   const args = commandArgs(name)
@@ -61,13 +63,14 @@ function configuredArgs(name: string): string[] {
   return args
 }
 
-/** 명령이 `--project` 로 고르는 project 이름. */
-function selectedProjects(name: string): string[] {
-  const args = commandArgs(name)
+/** `--project <이름>` 쌍으로 고르는 project 이름. */
+function projectNamesFromArgs(args: readonly string[]): string[] {
   return args
     .map((arg, index) => (arg === '--project' ? args[index + 1] : undefined))
     .filter((project) => project !== undefined)
 }
+
+const selectedProjects = (name: string) => projectNamesFromArgs(commandArgs(name))
 
 function trackedTests(): string[] {
   return execFileSync('git', ['ls-files', '-z', '--', '*.test.ts'], {
@@ -167,9 +170,8 @@ async function loadDefaultExport(file: string): Promise<Record<string, unknown>>
 
 /** 스크립트가 `--config` 로 고른 Vitest 설정 파일. 없으면 Vitest 가 찾는 저장소 기본 설정이다. */
 function vitestConfigOf(name: string): string {
-  const args = commandArgs(name)
-  const at = args.indexOf('--config')
-  return at === -1 ? path.join(repoRoot, 'vitest.config.ts') : (args[at + 1] ?? '')
+  const args = configuredArgs(name)
+  return args[args.indexOf('--config') + 1] ?? ''
 }
 
 /** 스크립트가 쓰는 Vitest 설정의 `test` 항목. */
@@ -242,10 +244,7 @@ function watchProjects(): string[] {
   const words = typeof command === 'string' ? shellWords(command)?.map(({ text }) => text) : []
   expect(words?.[0], 'test:watch: 직접 vitest 명령이 아니다.').toBe('vitest')
   expect(words, 'test:watch: 감시 모드가 아니다.').toContain('--watch')
-  const args = words ?? []
-  return args
-    .map((arg, index) => (arg === '--project' ? args[index + 1] : undefined))
-    .filter((project) => project !== undefined)
+  return projectNamesFromArgs(words ?? [])
 }
 
 const sorted = (values: readonly string[]) => values.toSorted()
@@ -352,18 +351,17 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
       for (const file of [...automatic, ...manual]) {
         write(file, "import { it } from 'vitest'; it('fixture', () => {})\n")
       }
-      const collect = (name: string) => {
-        const args = configuredArgs(name)
-        const result = runVitest(['list', ...args, '--root', root, '--filesOnly', '--json'], root)
-        expect(result.status, result.output).toBe(0)
-        return filesOf(parseCollected(result.stdout, root))
+      const selections = [
+        ['test', automatic],
+        ['test:strict', automatic],
+        ['test:harness:enforce', enforce],
+        ['test:harness:self', manual],
+        ['test:harness', sorted([...enforce, ...manual])],
+        ['test:harness:strict', sorted([...enforce, ...manual])],
+      ] as const
+      for (const [name, expected] of selections) {
+        expect(collectFiles([...configuredArgs(name), '--root', root], root)).toEqual(expected)
       }
-      expect(collect('test')).toEqual(automatic)
-      expect(collect('test:strict')).toEqual(automatic)
-      expect(collect('test:harness:enforce')).toEqual(enforce)
-      expect(collect('test:harness:self')).toEqual(manual)
-      expect(collect('test:harness')).toEqual(sorted([...enforce, ...manual]))
-      expect(collect('test:harness:strict')).toEqual(sorted([...enforce, ...manual]))
     })
   }, 180_000)
 

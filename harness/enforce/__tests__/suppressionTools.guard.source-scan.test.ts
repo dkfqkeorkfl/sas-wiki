@@ -145,39 +145,48 @@ interface CommonOutcome {
 /** 분석기를 부르지 않는 단계에서 앞 단계의 실패를 바꿀 수 있는 셸 문법. `&&` 로 나눈 뒤에 남은 것이다. */
 const stageShellSyntax = /[;&|`$<>\r\n]/u
 
+/** 한 단계의 분석기 호출을 수집하고, 분석기 밖 단계의 셸 문법을 진단한다. */
+function stageOutcome(table: ScriptTable, name: AnalyzerGateScript, stage: string): CommonOutcome {
+  const { analyzer, gate, requiredArgv } = analyzerGates[name]
+  const collected = collectSuppressionInvocations({
+    callers: [
+      {
+        analyzer,
+        gate,
+        file: 'package.json',
+        cwd: '.',
+        text: stage,
+        scripts: { ...table },
+        policy: { requiredArgv: [...requiredArgv] },
+      },
+    ],
+  })
+  if (!collected.ok) {
+    return { findings: collected.diagnostics.map(({ message }) => message), invocations: [] }
+  }
+  const { invocations } = collected.value
+  const findings =
+    invocations.length === 0 && stageShellSyntax.test(stage)
+      ? [`${stage}: 분석기 밖 단계의 셸 문법이 앞 단계의 실패를 바꿀 수 있다.`]
+      : []
+  return { findings, invocations }
+}
+
 /**
- * 표에 적힌 게이트 스크립트 정의를 `&&` 단계마다 최소 인자와 함께 공용 수집기·검사기에 넘긴다. 수집이 0건이면
- * 공용 검사가 빈 입력을 통과시키므로 그것도 문제로 본다.
+ * 표에 적힌 게이트 스크립트 정의를 `&&` 단계마다 수집하고 합친 호출을 공용 검사기에 넘긴다. 수집이 0건이면
+ * 공용 검사가 빈 입력을 통과시키므로 그것도 문제로 본다. 수집 진단이 있으면 호출 전체를 검사에서 뺀다.
  */
 function definitionOutcome(table: ScriptTable, name: AnalyzerGateScript): CommonOutcome {
-  const { analyzer, gate, requiredArgv } = analyzerGates[name]
+  const { analyzer } = analyzerGates[name]
   const text = table[name]
   if (text === undefined)
     return { findings: [`package.json 에 ${name} 스크립트가 없다.`], invocations: [] }
   const diagnostics: string[] = []
   const invocations: SuppressionInvocation[] = []
   for (const stage of text.split(' && ')) {
-    const collected = collectSuppressionInvocations({
-      callers: [
-        {
-          analyzer,
-          gate,
-          file: 'package.json',
-          cwd: '.',
-          text: stage,
-          scripts: { ...table },
-          policy: { requiredArgv: [...requiredArgv] },
-        },
-      ],
-    })
-    if (!collected.ok) {
-      diagnostics.push(...collected.diagnostics.map(({ message }) => message))
-      continue
-    }
-    if (collected.value.invocations.length === 0 && stageShellSyntax.test(stage)) {
-      diagnostics.push(`${stage}: 분석기 밖 단계의 셸 문법이 앞 단계의 실패를 바꿀 수 있다.`)
-    }
-    invocations.push(...collected.value.invocations)
+    const outcome = stageOutcome(table, name, stage)
+    diagnostics.push(...outcome.findings)
+    invocations.push(...outcome.invocations)
   }
   if (diagnostics.length > 0) return { findings: diagnostics, invocations: [] }
   if (invocations.length === 0) {
@@ -718,8 +727,9 @@ describe('실제 훅·CI·lint-staged 의 게이트 호출', () => {
 /** 사본 실행기 앞머리. 테스트 계열 게이트의 합성 입력이 이 뒤에 `-- <도구>` 를 붙인다. */
 const copyRun =
   'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --prepare-when "harness/common-ts/**" --map-paths'
-/** 뮤테이션 스크립트의 합성 입력. 사본 실행기 안의 Stryker 실행 뒤에 원본의 하한 검사를 잇는다. */
+/** 사본 실행기 안에서 Stryker 를 돌리는 합성 입력. */
 const mutationRun = `${copyRun} --collect "logs/mutation/**" -- stryker run stryker.config.ts`
+/** Stryker 실행 뒤 원본에서 보고서를 검사하는 합성 입력. */
 const floorCheck = `common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '{"floor":65,"recommended":75,"expectedMutate":["scripts/**/*.ts","!**/*.d.ts"]}'`
 
 describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () => {
