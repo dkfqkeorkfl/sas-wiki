@@ -1,5 +1,5 @@
-import { minimatch } from 'minimatch';
 import { ConfigCommentParser } from '@eslint/plugin-kit';
+import { normalizedPatterns, selectPaths } from './paths.js';
 import { coverageIgnorePrefixes, unknownSuppressionPrefixes } from './suppressionTypes.js';
 import { compareText } from './validation.js';
 const coverageAffectedDirective = new RegExp(String.raw `^(?:${coverageIgnorePrefixes.join('|')}) ignore (?:next|if|else)\b`, 'u');
@@ -272,8 +272,7 @@ function typescriptDirective(input, comment, directive) {
     const reason = (description.startsWith(': ') ? description.slice(2) : description).trim();
     if (!reason)
         return forbidden;
-    const isTest = (input.testFiles ?? []).some((pattern) => minimatch(input.file, pattern));
-    return isTest
+    return input.isTestFile
         ? nonapproval
         : approval(input, comment, raw, 'typescript', 'expect-error', [], reason, 1, directive.offset);
 }
@@ -444,7 +443,7 @@ function hasSafeCommentOffsets(comments) {
         (comment.affectedStart === undefined || Number.isSafeInteger(comment.affectedStart)) &&
         (comment.affectedEnd === undefined || Number.isSafeInteger(comment.affectedEnd)));
 }
-function prepareInput(input) {
+function prepareInput(input, isTestFile) {
     if (Object.hasOwn(input, 'mode'))
         return {
             ok: false,
@@ -471,10 +470,18 @@ function prepareInput(input) {
                 },
             ],
         };
+    if (isTestFile === undefined) {
+        const diagnostics = [];
+        const testFiles = normalizedPatterns(input.testFiles, '/testFiles', diagnostics);
+        if (diagnostics.length > 0)
+            return { ok: false, diagnostics };
+        isTestFile = selectPaths({ paths: [input.file], include: testFiles }).length > 0;
+    }
     return {
         ok: true,
         value: {
             ...input,
+            isTestFile,
             comments: ordered,
             lineStarts: lineStarts(input.source),
             nextCodeAfterComment: codeAfterComments(input.source, ordered),
@@ -483,7 +490,13 @@ function prepareInput(input) {
     };
 }
 export function inspectRawSuppressionOccurrences(input) {
-    const preparedResult = prepareInput(input);
+    return inspectRawOccurrences(input);
+}
+export function inspectRawSuppressionOccurrencesForFile(input, isTestFile) {
+    return inspectRawOccurrences(input, isTestFile);
+}
+function inspectRawOccurrences(input, isTestFile) {
+    const preparedResult = prepareInput(input, isTestFile);
     if (!preparedResult.ok)
         return preparedResult;
     const prepared = preparedResult.value;

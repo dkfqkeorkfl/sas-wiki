@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { selectPaths } from '../pure/paths.js';
+import { selectPaths, validatePatterns, validatePatternsInOrder } from '../pure/paths.js';
 import { compareText } from '../pure/validation.js';
 import { isWithin } from './isWithin.js';
 import { selectedEntryDiagnostics } from './selection.js';
@@ -26,14 +26,21 @@ export class CitationFiles {
         return this.entriesByPath.get(file)?.map(({ entry }) => entry) ?? [];
     }
     select(include, exclude) {
+        const includes = validatePatternsInOrder(include);
+        if (!includes.ok)
+            return includes;
+        const excludes = validatePatterns(exclude);
+        return excludes.ok ? this.selectValidated(includes.value, excludes.value, include) : excludes;
+    }
+    selectValidated(include, exclude, displayInclude = include) {
         const paths = this.entries
             .map((entry) => path.posix.relative(this.prefix, entry.path))
             .filter((file) => file !== '..' && !file.startsWith('../'));
         const selected = new Set();
-        for (const pattern of include) {
+        for (const [index, pattern] of include.entries()) {
             const matches = selectPaths({ paths, include: [pattern], exclude });
             if (matches.length === 0)
-                return citationFailure('empty-selection', pattern, 'Every include must select a tracked source after exclusions.');
+                return citationFailure('empty-selection', displayInclude[index], 'Every include must select a tracked source after exclusions.');
             for (const file of matches)
                 selected.add(path.posix.join(this.prefix, file));
         }

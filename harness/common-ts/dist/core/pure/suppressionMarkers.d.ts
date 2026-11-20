@@ -52,6 +52,7 @@ export interface RawSuppressionOccurrence extends Omit<SuppressionOccurrence, 'd
     metadataEnd?: number;
 }
 export declare function inspectRawSuppressionOccurrences(input: SuppressionCommentInput): ValidationResult<RawSuppressionOccurrence[]>;
+export declare function inspectRawSuppressionOccurrencesForFile(input: Omit<SuppressionCommentInput, 'testFiles'>, isTestFile: boolean): ValidationResult<RawSuppressionOccurrence[]>;
 export declare function inspectSuppressionOccurrences(input: SuppressionCommentInput): ValidationResult<SuppressionOccurrence[]>;
 export declare function inspectSuppressionComments(input: SuppressionCommentInput): ValidationResult<SuppressionDecision[]>;
 export {};

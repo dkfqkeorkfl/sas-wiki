@@ -1,6 +1,6 @@
 # Getting started
 
-Develop this package with Node >=24.15.0 and the repository's Corepack-managed pnpm.
+Develop this package with Node `>=24.15.0 <25` and the repository's Corepack-managed pnpm.
 
 ```sh
 pnpm install

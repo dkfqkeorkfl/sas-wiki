@@ -1,5 +1,5 @@
 import { featureDefinitions, testFilenameOptionsSchema } from '../core/pure/featureSchemas.js';
-import { validatePatterns } from '../core/pure/paths.js';
+import { validatePatternGroups } from '../core/pure/paths.js';
 import { strykerValueProperties, } from '../core/pure/strykerConfigValidation.js';
 import { createValidator } from '../core/pure/validation.js';
 export const strykerCommands = [
@@ -114,21 +114,20 @@ function mutationFloorArguments(common, values, options) {
 function sourceScanArguments(common, values, options) {
     if (!hasSourceScanOptions(options) || !values.tsconfig || !values.include?.length)
         return failure();
-    const include = values.include, exclude = values.exclude ?? [], helperInclude = values['helper-include'] ?? [], helperExclude = values['helper-exclude'] ?? [];
-    for (const patterns of [include, exclude, helperInclude, helperExclude]) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            return checked;
-    }
+    const selection = validatePatternGroups({
+        include: values.include,
+        exclude: values.exclude ?? [],
+        helperInclude: values['helper-include'] ?? [],
+        helperExclude: values['helper-exclude'] ?? [],
+    });
+    if (!selection.ok)
+        return selection;
     return {
         ok: true,
         value: {
             ...common,
             command: 'source-scan',
-            include,
-            exclude,
-            helperInclude,
-            helperExclude,
+            ...selection.value,
             tsconfig: values.tsconfig,
             options,
             ...(values.ledger !== undefined && { ledger: values.ledger }),

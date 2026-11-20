@@ -11,17 +11,20 @@ export const repositorySelectionProperties = {
     exclude: { type: 'array', items: { type: 'string', minLength: 1 } },
 };
 export async function repositoryFiles(input) {
-    return repositoryFilesFromReader(input, { realpath, listEntries: listTrackedEntries });
+    return repositoryFilesFromReader(input);
+}
+export async function openRepositoryFiles(input) {
+    return readRepositoryFiles(input, []);
 }
 export async function repositoryFilesFromReader(input, reader) {
-    const diagnostics = validateRepositoryPatterns({
-        include: input.include,
-        exclude: input.exclude,
-    });
+    return readRepositoryFiles(input, validateRepositoryPatterns({ include: input.include, exclude: input.exclude }), reader);
+}
+async function readRepositoryFiles(input, diagnostics, reader) {
     if (!path.isAbsolute(input.repoRoot) || !path.isAbsolute(input.basePath))
         diagnostics.push(repositoryDiagnostic('repository', 'root', '', 'repoRoot and basePath must be absolute.'));
     if (diagnostics.length > 0)
         return { ok: false, diagnostics };
+    reader ??= { realpath, listEntries: listTrackedEntries };
     try {
         const root = await reader.realpath(input.repoRoot);
         const base = await reader.realpath(input.basePath);

@@ -14,3 +14,4 @@ export interface SuppressionTextInput {
 }
 export declare function isSupportedSuppressionTextFile(file: string): boolean;
 export declare function collectSuppressionText(input: SuppressionTextInput): ValidationResult<RawSuppressionOccurrence[]>;
+export declare function collectSuppressionTextForFile(input: Omit<SuppressionTextInput, 'testFiles'>, isTestFile: boolean): ValidationResult<RawSuppressionOccurrence[]>;

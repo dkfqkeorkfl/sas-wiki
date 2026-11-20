@@ -1,10 +1,10 @@
 import { featureDefinitions, testFilenameOptionsSchema } from './featureSchemas.js';
 import { parseTestFilename } from './naming.js';
 import { validateTestFilenameOptions } from './namingValidation.js';
-import { selectPaths } from './paths.js';
+import { normalizedPatterns, selectPaths } from './paths.js';
 import { emptyResult } from './result.js';
 import { createValidator, schemaDiagnostics } from './validation.js';
-import { isExactRepositoryPath, repositoryDiagnostic, repositoryResult, stringListSchema, validateRepositoryPatterns, } from './repositoryValidation.js';
+import { isExactRepositoryPath, repositoryDiagnostic, repositoryResult, stringListSchema, } from './repositoryValidation.js';
 export const testTargetOptionsSchema = {
     type: 'object',
     additionalProperties: false,
@@ -66,10 +66,9 @@ export function validateTestTargetFacts(input) {
             ok: false,
             diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/test-targets'),
         };
-    const diagnostics = validateRepositoryPatterns({
-        exclude: input.options.exclude,
-        e2ePatterns: input.options.e2ePatterns,
-    });
+    const diagnostics = [];
+    const exclude = normalizedPatterns(input.options.exclude, '/exclude', diagnostics);
+    const e2ePatterns = normalizedPatterns(input.options.e2ePatterns, '/e2ePatterns', diagnostics);
     const tests = {
         ...input.options.tests,
         forbiddenPatterns: input.options.tests.forbiddenPatterns ?? [],
@@ -77,7 +76,7 @@ export function validateTestTargetFacts(input) {
     const naming = validateTestFilenameOptions(tests);
     if (!naming.ok)
         return naming;
-    const options = { ...input.options, tests: naming.value };
+    const options = { ...input.options, tests: naming.value, exclude, e2ePatterns };
     const paths = [...input.testPaths, ...input.sourcePaths];
     for (const file of paths)
         if (!isExactRepositoryPath(file))

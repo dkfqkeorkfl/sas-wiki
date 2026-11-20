@@ -38,6 +38,9 @@ export interface RepositoryFilesReader {
         repoRoot: string;
     }): Promise<ValidationResult<TrackedEntry[]>>;
 }
+type RepositoryLocation = Pick<RepositorySelectionInput, 'repoRoot' | 'basePath'>;
 export declare function repositoryFiles(input: RepositorySelectionInput): Promise<ValidationResult<CitationFiles>>;
-export declare function repositoryFilesFromReader(input: RepositorySelectionInput, reader: RepositoryFilesReader): Promise<ValidationResult<CitationFiles>>;
+export declare function openRepositoryFiles(input: RepositoryLocation): Promise<ValidationResult<CitationFiles>>;
+export declare function repositoryFilesFromReader(input: RepositorySelectionInput, reader?: RepositoryFilesReader): Promise<ValidationResult<CitationFiles>>;
 export declare function relativeRepositoryFile(files: CitationFiles, file: string): string;
+export {};

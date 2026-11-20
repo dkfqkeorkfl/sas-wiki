@@ -145,7 +145,7 @@
     }
   },
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=24.15.0 <25"
   },
   "scripts": {
     "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\" && pnpm run generate:types && tsc -p tsconfig.build.json",

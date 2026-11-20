@@ -1,9 +1,9 @@
 import path from 'node:path';
-import { selectPaths } from '../pure/paths.js';
-import { repositoryDiagnostic, validateRepositoryPatterns } from '../pure/repositoryValidation.js';
+import { normalizedPatterns, selectPaths, validatePatternsInOrder } from '../pure/paths.js';
+import { repositoryDiagnostic } from '../pure/repositoryValidation.js';
 import { createValidator, schemaDiagnostics } from '../pure/validation.js';
 import { createSourceScanProject } from './sourceScanProject.js';
-import { repositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
+import { openRepositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
 import { sourceScanSyntaxFacts } from './sourceScanSyntax.js';
 const hasStructure = createValidator({
     type: 'object',
@@ -19,12 +19,21 @@ const hasStructure = createValidator({
 function failure(kind, file, message) {
     return { ok: false, diagnostics: [repositoryDiagnostic('source-scan', kind, file, message)] };
 }
+function scanSelection(input) {
+    const diagnostics = [];
+    const normalize = (field) => normalizedPatterns(input[field], `/${field}`, diagnostics, validatePatternsInOrder);
+    const helperInclude = normalize('helperInclude');
+    const helperExclude = normalize('helperExclude');
+    const include = normalize('include');
+    const exclude = normalize('exclude');
+    return { selection: { ...input, include, exclude, helperInclude, helperExclude }, diagnostics };
+}
 /**
 A single Git snapshot selects both tests and helpers; Compiler APIs stay private to collection.
 @sourceScan
 */
 export async function collectSourceScanFacts(input) {
-    return collectSourceScanFactsFromReader(input, { openFiles: repositoryFiles });
+    return collectSourceScanFactsFromReader(input, { openFiles: openRepositoryFiles });
 }
 export async function collectSourceScanFactsFromReader(input, reader) {
     if (!hasStructure(input))
@@ -32,25 +41,27 @@ export async function collectSourceScanFactsFromReader(input, reader) {
             ok: false,
             diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/source-scan/input'),
         };
-    const helperInclude = input.helperInclude ?? [];
-    const helperExclude = input.helperExclude ?? [];
-    const patterns = validateRepositoryPatterns({ helperInclude, helperExclude });
-    if (patterns.length > 0)
-        return { ok: false, diagnostics: patterns };
-    const opened = await reader.openFiles(input);
+    const { selection, diagnostics } = scanSelection(input);
+    if (diagnostics.length > 0)
+        return { ok: false, diagnostics };
+    const opened = await reader.openFiles(selection);
     if (!opened.ok)
         return opened;
     const repository = opened.value;
     const candidates = repository.entries
         .map((entry) => path.posix.relative(repository.prefix, entry.path))
         .filter((file) => file !== '..' && !file.startsWith('../'));
-    const tests = selectPaths({ paths: candidates, include: input.include, exclude: input.exclude });
+    const tests = selectPaths({
+        paths: candidates,
+        include: selection.include,
+        exclude: selection.exclude,
+    });
     if (tests.length === 0)
         return failure('empty-selection', '', 'The primary test domain must select tracked tests.');
     const helpers = selectPaths({
         paths: candidates,
-        include: helperInclude,
-        exclude: helperExclude,
+        include: selection.helperInclude,
+        exclude: selection.helperExclude,
     });
     const sources = new Map();
     const selected = new Set([...tests, ...helpers]);

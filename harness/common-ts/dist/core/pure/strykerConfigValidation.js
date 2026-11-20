@@ -1,4 +1,4 @@
-import { validatePatterns } from './paths.js';
+import { normalizedPatterns, validatePatternsInOrder } from './paths.js';
 import { isExactRepositoryPath, repositoryDiagnostic, repositoryResult, } from './repositoryValidation.js';
 import { createValidator, schemaDiagnostics } from './validation.js';
 export const strykerValueProperties = {
@@ -47,18 +47,19 @@ export function validateStrykerConfigFacts(input) {
         seen.add(file);
     }
     validateRoots(input, diagnostics);
-    const groups = {
-        mutate: input.rawStryker.mutate.map((pattern) => pattern.startsWith('!') ? pattern.slice(1) : pattern),
-        include: input.coverage.include,
-        exclude: input.coverage.exclude,
+    const mutationBodies = input.rawStryker.mutate.map((pattern) => pattern.startsWith('!') ? pattern.slice(1) : pattern);
+    const checkedMutate = validatePatternsInOrder(mutationBodies);
+    if (!checkedMutate.ok)
+        diagnostics.push(...checkedMutate.diagnostics.map((item) => ({ ...item, path: `/mutate${item.path}` })));
+    const coverage = {
+        include: normalizedPatterns(input.coverage.include, '/include', diagnostics),
+        exclude: normalizedPatterns(input.coverage.exclude, '/exclude', diagnostics),
     };
-    for (const [name, patterns] of Object.entries(groups)) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            diagnostics.push(...checked.diagnostics.map((item) => ({ ...item, path: `/${name}${item.path}` })));
-        for (const pattern of patterns)
-            if (pattern.includes(':'))
-                diagnostics.push(repositoryDiagnostic('stryker-config', 'range', pattern, 'Mutation ranges and colon path syntax are unsupported.'));
-    }
-    return repositoryResult(input, diagnostics);
+    for (const pattern of [...mutationBodies, ...input.coverage.include, ...input.coverage.exclude])
+        if (pattern.includes(':'))
+            diagnostics.push(repositoryDiagnostic('stryker-config', 'range', pattern, 'Mutation ranges and colon path syntax are unsupported.'));
+    const mutate = checkedMutate.ok
+        ? checkedMutate.value.map((pattern, index) => input.rawStryker.mutate[index].startsWith('!') ? `!${pattern}` : pattern)
+        : [];
+    return repositoryResult({ ...input, rawStryker: { ...input.rawStryker, mutate }, coverage }, diagnostics);
 }

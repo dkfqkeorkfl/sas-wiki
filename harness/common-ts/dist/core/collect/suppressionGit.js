@@ -4,13 +4,12 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { deserialize, serialize } from 'node:v8';
 import ignore from 'ignore';
-import { minimatch } from 'minimatch';
-import { selectPaths, validatePatterns } from '../pure/paths.js';
+import { selectPaths, validatePatternGroups } from '../pure/paths.js';
 import { checkSuppressionBaseline, checkSuppressionGrantWindow } from '../pure/grantHistory.js';
 import { grantIdentityKey, isPlainRecord, mergeSuppressionGrantTables, parseExactGrantTimestamp, parseGrantWindow, reconcileSuppressionGrants, validateSuppressionGrants, } from '../pure/grants.js';
 import { isSupportedInlineSuppressionType } from '../pure/suppressionTypes.js';
 import { forbiddenSuppressionMessage, missingSuppressionApprovalMessage, } from '../pure/suppressionMessages.js';
-import { collectSuppressionText, isSupportedSuppressionTextFile, } from './suppressionText.js';
+import { collectSuppressionTextForFile, isSupportedSuppressionTextFile, } from './suppressionText.js';
 import { collectCssComments } from './cssComments.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
 import { defaultGitLimits, describeGitFailure, GitCauseError } from './gitFailure.js';
@@ -762,7 +761,8 @@ async function inspectOccurrencesInFile(snapshot, prefix, options, file, shouldS
         const source = await readSelectedFile(snapshot, file);
         const comments = occurrenceComments(relative, source);
         return comments.ok
-            ? analyzeOccurrences({ file: relative, source, comments: comments.value }, options, shouldScanSecretlint, options.testGlobs)
+            ? analyzeOccurrences({ file: relative, source, comments: comments.value }, options, shouldScanSecretlint, hasTestDirectiveCandidate(relative, comments.value, options) &&
+                isTestPath(relative, options))
             : comments;
     }
     const analysisFile = blobAnalysisFile(relative);
@@ -784,21 +784,26 @@ function occurrenceComments(file, source) {
         ? commentsWithAffectedSpans(file, source)
         : { ok: true, value: [] };
 }
+function isTestPath(file, options) {
+    return selectPaths({ paths: [file], include: options.testGlobs ?? [] }).length > 0;
+}
+function hasTestDirectiveCandidate(file, comments, options) {
+    // Only an expect-error in a JavaScript or TypeScript comment depends on the test globs.
+    return (Boolean(options.testGlobs?.length) &&
+        !file.endsWith('.css') &&
+        comments.some(({ text }) => text.includes('@ts-expect-error')));
+}
 function analyzeBlob(source, file, options) {
     const comments = occurrenceComments(file, source);
     if (!comments.ok)
         return comments;
     const input = { file, source, comments: comments.value };
     const hasSecretlint = options.forbiddenTypes?.includes('secretlint') === true;
-    // Test globs only affect TypeScript directives in JavaScript or TypeScript comments.
-    const hasTestVariant = Boolean(options.testGlobs?.length) &&
-        suppressionCodeSuffix.test(file) &&
-        !file.endsWith('.css') &&
-        source.includes('@ts-');
+    const hasTestVariant = hasTestDirectiveCandidate(file, comments.value, options);
     const hasIgnoredVariant = hasSecretlint && (file === 'source' || source.includes('secretlint-'));
-    function inspect(shouldScanSecretlint, testFiles) {
+    function inspect(shouldScanSecretlint, isTestFile) {
         try {
-            return analyzeOccurrences(input, options, shouldScanSecretlint, testFiles);
+            return analyzeOccurrences(input, options, shouldScanSecretlint, isTestFile);
         }
         catch (error) {
             // Report a variant's failure only when the file is checked in that context.
@@ -807,8 +812,8 @@ function analyzeBlob(source, file, options) {
     }
     function variants(shouldScanSecretlint) {
         return {
-            regular: inspect(shouldScanSecretlint),
-            ...(hasTestVariant && { test: inspect(shouldScanSecretlint, [file]) }),
+            regular: inspect(shouldScanSecretlint, false),
+            ...(hasTestVariant && { test: inspect(shouldScanSecretlint, true) }),
         };
     }
     return {
@@ -823,10 +828,7 @@ function occurrencesAtPath(analysis, analysisFile, file, options, shouldScanSecr
     let result;
     if (analysis.ok) {
         const variants = (shouldScanSecretlint ? undefined : analysis.value.ignored) ?? analysis.value.initial;
-        result =
-            variants.test && options.testGlobs?.some((pattern) => minimatch(file, pattern))
-                ? variants.test
-                : variants.regular;
+        result = variants.test && isTestPath(file, options) ? variants.test : variants.regular;
     }
     else
         result = analysis;
@@ -848,14 +850,13 @@ function occurrencesAtPath(analysis, analysisFile, file, options, shouldScanSecr
         }),
     };
 }
-function analyzeOccurrences(input, options, shouldScanSecretlint, testFiles) {
-    const inspected = collectSuppressionText({
+function analyzeOccurrences(input, options, shouldScanSecretlint, isTestFile) {
+    const inspected = collectSuppressionTextForFile({
         ...input,
-        testFiles,
         projectKind: options.projectKind,
         forbiddenTypes: shouldScanSecretlint ? options.forbiddenTypes : undefined,
         isSecretlintIgnored: !shouldScanSecretlint && options.forbiddenTypes?.includes('secretlint'),
-    });
+    }, isTestFile);
     if (!inspected.ok)
         return inspected;
     const { source } = input;
@@ -1216,19 +1217,16 @@ async function repositoryScope(options) {
     if (!isWithin(root, base))
         throw new Error('basePath must be inside repoRoot.');
     const prefix = path.relative(root, base).split(path.sep).join('/');
-    const allPatterns = [
-        options.include,
-        options.exclude,
-        options.grantFiles,
-        options.previousGrantFiles ?? [],
-        options.testGlobs ?? [],
-    ];
-    for (const patterns of allPatterns) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            return checked;
-    }
-    return { ok: true, value: { root, prefix } };
+    const selection = validatePatternGroups({
+        include: options.include,
+        exclude: options.exclude,
+        grantFiles: options.grantFiles,
+        previousGrantFiles: options.previousGrantFiles ?? [],
+        testGlobs: options.testGlobs ?? [],
+    });
+    return selection.ok
+        ? { ok: true, value: { root, prefix, options: { ...options, ...selection.value } } }
+        : selection;
 }
 async function checkLocalSnapshot(root, prefix, options, reader) {
     const snapshot = await indexSnapshot(root, options.mode === 'full' && options.snapshot === 'worktree', reader);
@@ -1272,10 +1270,10 @@ export async function inspectSuppressionGit(options, reader) {
         const scope = await repositoryScope(options);
         if (!scope.ok)
             return scope;
-        const { root, prefix } = scope.value;
-        return options.mode === 'range'
-            ? await checkRange(root, prefix, options)
-            : await checkLocalSnapshot(root, prefix, options, reader);
+        const { root, prefix, options: normalized } = scope.value;
+        return normalized.mode === 'range'
+            ? await checkRange(root, prefix, normalized)
+            : await checkLocalSnapshot(root, prefix, normalized, reader);
     }
     catch (error) {
         return fail(error instanceof SnapshotSelectionError ? error.diagnostics : [inspectionFailure(error)]);

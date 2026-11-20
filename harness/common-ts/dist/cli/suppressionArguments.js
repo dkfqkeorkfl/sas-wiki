@@ -1,4 +1,4 @@
-import { validatePatterns } from '../core/pure/paths.js';
+import { validatePatternGroups } from '../core/pure/paths.js';
 import { isSupportedInlineSuppressionType } from '../core/pure/suppressionTypes.js';
 export const suppressionArgumentOptions = {
     grant: { type: 'string', multiple: true },
@@ -71,25 +71,24 @@ export function parseSuppressionArguments(common, values) {
         !hasRequiredOptions(values))
         return invalid();
     const mode = values.mode;
-    for (const patterns of [
-        values.include,
-        values.exclude ?? [],
-        values.grant,
-        values['previous-grant'] ?? [],
-        values['test-glob'] ?? [],
-    ]) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            return checked;
-    }
+    const selection = validatePatternGroups({
+        include: values.include,
+        exclude: values.exclude ?? [],
+        grantFiles: values.grant,
+        previousGrantFiles: values['previous-grant'] ?? [],
+        testGlobs: values['test-glob'] ?? [],
+    });
+    if (!selection.ok)
+        return selection;
+    const { include, exclude, grantFiles, previousGrantFiles, testGlobs } = selection.value;
     return {
         ok: true,
         value: {
             ...common,
             command: 'suppression-grants',
-            include: values.include,
-            exclude: values.exclude ?? [],
-            grantFiles: values.grant,
+            include,
+            exclude,
+            grantFiles,
             assignedTypes: values['assigned-type'] ?? [],
             ...(values['forbidden-type'] && { forbiddenTypes: values['forbidden-type'] }),
             completeKinds: values['complete-kind'] ?? ['inline'],
@@ -98,8 +97,8 @@ export function parseSuppressionArguments(common, values) {
             ...(values.now && { now: values.now }),
             ...(values.base && { base: values.base }),
             ...(values.head && { head: values.head }),
-            ...(values['previous-grant'] && { previousGrantFiles: values['previous-grant'] }),
-            ...(values['test-glob'] && { testGlobs: values['test-glob'] }),
+            ...(values['previous-grant'] && { previousGrantFiles }),
+            ...(values['test-glob'] && { testGlobs }),
             ...(values['project-kind'] && { projectKind: values['project-kind'] }),
         },
     };

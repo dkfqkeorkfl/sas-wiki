@@ -1,4 +1,4 @@
-import { inspectRawSuppressionOccurrences, } from '../pure/suppressionMarkers.js';
+import { inspectRawSuppressionOccurrences, inspectRawSuppressionOccurrencesForFile, } from '../pure/suppressionMarkers.js';
 import { coverageIgnorePrefixes, unknownSuppressionPrefixes } from '../pure/suppressionTypes.js';
 const sourceExtension = /\.(?:[cm]?[jt]sx?|css)$/u;
 const textExtension = /\.(?:md|markdown|ya?ml|json|txt|text|env)$/u;
@@ -114,6 +114,12 @@ function appendRawOccurrences(occurrences, input, shouldScanRawSecretlint) {
         occurrences.push(...rawForbidden(input.source, unknownDirective, 'unknown'));
 }
 export function collectSuppressionText(input) {
+    return collectTextOccurrences(input);
+}
+export function collectSuppressionTextForFile(input, isTestFile) {
+    return collectTextOccurrences(input, isTestFile);
+}
+function collectTextOccurrences(input, isTestFile) {
     if (!hasSupportedForbiddenTypes(input.forbiddenTypes))
         return {
             ok: false,
@@ -159,17 +165,19 @@ export function collectSuppressionText(input) {
         };
     const comments = input.comments ?? [];
     const rawComments = rawJscpdComments(input, comments);
-    const inspected = inspectRawSuppressionOccurrences({
+    const markerInput = {
         file: input.file,
         source: sourceExtension.test(input.file)
             ? input.source
             : maskedMarkerLines(input.source, rawComments),
         comments: [...comments, ...rawComments],
-        testFiles: input.testFiles,
         projectKind: input.projectKind,
         requireAffectedSpan: input.comments !== undefined,
         isSecretlintIgnored,
-    });
+    };
+    const inspected = isTestFile === undefined
+        ? inspectRawSuppressionOccurrences({ ...markerInput, testFiles: input.testFiles })
+        : inspectRawSuppressionOccurrencesForFile(markerInput, isTestFile);
     if (!inspected.ok)
         return inspected;
     const occurrences = [...inspected.value];

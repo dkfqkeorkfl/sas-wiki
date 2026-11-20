@@ -2,7 +2,7 @@ import { testTargetOptionsSchema } from '../core/pure/testTargets.js';
 import { featureDefinitions, filenameTokenOptionsSchema } from '../core/pure/featureSchemas.js';
 import { lintBypassProperties } from '../core/pure/lintBypass.js';
 import { stringListSchema } from '../core/pure/repositoryValidation.js';
-import { validatePatterns } from '../core/pure/paths.js';
+import { validatePatternGroups } from '../core/pure/paths.js';
 import { createValidator } from '../core/pure/validation.js';
 export const repositoryCommands = [
     'test-targets',
@@ -81,15 +81,9 @@ function argumentFailure(command) {
 }
 function selection(values) {
     const include = values.include ?? [];
-    if (include.length === 0)
-        return argumentFailure();
-    const exclude = values.exclude ?? [];
-    for (const patterns of [include, exclude]) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            return checked;
-    }
-    return { ok: true, value: { include, exclude } };
+    return include.length === 0
+        ? argumentFailure()
+        : validatePatternGroups({ include, exclude: values.exclude ?? [] });
 }
 function allowedOptions(command) {
     const common = ['base-path', 'format', 'options'];
@@ -130,12 +124,12 @@ function targetArguments(common, values, options) {
     const sourceInclude = values['source-include'] ?? [];
     if (!hasTargetOptions(options) || sourceInclude.length === 0)
         return argumentFailure();
-    const sourceExclude = values['source-exclude'] ?? [];
-    for (const patterns of [sourceInclude, sourceExclude]) {
-        const checked = validatePatterns(patterns);
-        if (!checked.ok)
-            return checked;
-    }
+    const sources = validatePatternGroups({
+        sourceInclude,
+        sourceExclude: values['source-exclude'] ?? [],
+    });
+    if (!sources.ok)
+        return sources;
     return {
         ok: true,
         value: {
@@ -143,8 +137,7 @@ function targetArguments(common, values, options) {
             ...selected.value,
             command: 'test-targets',
             options,
-            sourceInclude,
-            sourceExclude,
+            ...sources.value,
         },
     };
 }

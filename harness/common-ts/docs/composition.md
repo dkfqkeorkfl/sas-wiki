@@ -79,7 +79,7 @@ See [pnpm package sources](https://pnpm.io/package-sources) and
 ## Choose hosts and analysis
 
 Node must satisfy the package's `engines` range. Current support is Node
-`>=24.15.0`, ESLint 10 and Stylelint 17. Install the host used by a selected adapter.
+`>=24.15.0 <25`, ESLint 10 and Stylelint 17. Install the host used by a selected adapter.
 TypeScript is an optional peer with a declared range in [`package.json`](../../../package.json); JS/TS
 syntax collection, alias configuration analysis and typed rules need it.
 

@@ -198,7 +198,7 @@ normal meaning. Test selection has its own `selfRoots` and `enforceRoots` inputs
   require different formats without an error. The key later in lexical order wins.
 - Basename overlap detection expands comma braces and compares extensions, then
   literal matches or glob prefixes and suffixes. This conservative approximation
-  can reject disjoint patterns such as `[A-Z]*.ts` and `[a-z]*.ts`. Narrow the
+  can reject disjoint patterns such as `a?.ts` and `a??.ts`. Narrow the
   patterns or use the same format.
 - A pair of patterns with different formats in one folder whose brace expansions
   multiply to more than 1,000,000 branch pairs is rejected as a configuration
@@ -207,9 +207,10 @@ normal meaning. Test selection has its own `selfRoots` and `enforceRoots` inputs
   parsing keeps the last value. The project loader does detect duplicate top-level
   folder keys, including escaped spellings, and duplicate normalized folder keys
   within a table. The shared source's duplicate keys are checked by JSON lint.
-- Folder paths reject character classes such as `[ab]`, `!`, backslashes, NUL,
-  empty segments and current or parent traversal. Extglobs and numeric brace
-  ranges are unsupported; use comma braces without empty branches.
+- Folder paths and basename patterns both reject character classes such as `[ab]`.
+  Folder paths also reject `!`, backslashes, NUL, empty segments and current or parent traversal.
+  Extglobs and brace ranges are unsupported. Use comma braces for alternatives and keep folder
+  branches nonempty.
 
 Folder declarations keep regions with different filename formats in scope.
 For example, an `e2e` region using `.spec` remains checked through spec-filename.

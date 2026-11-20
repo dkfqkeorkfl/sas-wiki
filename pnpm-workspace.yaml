@@ -4,7 +4,7 @@ packages:
   - '.'
 nodeLinker: hoisted
 
-# Fail `pnpm install` on a Node older than package.json engines (>=24.15.0, which sas-devc common-ts needs; type
+# Fail `pnpm install` on a Node outside package.json engines (>=24.15.0 <25, the range sas-devc common-ts supports; type
 # stripping is stable since 24.12). Without this pnpm only warns and installs anyway.
 engineStrict: true
 

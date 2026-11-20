@@ -32,7 +32,7 @@ Mutation targets are selected from the real file list. Coverage include minus co
 
 These are common-ts policies rather than Stryker execution requirements. Stryker itself supports testFiles. The checker does not enable normal Vitest coverage reporting during mutation execution.
 
-Supported patterns are relative POSIX literals, stars, globstars, question marks, braces, character classes and explicit negative mutation exclusions. Mutation line/column ranges, extglobs and unsupported or ambiguous input produce errors. The checker does not infer defaults or conditions from executable configuration code.
+Mutation and coverage selectors follow the [shared repository pattern rules](../repository-checks.md#shared-repository-patterns). The checker requires unique, exact, relative POSIX tracked paths. Names containing `*`, `?`, brackets, braces, parentheses, or `!` produce a `common-ts/stryker-config/path` error before matching. For example, the checker rejects the tracked path `src/{a,b}.ts`. Mutation patterns also support explicit negative exclusions. Mutation line/column ranges and ambiguous patterns produce errors. The checker reads the supplied configuration facts.
 
 ## When not to use
 

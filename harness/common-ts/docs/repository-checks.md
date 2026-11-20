@@ -53,6 +53,32 @@ installed ESLint peer. Rule decisions parse its source with the optional TypeScr
 The generic pure and collection entry imports do not load optional peers.
 Source syntax collection loads the optional TypeScript peer only when needed.
 
+## Shared repository patterns
+
+Repository checks that take path patterns validate them with one shared rule set and match them
+with minimatch. Shared repository patterns use relative POSIX paths with `*`, `**`, `?` and brace
+alternatives.
+Validation strips only leading `./` prefixes and checks the original syntax, the normalized pattern,
+and every brace expansion. Duplicate normalized patterns are errors. Empty or inner `.` segments,
+parentheses, character classes, pipes, double quotes, and brace ranges are configuration errors
+because the harness matcher and Vitest interpret them differently. This includes plain,
+zero-padded, and stepped ranges. A globstar must be a standalone path segment outside braces.
+For example, use `src/left/**/a.ts` and `src/right/b.ts` as separate patterns in place of
+`src/{left/**/a,right/b}.ts`. Use separate patterns when braces follow a dollar sign, when an
+alternative starts with a plus sign, when a plus sign follows the closing brace, or when
+expansion creates a globstar.
+
+For ordinary paths with Basic Multilingual Plane characters and without line breaks or glob
+characters, file-by-file matching agrees when prefixes followed by a trailing `/**` are
+directories. Vitest can also match a regular file at that prefix. For example, `src/a/**` can
+match the file `src/a` in Vitest. Write `src/a/**/*` to select descendants in both engines.
+Files whose names contain glob characters such as `{`, `}`, `*`, or `?` can be matched
+differently, and the harness uses minimatch for those names. The engines can also differ on
+supplementary Unicode characters with `?` and line breaks with `**`.
+Vitest discovery can prune entire directories through its exclude list.
+
+The matcher includes dotfiles and treats a leading `#` literally.
+
 ## Test target ownership
 
 `test-targets` options contain `tests` (the test filename options), `sourceExtensions`,
@@ -138,7 +164,7 @@ contribute to the ownership check.
 
 Each `expectedOwners` rule names a project and supplies repository-relative `include` patterns.
 Omit `expectedOwners` when there are no rules; an empty list is an input error.
-The shared repository pattern normalization removes `.` and empty path segments before matching.
+Rule patterns follow the [shared repository patterns](#shared-repository-patterns).
 A leading `!` is rejected. Narrow the rule's `include` or add a later rule to handle an exception.
 The last matching rule sets the expected owner. Paths matching no rule are checked only for a
 single owner. Vitest lists projects only when they have files, so a rule can name a project with
