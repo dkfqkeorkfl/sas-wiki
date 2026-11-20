@@ -5,6 +5,13 @@
 //     인자만 적는다. 수정 모드처럼 빠져도 검사가 약해지지 않는 인자는 적지 않는다.
 //   · 테스트·커버리지·뮤테이션 게이트(vitest·stryker)도 같은 검사를 받는다. 공용 수집기는 사본 실행기
 //     `common-ts copy run <옵션> -- <도구>` 를 풀어 `--` 뒤의 도구 호출을 검사하고, 설치 준비 명령은 뺀다.
+//   · 공용 수집기는 `&&` 로 이은 스크립트 전체를 받으면 해석하지 못한다고 진단한다. 뮤테이션 스크립트는
+//     Stryker 실행 뒤 하한 검사를 `&&` 로 잇으므로 스크립트를 `&&` 로 나눠 단계마다 넘긴다(sas-devc 와 같다).
+//     분석기를 부르지 않는 단계에 `||`·`;`·`|` 같은 셸 문법이 있으면 그 단계가 앞 단계의 실패를 바꿀 수
+//     있어 문제로 본다.
+//   · 커버리지 게이트(test:strict·test:harness:strict)는 `--coverage` 인자 대신 `--config` 로 고른 설정이
+//     계측을 켠다. 공용 검사는 `--coverage.enabled=false` 만 보므로, 그 설정을 실제로 불러 계측을 켜는지
+//     따로 본다.
 //   · 스크립트마다 분석기 호출이 1건 이상 수집돼야 한다. 분석기를 바꾸거나 수집기가 모르는 래퍼로 감싸면
 //     0건이 되고, 공용 검사는 빈 입력을 통과시킨다.
 //   · 훅(.husky)·CI(ci.yml)·lint-staged 가 게이트 스크립트를 부르는 지점도 본다. 공용 수집기는 확장자
@@ -21,13 +28,15 @@
 //     인자는 값을 적지 않고 관계로 정한다 — tsc·jscpd 는 설정 약화 가드가 검사하는 파일과 같다. ESLint 는
 //     커밋 단계도 push·CI 와 같은 저장소 설정을 쓰므로 어느 게이트도 다른 설정을 주지 않는다. 일반 테스트는
 //     분석기 호출 수집과 그 관계를 본다.
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { collectSuppressionInvocations } from '@sas/eslint-plugin-common-ts/core'
 import { checkSuppressionInvocations } from '@sas/eslint-plugin-common-ts/core/pure'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 import { jscpdConfigFile } from '#harness/test-utils/jscpdCanary'
@@ -68,7 +77,13 @@ const scripts = repositoryScripts()
 
 /** 공용 수집기가 아는 분석기를 부르는 게이트 스크립트. */
 const analyzerGates = {
+  // typecheck 는 typecheck:node 를 부르는 이름이다. 훅·CI 는 typecheck 를 부르므로 둘 다 본다.
   typecheck: {
+    analyzer: 'typescript',
+    gate: 'typecheck',
+    requiredArgv: ['--noEmit', '-p', tsconfigFile],
+  },
+  'typecheck:node': {
     analyzer: 'typescript',
     gate: 'typecheck',
     requiredArgv: ['--noEmit', '-p', tsconfigFile],
@@ -93,12 +108,18 @@ const analyzerGates = {
     requiredArgv: ['--maskSecrets', '--no-glob'],
   },
   knip: { analyzer: 'knip', gate: 'report', requiredArgv: [] },
+  // jscpd 는 dup:report 를 부르는 이름이다. pre-push 는 dup:report 를, CI 는 jscpd 를 부른다.
   jscpd: { analyzer: 'jscpd', gate: 'report', requiredArgv: ['--config', jscpdConfigFile] },
+  'dup:report': { analyzer: 'jscpd', gate: 'report', requiredArgv: ['--config', jscpdConfigFile] },
   test: { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
-  // `--coverage` 가 빠지면 계측과 커버리지 하한 확인 없이 테스트만 돈다.
-  'test:coverage': { analyzer: 'vitest', gate: 'coverage', requiredArgv: ['--coverage'] },
+  // 계측은 --config 로 고른 설정이 켠다. 그 설정을 불러 계측을 켜는지는 커버리지 게이트 검사가 본다.
+  'test:strict': { analyzer: 'vitest', gate: 'coverage', requiredArgv: [] },
   'test:harness': { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
+  'test:harness:enforce': { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
+  'test:harness:self': { analyzer: 'vitest', gate: 'test', requiredArgv: [] },
+  'test:harness:strict': { analyzer: 'vitest', gate: 'coverage', requiredArgv: [] },
   'test:mutation': { analyzer: 'stryker', gate: 'mutation', requiredArgv: [] },
+  'test:harness:mutation': { analyzer: 'stryker', gate: 'mutation', requiredArgv: [] },
 } as const satisfies Record<string, AnalyzerGate>
 
 type AnalyzerGateScript = keyof typeof analyzerGates
@@ -121,29 +142,44 @@ interface CommonOutcome {
   invocations: SuppressionInvocation[]
 }
 
+/** 분석기를 부르지 않는 단계에서 앞 단계의 실패를 바꿀 수 있는 셸 문법. `&&` 로 나눈 뒤에 남은 것이다. */
+const stageShellSyntax = /[;&|`$<>\r\n]/u
+
 /**
- * 표에 적힌 게이트 스크립트 정의를 최소 인자와 함께 공용 수집기·검사기에 넘긴다. 수집이 0건이면 공용 검사가
- * 빈 입력을 통과시키므로 그것도 문제로 본다.
+ * 표에 적힌 게이트 스크립트 정의를 `&&` 단계마다 최소 인자와 함께 공용 수집기·검사기에 넘긴다. 수집이 0건이면
+ * 공용 검사가 빈 입력을 통과시키므로 그것도 문제로 본다.
  */
 function definitionOutcome(table: ScriptTable, name: AnalyzerGateScript): CommonOutcome {
   const { analyzer, gate, requiredArgv } = analyzerGates[name]
-  const collected = collectSuppressionInvocations({
-    callers: [
-      {
-        analyzer,
-        gate,
-        file: 'package.json',
-        cwd: '.',
-        text: `pnpm run ${name}`,
-        scripts: { ...table },
-        policy: { requiredArgv: [...requiredArgv] },
-      },
-    ],
-  })
-  if (!collected.ok) {
-    return { findings: collected.diagnostics.map(({ message }) => message), invocations: [] }
+  const text = table[name]
+  if (text === undefined)
+    return { findings: [`package.json 에 ${name} 스크립트가 없다.`], invocations: [] }
+  const diagnostics: string[] = []
+  const invocations: SuppressionInvocation[] = []
+  for (const stage of text.split(' && ')) {
+    const collected = collectSuppressionInvocations({
+      callers: [
+        {
+          analyzer,
+          gate,
+          file: 'package.json',
+          cwd: '.',
+          text: stage,
+          scripts: { ...table },
+          policy: { requiredArgv: [...requiredArgv] },
+        },
+      ],
+    })
+    if (!collected.ok) {
+      diagnostics.push(...collected.diagnostics.map(({ message }) => message))
+      continue
+    }
+    if (collected.value.invocations.length === 0 && stageShellSyntax.test(stage)) {
+      diagnostics.push(`${stage}: 분석기 밖 단계의 셸 문법이 앞 단계의 실패를 바꿀 수 있다.`)
+    }
+    invocations.push(...collected.value.invocations)
   }
-  const { invocations } = collected.value
+  if (diagnostics.length > 0) return { findings: diagnostics, invocations: [] }
   if (invocations.length === 0) {
     return { findings: [`${analyzer} 호출을 찾지 못했다.`], invocations }
   }
@@ -311,8 +347,12 @@ function tscFindings(argv: readonly string[]): string[] {
   ]
 }
 
+const jscpdOnlyConfig = (argv: readonly string[]) =>
+  onlyPair(argv, '--config', 'jscpd 는 --config .jscpd.json 밖의 인자를 받지 않는다.')
+
 const analyzerSupplements: Record<AnalyzerGateScript, (argv: readonly string[]) => string[]> = {
   typecheck: tscFindings,
+  'typecheck:node': tscFindings,
   lint: (argv) => [...fixMode(argv), ...configOverride(argv), ...quietMode(argv)],
   'lint:fix': (argv) => [...configOverride(argv), ...quietMode(argv)],
   'lint:strict': (argv) => [...fixMode(argv), ...configOverride(argv), ...quietMode(argv)],
@@ -332,12 +372,66 @@ const analyzerSupplements: Record<AnalyzerGateScript, (argv: readonly string[]) 
   // knip 의 범위·유형·상한은 knip.config.ts 가 정한다. 인자는 그 설정을 좁히거나 덮어쓴다.
   knip: (argv) => argv.map((token) => `${token}: knip 은 knip.config.ts 밖의 인자를 받지 않는다.`),
   // jscpd 의 범위·기준선은 .jscpd.json 이 정한다. `--update-baseline` 은 지금 중복을 기준선에 넣는다.
-  jscpd: (argv) =>
-    onlyPair(argv, '--config', 'jscpd 는 --config .jscpd.json 밖의 인자를 받지 않는다.'),
+  jscpd: jscpdOnlyConfig,
+  'dup:report': jscpdOnlyConfig,
   test: runCommand,
-  'test:coverage': runCommand,
+  'test:strict': runCommand,
   'test:harness': runCommand,
+  'test:harness:enforce': runCommand,
+  'test:harness:self': runCommand,
+  'test:harness:strict': runCommand,
   'test:mutation': runCommand,
+  'test:harness:mutation': runCommand,
+}
+
+// ── 커버리지 게이트의 계측 ─────────────────────────────────────────────────────
+
+const coverageGateNames = analyzerGateNames.filter(
+  (name) => analyzerGates[name].gate === 'coverage',
+)
+
+/** Vitest 가 받는 설정 파일 인자(`--config x`·`--config=x`·`-c x`). 없으면 undefined 다. */
+function vitestConfigArgument(argv: readonly string[]): string | undefined {
+  for (const [index, token] of argv.entries()) {
+    if (token === '--config' || token === '-c') return argv[index + 1]
+    if (token.startsWith('--config=')) return token.slice('--config='.length)
+  }
+  return undefined
+}
+
+/** 설정 파일을 실제로 불러 `test.coverage.enabled` 가 켜져 있는지 본다. 경로는 저장소 기준이다. */
+async function configEnablesCoverage(file: string): Promise<boolean> {
+  const loaded: unknown = await import(pathToFileURL(path.resolve(repositoryRoot, file)).href)
+  assertObjectRecord(loaded)
+  const { default: config } = loaded
+  assertObjectRecord(config)
+  const { test } = config
+  if (test === undefined) return false
+  assertObjectRecord(test)
+  const { coverage } = test
+  if (coverage === undefined) return false
+  assertObjectRecord(coverage)
+  return coverage.enabled === true
+}
+
+/**
+ * 커버리지 게이트가 계측을 켜는지 본다. `--coverage` 인자가 있거나 `--config` 로 고른 설정이 계측을 켜야
+ * 한다. 둘 다 아니면 게이트가 커버리지 하한 없이 테스트만 돌고 통과한다.
+ */
+async function coverageFindings(table: ScriptTable, name: AnalyzerGateScript): Promise<string[]> {
+  const { invocations } = definitionOutcome(table, name)
+  if (invocations.length === 0) return [`${name}: Vitest 호출을 찾지 못해 계측 여부를 알 수 없다.`]
+  const findings: string[] = []
+  for (const { argv } of invocations) {
+    if (argv.includes('--coverage')) continue
+    const config = vitestConfigArgument(argv)
+    if (config === undefined) {
+      findings.push(`${name}: --coverage 인자도, 계측을 켠 --config 설정도 없다.`)
+    } else if (!(await configEnablesCoverage(config))) {
+      findings.push(`${name}: ${config} 가 coverage.enabled 를 켜지 않는다.`)
+    }
+  }
+  return findings
 }
 
 /** prettier 직접 호출의 단어. 따옴표·셸 연산자처럼 단순 단어가 아닌 형태는 해석하지 않는다. */
@@ -568,12 +662,28 @@ describe('실제 게이트 스크립트의 인자', () => {
     '게이트 스크립트마다 최소 인자와 함께 공용 인자 검사를 통과한다',
     changeDetectorTest({
       reason:
-        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit, 저장소 전체 대상, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob, --coverage)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 설정 파일 인자는 값을 적지 않고 관계로 정한다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
+        '필수(게이트 무력화 방지): 최소 인자(--max-warnings=0, --noEmit, 저장소 전체 대상, 순환 import 규칙, --maskSecrets 와 전체 대상, --no-glob)가 빠지거나 바뀌면 게이트가 통과한 채 검사가 약해진다. 설정 파일 인자는 값을 적지 않고 관계로 정한다. 각 분석기를 저장소 전체에 돌려 인자의 효과를 확인하는 시험은 일반 테스트 시간 안에 들지 않는다.',
     }),
     () => {
       expect(
         analyzerGateNames.flatMap((name) => definitionOutcome(scripts, name).findings),
       ).toEqual([])
+    },
+  )
+
+  it(
+    '커버리지 게이트는 --coverage 인자나 계측을 켠 --config 설정으로 계측한다',
+    changeDetectorTest({
+      reason:
+        '필수(게이트 무력화 방지): 커버리지 게이트의 설정이 coverage.enabled 를 켜는지 값으로 확인한다. 꺼지면 pre-push·CI 의 커버리지 게이트가 커버리지 하한 없이 테스트만 돌고 통과한다. 계측 여부를 실제 실행으로 확인하려면 저장소 전체 테스트를 커버리지와 함께 돌려야 해 일반 테스트 시간 안에 들지 않는다.',
+    }),
+    async () => {
+      expect(coverageGateNames.length).toBeGreaterThan(0)
+      const findings = await Promise.all(
+        coverageGateNames.map(async (name) => coverageFindings(scripts, name)),
+      )
+
+      expect(findings.flat()).toEqual([])
     },
   )
 })
@@ -608,6 +718,9 @@ describe('실제 훅·CI·lint-staged 의 게이트 호출', () => {
 /** 사본 실행기 앞머리. 테스트 계열 게이트의 합성 입력이 이 뒤에 `-- <도구>` 를 붙인다. */
 const copyRun =
   'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --prepare-when "harness/common-ts/**" --map-paths'
+/** 뮤테이션 스크립트의 합성 입력. 사본 실행기 안의 Stryker 실행 뒤에 원본의 하한 검사를 잇는다. */
+const mutationRun = `${copyRun} --collect "logs/mutation/**" -- stryker run stryker.config.ts`
+const floorCheck = `common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '{"floor":65,"recommended":75,"expectedMutate":["scripts/**/*.ts","!**/*.d.ts"]}'`
 
 describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () => {
   it.each<[AnalyzerGateScript, string, RegExp]>([
@@ -627,18 +740,29 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     ['knip', 'knip || true', /swallow/u],
     ['jscpd', 'jscpd', /--config is absent/u],
     ['jscpd', 'jscpd --config .jscpd.json --threshold 100 || :', /swallow/u],
-    ['test:coverage', 'vitest run --project scripts', /--coverage is absent/u],
     [
-      'test:coverage',
-      'vitest run --coverage --coverage.enabled=false',
+      'test:strict',
+      'vitest run --config vitest.config.strict.ts --coverage.enabled=false',
       /--coverage\.enabled weakens/u,
     ],
     ['test', 'vitest run --passWithNoTests', /--passWithNoTests weakens/u],
     ['test:harness', 'vitest run --allowOnly', /--allowOnly weakens/u],
+    ['test:harness:self', 'vitest run --dangerouslyIgnoreUnhandledErrors', /weakens/u],
     ['test', `${copyRun} -- vitest run || true`, /swallow/u],
-    ['test:coverage', `${copyRun} -- vitest run --coverage.enabled=false`, /--coverage is absent/u],
+    [
+      'test:harness:strict',
+      `${copyRun} -- vitest run --config vitest.config.strict-harness.ts --coverage.enabled=false`,
+      /--coverage\.enabled weakens/u,
+    ],
     ['test:mutation', 'stryker run stryker.config.ts --dryRunOnly', /--dryRunOnly weakens/u],
     ['test:mutation', `${copyRun} -- stryker run stryker.config.ts || true`, /swallow/u],
+    [
+      'test:harness:mutation',
+      `${mutationRun} --dryRunOnly && ${floorCheck}`,
+      /--dryRunOnly weakens/u,
+    ],
+    ['test:mutation', `${mutationRun} || true && ${floorCheck}`, /swallow/u],
+    ['test:mutation', `${mutationRun} && ${floorCheck} || true`, /분석기 밖 단계의 셸 문법/u],
   ])('%s 를 `%s` 로 바꾸면 실패한다', (name, text, problem) => {
     const { findings } = definitionOutcome(withScript(name, text), name)
 
@@ -651,6 +775,7 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     ['typecheck', 'node scripts/typecheck.ts tsc --noEmit -p tsconfig.json'],
     ['test', 'node scripts/testSandbox.ts vitest run'],
     ['test', 'common-ts copy run --dest /tmp/sas-wiki/test vitest run'],
+    ['test:mutation', `${mutationRun} && ${floorCheck}; true`],
   ])('%s 를 해석할 수 없는 `%s` 로 바꾸면 실패한다', (name, text) => {
     expect(definitionOutcome(withScript(name, text), name).findings).not.toEqual([])
   })
@@ -668,11 +793,13 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
   it.each<[AnalyzerGateScript, string]>([
     ['test', `${copyRun} -- vitest run --project scripts --project harness-enforce`],
     [
-      'test:coverage',
-      `${copyRun} --collect "logs/coverage/**" -- vitest run --coverage --project scripts`,
+      'test:strict',
+      `${copyRun} --collect "logs/coverage/**" -- vitest run --config vitest.config.strict.ts --project scripts`,
     ],
-    ['test:harness', `${copyRun} -- vitest run --project harness-self`],
-    ['test:mutation', `${copyRun} --collect "logs/mutation/**" -- stryker run stryker.config.ts`],
+    ['test:harness', `${copyRun} -- vitest run --project harness-enforce --project harness-self`],
+    ['test:mutation', mutationRun],
+    ['test:mutation', `${mutationRun} && ${floorCheck}`],
+    ['test:harness:mutation', `${mutationRun} && ${floorCheck}`],
   ])('사본 실행기로 감싼 %s 의 `%s` 는 공용 검사를 통과한다', (name, text) => {
     const { findings, invocations } = definitionOutcome(withScript(name, text), name)
 
@@ -684,6 +811,87 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
     const table = withScript('lint:fix', 'eslint . --fix --max-warnings=0 --no-inline-config')
 
     expect(definitionOutcome(table, 'lint:fix').findings).toEqual([])
+  })
+
+  it.each<[AnalyzerGateScript, string, AnalyzerGateScript, string]>([
+    ['typecheck', 'pnpm run typecheck:node', 'typecheck:node', 'tsc --noEmit -p tsconfig.json'],
+    ['jscpd', 'pnpm run dup:report', 'dup:report', 'jscpd --config .jscpd.json'],
+  ])(
+    '다른 게이트를 부르는 이름 %s 는 그 게이트의 분석기 호출로 검사한다',
+    (name, text, target, called) => {
+      const table = { ...withScript(name, text), [target]: called }
+      const { findings, invocations } = definitionOutcome(table, name)
+
+      expect(findings).toEqual([])
+      expect(invocations).toHaveLength(1)
+    },
+  )
+
+  it.each<[AnalyzerGateScript, string, AnalyzerGateScript, string, RegExp]>([
+    ['typecheck', 'pnpm run typecheck:node', 'typecheck:node', 'tsc -p tsconfig.json', /--noEmit/u],
+    [
+      'jscpd',
+      'pnpm run dup:report',
+      'dup:report',
+      'jscpd --config .jscpd.json || true',
+      /swallow/u,
+    ],
+  ])('%s 가 부르는 게이트의 약화도 잡는다', (name, text, target, weakened, problem) => {
+    const table = { ...withScript(name, text), [target]: weakened }
+
+    expect(definitionOutcome(table, name).findings).toContainEqual(expect.stringMatching(problem))
+  })
+})
+
+// ── 합성 입력: 커버리지 게이트의 계측 ──────────────────────────────────────────
+
+describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () => {
+  let configDirectory = ''
+  const configFile = (name: string) => path.join(configDirectory, name)
+
+  beforeAll(() => {
+    configDirectory = mkdtempSync(path.join(tmpdir(), 'wiki-coverage-gate-'))
+    writeFileSync(
+      configFile('enabled.mjs'),
+      'export default { test: { coverage: { enabled: true } } }\n',
+    )
+    writeFileSync(configFile('disabled.mjs'), 'export default { test: { coverage: {} } }\n')
+    writeFileSync(configFile('bare.mjs'), 'export default {}\n')
+  })
+
+  afterAll(() => {
+    rmSync(configDirectory, { recursive: true, force: true })
+  })
+
+  it.each<[AnalyzerGateScript, (directory: string) => string]>([
+    ['test:strict', () => `${copyRun} -- vitest run --coverage --project scripts`],
+    [
+      'test:strict',
+      (directory) => `${copyRun} -- vitest run --config ${directory}/enabled.mjs --project scripts`,
+    ],
+    ['test:harness:strict', (directory) => `vitest run --config=${directory}/enabled.mjs`],
+  ])('%s 가 계측을 켜면 통과한다', async (name, text) => {
+    const table = withScript(name, text(configDirectory))
+
+    expect(await coverageFindings(table, name)).toEqual([])
+  })
+
+  it.each<[AnalyzerGateScript, (directory: string) => string, RegExp]>([
+    ['test:strict', () => `${copyRun} -- vitest run --project scripts`, /--coverage 인자도/u],
+    [
+      'test:strict',
+      (directory) => `${copyRun} -- vitest run --config ${directory}/disabled.mjs`,
+      /coverage\.enabled 를 켜지 않는다/u,
+    ],
+    [
+      'test:harness:strict',
+      (directory) => `vitest run -c ${directory}/bare.mjs`,
+      /coverage\.enabled 를 켜지 않는다/u,
+    ],
+  ])('%s 가 계측을 켜지 않으면 실패한다', async (name, text, problem) => {
+    const table = withScript(name, text(configDirectory))
+
+    expect(await coverageFindings(table, name)).toContainEqual(expect.stringMatching(problem))
   })
 })
 
@@ -853,7 +1061,8 @@ describe('공용이 못 막는 게이트 스크립트의 약화를 보강 규칙
     ['jscpd', 'jscpd --config .jscpd.json'],
     ['format:check', 'prettier --check .'],
     ['format:staged', 'prettier --write --ignore-unknown'],
-    ['test:coverage', `${copyRun} -- vitest run --coverage --project scripts`],
+    ['test:strict', `${copyRun} -- vitest run --config vitest.config.strict.ts --project scripts`],
+    ['test:mutation', `${mutationRun} && ${floorCheck}`],
     ['test:mutation', 'stryker run stryker.config.ts'],
   ])('%s 의 `%s` 는 보강 규칙을 지킨다', (name, text) => {
     expect(supplementFindings(withScript(name, text), name)).toEqual([])

@@ -64,7 +64,7 @@ const STATIC_CHECKS = [
   'pnpm run jscpd',
   'pnpm run typecheck',
 ]
-const TEST = 'pnpm run test:coverage'
+const TEST = 'pnpm run test:strict'
 const BUILD = 'pnpm run build'
 const REQUIRED_RUNS = [INSTALL, SECRET_SCAN, ...STATIC_CHECKS, TEST, BUILD]
 

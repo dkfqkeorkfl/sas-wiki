@@ -39,10 +39,10 @@ const STATIC_GATES = [
   'run lint:strict',
   'run format:check',
   'run knip',
-  'run jscpd',
+  'run dup:report',
   'run secretlint',
 ]
-const TEST_GATE = 'run test:coverage'
+const TEST_GATE = 'run test:strict'
 const GATES = [...STATIC_GATES, TEST_GATE]
 /** 게이트마다 호출 목록에 몇 번 나왔는지 센다. */
 const gateCounts = (calls: readonly string[]) =>
@@ -79,8 +79,8 @@ function installFixtureHook(vault: string, bin: string) {
     config,
     `export default { test: { include: ['${guard}'], env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }, testTimeout: 60000 } }`,
   )
-  // 실제 훅이 test:coverage 앞에 부르는 정적 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
-  // pnpm run test:coverage 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로
+  // 실제 훅이 test:strict 앞에 부르는 정적 게이트는 이 테스트의 관심(문서 집행)이 아니므로 통과시키고,
+  // pnpm run test:strict 는 fixture 의 실제 가드로 한정해 전체 suite 재귀를 막는다. 그 밖의 호출은 2 로
   // 막는다. WIKI_FAIL_GATE 와 인자가 같은 호출은 1 로 끝나 그 게이트의 실패를 흉내 낸다. 받은 인자는 호출
   // 확인을 위해 trace 에 남긴다.
   const pnpm = path.join(bin, 'pnpm')
@@ -173,7 +173,7 @@ describe('실제 pre-push의 문서 집행', () => {
 
 describe('실제 pre-push의 게이트 실패 차단', () => {
   it.each(STATIC_GATES)(
-    '정적 게이트 %s 가 실패하면 그 게이트에서 멈춰 test:coverage 를 부르지 않고 push 를 막는다',
+    '정적 게이트 %s 가 실패하면 그 게이트에서 멈춰 test:strict 를 부르지 않고 push 를 막는다',
     (gate) => {
       const vault = initVault()
       const remote = mkdtempSync(path.join(tmpdir(), 'wiki-push-remote-'))

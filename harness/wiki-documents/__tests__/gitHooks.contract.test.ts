@@ -9,8 +9,8 @@
 //     돈다. 새 승인은 승인 시각부터 정해진 시간 안에만 들어올 수 있으므로 훅이 지금 시각(UTC)을 한 번
 //     계산해 두 검사에 같은 값을 넘긴다. 저장소 전체를 보는 검사라 lint-staged 가 아니라 훅에 직접 둔다.
 //   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
-//     knip·jscpd·secretlint·test:coverage)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
-//     정적 검사는 모두 test:coverage 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
+//     knip·dup:report·secretlint·test:strict)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
+//     정적 검사는 모두 test:strict 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
 //     파일시스템 종류(WSL 9p 의 `v9fs` 등)와 관계없이 작업 트리에서 게이트를 제자리로 돌고, 다른 곳에
 //     검사를 맡기지 않는다. 커밋 단위의 정확성은 CI 가 본다.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -58,10 +58,10 @@ const STATIC_GATES = [
   'pnpm run lint:strict',
   'pnpm run format:check',
   'pnpm run knip',
-  'pnpm run jscpd',
+  'pnpm run dup:report',
   'pnpm run secretlint',
 ]
-const TEST_GATE = 'pnpm run test:coverage'
+const TEST_GATE = 'pnpm run test:strict'
 const REQUIRED_GATES = [...STATIC_GATES, TEST_GATE]
 /** 필수 게이트마다 호출 기록에 몇 번 나왔는지 센다. */
 const gateCounts = (trace: readonly string[]) =>
@@ -275,7 +275,7 @@ describe('실제 pre-push 의 게이트 순서와 실패 차단', () => {
     expect(run.stderr).not.toContain('[wiki] pre-push:')
   })
 
-  it('정적 검사는 모두 test:coverage 보다 먼저 돈다', () => {
+  it('정적 검사는 모두 test:strict 보다 먼저 돈다', () => {
     const run = runPrePush()
     const testAt = run.trace.indexOf(TEST_GATE)
 
