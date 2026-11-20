@@ -40,12 +40,19 @@ startup_timeout_sec = 60
 tool_timeout_sec    = 900
 # <<< cc-suite-claude-mcp <<<
 
-# File protections corresponding to sensitive-path Bash deny entries.
+# Keep Claude and Codex permissions aligned where their enforcement permits it.
+# Filesystem deny entries use explicit file/directory paths, never discovery globs:
+# Codex expands deny globs before every sandbox launch, which repeatedly scans
+# slow host mounts. Do not mirror settings.json path patterns as recursive globs.
+# Home paths below stay protected; workspace secrets are not masked by this profile.
+# protectPaths checks applicable tool calls; it is not an equivalent sandbox layer.
+# Add project-specific protection only at its known, explicit location and verify
+# directory denial and normal session startup. install.sh overwrites this file;
+# keep consumer customizations separately and reapply them after reinstalling.
 [permissions.claude-compatible]
 extends = ":workspace"
 
 [permissions.claude-compatible.filesystem]
-glob_scan_max_depth = 10
 "~/.ssh" = "deny"
 "~/.aws" = "deny"
 "~/.kube" = "deny"
@@ -53,15 +60,3 @@ glob_scan_max_depth = 10
 "~/.config/gcloud" = "deny"
 "~/.npmrc" = "deny"
 "~/.docker/config.json" = "deny"
-
-# A glob must name the files inside a folder: "**/.x" does not cover them.
-# Do not add a literal path for these folders: it stops Codex sessions from starting.
-[permissions.claude-compatible.filesystem.":workspace_roots"]
-"**/.secret/**" = "deny"
-"**/.ssh/**" = "deny"
-"**/.aws/**" = "deny"
-"**/.kube/**" = "deny"
-"**/.config/gh/**" = "deny"
-"**/.config/gcloud/**" = "deny"
-"**/.npmrc*" = "deny"
-"**/.docker/config.json*" = "deny"
