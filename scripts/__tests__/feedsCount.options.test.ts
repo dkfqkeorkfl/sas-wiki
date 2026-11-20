@@ -14,9 +14,10 @@
 //   git rev-list 의 배치 상한으로 전달된다(자원 고갈 가능). `package.json` 의 `build`·`build-dev`
 //   는 이미 `--count 200` 을 쓰므로 상한은 그 값 이상이어야 한다.
 //
-// ★ 픽스처는 전부 **커밋 1건 이상**을 갖는다 — `feeds()` 는 응답 `sourceCommit` 을 위해 무조건
-//   `git rev-parse HEAD` 를 부르므로, 진짜 0-커밋(HEAD 부재) vault 는 count/env 값과 무관하게
-//   그 호출에서 죽는다. 그 경로는 이 배치의 대상이 아니므로(범위 밖 관찰) 여기서는 피한다.
+// ★ Git 을 조회하는 픽스처는 전부 **커밋 1건 이상**을 갖는다 — `feeds()` 는 응답 `sourceCommit` 을
+//   위해 무조건 `git rev-parse HEAD` 를 부르므로, 진짜 0-커밋(HEAD 부재) vault 는 count/env 값과
+//   무관하게 그 호출에서 죽는다. 그 경로는 이 배치의 대상이 아니므로(범위 밖 관찰) 여기서는 피한다.
+//   예외: count 를 Git 호출 전에 거절하는지 보는 사례는 일부러 Git 저장소가 아닌 빈 폴더를 쓴다.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

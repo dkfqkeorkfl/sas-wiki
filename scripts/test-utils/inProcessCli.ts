@@ -7,6 +7,8 @@
 // (던져도) 원래대로 되돌린다. 실행 전에는 `process.exitCode` 를 비워 앞 실행의 값이 섞이지 않게 한다.
 import { format } from 'node:util'
 
+import { runCliEntry } from '../lib/cliEntry.ts'
+
 interface InProcessCliRun {
   exitCode: typeof process.exitCode
   stderr: string
@@ -22,30 +24,47 @@ interface InProcessCliRun {
 export async function runCliInProcess(run: () => Promise<unknown>): Promise<InProcessCliRun> {
   const stdout: string[] = []
   const stderr: string[] = []
-  const originalWrite = process.stdout.write.bind(process.stdout)
+  const stdoutStream = process.stdout
+  const originalWriteDescriptor = Object.getOwnPropertyDescriptor(stdoutStream, 'write')
   const originalLog = console.log
   const originalError = console.error
   const previousExitCode = process.exitCode
 
-  const captureWrite: typeof process.stdout.write = (chunk: string | Uint8Array) => {
+  const captureWrite: typeof stdoutStream.write = (chunk: string | Uint8Array) => {
     stdout.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
     return true
   }
-  process.exitCode = undefined
-  process.stdout.write = captureWrite
-  console.log = (...args: unknown[]) => {
-    stdout.push(`${format(...args)}\n`)
-  }
-  console.error = (...args: unknown[]) => {
-    stderr.push(`${format(...args)}\n`)
-  }
+  Object.defineProperty(stdoutStream, 'write', {
+    configurable: originalWriteDescriptor?.configurable ?? true,
+    value: captureWrite,
+    writable: true,
+  })
   try {
+    process.exitCode = undefined
+    console.log = (...args: unknown[]) => {
+      stdout.push(`${format(...args)}\n`)
+    }
+    console.error = (...args: unknown[]) => {
+      stderr.push(`${format(...args)}\n`)
+    }
     await run()
     return { exitCode: process.exitCode, stderr: stderr.join(''), stdout: stdout.join('') }
   } finally {
-    process.stdout.write = originalWrite
     console.log = originalLog
     console.error = originalError
     process.exitCode = previousExitCode
+    if (originalWriteDescriptor === undefined) {
+      Reflect.deleteProperty(stdoutStream, 'write')
+    } else {
+      Object.defineProperty(stdoutStream, 'write', originalWriteDescriptor)
+    }
   }
+}
+
+/** 직접 실행과 같은 진입부를 거쳐 명시한 인자로 CLI 를 실행한다. */
+export function runCliMainInProcess(
+  main: (argv: readonly string[]) => Promise<void>,
+  argv: readonly string[],
+): Promise<InProcessCliRun> {
+  return runCliInProcess(() => runCliEntry(() => main(argv)))
 }

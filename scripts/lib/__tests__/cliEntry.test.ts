@@ -201,6 +201,49 @@ describe('parseCliInvocation — 호출 인자 해석', () => {
   })
 })
 
+describe('runCliInProcess — 출력 캡처 복원', () => {
+  it.each([
+    ['자체 속성', true],
+    ['상속 속성', false],
+  ] as const)(
+    'stdout.write 가 %s 이면 실행 실패 뒤에도 속성 정의와 함수 참조를 복원한다',
+    async (_label, ownWrite) => {
+      const stream = process.stdout
+      const originalDescriptor = Object.getOwnPropertyDescriptor(stream, 'write')
+      const originalWrite: unknown = Reflect.get(stream, 'write')
+      const failure = new Error('실행 실패')
+
+      try {
+        if (ownWrite) {
+          Object.defineProperty(stream, 'write', {
+            configurable: true,
+            enumerable: true,
+            value: originalWrite,
+            writable: false,
+          })
+        } else {
+          Reflect.deleteProperty(stream, 'write')
+        }
+        expect(Object.hasOwn(stream, 'write')).toBe(ownWrite)
+        const descriptor = Object.getOwnPropertyDescriptor(stream, 'write')
+        const write: unknown = Reflect.get(stream, 'write')
+
+        await expect(runCliInProcess(() => Promise.reject(failure))).rejects.toBe(failure)
+
+        const restoredWrite: unknown = Reflect.get(stream, 'write')
+        expect(Object.getOwnPropertyDescriptor(stream, 'write')).toEqual(descriptor)
+        expect(restoredWrite).toBe(write)
+      } finally {
+        if (originalDescriptor === undefined) {
+          Reflect.deleteProperty(stream, 'write')
+        } else {
+          Object.defineProperty(stream, 'write', originalDescriptor)
+        }
+      }
+    },
+  )
+})
+
 describe('runCliEntry — 같은 프로세스에서 본 진입 실행', () => {
   it('main 이 Error 로 거부되면 그 메시지를 stderr 에 쓰고 종료 코드 1 을 세운다', async () => {
     const result = await runCliInProcess(() =>

@@ -35,8 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
 import { checkDocIds, main } from '../checkDocIds.ts'
-import { runCliEntry } from '../lib/cliEntry.ts'
-import { runCliInProcess } from '../test-utils/inProcessCli.ts'
+import { runCliMainInProcess } from '../test-utils/inProcessCli.ts'
 import { assertString, readFirst } from '../test-utils/payloadBuilders.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
@@ -586,44 +585,33 @@ describe('checkDocIds — 채울 수 없는 문서는 막는다', () => {
     }
   })
 
-  it('인덱스 쪽만 채우면 frontmatter 가 깨지고 작업 트리는 멀쩡해도 막고 양쪽을 그대로 둔다', () => {
-    const vault = initVault()
-    const unfillable = '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n'
-    const fillable = '---\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n'
-    try {
-      writeRaw(vault, unfillable)
-      git(vault, ['add', '-A'])
-      writeRaw(vault, fillable)
-
-      const { blocked, filled } = checkDocIds({ vault })
-
-      expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/frontmatter/u) }])
-      expect(staged(vault, HBM)).toBe(unfillable)
-      expect(worktree(vault, HBM)).toBe(fillable)
-    } finally {
-      cleanup(vault)
-    }
-  })
-
-  it('작업 트리 쪽만 채우면 frontmatter 가 깨지고 인덱스는 멀쩡해도 막고 양쪽을 그대로 둔다', () => {
-    const vault = initVault()
+  describe('한쪽만 채워도 frontmatter 가 깨지면 양쪽을 그대로 둔다', () => {
     const fillable = '---\ntitle: HBM\ntype: concept\nstatus: active\n---\n\n본문\n'
     const unfillable = '---\ntitle: HBM\nid:\n  - x\ntype: concept\n---\n\n본문\n'
-    try {
-      writeRaw(vault, fillable)
-      git(vault, ['add', '-A'])
-      writeRaw(vault, unfillable)
 
-      const { blocked, filled } = checkDocIds({ vault })
+    it.each([
+      ['인덱스', unfillable, fillable, /frontmatter/u],
+      ['작업 트리', fillable, unfillable, /작업 트리.*frontmatter/u],
+    ] as const)(
+      '%s 쪽을 채울 수 없으면 커밋을 막는다',
+      (_label, indexText, worktreeText, reason) => {
+        const vault = initVault()
+        try {
+          writeRaw(vault, indexText)
+          git(vault, ['add', '-A'])
+          writeRaw(vault, worktreeText)
 
-      expect(filled).toEqual([])
-      expect(blocked).toEqual([{ path: HBM, reason: stringMatching(/작업 트리.*frontmatter/u) }])
-      expect(staged(vault, HBM)).toBe(fillable)
-      expect(worktree(vault, HBM)).toBe(unfillable)
-    } finally {
-      cleanup(vault)
-    }
+          const { blocked, filled } = checkDocIds({ vault })
+
+          expect(filled).toEqual([])
+          expect(blocked).toEqual([{ path: HBM, reason: stringMatching(reason) }])
+          expect(staged(vault, HBM)).toBe(indexText)
+          expect(worktree(vault, HBM)).toBe(worktreeText)
+        } finally {
+          cleanup(vault)
+        }
+      },
+    )
   })
 
   it('UTF-8 이 아닌 문서(CP949)는 바이트를 바꾸지 않고 막는다', () => {
@@ -953,13 +941,6 @@ describe('CLI 계약', () => {
   })
 })
 
-// 위 「CLI 계약」과 같은 계약을 `main(argv)` 를 같은 프로세스에서 불러 다시 본다. 뮤테이션 도구는 자식
-//   프로세스 안의 실행을 관측하지 못한다. 직접 실행할 때와 같은 종료 코드가 나오도록 `runCliEntry` 로
-//   감싸 부르고, `main` 의 기본 인자는 테스트 러너의 `process.argv` 이므로 인자를 항상 넘긴다.
-function runEntry(argv: readonly string[]) {
-  return runCliInProcess(() => runCliEntry(() => main(argv)))
-}
-
 /** 저장소 인덱스(`.git/index`)의 내용 — 환경의 `GIT_INDEX_FILE` 과 무관하게 읽는다. */
 function stagedInRepositoryIndex(vault: string, rel: string) {
   const env = { ...process.env }
@@ -967,6 +948,8 @@ function stagedInRepositoryIndex(vault: string, rel: string) {
   return spawnSync('git', ['show', `:${rel}`], { cwd: vault, encoding: 'utf8', env }).stdout
 }
 
+// 뮤테이션 도구는 자식 프로세스의 실행을 관측하지 못한다. 같은 프로세스에서 직접 실행과 같은
+// 진입부로 `main(argv)` 를 부르고, 테스트 러너의 `process.argv` 가 쓰이지 않게 인자를 항상 넘긴다.
 describe('CLI 계약 — 같은 프로세스', () => {
   it('막은 문서가 있으면 경로·원래 id·멈춤 안내를 stderr 에 쓰고 종료 코드 1 이다', async () => {
     const vault = initWithRoot()
@@ -976,7 +959,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
       writeDoc(vault, 'tech/HBM', { id: Y, title: 'HBM' })
       git(vault, ['add', '-A'])
 
-      const result = await runEntry(['--vault', vault])
+      const result = await runCliMainInProcess(main, ['--vault', vault])
 
       expect(result.exitCode).toBe(1)
       expect(result.stdout).toBe('')
@@ -994,7 +977,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
       writeDoc(vault, 'tech/HBM', { title: 'HBM' })
       git(vault, ['add', '-A'])
 
-      const result = await runEntry(['--vault', vault])
+      const result = await runCliMainInProcess(main, ['--vault', vault])
 
       const id = insertedId(staged(vault, HBM))
       assertString(id)
@@ -1017,7 +1000,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
       copyFileSync(path.join(vault, '.git', 'index'), temporaryIndex)
       vi.stubEnv('GIT_INDEX_FILE', temporaryIndex)
 
-      const result = await runEntry(['--vault', vault])
+      const result = await runCliMainInProcess(main, ['--vault', vault])
 
       expect(result.exitCode).toBe(1)
       expect(result.stderr).toContain(`git add -- ':(top)${HBM}'`)
@@ -1029,7 +1012,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
   })
 
   it('알 수 없는 인자는 호출 계약 위반이라 stdout 을 비우고 종료 코드 2 이다', async () => {
-    const result = await runEntry(['--bogus'])
+    const result = await runCliMainInProcess(main, ['--bogus'])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')
@@ -1037,7 +1020,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
   })
 
   it('--help 는 사용법을 stdout 에 쓰고 종료 코드를 세우지 않는다', async () => {
-    const result = await runEntry(['--help'])
+    const result = await runCliMainInProcess(main, ['--help'])
 
     expect(result.exitCode).toBeUndefined()
     expect(result.stdout).toMatch(/checkDocIds/u)
@@ -1046,7 +1029,7 @@ describe('CLI 계약 — 같은 프로세스', () => {
   it('git 저장소가 아닌 경로는 실행 실패라 stdout 을 비우고 종료 코드 1 이다', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'check-doc-ids-nogit-'))
     try {
-      const result = await runEntry(['--vault', dir])
+      const result = await runCliMainInProcess(main, ['--vault', dir])
 
       expect(result.exitCode).toBe(1)
       expect(result.stdout).toBe('')

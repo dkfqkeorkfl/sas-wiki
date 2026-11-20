@@ -15,8 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-import { runCliEntry } from '../lib/cliEntry.ts'
-import { runCliInProcess } from '../test-utils/inProcessCli.ts'
+import { runCliMainInProcess } from '../test-utils/inProcessCli.ts'
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { main as feedsMain } from '../feeds.ts'
@@ -26,6 +25,8 @@ import {
   assertDocRecordsPayload,
   assertItemRecordsPayload,
   assertObjectRecord,
+  parseDocRecordsJson,
+  parseItemRecordsJson,
 } from '../test-utils/payloadBuilders.ts'
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
@@ -42,11 +43,6 @@ function seed() {
   writeDoc(vault, 'company/삼성', { body: '## 정의\n\n갱신.\n', id: ID_A })
   feedCommit(vault, { date: '2026-01-05T00:00:00Z', subject: '삼성 소식' })
   return vault
-}
-
-/** 직접 실행과 같은 진입부(`runCliEntry`)로 main 을 불러 stdout·stderr·종료 코드를 모은다. */
-function runEntry(main: (argv: readonly string[]) => Promise<void>, argv: readonly string[]) {
-  return runCliInProcess(() => runCliEntry(() => main(argv)))
 }
 
 /** 성공 출력은 JSON 한 줄과 개행 하나뿐이다. 그 한 줄을 해석해 돌려준다. */
@@ -124,7 +120,7 @@ describe('summary.ts CLI smoke', () => {
   )
 
   it('--env 를 생략하면 prod 로 계산해 stdout 에 JSON 한 줄만 내고 종료 코드를 세우지 않는다', async () => {
-    const result = await runEntry(summaryMain, ['--vault', vault])
+    const result = await runCliMainInProcess(summaryMain, ['--vault', vault])
 
     const json = parseSingleJsonLine(result.stdout)
     assertDocRecordsPayload(json)
@@ -139,14 +135,19 @@ describe('summary.ts CLI smoke', () => {
   ])(
     '%s 이면 stdout 을 비우고 vault 기준 경로에 summary 아티팩트를 쓴다',
     async (_label, outArgs) => {
-      const result = await runEntry(summaryMain, ['--vault', vault, '--env', 'dev', ...outArgs])
+      const result = await runCliMainInProcess(summaryMain, [
+        '--vault',
+        vault,
+        '--env',
+        'dev',
+        ...outArgs,
+      ])
 
       const artifact = path.join(vault, 'out', 'summary.json')
       expect(result.stdout).toBe('')
       expect(result.exitCode).toBeUndefined()
       expect(existsSync(artifact)).toBe(true)
-      const json: unknown = JSON.parse(readFileSync(artifact, 'utf8'))
-      assertDocRecordsPayload(json)
+      const json = parseDocRecordsJson(readFileSync(artifact, 'utf8'))
       expect(json.env).toBe('dev')
       expect(json.docs.map((doc) => doc.id)).toEqual([ID_A])
     },
@@ -158,7 +159,7 @@ describe('summary.ts CLI smoke', () => {
     ['열거 밖 --env', ['--env', 'Dev'], 'Dev'],
     ['마지막 인자 --out 의 값 누락', ['--env', 'dev', '--out'], '--out'],
   ])('호출 오류(%s)는 stdout 을 비우고 종료 코드 2 로 끝낸다', async (_label, args, culprit) => {
-    const result = await runEntry(summaryMain, ['--vault', vault, ...args])
+    const result = await runCliMainInProcess(summaryMain, ['--vault', vault, ...args])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')
@@ -166,7 +167,7 @@ describe('summary.ts CLI smoke', () => {
   })
 
   it('마지막 인자 --vault 의 값이 없으면 기본 vault 로 계산하지 않고 종료 코드 2 로 끝낸다', async () => {
-    const result = await runEntry(summaryMain, ['--env', 'dev', '--vault'])
+    const result = await runCliMainInProcess(summaryMain, ['--env', 'dev', '--vault'])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')
@@ -196,7 +197,7 @@ describe('feeds.ts CLI smoke', () => {
   )
 
   it('--env 를 생략하면 prod 로 계산해 stdout 에 JSON 한 줄만 내고 종료 코드를 세우지 않는다', async () => {
-    const result = await runEntry(feedsMain, ['--vault', vault, '--count', '5'])
+    const result = await runCliMainInProcess(feedsMain, ['--vault', vault, '--count', '5'])
 
     const json = parseSingleJsonLine(result.stdout)
     assertItemRecordsPayload(json)
@@ -209,14 +210,21 @@ describe('feeds.ts CLI smoke', () => {
     ['하한', '1'],
     ['상한', '10000'],
   ])('--count 의 %s 경계값 %s 는 받아들여 JSON 한 줄을 낸다', async (_label, count) => {
-    const result = await runEntry(feedsMain, ['--vault', vault, '--env', 'dev', '--count', count])
+    const result = await runCliMainInProcess(feedsMain, [
+      '--vault',
+      vault,
+      '--env',
+      'dev',
+      '--count',
+      count,
+    ])
 
     assertItemRecordsPayload(parseSingleJsonLine(result.stdout))
     expect(result.exitCode).toBeUndefined()
   })
 
   it('--out 이면 stdout 을 비우고 vault 기준 경로에 feeds 아티팩트를 쓴다', async () => {
-    const result = await runEntry(feedsMain, [
+    const result = await runCliMainInProcess(feedsMain, [
       '--vault',
       vault,
       '--env',
@@ -231,8 +239,7 @@ describe('feeds.ts CLI smoke', () => {
     expect(result.stdout).toBe('')
     expect(result.exitCode).toBeUndefined()
     expect(existsSync(artifact)).toBe(true)
-    const json: unknown = JSON.parse(readFileSync(artifact, 'utf8'))
-    assertItemRecordsPayload(json)
+    const json = parseItemRecordsJson(readFileSync(artifact, 'utf8'))
     expect(json.items.map((item) => item.title)).toEqual(['삼성 소식'])
   })
 
@@ -248,7 +255,7 @@ describe('feeds.ts CLI smoke', () => {
     ['--after 커서 형식 아님', ['--count', '5', '--after=main'], '"main"'],
     ['마지막 인자 --after 의 값 누락', ['--count', '5', '--after'], '--after'],
   ])('호출 오류(%s)는 stdout 을 비우고 종료 코드 2 로 끝낸다', async (_label, args, culprit) => {
-    const result = await runEntry(feedsMain, ['--vault', vault, ...args])
+    const result = await runCliMainInProcess(feedsMain, ['--vault', vault, ...args])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')
@@ -272,14 +279,15 @@ describe('wiki.ts CLI smoke', () => {
     const file = path.join(vault, 'memo.md')
     writeFileSync(file, '# 메모\n')
 
-    const result = await runEntry(wikiMain, ['--file', file])
+    const result = await runCliMainInProcess(wikiMain, ['--file', file])
 
     expect(result.stdout).toBe('null\n')
     expect(result.exitCode).toBeUndefined()
   })
 
   it('없는 파일은 stdout 을 비우고 실행 실패(종료 코드 1)로 끝낸다', async () => {
-    const result = await runEntry(wikiMain, ['--file', path.join(vault, '없는문서.md')])
+    const file = path.join(vault, '없는문서.md')
+    const result = await runCliMainInProcess(wikiMain, ['--file', file])
 
     expect(result.exitCode).toBe(1)
     expect(result.stdout).toBe('')
@@ -287,7 +295,7 @@ describe('wiki.ts CLI smoke', () => {
   })
 
   it('--file 이 없으면 stdout 을 비우고 종료 코드 2 로 끝낸다', async () => {
-    const result = await runEntry(wikiMain, [])
+    const result = await runCliMainInProcess(wikiMain, [])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')
@@ -300,7 +308,7 @@ describe('wiki.ts CLI smoke', () => {
   ])('호출 오류(%s)는 stdout 을 비우고 종료 코드 2 로 끝낸다', async (_label, args, culprit) => {
     const file = path.join(vault, 'wiki', 'company', '삼성.md')
 
-    const result = await runEntry(wikiMain, ['--file', file, ...args])
+    const result = await runCliMainInProcess(wikiMain, ['--file', file, ...args])
 
     expect(result.exitCode).toBe(2)
     expect(result.stdout).toBe('')

@@ -245,7 +245,8 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
     })
 
     expect(errors).toHaveLength(3)
-    expect(outcome).toEqual({ caught: errors.at(-1) })
+    if (!('caught' in outcome)) throw new Error('rename 의 마지막 오류를 던져야 한다')
+    expect(outcome.caught).toBe(errors.at(-1))
     expect(waits).toHaveBeenCalledTimes(2)
   })
 
@@ -266,7 +267,8 @@ describe('재시도 경로는 여전히 작동한다 (AG2 · 🟩pair)', () => {
       })
 
       expect(errors).toHaveLength(expectedRenames)
-      expect(outcome).toEqual({ caught: errors.at(-1) })
+      if (!('caught' in outcome)) throw new Error('rename 의 마지막 오류를 던져야 한다')
+      expect(outcome.caught).toBe(errors.at(-1))
     },
   )
 
