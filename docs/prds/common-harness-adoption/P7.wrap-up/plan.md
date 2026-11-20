@@ -289,6 +289,32 @@ Task 9 전에 한다(`harness/` 를 고친다). 사용자 결정(2026-11-20, D6)
 - **GOTCHA**: `autoAttachSubprocess` 로 커버리지 수치가 바뀐다(시험: 93.88/82.15/94.70/94.31, 기존 91.62/86.06/95.04/93.24 — 분기가 내려가도 하한 76 통과). `sequence.shuffle` 은 루트 옵션이다(project 안에 두지 않는다). `.husky/pre-push` 문자열은 Bash 명령에 쓰지 않고 Read/Edit 로 고친다. jscpd 범위 밖(루트 설정 파일)이라 기준선은 바뀌지 않는다.
 - **VALIDATE**: 바꾼 계약 테스트, Linux 클론에서 `test:strict` 2회 이상(다른 seed)·`test:harness`·`test:harness:strict`·`typecheck`·`lint:strict`·`format:check`·`knip`·`dup:report`·`secretlint`, 하한 검사기 합성 보고서 시험, pre-push 본문 `sh -e` 1회. GREEN 뒤 mini 감사, Task 13 변경의 REFACTOR 와 감사(+ `--regression unit-integration`).
 
+### Task 14: 뮤테이션 파일별 하한 통과 — 측정 한계 해소와 테스트 공백 보강 (RED → GREEN, 2026-11-20 추가)
+
+Task 9 전에 한다(`harness/wiki-documents` 테스트를 고친다). 배경: 사용자 요청(2026-11-20)으로 Linux 클론(HEAD cac74eb)에서 처음 돌린 뮤테이션이 파일별 하한(65)에서 실패했다 — 제품 75.99점에 65 미만 7파일(`checkDocIds` 59.9·`feeds` 57.4·`summary` 52.9·`atomic` 58.4·`cliEntry` 55.6·`sanitizeSchema` 0·`slugPlugin` 56.3), 하네스 81.40점에 `documentReport` 62.1. 원인을 조사해 셋으로 나눴다.
+
+- 측정 한계 A(자식 프로세스): CLI 계약 테스트가 `spawnSync` 로 프로그램을 띄워 시험하므로 Stryker 가 그 실행을 보지 못하고 NoCoverage·Survived 로 센다. 손 변이 확인: `checkDocIds.ts` 의 `blocked.length > 0` 을 거짓으로 바꾸면 `checkDocIds.test.ts` 3건이 실패하는데 Stryker 는 NoCoverage. `summary.ts` 의 `--out` 분기를 끄면 `summary.errors` OT2 가 실패하는데 Stryker 는 Survived.
+- 측정 한계 B(모듈 수준 값): `perTest` + `ignoreStatic: true` 에서 모듈을 처음 읽을 때만 계산되는 값의 뮤턴트가 테스트 중에 처음 읽혔으면 hybrid 로 남아, 처음 읽은 테스트만으로 판정된다. 이미 계산된 값은 뮤턴트를 켜도 바뀌지 않아 거짓 생존이 된다(Stryker 공식 문서 「Static mutants — Hybrid mutants」). 손 변이 확인: `sanitizeSchema.ts` 의 `'wiki-link'`·`'dataPath'` 를 지우면 `render.security`·`renderWikilink.contract`·`derive.render` 5건이 실패하는데 Stryker 는 Survived(그 파일 33건 전부).
+- 실제 공백: 위를 뺀 생존 142건을 분류한 결과(Codex Sol high 읽기 전용, 표본 4건 손 변이로 일치 확인) GAP 65·EQUIV 16·ARTIFACT 27·LOW 34. LOW(사람용 문구·줄바꿈·SHA 표시 길이)와 EQUIV 는 테스트하지 않는다.
+
+사용자 결정(2026-11-20, D7): 측정에서 빼지 않고 도구가 볼 수 있게 고친다 + GAP 보강. `ignoreStatic: true` 는 sas-devc 관행대로 유지한다(sas-devc `stryker.config.mjs`: 정적 뮤턴트는 뮤턴트마다 전체 스위트를 다시 돌려 실행 시간 대부분을 쓰므로 Ignored 로 둔다). 프로세스 진입부 처리도 sas-devc 관행을 따른다 — 진입 파일은 argv·스트림·종료 코드를 export 한 함수에 잇기만 하고, 그 함수는 같은 프로세스에서 시험한다(sas-devc 는 그런 순수 진입 파일만 `mutate` 에서 뺀다). 이 저장소의 CLI 파일은 인자 해석·종료 코드 판단이 export 한 `main(argv)` 안에 있으므로 `mutate` 에서 빼지 않고 `main` 을 같은 프로세스에서 시험한다.
+
+- **ACTION**: 측정 한계를 없애는 테스트·작은 구조 변경과 GAP 테스트를 먼저 쓰고(RED — 손 변이로 실패를 보인다), 필요한 구현 변경을 한다(GREEN).
+- **IMPLEMENT**:
+  - CLI 같은 프로세스 시험(측정 한계 A): `summary.ts`·`feeds.ts`·`checkDocIds.ts`·`wiki.ts` 의 export `main(argv)` 를 직접 부르는 테스트를 더한다. `console.log`·`console.error` 를 가로채 stdout·stderr 를 보고 `process.exitCode` 를 단언하며, 테스트마다 `process.exitCode` 를 되돌린다. 자식 프로세스 계약 테스트는 그대로 둔다(실제 프로세스 경계 계약). 대상 계약: 성공 stdout JSON 한 줄·`--out` 이면 stdout 비움과 파일 생성·알 수 없는 옵션·위치 인자·값 누락·잘못된 `--env`·`--count`(0·`01`·`1.9`·경계 `10000`/`10001`)·잘못된 `--after` 의 exit 2·stdout 침묵, `checkDocIds` 의 막힘 exit 1·경로 지정 커밋 안내. `scripts/lib/cliEntry.ts` 는 `runCliEntry`(main 이 던지면 메시지·exit 1)·`parseCliInvocation`(해석기가 던지면 메시지·exit 2·undefined) 를 같은 프로세스에서 시험한다.
+  - 모듈 수준 값(측정 한계 B): `sanitizeSchema.ts` 의 스키마를 모듈 상수 대신 호출할 때 만드는 함수(`createSanitizeSchema()` 등)로 바꾸고 `render.ts` 가 렌더할 때 부른다. 메모하지 않는다(메모하면 처음 부른 테스트만으로 판정되는 같은 문제가 남는다). 스키마 내용·렌더 결과는 바뀌지 않는다. `slugPlugin.ts` 도 같은 원인인지 확인해 같으면 같은 방식으로 고친다(생존 6건 전부 hybrid).
+  - GAP 보강(묶음, 위치는 기존 파일·describe):
+    - `atomic` 15건 — rename 이 null·undefined 를 던질 때 그 값을 그대로 전달, 재시도 횟수 상한(`retries: 2` 면 rename 3회), 시간 예산 소진과 경계(정확히 같은 시각), 대기 인자(첫 25ms·두 번째 50ms·잔여 예산 상한), `NaN` 예산에서 NaN 대기 금지(가짜 시계·wait 스텁, `scripts/lib/__tests__/atomicGit.errors.test.ts`).
+    - `checkDocIds` 11건 — 이미 커밋된 `id: null` 훼손의 「이미 이력」 안내와 README 정정 안내, stage 뒤 작업 트리에서 지운 문서(예외 없이 인덱스만 채움), staged 쪽만 또는 작업 트리 쪽만 보정 불가(막힘·양쪽 무변경).
+    - `feeds` 10건 — 비 저장소 경로 + `count: 0` 에서 count 오류가 Git 오류보다 먼저(모듈 API), 위치 인자·`--count=01`·상한 경계·`--after=main` 의 exit 2(같은 프로세스), 해석 계층 Git 호출에 timeout·SIGKILL 전달.
+    - `summary` 1건 — 마지막 인자 `--out` 값 누락 exit 2.
+    - 하네스 `documentReport` 9건 — TXT 보고서에 JSON 과 같은 진단(생성 시각·env·집계 세 값·제외 항목의 경로·사유·id(null 포함)·미해석 경로와 커밋)이 있는지(README 「문서 검사」가 TXT 를 같은 내용의 사람용 보고서로 정한다).
+    - 하네스 `documentIntegrity` 19건 — 자기 앵커 `[[#정의]]`·`[[#없는앵커]]` 와 다른 문서 앵커 `[[대상]]`·`[[대상#정의]]`·`[[대상#없는앵커]]` 에서 누락 앵커만 정확한 진단 객체(anchor·from·target·reason `대상 앵커 없음`)로 남는지, 정상 vault 에 `deadlinks: 'error'` 가 성공하는지, 보고서 쓰기 실패 시 원래 정책 오류가 `Error.cause` 로 남는지.
+  - 판정이 잠정인 EQUIV 3건(`feeds` 날짜 처리 L156·L158 — epoch 이전·빈 날짜가 실제 Git 입력으로 도달하는지 미확인)은 RED 에서 도달 가능성을 확인해, 도달하면 GAP 으로 테스트한다.
+- **MIRROR**: CHANGE_DETECTOR_TEST(잠금 테스트는 `changeDetectorTest` 표시), 기존 `atomicGit.errors.test.ts` 의 가짜 시계·스텁, `cli.integration.test.ts`·`summary.errors.test.ts` 의 계약 이름, sas-devc `stryker.config.mjs` 의 진입부 관행.
+- **GOTCHA**: 같은 프로세스 `main()` 시험은 `process.exitCode` 와 콘솔을 테스트 사이에 남기지 않는다(`test:strict` 는 순서를 섞는다). `main()` 의 기본 `argv` 는 `process.argv` 이므로 항상 인자를 넘긴다. `vitest.config.mutation*.ts` 가 source-scan 을 빼므로 새 테스트를 `*.source-scan.test.ts` 로 만들지 않는다. 뮤테이션 러너는 개발 중 돌리지 않는다 — RED 의 실패 확인은 손 변이(파일 하나를 바꾸고 관련 테스트만 실행한 뒤 되돌림)로 한다.
+- **VALIDATE**: 바꾼·새 테스트, 손 변이 표본(각 묶음 1건 이상)이 새 테스트로 잡히는지, Linux 클론에서 push 게이트 7개(`typecheck`·`lint:strict`·`format:check`·`knip`·`dup:report`·`secretlint`·`test:strict`)·`test:harness`. 마지막에 `test:mutation`·`test:harness:mutation` 을 1회 다시 돌려 파일별 하한(65) 통과를 확인한다(이 Task 의 완료 조건, 사용자 요청 2026-11-20 의 뮤테이션 점검 연장). 남는 권장(75) 미달은 보고만 한다. GREEN 뒤 mini 감사, REFACTOR 와 감사(+ `--regression unit-integration`).
+
 ### Task 9: `harness/` 보호 복구 (사용자 실행)
 
 - **ACTION**: Task 0~8 의 `harness/` 편집·검증·커밋을 모두 끝낸 뒤 사용자가 복구한다.
