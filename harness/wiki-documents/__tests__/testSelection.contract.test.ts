@@ -238,18 +238,31 @@ function mutationScript(name: string): MutationScript {
   return { copyOptions: parts?.options ?? [], strykerConfig, floorArgs: floorArgs ?? [] }
 }
 
-/** test:watch 가 고르는 project. 감시 모드는 사본 실행기를 거치지 않고 Vitest 를 직접 띄운다. */
-function watchProjects(): string[] {
+/** test:watch 의 단어. 실행 형태와 project 관계를 각각 확인하는 데 쓴다. */
+function watchWords(): string[] {
   const command = packageScripts()['test:watch']
-  const words = typeof command === 'string' ? shellWords(command)?.map(({ text }) => text) : []
-  expect(words?.[0], 'test:watch: 직접 vitest 명령이 아니다.').toBe('vitest')
-  expect(words, 'test:watch: 감시 모드가 아니다.').toContain('--watch')
-  return projectNamesFromArgs(words ?? [])
+  return typeof command === 'string' ? (shellWords(command)?.map(({ text }) => text) ?? []) : []
 }
+
+const watchProjects = () => projectNamesFromArgs(watchWords())
 
 const sorted = (values: readonly string[]) => values.toSorted()
 
 describe('자동 집행과 수동 회귀의 수집 계약', () => {
+  it(
+    'test:watch 는 사본 실행기 없이 vitest --watch 로 직접 실행한다',
+    changeDetectorTest({
+      reason:
+        '권장(기존 실행 형태 유지): sas-devc 와 같은 vitest --watch 형태로 실행하며 감시 모드는 사본 실행기를 거치지 않는다. 사본에서 감시하면 원본 편집이 자동 동기화되지 않아 변경을 놓친다. 감시 프로세스는 종료하지 않으므로 일반 수집 시험에서 실행 형태를 확인하지 않는다.',
+    }),
+    () => {
+      const words = watchWords()
+
+      expect(words[0], 'test:watch: 직접 vitest 명령이 아니다.').toBe('vitest')
+      expect(words, 'test:watch: 감시 모드가 아니다.').toContain('--watch')
+    },
+  )
+
   it('훅·CI·자동 명령의 간접 실행에도 수동 회귀를 연결하지 않는다', () => {
     const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
     assertObjectRecord(pkg.scripts)

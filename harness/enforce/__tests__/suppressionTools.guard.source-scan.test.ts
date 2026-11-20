@@ -6,12 +6,12 @@
 //   · 테스트·커버리지·뮤테이션 게이트(vitest·stryker)도 같은 검사를 받는다. 공용 수집기는 사본 실행기
 //     `common-ts copy run <옵션> -- <도구>` 를 풀어 `--` 뒤의 도구 호출을 검사하고, 설치 준비 명령은 뺀다.
 //   · 공용 수집기는 `&&` 로 이은 스크립트 전체를 받으면 해석하지 못한다고 진단한다. 뮤테이션 스크립트는
-//     Stryker 실행 뒤 하한 검사를 `&&` 로 잇으므로 스크립트를 `&&` 로 나눠 단계마다 넘긴다(sas-devc 와 같다).
-//     분석기를 부르지 않는 단계에 `||`·`;`·`|` 같은 셸 문법이 있으면 그 단계가 앞 단계의 실패를 바꿀 수
-//     있어 문제로 본다.
+//     두 뮤테이션 스크립트만 사본 안의 Stryker 실행과 원본의 mutation-floor 검사 두 단계로 나눈다.
+//     다른 게이트는 통째로 넘겨 검사 전에 성공 종료하는 명령을 끼워 넣지 못하게 한다. 하한 검사 단계는
+//     지정된 명령 형태만 받고 종료 코드를 바꾸는 셸 문법은 허용하지 않는다.
 //   · 커버리지 게이트(test:strict·test:harness:strict)는 `--coverage` 인자 대신 `--config` 로 고른 설정이
 //     계측을 켠다. 공용 검사는 `--coverage.enabled=false` 만 보므로, 그 설정을 실제로 불러 계측을 켜는지
-//     따로 본다.
+//     따로 본다. 설정으로 계측하는 호출에는 coverage 관련 CLI 옵션을 허용하지 않는다.
 //   · 스크립트마다 분석기 호출이 1건 이상 수집돼야 한다. 분석기를 바꾸거나 수집기가 모르는 래퍼로 감싸면
 //     0건이 되고, 공용 검사는 빈 입력을 통과시킨다.
 //   · 훅(.husky)·CI(ci.yml)·lint-staged 가 게이트 스크립트를 부르는 지점도 본다. 공용 수집기는 확장자
@@ -45,6 +45,7 @@ import {
   repositoryRoot,
   tsconfigFile,
 } from '#harness/test-utils/repositoryPolicy'
+import { shellWords } from '#harness/test-utils/vitestProbe'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
 import type {
@@ -142,10 +143,10 @@ interface CommonOutcome {
   invocations: SuppressionInvocation[]
 }
 
-/** 분석기를 부르지 않는 단계에서 앞 단계의 실패를 바꿀 수 있는 셸 문법. `&&` 로 나눈 뒤에 남은 것이다. */
+/** 하한 검사 단계에서 앞 단계의 실패를 바꿀 수 있는 셸 문법. */
 const stageShellSyntax = /[;&|`$<>\r\n]/u
 
-/** 한 단계의 분석기 호출을 수집하고, 분석기 밖 단계의 셸 문법을 진단한다. */
+/** 분석기 호출을 공용 수집기에 넘긴다. 뮤테이션의 하한 검사 단계는 별도로 확인한다. */
 function stageOutcome(table: ScriptTable, name: AnalyzerGateScript, stage: string): CommonOutcome {
   const { analyzer, gate, requiredArgv } = analyzerGates[name]
   const collected = collectSuppressionInvocations({
@@ -161,19 +162,59 @@ function stageOutcome(table: ScriptTable, name: AnalyzerGateScript, stage: strin
       },
     ],
   })
-  if (!collected.ok) {
-    return { findings: collected.diagnostics.map(({ message }) => message), invocations: [] }
-  }
-  const { invocations } = collected.value
-  const findings =
-    invocations.length === 0 && stageShellSyntax.test(stage)
-      ? [`${stage}: 분석기 밖 단계의 셸 문법이 앞 단계의 실패를 바꿀 수 있다.`]
-      : []
-  return { findings, invocations }
+  return collected.ok
+    ? { findings: [], invocations: collected.value.invocations }
+    : { findings: collected.diagnostics.map(({ message }) => message), invocations: [] }
 }
 
 /**
- * 표에 적힌 게이트 스크립트 정의를 `&&` 단계마다 수집하고 합친 호출을 공용 검사기에 넘긴다. 수집이 0건이면
+ * 뮤테이션의 두 단계가 사본 안의 Stryker 실행과 원본의 하한 검사인지 확인한다. 임의의 명령을 허용하면
+ * 분석기가 수집돼도 그 전에 성공 종료해 검사를 건너뛸 수 있다.
+ */
+function mutationStageFindings(run: string, floor: string): string[] {
+  const findings: string[] = []
+  const words = shellWords(run)
+  const prefix = ['common-ts', 'copy', 'run']
+  const wrapped = prefix.every((word, index) => {
+    const found = words?.[index]
+    return found?.text === word && !found.quoted
+  })
+  const separator = words?.findIndex(({ text, quoted }) => text === '--' && !quoted) ?? -1
+  const tool = separator === -1 ? [] : words?.slice(separator + 1).map(({ text }) => text)
+  if (
+    !wrapped ||
+    tool?.length !== 3 ||
+    tool[0] !== 'stryker' ||
+    tool[1] !== 'run' ||
+    !tool[2] ||
+    tool[2].startsWith('-')
+  ) {
+    findings.push('뮤테이션 첫 단계는 사본 실행기 안의 stryker run <설정> 이어야 한다.')
+  }
+  if (stageShellSyntax.test(floor)) {
+    findings.push(`${floor}: 분석기 밖 단계의 셸 문법이 앞 단계의 실패를 바꿀 수 있다.`)
+  }
+  const floorWords = shellWords(floor)?.map(({ text }) => text)
+  if (
+    floorWords?.length !== 7 ||
+    floorWords[0] !== 'common-ts' ||
+    floorWords[1] !== 'mutation-floor' ||
+    floorWords[2] !== 'check' ||
+    floorWords[3] !== '--report' ||
+    !floorWords[4] ||
+    floorWords[4].startsWith('-') ||
+    floorWords[5] !== '--options' ||
+    !floorWords[6]
+  ) {
+    findings.push(
+      '뮤테이션 둘째 단계는 common-ts mutation-floor check --report <보고서> --options <JSON> 이어야 한다.',
+    )
+  }
+  return findings
+}
+
+/**
+ * 뮤테이션 두 스크립트의 허용된 두 단계만 분리하고 나머지 게이트는 통째로 수집한다. 수집이 0건이면
  * 공용 검사가 빈 입력을 통과시키므로 그것도 문제로 본다. 수집 진단이 있으면 호출 전체를 검사에서 뺀다.
  */
 function definitionOutcome(table: ScriptTable, name: AnalyzerGateScript): CommonOutcome {
@@ -181,22 +222,31 @@ function definitionOutcome(table: ScriptTable, name: AnalyzerGateScript): Common
   const text = table[name]
   if (text === undefined)
     return { findings: [`package.json 에 ${name} 스크립트가 없다.`], invocations: [] }
+  let stage = text
   const diagnostics: string[] = []
-  const invocations: SuppressionInvocation[] = []
-  for (const stage of text.split(' && ')) {
-    const outcome = stageOutcome(table, name, stage)
-    diagnostics.push(...outcome.findings)
-    invocations.push(...outcome.invocations)
+  if ((name === 'test:mutation' || name === 'test:harness:mutation') && text.includes('&&')) {
+    const stages = text.split('&&').map((part) => part.trim())
+    if (stages.length !== 2) {
+      return {
+        findings: ['뮤테이션은 Stryker 실행과 하한 검사 두 단계만 허용한다.'],
+        invocations: [],
+      }
+    }
+    const [run = '', floor = ''] = stages
+    diagnostics.push(...mutationStageFindings(run, floor))
+    stage = run
   }
-  if (diagnostics.length > 0) return { findings: diagnostics, invocations: [] }
+  const outcome = stageOutcome(table, name, stage)
+  diagnostics.push(...outcome.findings)
+  const { invocations } = outcome
+  const checked = checkSuppressionInvocations({ invocations })
+  const checkedFindings = checked.ok ? [] : checked.diagnostics.map(({ message }) => message)
+  if (diagnostics.length > 0)
+    return { findings: [...diagnostics, ...checkedFindings], invocations: [] }
   if (invocations.length === 0) {
     return { findings: [`${analyzer} 호출을 찾지 못했다.`], invocations }
   }
-  const checked = checkSuppressionInvocations({ invocations })
-  return {
-    findings: checked.ok ? [] : checked.diagnostics.map(({ message }) => message),
-    invocations,
-  }
+  return { findings: checkedFindings, invocations }
 }
 
 // ── 공용이 못 막는 약화의 보강 규칙 ──────────────────────────────────────────────
@@ -424,18 +474,22 @@ async function configEnablesCoverage(file: string): Promise<boolean> {
 }
 
 /**
- * 커버리지 게이트가 계측을 켜는지 본다. `--coverage` 인자가 있거나 `--config` 로 고른 설정이 계측을 켜야
- * 한다. 둘 다 아니면 게이트가 커버리지 하한 없이 테스트만 돌고 통과한다.
+ * 두 커버리지 게이트는 설정이 계측을 소유하므로 coverage 관련 CLI 옵션을 모두 금지한다.
+ * 계측이 꺼지면 게이트가 커버리지 하한 없이 테스트만 돌고 통과한다.
  */
 async function coverageFindings(table: ScriptTable, name: AnalyzerGateScript): Promise<string[]> {
   const { invocations } = definitionOutcome(table, name)
   if (invocations.length === 0) return [`${name}: Vitest 호출을 찾지 못해 계측 여부를 알 수 없다.`]
   const findings: string[] = []
   for (const { argv } of invocations) {
-    if (argv.includes('--coverage')) continue
+    const coverageOptions = argv.filter((token) => /^--(?:no-)?coverage(?:[.=]|$)/u.test(token))
+    if (coverageOptions.length > 0) {
+      findings.push(`${name}: 설정이 계측을 소유하므로 coverage 관련 CLI 옵션을 받지 않는다.`)
+      continue
+    }
     const config = vitestConfigArgument(argv)
     if (config === undefined) {
-      findings.push(`${name}: --coverage 인자도, 계측을 켠 --config 설정도 없다.`)
+      findings.push(`${name}: 계측을 켠 --config 설정이 없다.`)
     } else if (!(await configEnablesCoverage(config))) {
       findings.push(`${name}: ${config} 가 coverage.enabled 를 켜지 않는다.`)
     }
@@ -782,10 +836,22 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
   it.each<[AnalyzerGateScript, string]>([
     ['lint', 'eslint . --max-warnings=0; true'],
     ['lint', 'eslint . --max-warnings=0 || exit 0'],
+    ['lint', 'exit 0 && eslint . --max-warnings=0'],
+    ['lint:strict', 'exit 0 && eslint . --max-warnings=0 --rule import-x/no-cycle:error'],
+    ['knip', 'true && knip'],
+    ['knip', 'exit 0 && knip'],
+    ['secretlint', 'exit 0 && secretlint --maskSecrets "**/*"'],
     ['typecheck', 'node scripts/typecheck.ts tsc --noEmit -p tsconfig.json'],
     ['test', 'node scripts/testSandbox.ts vitest run'],
     ['test', 'common-ts copy run --dest /tmp/sas-wiki/test vitest run'],
     ['test:mutation', `${mutationRun} && ${floorCheck}; true`],
+    ['test:mutation', `${mutationRun} && true`],
+    ['test:harness:mutation', `${mutationRun} && echo checked`],
+    ['test:mutation', `${mutationRun} && ${floorCheck} && true`],
+    ['test:harness:mutation', `exit 0 && ${mutationRun} && ${floorCheck}`],
+    ['test:mutation', `exit 0 && ${floorCheck}`],
+    ['test:mutation', `stryker run stryker.config.ts && ${floorCheck}`],
+    ['test:mutation', `${mutationRun} && common-ts mutation-floor check --help`],
   ])('%s 를 해석할 수 없는 `%s` 로 바꾸면 실패한다', (name, text) => {
     expect(definitionOutcome(withScript(name, text), name).findings).not.toEqual([])
   })
@@ -858,6 +924,13 @@ describe('게이트 스크립트의 약화를 공용 검사로 잡는다', () =>
 describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () => {
   let configDirectory = ''
   const configFile = (name: string) => path.join(configDirectory, name)
+  const coverageDisables = [
+    '--no-coverage',
+    '--coverage=false',
+    '--coverage false',
+    '--coverage.enabled=false',
+    '--coverage.enabled false',
+  ]
 
   beforeAll(() => {
     configDirectory = mkdtempSync(path.join(tmpdir(), 'wiki-coverage-gate-'))
@@ -874,7 +947,10 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[AnalyzerGateScript, (directory: string) => string]>([
-    ['test:strict', () => `${copyRun} -- vitest run --coverage --project scripts`],
+    [
+      'test:strict',
+      (directory) => `${copyRun} -- vitest run -c ${directory}/enabled.mjs --project scripts`,
+    ],
     [
       'test:strict',
       (directory) => `${copyRun} -- vitest run --config ${directory}/enabled.mjs --project scripts`,
@@ -887,7 +963,7 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[AnalyzerGateScript, (directory: string) => string, RegExp]>([
-    ['test:strict', () => `${copyRun} -- vitest run --project scripts`, /--coverage 인자도/u],
+    ['test:strict', () => `${copyRun} -- vitest run --project scripts`, /--config 설정이 없다/u],
     [
       'test:strict',
       (directory) => `${copyRun} -- vitest run --config ${directory}/disabled.mjs`,
@@ -898,6 +974,27 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
       (directory) => `vitest run -c ${directory}/bare.mjs`,
       /coverage\.enabled 를 켜지 않는다/u,
     ],
+    ...coverageGateNames.flatMap((name) =>
+      [
+        ...coverageDisables,
+        '--coverage',
+        '--coverage=true',
+        '--coverage.enabled=true',
+        '--no-coverage.enabled',
+        '--no-coverage.enabled=false',
+      ].map((option): [AnalyzerGateScript, (directory: string) => string, RegExp] => [
+        name,
+        (directory) => `${copyRun} -- vitest run --config ${directory}/enabled.mjs ${option}`,
+        /설정이 계측을 소유하므로/u,
+      ]),
+    ),
+    ...coverageDisables.map(
+      (option): [AnalyzerGateScript, (directory: string) => string, RegExp] => [
+        'test:strict',
+        () => `${copyRun} -- vitest run --coverage ${option}`,
+        /설정이 계측을 소유하므로/u,
+      ],
+    ),
   ])('%s 가 계측을 켜지 않으면 실패한다', async (name, text, problem) => {
     const table = withScript(name, text(configDirectory))
 
