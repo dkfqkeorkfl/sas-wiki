@@ -8,7 +8,7 @@ decided: 2026-11-22
 
 ## 결정
 
-빌드는 최근 뉴스 윈도우만 산출물로 만든다. `package.json` 의 `build`·`build-dev` 체인이 `feeds --count 200` 으로 `cache/feeds.<env>.json` 을 쓰는 것이 전부다. 한 문서를 가리키는 피드 이력은 빌드에서 미리 계산하지 않고, 소비자가 필요할 때 `node scripts/feeds.ts --doc <docId>` 로 git 히스토리에서 조회한다.
+빌드는 최근 뉴스 윈도우만 산출물로 만든다. `package.json` 의 `build`·`build-dev` 체인이 `feeds --count 200` 으로 `cache/feeds.<env>.json` 을 쓰는 것이 전부다. 한 문서를 가리키는 피드 이력은 빌드에서 미리 계산하지 않고, 소비자가 필요할 때 `node scripts/feeds.ts --doc <docId> --count <페이지 크기>` 로 git 히스토리에서 조회한다. `--count` 는 생략할 수 없다.
 
 ## 이유
 
