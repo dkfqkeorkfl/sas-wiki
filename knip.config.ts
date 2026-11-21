@@ -1,9 +1,9 @@
 import type { KnipConfig } from 'knip'
 
 export default {
-  // scripts/ 최상위는 모두 CLI 진입점이다(.mjs 는 부모 저장소가 띄우는 껍데기).
+  // scripts/ 최상위 .ts 는 모두 CLI 진입점이다(공개 엔드포인트 summary·feeds·wiki 와 훅이 부르는 checkDocIds.ts).
   // husky 플러그인은 .husky/pre-commit 이 부르는 checkDocIds.ts 를 entry 로 잡지 못해 명시한다.
-  entry: ['scripts/*.{ts,mjs}'],
+  entry: ['scripts/*.ts'],
   // sas-devc install.sh 가 둔 파일과 서브모듈은 이 저장소 소유 코드가 아니다(.prettierignore 와 같은 묶음).
   project: [
     '**/*.{js,mjs,ts}',

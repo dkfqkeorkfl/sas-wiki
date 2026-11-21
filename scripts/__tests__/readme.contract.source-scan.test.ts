@@ -12,7 +12,7 @@ import {
   readSchemaDefinition,
   readSchemaProperty,
 } from '../test-utils/payloadBuilders.ts'
-import { CONTRACT_REL_PATH, requirePublicContract } from '../test-utils/publicContract.ts'
+import { CONTRACT_REL_PATH, requirePublicContract } from '../test-utils/contractFile.ts'
 async function loadSlugModule() {
   try {
     return await import('../test-utils/githubSlug.ts')

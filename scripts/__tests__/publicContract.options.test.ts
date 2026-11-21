@@ -18,7 +18,7 @@ import {
   validSamples,
 } from '../test-utils/contractVault.ts'
 import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
-import { loadPublicContract, requirePublicContract } from '../test-utils/publicContract.ts'
+import { loadPublicContract, requirePublicContract } from '../test-utils/contractFile.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 
 import type { ContractVault, EndpointName, SampleContext } from '../test-utils/contractVault.ts'

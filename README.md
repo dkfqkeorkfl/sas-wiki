@@ -36,7 +36,16 @@ pnpm run wiki                # 마크다운 1건 파싱 — 대상 파일은 pac
 node scripts/feeds.ts --env dev --count 20
 ```
 
-소비자(개발 서버·미래 서버)는 후자 형태로 부른다. `pnpm run <이름>` 은 소비자와 결합돼 있지 않아 바뀌어도 소비자가 알 수 없는 계약이지만, `node <파일>` 은 파일 경로가 곧 계약이라 깨지면 시끄럽게 깨진다.
+<!-- contract:invocation -->
+
+호출 형태의 정본은 공개 계약 파일 `scripts/contract.json` 이다. CLI 옵션·종료 코드·산출물 경로·응답 스키마 목록을 담는다. 상류(개발 서버)는 이 파일을 읽거나 대조해 어긋남을 알아챈다.
+
+- `node scripts/<name>.ts` — **정식**. 소비자가 써야 하는 형태다. Node 24 가 타입을 지우고 직접 실행하므로 빌드가 필요 없다.
+- `pnpm run <name>` — **예정**. 추후 소비자가 이 형태만 쓰도록 바꿀 예정이다. 그래서 `package.json` 의 `summary`·`feeds`·`wiki` 스크립트 이름은 바뀌면 안 되는 계약이다.
+
+`pnpm run` 에서는 플래그 앞에 `--` 를 붙이지 않는다(붙이면 exit 2).
+
+<!-- /contract:invocation -->
 
 ---
 
@@ -49,6 +58,7 @@ scripts/
   summary.ts            엔드포인트 겸 생성기 — 화면 뼈대 + summary 아티팩트
   feeds.ts              엔드포인트 겸 생성기 — 뉴스 피드 + feeds 아티팩트
   wiki.ts               엔드포인트 — 마크다운 파일 1건 파싱(판정 없음)
+  contract.json         공개 계약 파일 — 호출 형태·CLI 옵션·종료 코드·산출물 경로·스키마 목록(정본, 「빠른 시작」 참고)
   checkDocIds.ts        커밋 직전 훅 — 문서 id 를 판단해 채우거나 커밋을 막는다(엔드포인트 아님)
   lib/                  공용 부품 (파싱·git 워크·렌더·payload)
   schema/               JSON Schema 6종 — 아래 산출물 참고
@@ -972,8 +982,6 @@ sas-devc 와 같이 게이트는 마운트 종류와 관계없이 제자리에�
 CI는 체크아웃한 커밋의 현재 파일과 그 커밋까지의 이력을 검사한다. [id 정정 1번](#id-를-고쳐야-할-때)(id 줄 삭제 → 새 id)은 허용하는 정정 절차다. action은 전체 커밋 SHA로 고정하고 토큰 권한은 읽기 전용으로 유지한다. CI는 커밋·push하지 않으므로 `HUSKY=0`으로 git 훅을 설치하지 않는다.
 
 **부모 workspace 연결 시 별도 조치** — 부모의 `/workspace/scripts/wiki-dev-server/__tests__/wikiSetup.contract.source-scan.test.ts`에는 sas-wiki가 `validate` 명령을 소유해야 한다는 옛 단언이 남아 있다. 새 검사 체계로 포인터를 갱신할 때 해당 단언을 실제 자동 문서 가드와 `test` 소유 확인으로 바꿔야 한다. 부모 파일·포인터 갱신은 부모 저장소에서 별도로 처리한다. 제거한 CLI를 되살려 해결하지 않는다.
-
-**부모가 쓰는 `.mjs` 진입점** — `scripts/summary.mjs`·`feeds.mjs`·`wiki.mjs`는 부모 개발 서버가 이 경로를 자식 프로세스로 띄우기 때문에 한시적으로 둔 껍데기다. 각 `.ts`의 `main`을 부르기만 한다. 안에서 `.ts`를 import 하므로 부모의 Node는 24.12 이상이어야 한다. 부모가 `.ts` 경로로 옮기면 지운다. 위 `wikiSetup.contract.source-scan.test.ts`가 옛 경로를 가리키면 함께 고친다.
 
 **CI 가 머지를 막으려면** GitHub 저장소 설정에서 main 에 `verify` 검사를 필수 상태 검사로 걸어야 한다. 걸지 않으면 CI 는 실패를 보여 줄 뿐 머지를 막지 않는다.
 

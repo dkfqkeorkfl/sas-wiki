@@ -255,13 +255,24 @@ function canaryName(tool: SettingTool, index: number): string {
 // knip 작업공간이 설정으로 읽는 이름이라 카나리로 쓰지 않는다. 같은 폴더의 다른 파일이 그 자리를 대표한다.
 const knipConfigName = /(?:^|\/)\.?knip(?:\.config)?\.(?:json|jsonc|[cm]?[jt]s)$/u
 
-// knip·jscpd 가 보는 소유 코드다. ESLint 의 code 범위(.ts)에 부모 저장소용 껍데기 진입점 같은 JavaScript
-// 확장자를 더한다. 그래야 확장자만 좁히는 설정 변경이 드러난다.
+// knip·jscpd 가 보는 소유 코드다. ESLint 의 code 범위(.ts)에 JavaScript 확장자를 더한다. 그래야 확장자만
+// 좁히는 설정 변경이 드러난다.
 const ownedScriptPatterns = ['{scripts,harness}/**/*.{ts,mts,cts,js,mjs,cjs}']
+
+// 이 저장소가 추적하는 JavaScript 파일이 하나도 없어도 jscpd 가 그 확장자를 계속 보는지 확인하도록, 작업공간에만
+// 심는 가상 파일이다. 추적 파일에만 기대면 JavaScript 파일이 사라지는 순간 확장자를 좁힌 설정이 드러나지 않는다.
+const jscpdScriptCanary = 'scripts/jscpdCanaryScript.mjs'
 
 /** 승인 경로 밖에서 knip·jscpd 가 보는 소유 코드 파일. 테스트 파일도 포함한다. */
 function ownedScriptFiles({ grants, scriptFiles, testFiles }: TargetSource): string[] {
   return [...new Set([...scriptFiles, ...testFiles])].filter(outsideVendors(grants)).toSorted()
+}
+
+/** 도구가 보는 소유 코드 파일. jscpd 는 가상 JavaScript 카나리를 더한다. */
+function ownedCodeFiles(tool: SettingTool, source: TargetSource): string[] {
+  if (tool === 'eslint') return ownedScanFiles(source)
+  const files = ownedScriptFiles(source)
+  return tool === 'jscpd' ? [...files, jscpdScriptCanary] : files
 }
 
 /**
@@ -269,7 +280,7 @@ function ownedScriptFiles({ grants, scriptFiles, testFiles }: TargetSource): str
  * 범위다. jscpd 는 정책상 빼는 테스트·선언 파일을 기대 제외로 둔다.
  */
 function ownedCodeTargets(tool: SettingTool, source: TargetSource): Target[] {
-  const files = tool === 'eslint' ? ownedScanFiles(source) : ownedScriptFiles(source)
+  const files = ownedCodeFiles(tool, source)
   return files
     .filter((file) => tool !== 'knip' || !knipConfigName.test(file))
     .map((file) => ({

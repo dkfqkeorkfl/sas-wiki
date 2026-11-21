@@ -3,9 +3,9 @@
 // CLI 진입 공용 도우미(`scripts/lib/cliEntry.ts`)의 계약.
 //
 // 엔드포인트 파일은 "순수 함수 export + 얇은 CLI 가드" 이중 모드다. 가드는 세 가지만 한다.
-//   1. 직접 실행 판정 — `node scripts/<이름>.ts` 로 띄웠을 때만 `main` 을 부른다. 부모 저장소의
-//      개발 서버가 띄우는 `scripts/<이름>.mjs` 껍데기는 같은 모듈을 import 한 뒤 `main` 을 스스로
-//      부르므로, 그 경로에서 가드가 참이 되면 `main` 이 두 번 돈다.
+//   1. 직접 실행 판정 — `node scripts/<이름>.ts` 로 띄웠을 때만 `main` 을 부른다. 같은 모듈을
+//      import 한 다른 진입 파일이 `main` 을 스스로 부르면 가드가 거짓이어야 `main` 이 한 번만 돈다.
+//      판정은 `argv[1]` 이 이 모듈 경로와 같은지로 한다(`isDirectRun`).
 //   2. 진입 실행 — `main` 이 던지면 메시지를 stderr 에 쓰고 exit 1(기능 실행 실패)로 끝낸다.
 //      `main` 이 정상 반환하면 종료 코드를 건드리지 않는다. `main` 이 호출 오류로 세운 exit 2 가
 //      그대로 나가야 하기 때문이다.
@@ -108,7 +108,7 @@ export async function main(): Promise<void> {
 if (isDirectRun(import.meta.url)) await runCliEntry(main)
 `
 
-/** 부모 저장소가 쓰는 껍데기와 같은 모양 — 진입 모듈을 import 하고 `main` 을 직접 부른다. */
+/** 진입 모듈을 import 하고 `main` 을 직접 부르는 얇은 진입 파일 픽스처. */
 const SHELL_SOURCE = `import { main } from './entry.mts'
 
 await main()

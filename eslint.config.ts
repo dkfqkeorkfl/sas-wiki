@@ -325,12 +325,6 @@ export default defineConfig(
     },
   },
   {
-    name: 'sas-wiki/legacy-shells',
-    files: ['scripts/*.mjs'],
-    extends: [tseslint.configs.disableTypeChecked],
-    languageOptions: { parserOptions: { projectService: false } },
-  },
-  {
     name: 'sas-wiki/tests',
     files: ['**/__tests__/**/*.ts'],
     extends: [vitest.configs.recommended],

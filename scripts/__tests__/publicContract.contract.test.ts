@@ -36,11 +36,11 @@ import {
   loadPublicContract,
   parsePublicContract,
   requirePublicContract,
-} from '../test-utils/publicContract.ts'
+} from '../test-utils/contractFile.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 
 import type { ContractVault, EndpointName, SampleContext } from '../test-utils/contractVault.ts'
-import type { ExitMeaning, PublicContract } from '../test-utils/publicContract.ts'
+import type { ExitMeaning, PublicContract } from '../test-utils/contractFile.ts'
 
 const SCHEMA_DIR_REL = 'scripts/schema'
 

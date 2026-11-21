@@ -17,8 +17,8 @@ export const CONTRACT_REL_PATH = 'scripts/contract.json'
 export const NAME_PLACEHOLDER = '<name>'
 export const ENV_PLACEHOLDER = '<env>'
 
-export const OPTION_VALUE_KINDS = ['path', 'env', 'integer', 'cursor', 'docId'] as const
-export const INVOCATION_STATUSES = ['current', 'planned'] as const
+const OPTION_VALUE_KINDS = ['path', 'env', 'integer', 'cursor', 'docId'] as const
+const INVOCATION_STATUSES = ['current', 'planned'] as const
 export const EXIT_MEANINGS = ['success', 'failure', 'usage'] as const
 
 type OptionValueKind = (typeof OPTION_VALUE_KINDS)[number]

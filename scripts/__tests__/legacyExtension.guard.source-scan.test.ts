@@ -3,7 +3,8 @@
 // 옛 ESM 확장자 참조 부재 가드 + 예외 양방향 (LX0~LX6)
 //
 // ── 이 파일이 존재하는 이유 ─────────────────────────────────────────────────────────────────
-// 저장소는 TypeScript 로 전환했고, 옛 ESM 확장자 파일은 부모 저장소가 띄우는 진입점 껍데기 셋만 남았다.
+// 저장소는 TypeScript 로 전환했고 옛 ESM 확장자 파일은 남아 있지 않다. 엔드포인트의 진입 파일은
+// `scripts/<이름>.ts` 하나뿐이다(공개 계약 파일 `scripts/contract.json` 의 `endpoints[].entry`).
 // 주석·제목·픽스처 이름에도 옛 파일 이름(`helpers/…`, `feed.…`, `*.test.…`)이 남지 않아야 한다.
 // 실행되지 않는 글도 검사해 다음 사람이 없는 파일을 따라가지 않게 한다.
 //
@@ -49,12 +50,6 @@ const SELF_PATH = path
 const EXT = ['m', 'js'].join('')
 const LEGACY_EXT_RE = new RegExp(String.raw`\.${EXT}\b`, 'u')
 const withExtension = (base: string) => `${base}.${EXT}`
-
-/** 부모 저장소가 자식 프로세스로 띄우는 진입점 껍데기 셋(`scripts/<name>.<옛 확장자>`). */
-const SHELL_NAMES = ['summary', 'feeds', 'wiki'] as const
-const shellPath = (name: string) => `scripts/${withExtension(name)}`
-const shellsExist = () =>
-  SHELL_NAMES.every((name) => existsSync(path.join(REPO_ROOT, shellPath(name))))
 
 const ROOT_FILES = new Set(['README.md', 'AGENTS.md', 'package.json', 'tsconfig.json'])
 const SCOPE_DIRS = ['scripts/', 'harness/wiki-documents/', 'harness/test-utils/', '.github/']
@@ -127,108 +122,33 @@ interface ScanException {
   why: string
 }
 
-/** 주석·빈 줄만 걷어낸 코드가 정본과 동일해야 껍데기 예외를 유지한다. */
-function isThinShell(lines: readonly string[], name: string) {
-  // JavaScript 의 줄 끝은 LF 만이 아니다(CR·U+2028·U+2029). 그 뒤의 실행문이 앞 줄 주석에 숨지 않게
-  // 줄 끝 문자 전부로 다시 나눈 뒤 판정한다.
-  const physical = lines.flatMap((line) => line.split(/\r\n|[\n\r\u{2028}\u{2029}]/u))
-  const code = physical.flatMap((line) => {
-    const trimmed = line.trim()
-    return trimmed.length === 0 || trimmed.startsWith('//') ? [] : trimmed
-  })
-  // summary 는 동기 호출만 있고, 나머지는 실행기 선언과 오류 처리를 함께 둔다.
-  const expected = [
-    ...(name === 'summary' ? [] : ['#!/usr/bin/env node']),
-    `import { main } from './${name}.ts'`,
-    ...(name === 'summary'
-      ? ['main()']
-      : [
-          'try {',
-          '  await main()',
-          '} catch (error) {',
-          '  console.error(error instanceof Error ? error.message : String(error))',
-          '  process.exit(1)',
-          '}',
-        ]),
-  ].map((line) => line.trim())
-  return code.length === expected.length && code.every((line, index) => line === expected[index])
-}
-
-const shellExceptions: ScanException[] = SHELL_NAMES.map((name) => ({
-  covers: (hit) => hit.line === 0,
-  id: `M-shell-${name}`,
-  // 껍데기가 여전히 `.ts` 진입점의 main 을 부르는 얇은 파일이다.
-  liveness: (lines) => isThinShell(lines, name),
-  path: shellPath(name),
-  why: '부모 저장소 개발 서버가 이 경로를 자식 프로세스로 띄우므로 파일 이름 자체가 계약이다.',
-}))
-
-const SHELL_MENTION_RE = new RegExp(
-  String.raw`(?:${SHELL_NAMES.join('|')}|\{${SHELL_NAMES.join(',')}\})\.${EXT}\b|\.${EXT} 껍데기`,
-  'u',
-)
-
-// 공용 진입 도우미 테스트가 쓰는 껍데기 이름만 면제한다: 실제 feeds 껍데기·임시 shell 픽스처·껍데기 서술.
+// 공용 진입 도우미 테스트가 임시로 만드는 진입 파일 이름만 면제한다: feeds·shell 이름의 픽스처와 그 서술.
 const CLI_ENTRY_SHELL_RE = new RegExp(
   String.raw`(?:<이름>|feeds|shell)\.${EXT}\b|\.${EXT} 껍데기`,
   'u',
 )
 
-const README_SHELL_SECTION = `**부모가 쓰는 \`.${EXT}\` 진입점**`
-
 const EXCEPTIONS: ScanException[] = [
-  ...shellExceptions,
-  {
-    covers: (hit) => SHELL_MENTION_RE.test(hit.text),
-    id: 'M-shell-contract',
-    liveness: (lines) =>
-      shellsExist() && lines.filter((line) => line.includes('legacy: new URL(')).length === 3,
-    path: 'scripts/__tests__/cli.migration.test.ts',
-    why: '껍데기 경로가 부모 계약대로 동작하는지 검사하는 테스트라 그 경로를 이름으로 부른다.',
-  },
-  {
-    covers: (hit, lines) =>
-      within(
-        hit,
-        blockRange(lines, README_SHELL_SECTION, (l) => l === ''),
-      ),
-    id: 'M-readme-shells',
-    liveness: (lines) => shellsExist() && lines.some((line) => line.includes(README_SHELL_SECTION)),
-    path: 'README.md',
-    why: '부모가 쓰는 껍데기 진입점을 설명하는 절이다. 껍데기가 남는 동안 사실이다.',
-  },
   {
     covers: (hit) => hit.text.includes('lint-staged') && hit.text.includes(`\`.${EXT}\``),
     id: 'M-readme-lint-staged',
     liveness: () => {
-      // lint-staged 코드 glob 이 옛 확장자를 담는 동안(껍데기가 남는 동안) README 설명도 그대로 맞다.
+      // lint-staged 코드 glob 이 옛 확장자를 담는 동안 README 설명도 그대로 맞다(glob 은 sas-devc 와 같다).
       const pkg: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
       const config =
         typeof pkg === 'object' && pkg !== null && 'lint-staged' in pkg ? pkg['lint-staged'] : null
       const globs = typeof config === 'object' && config !== null ? Object.keys(config) : []
-      return shellsExist() && globs.some((glob) => glob.includes(EXT))
+      return globs.some((glob) => glob.includes(EXT))
     },
     path: 'README.md',
-    why: '커밋 훅이 처리하는 확장자 목록을 설명한다. lint-staged glob 이 껍데기 확장자를 담는 동안 사실이다.',
-  },
-  {
-    covers: (hit, lines) =>
-      within(
-        hit,
-        blockRange(lines, "name: 'sas-wiki/legacy-shells'", (line) => line === '  },'),
-      ),
-    id: 'M-eslint-shells',
-    liveness: (lines) =>
-      shellsExist() && lines.some((line) => line.includes("name: 'sas-wiki/legacy-shells'")),
-    path: 'eslint.config.ts',
-    why: '껍데기 파일에 타입 인식 린트를 끄는 설정 블록이다. 껍데기가 남는 동안 필요하다.',
+    why: '커밋 훅이 처리하는 확장자 목록을 설명한다. lint-staged glob 이 그 확장자를 담는 동안 사실이다.',
   },
   {
     covers: (hit) => CLI_ENTRY_SHELL_RE.test(hit.text),
     id: 'M-cli-entry-shell',
-    liveness: (lines) => shellsExist() && lines.some((line) => line.includes(`shell.${EXT}`)),
+    liveness: (lines) => lines.some((line) => line.includes(`shell.${EXT}`)),
     path: 'scripts/lib/__tests__/cliEntry.test.ts',
-    why: '직접 실행 가드가 껍데기 경유 실행에서 main 을 다시 부르지 않는지 검사하므로 껍데기 파일을 이름으로 만든다.',
+    why: '직접 실행 가드가 같은 모듈을 import 하는 다른 파일로 띄울 때 main 을 다시 부르지 않는지 검사하므로 그 파일을 이름으로 만든다.',
   },
   {
     covers: (hit, lines) => within(hit, md2BlockRange(lines)),
@@ -331,7 +251,6 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
       'scripts/lib/feed.ts',
       'harness/test-utils/vitestProbe.ts',
       'harness/wiki-documents/documentRules.ts',
-      shellPath('summary'),
     ]) {
       expect(scan.scope, `${known} 가 범위에 없다`).toContain(known)
     }
@@ -369,16 +288,6 @@ describe('옛 확장자 가드 — 예외 양방향 (LX2·LX3·LX4)', () => {
     expect(
       md2BlockRange(readLines('scripts/__tests__/deadValues.guard.source-scan.test.ts')),
     ).not.toBeNull()
-    expect(
-      blockRange(readLines('README.md'), README_SHELL_SECTION, (line) => line === ''),
-    ).not.toBeNull()
-    expect(
-      blockRange(
-        readLines('eslint.config.ts'),
-        "name: 'sas-wiki/legacy-shells'",
-        (line) => line === '  },',
-      ),
-    ).not.toBeNull()
     expect(removedById.values().reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0)
 
     const dead = deadExceptions(scan.hits, EXCEPTIONS)
@@ -399,52 +308,25 @@ describe('옛 확장자 가드 — 예외 양방향 (LX2·LX3·LX4)', () => {
       why: 'AGENTS.md 에는 옛 확장자 참조가 없으므로 이 엔트리는 아무것도 면제하지 않는다.',
     }
     const groundless: ScanException = {
-      covers: (hit) => hit.path === 'eslint.config.ts',
+      covers: (hit) => hit.path === 'README.md',
       id: 'probe-groundless',
       liveness: () => false,
-      path: 'eslint.config.ts',
+      path: 'README.md',
       why: '줄은 면제하지만 존재 이유가 관측되지 않는 엔트리다.',
     }
 
+    // 면제할 줄이 하나도 없으면 liveness 를 보기 전에 죽은 예외로 판정돼 이 표본이 공허하게 통과한다.
+    expect(scan.hits.some((hit) => groundless.covers(hit, []))).toBe(true)
     expect(deadExceptions(scan.hits, [unused, groundless])).toEqual([
       'probe-unused',
       'probe-groundless',
     ])
   })
 
-  it('LX3: 껍데기가 정본 밖의 코드를 가지면 예외가 죽는다', () => {
-    const entry = shellExceptions.find((candidate) => candidate.id === 'M-shell-summary')
-    if (entry === undefined) throw new Error('summary 껍데기 예외가 없다')
-    const hit = { line: 0, path: entry.path, text: entry.path }
-    const deadFor = (lines: readonly string[]) =>
-      deadExceptions([hit], [{ ...entry, liveness: () => entry.liveness(lines) }])
-    const clean = ["import { main } from './summary.ts'", 'main()']
-    expect(deadFor(clean)).toEqual([])
-
-    for (const lines of [
-      [...clean, "import './other.ts'"],
-      [...clean, "require('./other.ts')"],
-      [...clean, "void import('./other.ts')"],
-      ["import { main } from './feeds.ts'", 'main()'],
-      ["import main from './summary.ts'", 'main()'],
-      ["import { main, extra } from './summary.ts'", 'main()'],
-      // 내장 모듈 이름은 조각으로 잇는다. scripts 소스에 그 지정자가 나오면 deadValues MD3 가 잡는다.
-      [...clean, `process.getBuiltinModule('${['node', 'crypto'].join(':')}')`],
-      [...clean, "console.log('추가 코드')"],
-      // 주석 뒤 LF 가 아닌 줄 끝 문자로 이어 붙인 실행문도 코드로 본다.
-      ...['\r', '\u{2028}', '\u{2029}'].map((terminator) => [
-        ...clean,
-        `// 안내${terminator}console.log('숨긴 코드')`,
-      ]),
-    ]) {
-      expect(deadFor(lines), lines.join('\n')).toEqual([entry.id])
-    }
-  })
-
   it('LX4: 모든 예외 경로가 추적 목록에 실재하는 정확 경로이고 사유·liveness 를 갖는다', () => {
     const tracked = new Set(listTracked(REPO_ROOT).files)
 
-    expect(EXCEPTIONS.length).toBeGreaterThanOrEqual(6)
+    expect(EXCEPTIONS.length).toBeGreaterThanOrEqual(3)
     expect(new Set(EXCEPTIONS.map((entry) => entry.id)).size).toBe(EXCEPTIONS.length)
     for (const entry of EXCEPTIONS) {
       expect(tracked.has(entry.path), `${entry.id}: 경로가 추적 목록에 없다`).toBe(true)

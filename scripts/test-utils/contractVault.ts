@@ -14,7 +14,7 @@ import { main as wikiMain } from '../wiki.ts'
 import { runCliMainInProcess } from './inProcessCli.ts'
 import { commit, feedCommit, initVault, makeOut, writeDoc } from './tmpGitVault.ts'
 
-import type { ContractEndpoint, ContractOption } from './publicContract.ts'
+import type { ContractEndpoint, ContractOption } from './contractFile.ts'
 
 const ACTIVE_ID = '0192a000-0000-7000-8000-0000000000aa'
 const DRAFT_ID = '0192b000-0000-7000-8000-0000000000bb'
