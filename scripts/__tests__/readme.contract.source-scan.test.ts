@@ -12,6 +12,7 @@ import {
   readSchemaDefinition,
   readSchemaProperty,
 } from '../test-utils/payloadBuilders.ts'
+import { CONTRACT_REL_PATH, requirePublicContract } from '../test-utils/publicContract.ts'
 async function loadSlugModule() {
   try {
     return await import('../test-utils/githubSlug.ts')
@@ -346,5 +347,36 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
 
     expect(scope).toMatch(/fail-closed/)
     expect(scope).toMatch(/생략하면 `prod`|미지정 시 prod|미지정.*prod/)
+  })
+})
+
+// 호출 형태는 공개 계약 파일이 정본이다. README 호출 구간은 계약 파일의 위치와 계약의 호출 형태를
+// 모두 적고, 형태마다 지금 정본인지 예정인지를 같은 줄에 밝힌다.
+const INVOCATION_STATUS_WORDS = { current: '정식', planned: '예정' } as const
+
+describe('결속 — 호출 형태와 공개 계약 파일', () => {
+  it('README 에 `contract:invocation` 구간이 하나 있고 공개 계약 파일의 위치를 적는다', () => {
+    const { extractMarkerBlock } = markdownHelpers()
+    const block = extractMarkerBlock(README, 'invocation')
+
+    expect(
+      block,
+      'README 에 `<!-- contract:invocation -->` … `<!-- /contract:invocation -->` 를 넣어라',
+    ).not.toBeNull()
+    if (block === null) throw new Error('호출 구간이 없다')
+    expect(block.join('\n')).toContain(`\`${CONTRACT_REL_PATH}\``)
+  })
+
+  it('README 호출 구간은 계약의 호출 형태를 모두 적고 같은 줄에 정식·예정을 밝힌다', () => {
+    const { extractMarkerBlock } = markdownHelpers()
+    const block = extractMarkerBlock(README, 'invocation') ?? []
+    const { forms } = requirePublicContract().invocation
+
+    expect(forms.length).toBeGreaterThan(0)
+    for (const form of forms) {
+      const line = block.find((candidate) => candidate.includes(`\`${form.command}\``))
+      expect(line, `호출 형태 \`${form.command}\` 를 적은 줄이 없다`).toBeDefined()
+      expect(line).toContain(INVOCATION_STATUS_WORDS[form.status])
+    }
   })
 })
