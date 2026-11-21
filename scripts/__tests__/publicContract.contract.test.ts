@@ -22,8 +22,10 @@ import { SCHEMA_VERSION } from '../lib/payloads.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import {
   ENDPOINT_NAMES,
+  UNKNOWN_OPTION,
   baselineArgs,
-  firstPageCursor,
+  cleanupContractVault,
+  createSampleContext,
   runEndpoint,
   seedContractVault,
 } from '../test-utils/contractVault.ts'
@@ -33,6 +35,7 @@ import {
   EXIT_MEANINGS,
   NAME_PLACEHOLDER,
   REPO_ROOT,
+  endpointOf,
   loadPublicContract,
   parsePublicContract,
   requirePublicContract,
@@ -56,9 +59,29 @@ function commandSegments(script: string) {
   return script.split('&&').map((segment) => segment.trim().split(/\s+/u))
 }
 
+/** package 스크립트의 문자열 명령을 실행 순서대로 펼친다. */
+function packageCommands() {
+  return Object.values(packageScripts())
+    .filter((script) => typeof script === 'string')
+    .flatMap((script) => commandSegments(script))
+}
+
 function optionValue(words: readonly string[], name: string) {
   const index = words.indexOf(name)
   return index === -1 ? undefined : words[index + 1]
+}
+
+/** 알려진 엔드포인트를 실행하며 --out 을 지정한 명령의 산출물 경로와 환경. */
+function artifactCommands(contract: PublicContract) {
+  return packageCommands()
+    .map((words) => ({
+      endpoint: ENDPOINT_NAMES.find(
+        (name) => words[0] === 'node' && words[1] === endpointOf(contract, name).entry,
+      ),
+      env: optionValue(words, '--env') ?? contract.envs.default,
+      out: optionValue(words, '--out'),
+    }))
+    .filter((write) => write.endpoint !== undefined && write.out !== undefined)
 }
 
 /** 경로 틀의 자리 표시를 값으로 바꾼다. */
@@ -80,12 +103,6 @@ function resolveInvocation(words: readonly string[], scripts: Record<string, unk
   const script = scripts[target]
   const [first = []] = typeof script === 'string' ? commandSegments(script) : []
   return { entry: first[0] === 'node' ? first[1] : undefined, script: target }
-}
-
-function endpointOf(contract: PublicContract, name: string) {
-  const endpoint = contract.endpoints[name]
-  if (endpoint === undefined) throw new Error(`계약에 엔드포인트 ${name} 가 없다`)
-  return endpoint
 }
 
 /** stdout 이 한 줄(개행으로 끝남)인지, 비었는지. */
@@ -267,33 +284,40 @@ describe('경로', () => {
     }
   })
 
-  it('빌드 스크립트는 계약의 억제 목록 파일을 feeds 에 넘긴다', () => {
+  it('환경마다 feeds 산출물을 만드는 빌드 명령이 있고, 모두 계약의 억제 목록 파일을 넘긴다', () => {
     const contract = requirePublicContract()
     const feedsEntry = endpointOf(contract, 'feeds').entry
-    const ignored = Object.values(packageScripts())
-      .filter((script) => typeof script === 'string')
-      .flatMap((script) => commandSegments(script))
-      .filter((words) => words[0] === 'node' && words[1] === feedsEntry)
-      .map((words) => optionValue(words, '--ignore'))
-      .filter((value) => value !== undefined)
+    const feedsCommands = packageCommands().filter(
+      (words) => words[0] === 'node' && words[1] === feedsEntry,
+    )
+    const builds = feedsCommands.filter((words) => optionValue(words, '--out') !== undefined)
 
-    expect(ignored.length).toBeGreaterThan(0)
-    expect(new Set(ignored)).toEqual(new Set([contract.paths.ignoreFeeds]))
+    // 산출물 명령은 환경마다 따로 본다. 한 환경의 명령이 `--ignore` 를 빠뜨리면 다른 환경의 값으로
+    // 가려지지 않고 그 환경의 어긋남으로 드러난다(빠진 값은 null 로 남는다).
+    const observed = contract.envs.values.map((env) => {
+      const ignores = builds
+        .filter((words) => (optionValue(words, '--env') ?? contract.envs.default) === env)
+        .map((words) => optionValue(words, '--ignore') ?? null)
+      return {
+        env,
+        hasBuild: ignores.length > 0,
+        mismatched: ignores.filter((value) => value !== contract.paths.ignoreFeeds),
+      }
+    })
+
+    expect(observed).toEqual(
+      contract.envs.values.map((env) => ({ env, hasBuild: true, mismatched: [] })),
+    )
+    // 산출물을 쓰지 않는 feeds 명령이 억제 목록을 넘긴다면 그 값도 계약의 파일이어야 한다.
+    const otherIgnores = feedsCommands
+      .map((words) => optionValue(words, '--ignore'))
+      .filter((value) => value !== undefined && value !== contract.paths.ignoreFeeds)
+    expect(otherIgnores).toEqual([])
   })
 
   it('빌드 스크립트의 산출물 경로는 환경마다 계약의 산출물 경로 틀과 같다', () => {
     const contract = requirePublicContract()
-    const writes = Object.values(packageScripts())
-      .filter((script) => typeof script === 'string')
-      .flatMap((script) => commandSegments(script))
-      .map((words) => ({
-        endpoint: ENDPOINT_NAMES.find(
-          (name) => words[0] === 'node' && words[1] === endpointOf(contract, name).entry,
-        ),
-        env: optionValue(words, '--env') ?? contract.envs.default,
-        out: optionValue(words, '--out'),
-      }))
-      .filter((write) => write.endpoint !== undefined && write.out !== undefined)
+    const writes = artifactCommands(contract)
 
     expect(new Set(Object.keys(contract.paths.artifacts))).toEqual(
       new Set(writes.map((write) => write.endpoint)),
@@ -324,27 +348,23 @@ describe('경로', () => {
 })
 
 describe('종료 코드와 stdout 응답', () => {
-  let fixture: ContractVault
+  let fixture: ContractVault | undefined
   let context: SampleContext
 
   beforeAll(async () => {
     fixture = seedContractVault()
     const loaded = loadPublicContract()
-    context = {
-      ...fixture,
-      cursor: await firstPageCursor(fixture.vault),
-      envs: loaded.contract?.envs.values ?? [],
-    }
+    context = await createSampleContext(fixture, loaded.contract?.envs.values ?? [])
   })
 
   afterAll(() => {
-    cleanup(fixture.vault, fixture.outDir)
+    cleanupContractVault(fixture)
   })
 
   /** 계약의 종료 코드 뜻마다 그 뜻이 나오는 호출. 성공은 기본 인자, 실패는 없는 입력, 호출 오류는 모르는 옵션. */
   function scenarioArgs(name: EndpointName, meaning: ExitMeaning, contract: PublicContract) {
     const baseline = baselineArgs(name, endpointOf(contract, name), context)
-    const absent = path.join(fixture.outDir, 'absent')
+    const absent = path.join(context.outDir, 'absent')
     switch (meaning) {
       case 'success': {
         return baseline
@@ -356,7 +376,7 @@ describe('종료 코드와 stdout 응답', () => {
           : [...baseline, '--vault', absent]
       }
       case 'usage': {
-        return [...baseline, '--undeclared-option']
+        return [...baseline, UNKNOWN_OPTION]
       }
     }
   }
@@ -414,7 +434,7 @@ describe('종료 코드와 stdout 응답', () => {
       if (endpoint.options.every((option) => option.name !== '--out')) return
       if (endpoint.stdout === null) throw new Error(`${name}: --out 을 받는데 응답 스키마가 없다`)
 
-      const artifact = path.join(fixture.outDir, `${name}.artifact.json`)
+      const artifact = path.join(context.outDir, `${name}.artifact.json`)
       const run = await runEndpoint(name, [
         ...baselineArgs(name, endpoint, context),
         '--out',

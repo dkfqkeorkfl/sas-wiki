@@ -80,6 +80,25 @@ export function requirePublicContract(): PublicContract {
   return loaded.contract
 }
 
+/** 계약에서 엔드포인트를 꺼낸다. 없으면 이름을 담아 던진다. */
+export function endpointOf(contract: PublicContract, name: string): ContractEndpoint {
+  const endpoint = contract.endpoints[name]
+  if (endpoint === undefined) throw new Error(`계약에 엔드포인트 ${name} 가 없다`)
+  return endpoint
+}
+
+/** 계약이 그 뜻에 매긴 종료 코드. 뜻이 없거나 둘 이상이면 던진다. */
+export function exitCodeFor(contract: PublicContract, meaning: ExitMeaning): number {
+  const codes = Object.entries(contract.exitCodes)
+    .filter(([, candidate]) => candidate === meaning)
+    .map(([code]) => Number(code))
+  const [code] = codes
+  if (code === undefined || codes.length > 1) {
+    throw new Error(`계약의 종료 코드에서 ${meaning} 를 하나로 찾지 못했다: ${codes.join(', ')}`)
+  }
+  return code
+}
+
 /** 형식을 확인한 계약 값을 돌려준다. 어긋나면 어느 위치가 틀렸는지 담아 던진다. */
 export function parsePublicContract(raw: unknown): PublicContract {
   const root = readRecord(raw, '$', [

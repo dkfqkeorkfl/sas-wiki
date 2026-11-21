@@ -12,12 +12,15 @@ import { main as feedsMain } from '../feeds.ts'
 import { main as summaryMain } from '../summary.ts'
 import { main as wikiMain } from '../wiki.ts'
 import { runCliMainInProcess } from './inProcessCli.ts'
-import { commit, feedCommit, initVault, makeOut, writeDoc } from './tmpGitVault.ts'
+import { cleanup, commit, feedCommit, initVault, makeOut, writeDoc } from './tmpGitVault.ts'
 
 import type { ContractEndpoint, ContractOption } from './contractFile.ts'
 
 const ACTIVE_ID = '0192a000-0000-7000-8000-0000000000aa'
 const DRAFT_ID = '0192b000-0000-7000-8000-0000000000bb'
+
+/** 계약에 없는 옵션을 거절하는지 확인할 때 쓰는 이름. */
+export const UNKNOWN_OPTION = '--undeclared-option'
 
 /** 시험이 실행할 수 있는 엔드포인트. 계약의 `endpoints` 키 집합과 같아야 한다. */
 const ENDPOINT_MAINS = {
@@ -33,7 +36,7 @@ function isEndpointName(name: string): name is EndpointName {
 }
 
 export const ENDPOINT_NAMES: EndpointName[] = Object.keys(ENDPOINT_MAINS)
-  .filter((name): name is EndpointName => isEndpointName(name))
+  .filter(isEndpointName)
   .toSorted()
 
 export interface ContractVault {
@@ -43,22 +46,43 @@ export interface ContractVault {
   vault: string
 }
 
+/**
+ * 시험 vault 와 출력 폴더를 만든다. 도중에 실패하면 이미 만든 폴더를 지우고 원래 예외를 다시
+ * 던진다 — 호출부는 반환값을 받지 못하므로 남은 폴더를 정리할 수 없다.
+ */
 export function seedContractVault(): ContractVault {
   const vault = initVault()
-  const activeDocFile = writeDoc(vault, 'company/삼성', { id: ACTIVE_ID, type: 'company' })
-  writeDoc(vault, 'dev/초안', { id: DRAFT_ID })
-  const ignoreFile = path.join(vault, 'suppressed.json')
-  writeFileSync(ignoreFile, '[]\n')
-  commit(vault, 'chore: 문서 생성')
-  writeDoc(vault, 'company/삼성', { body: '## 정의\n\n첫 갱신.\n', id: ACTIVE_ID, type: 'company' })
-  feedCommit(vault, { date: '2026-01-05T00:00:00Z', subject: '첫 소식' })
-  writeDoc(vault, 'company/삼성', {
-    body: '## 정의\n\n둘째 갱신.\n',
-    id: ACTIVE_ID,
-    type: 'company',
-  })
-  feedCommit(vault, { date: '2026-01-06T00:00:00Z', subject: '둘째 소식' })
-  return { activeDocFile, ignoreFile, outDir: makeOut(), vault }
+  let outDir: string | undefined
+  try {
+    const activeDocFile = writeDoc(vault, 'company/삼성', { id: ACTIVE_ID, type: 'company' })
+    writeDoc(vault, 'dev/초안', { id: DRAFT_ID })
+    const ignoreFile = path.join(vault, 'suppressed.json')
+    writeFileSync(ignoreFile, '[]\n')
+    commit(vault, 'chore: 문서 생성')
+    writeDoc(vault, 'company/삼성', {
+      body: '## 정의\n\n첫 갱신.\n',
+      id: ACTIVE_ID,
+      type: 'company',
+    })
+    feedCommit(vault, { date: '2026-01-05T00:00:00Z', subject: '첫 소식' })
+    writeDoc(vault, 'company/삼성', {
+      body: '## 정의\n\n둘째 갱신.\n',
+      id: ACTIVE_ID,
+      type: 'company',
+    })
+    feedCommit(vault, { date: '2026-01-06T00:00:00Z', subject: '둘째 소식' })
+    outDir = makeOut()
+    return { activeDocFile, ignoreFile, outDir, vault }
+  } catch (error: unknown) {
+    cleanup(vault, outDir)
+    throw error
+  }
+}
+
+/** `seedContractVault` 가 만든 폴더를 지운다. 시딩이 끝나지 않아 값이 없으면 할 일이 없다. */
+export function cleanupContractVault(fixture: ContractVault | undefined): void {
+  if (fixture === undefined) return
+  cleanup(fixture.vault, fixture.outDir)
 }
 
 interface EndpointRun {
@@ -86,8 +110,16 @@ export interface SampleContext extends ContractVault {
   envs: readonly string[]
 }
 
+/** 시험 vault 에 옵션 표본에 필요한 다음 커서와 계약의 환경 목록을 더한다. */
+export async function createSampleContext(
+  fixture: ContractVault,
+  envs: readonly string[],
+): Promise<SampleContext> {
+  return { ...fixture, cursor: await firstPageCursor(fixture.vault), envs }
+}
+
 /** 시험 vault 의 feeds 첫 페이지(1건)가 돌려준 다음 커서. */
-export async function firstPageCursor(vault: string): Promise<string> {
+async function firstPageCursor(vault: string): Promise<string> {
   const page = await runEndpoint('feeds', ['--vault', vault, '--count', '1'])
   const parsed: unknown = JSON.parse(page.stdout)
   const cursor =

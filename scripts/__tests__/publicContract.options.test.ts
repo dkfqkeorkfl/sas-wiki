@@ -10,42 +10,47 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import {
   ENDPOINT_NAMES,
+  UNKNOWN_OPTION,
   baselineArgs,
-  firstPageCursor,
+  cleanupContractVault,
+  createSampleContext,
   invalidSamples,
   runEndpoint,
   seedContractVault,
   validSamples,
 } from '../test-utils/contractVault.ts'
 import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
-import { loadPublicContract, requirePublicContract } from '../test-utils/contractFile.ts'
-import { cleanup } from '../test-utils/tmpGitVault.ts'
+import {
+  endpointOf,
+  exitCodeFor,
+  loadPublicContract,
+  requirePublicContract,
+} from '../test-utils/contractFile.ts'
 
-import type { ContractVault, EndpointName, SampleContext } from '../test-utils/contractVault.ts'
+import type { ContractVault, SampleContext } from '../test-utils/contractVault.ts'
 
-const CALL_ERROR = 2
-const UNKNOWN_OPTION = '--undeclared-option'
+/**
+ * CLI 가 형식을 검사해 틀린 값을 거절하는 값 종류. 이 종류의 옵션은 틀린 표본이 하나 이상 있어야
+ * 거절 시험이 빈 반복으로 통과하지 않는다. 경로·문서 id 는 CLI 가 형식을 보지 않는다.
+ */
+const VALIDATED_KINDS: ReadonlySet<string> = new Set(['cursor', 'env', 'integer'])
 
-let fixture: ContractVault
+let fixture: ContractVault | undefined
 let context: SampleContext
 
 beforeAll(async () => {
   fixture = seedContractVault()
-  context = {
-    ...fixture,
-    cursor: await firstPageCursor(fixture.vault),
-    envs: loadPublicContract().contract?.envs.values ?? [],
-  }
+  context = await createSampleContext(fixture, loadPublicContract().contract?.envs.values ?? [])
 })
 
 afterAll(() => {
-  cleanup(fixture.vault, fixture.outDir)
+  cleanupContractVault(fixture)
 })
 
-function endpointFor(name: EndpointName) {
-  const endpoint = requirePublicContract().endpoints[name]
-  if (endpoint === undefined) throw new Error(`계약에 엔드포인트 ${name} 가 없다`)
-  return { endpoint, name }
+/** 계약이 성공·호출 오류에 매긴 종료 코드. */
+function exitCodes() {
+  const contract = requirePublicContract()
+  return { success: exitCodeFor(contract, 'success'), usage: exitCodeFor(contract, 'usage') }
 }
 
 /** 기대와 다른 실행을 모아 한 번에 보여 준다. 실패 목록이 비어 있어야 통과다. */
@@ -56,38 +61,52 @@ interface Mismatch {
 }
 
 describe('선언한 옵션', () => {
-  it.each(ENDPOINT_NAMES)('%s 는 선언한 옵션을 정상 값과 함께 받는다', async (endpointName) => {
-    const { endpoint, name } = endpointFor(endpointName)
+  it.each(ENDPOINT_NAMES)('%s 는 선언한 옵션을 정상 값과 함께 받는다', async (name) => {
+    const endpoint = endpointOf(requirePublicContract(), name)
     const baseline = baselineArgs(name, endpoint, context)
+    const { success } = exitCodes()
     const mismatches: Mismatch[] = []
-    let runs = 0
+    const samples = endpoint.options.map((option) => ({
+      option,
+      values: validSamples(name, option, context),
+    }))
 
-    for (const option of endpoint.options) {
-      for (const sample of validSamples(name, option, context)) {
+    // 표본이 빠진 옵션은 시험되지 않은 채 통과하므로 옵션마다 정상 표본이 있는지 먼저 본다.
+    expect(
+      samples.filter(({ values }) => values.length === 0).map(({ option }) => option.name),
+    ).toEqual([])
+    for (const { option, values } of samples) {
+      for (const sample of values) {
         const args = [...baseline, option.name, sample]
         const run = await runEndpoint(name, args)
-        runs += 1
-        if (run.exitCode !== 0)
+        if (run.exitCode !== success)
           mismatches.push({ args, exitCode: run.exitCode, stderr: run.stderr })
       }
     }
 
-    expect(runs).toBeGreaterThanOrEqual(endpoint.options.length)
     expect(mismatches).toEqual([])
   })
 
   it.each(ENDPOINT_NAMES)(
     '%s 는 값 검사를 하는 옵션의 틀린 값을 호출 오류로 거절한다',
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+    async (name) => {
+      const endpoint = endpointOf(requirePublicContract(), name)
       const baseline = baselineArgs(name, endpoint, context)
+      const { usage } = exitCodes()
       const mismatches: Mismatch[] = []
+      const samples = endpoint.options.map((option) => ({ option, values: invalidSamples(option) }))
 
-      for (const option of endpoint.options) {
-        for (const sample of invalidSamples(option)) {
+      // 값을 검사하는 종류인데 틀린 표본이 없으면 거절 시험이 빈 반복으로 통과한다.
+      expect(
+        samples
+          .filter(({ option, values }) => VALIDATED_KINDS.has(option.value) && values.length === 0)
+          .map(({ option }) => option.name),
+      ).toEqual([])
+      for (const { option, values } of samples) {
+        for (const sample of values) {
           const args = [...baseline, `${option.name}=${sample}`]
           const run = await runEndpoint(name, args)
-          if (run.exitCode !== CALL_ERROR || run.stdout !== '') {
+          if (run.exitCode !== usage || run.stdout !== '') {
             mismatches.push({ args, exitCode: run.exitCode, stderr: run.stderr })
           }
         }
@@ -97,30 +116,28 @@ describe('선언한 옵션', () => {
     },
   )
 
-  it.each(ENDPOINT_NAMES)(
-    '%s 는 필수 옵션과 시험 vault 지정만으로 성공한다',
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+  it.each(ENDPOINT_NAMES)('%s 는 필수 옵션과 시험 vault 지정만으로 성공한다', async (name) => {
+    const endpoint = endpointOf(requirePublicContract(), name)
 
-      const run = await runEndpoint(name, baselineArgs(name, endpoint, context))
+    const run = await runEndpoint(name, baselineArgs(name, endpoint, context))
 
-      expect(run.exitCode, run.stderr).toBe(0)
-    },
-  )
+    expect(run.exitCode, run.stderr).toBe(exitCodes().success)
+  })
 
   it.each(ENDPOINT_NAMES)(
     '%s 는 필수 옵션이 빠지면 그 옵션 이름을 알리며 호출 오류로 끝낸다',
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+    async (name) => {
+      const endpoint = endpointOf(requirePublicContract(), name)
       const baseline = baselineArgs(name, endpoint, context)
       const required = endpoint.options.filter((candidate) => candidate.required)
+      const { usage } = exitCodes()
 
       for (const option of required) {
         const position = baseline.indexOf(option.name)
         const args = baseline.filter((_, index) => index !== position && index !== position + 1)
         const run = await runEndpoint(name, args)
 
-        expect(run.exitCode, option.name).toBe(CALL_ERROR)
+        expect(run.exitCode, option.name).toBe(usage)
         expect(run.stdout).toBe('')
         expect(run.stderr).toContain(option.name)
       }
@@ -131,19 +148,20 @@ describe('선언한 옵션', () => {
 describe('선언하지 않은 옵션', () => {
   it.each(ENDPOINT_NAMES)(
     '%s 는 다른 엔드포인트의 옵션과 모르는 옵션을 호출 오류로 거절한다',
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+    async (name) => {
+      const endpoint = endpointOf(requirePublicContract(), name)
       const own = new Set(endpoint.options.map((option) => option.name))
       const foreign = Object.values(requirePublicContract().endpoints)
         .flatMap((other) => other.options.map((option) => option.name))
         .filter((option) => !own.has(option))
       const baseline = baselineArgs(name, endpoint, context)
+      const { usage } = exitCodes()
       const mismatches: Mismatch[] = []
 
       for (const option of [...new Set(foreign), UNKNOWN_OPTION]) {
         const args = [...baseline, option, 'x']
         const run = await runEndpoint(name, args)
-        if (run.exitCode !== CALL_ERROR || run.stdout !== '' || !run.stderr.includes(option)) {
+        if (run.exitCode !== usage || run.stdout !== '' || !run.stderr.includes(option)) {
           mismatches.push({ args, exitCode: run.exitCode, stderr: run.stderr })
         }
       }
@@ -166,8 +184,8 @@ describe('기본값', () => {
 
   it.each(ENDPOINT_NAMES)(
     '%s 는 기본값을 선언한 옵션을 생략하면 그 값으로 응답한다',
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+    async (name) => {
+      const endpoint = endpointOf(requirePublicContract(), name)
       const defaulted = endpoint.options.filter((candidate) => candidate.default !== undefined)
 
       for (const option of defaulted) {
@@ -186,13 +204,14 @@ describe('기본값', () => {
 describe("플래그 앞의 '--'", () => {
   it.each(ENDPOINT_NAMES)(
     "%s 는 계약이 '--' 를 받지 않는다고 하면 '--' 를 앞에 붙인 호출을 호출 오류로 끝낸다",
-    async (endpointName) => {
-      const { endpoint, name } = endpointFor(endpointName)
+    async (name) => {
+      const endpoint = endpointOf(requirePublicContract(), name)
       const { acceptsDoubleDash } = requirePublicContract().invocation
+      const { success, usage } = exitCodes()
 
       const run = await runEndpoint(name, ['--', ...baselineArgs(name, endpoint, context)])
 
-      expect(run.exitCode, run.stderr).toBe(acceptsDoubleDash ? 0 : CALL_ERROR)
+      expect(run.exitCode, run.stderr).toBe(acceptsDoubleDash ? success : usage)
     },
   )
 })
