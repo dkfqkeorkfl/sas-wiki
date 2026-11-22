@@ -69,8 +69,8 @@ export function buildReport({
 
 /** 실패 사실을 호출자에게 돌려 보고·정책 실패 모두에서 관측하게 한다. */
 export function writeReport({ dir, env, report }: ReportWriteOptions): ReportWriteResult {
-  const jsonPath = path.join(dir, `summary.report.${env}.json`)
-  const txtPath = path.join(dir, `summary.report.${env}.txt`)
+  const jsonPath = path.join(dir, `wiki-validation-report.${env}.json`)
+  const txtPath = path.join(dir, `wiki-validation-report.${env}.txt`)
   try {
     writeFileAtomic(jsonPath, `${JSON.stringify(report, null, 2)}\n`)
     writeFileAtomic(txtPath, formatReportText(report))
@@ -86,7 +86,7 @@ export function writeReport({ dir, env, report }: ReportWriteOptions): ReportWri
 
 function formatReportText(report: DocumentReport) {
   const lines = [
-    `summary report ${report.generatedAt}`,
+    `wiki validation report ${report.generatedAt}`,
     `sourceCommit: ${String(report.sourceCommit)}`,
     `env: ${report.env}`,
     `total=${String(report.summary.total)} included=${String(report.summary.included)} excluded=${String(report.summary.excluded)}`,

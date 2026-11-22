@@ -282,7 +282,7 @@ export function auditHeadDocState(
     runGit,
     strayPaths: strayDocPaths,
     wikiPrefix: WIKI_PREFIX,
-    wikiSchema: loadSchema(path.join(schemaDir, 'wiki-doc.schema.json')),
+    wikiSchema: loadSchema(path.join(schemaDir, 'wiki-frontmatter.schema.json')),
   })
   const collisions =
     env === 'dev' ? new Map<string, HeadDocument[]>() : findDraftPublicIdCollisions(parsedDocs)

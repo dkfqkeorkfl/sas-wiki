@@ -2,10 +2,9 @@
 //
 // doc-id 형식 게이트 (스키마 pattern 직접 · 파이프라인 무의존)
 //
-// 거부해야 하는 형식은 doc-id 의 `^[0-9a-f]{12}$` 다(wiki-frontmatter.id · summary.activeDoc.id ·
-//   summary.disableStub.id · feeds.docRef.id). 이 게이트가 UUIDv7 을 **거부**하고 12-hex 를 **수락**하는
-//   한, frontmatter UUIDv7 doc id 는 산출물로 흐를 수 없다. → 스키마 파일의 pattern 을 §0 UUIDv7
-//   정규식으로 바꿔야 green.
+// 문서 id 는 UUIDv7 이다. 문서 id 를 담는 스키마 자리(wiki-frontmatter.id · summary.activeDoc.id ·
+//   summary.disableStub.id · feeds.docRef.id)는 모두 UUIDv7 을 받고, 피드 id 와 같은 12자리 hex 는
+//   거절한다. 이 계약이 무너지면 문서 id 와 피드 id 가 섞여 참조가 엉뚱한 대상을 가리킨다.
 //
 // 파이프라인 무의존: 이 테스트에서는 파이프라인으로 만든 UUIDv7 산출물이
 //   존재하지 않는다. 손으로 쓴 UUIDv7/12-hex 리터럴을 스키마 pattern 에 **직접** 먹여 형식 계약만

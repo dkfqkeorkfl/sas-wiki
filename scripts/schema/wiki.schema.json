@@ -16,7 +16,7 @@
         "status": {
           "type": "string",
           "enum": ["active", "disable"],
-          "description": "frontmatter 의 문서 상태. 허용값은 wiki-doc.schema.json 의 status 와 같다."
+          "description": "frontmatter 의 문서 상태. 허용값은 wiki-frontmatter.schema.json 의 status 와 같다."
         }
       }
     }

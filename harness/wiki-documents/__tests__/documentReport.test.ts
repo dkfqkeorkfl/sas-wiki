@@ -243,6 +243,22 @@ describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => 
   }
 
   it.each(['dev', 'prod'] as const)(
+    '%s 보고서의 TXT 첫 줄은 `wiki validation report <생성 시각>` 이다',
+    (env) => {
+      const dir = makeOut()
+      try {
+        const { json, text } = writeDiagnosticReport(env, dir)
+
+        // 사람용 보고서의 제목 줄은 파일 이름(문서 검사 리포트)과 같은 대상을 말한다.
+        assertString(json.generatedAt)
+        expect(text.split('\n', 1)[0]).toBe(`wiki validation report ${json.generatedAt}`)
+      } finally {
+        cleanup(dir)
+      }
+    },
+  )
+
+  it.each(['dev', 'prod'] as const)(
     '%s 보고서의 TXT 에 생성 시각·sourceCommit·env·집계 여섯 값이 JSON 과 같게 있다',
     (env) => {
       const dir = makeOut()

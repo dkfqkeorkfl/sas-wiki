@@ -48,6 +48,14 @@ const OLD_FRONTMATTER_IDENTIFIER = ['wiki', 'Doc', 'Schema'].join('')
 
 const escape = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
+/** 대소문자를 가리지 않는 글자 묶음. 정규식 전체 플래그 없이 한 규칙만 대소문자를 무시한다. */
+const caseless = (text: string) =>
+  Array.from({ length: text.length }, (_, index) => text.charAt(index))
+    .map((char) =>
+      /[a-z]/iu.test(char) ? `[${char.toLowerCase()}${char.toUpperCase()}]` : escape(char),
+    )
+    .join('')
+
 /** 옛 이름마다 찾는 규칙과 바꿀 이름. 경계는 새 이름과 겹치지 않게 잡는다. */
 const RETIRED_NAMES = [
   {
@@ -61,16 +69,20 @@ const RETIRED_NAMES = [
     replacement: 'wiki-validation-report.schema',
   },
   {
-    pattern: String.raw`\b${escape(OLD_LOG)}\b`,
-    replacement: 'wiki-validation-report',
+    // 옛 로그 이름(점)·옛 title(밑줄)·사람용 보고서 제목(공백)·하이픈 표기를 대소문자 없이 모두 막는다.
+    pattern: String.raw`\b${caseless('summary')}[ ._-]${caseless('report')}\b`,
+    replacement: 'wiki-validation-report · wiki_validation_report · wiki validation report',
   },
   {
-    pattern: String.raw`\b${escape(OLD_REPORT_TITLE)}\b`,
-    replacement: 'wiki_validation_report',
-  },
-  {
-    pattern: String.raw`\b[wW]${escape(OLD_FRONTMATTER_IDENTIFIER.slice(1))}\b`,
+    // camelCase 식별자는 앞뒤에 다른 낱말이 붙어도 막는다(예: 읽기 함수·경로 상수). 뒤에 `Schema` 가
+    // 붙어야 하므로 일반 문서를 뜻하는 식별자(`wikiDoc`·`WikiDocOptions`·`writeWikiDoc`)는 막지 않는다.
+    pattern: `[wW]${escape(OLD_FRONTMATTER_IDENTIFIER.slice(1))}`,
     replacement: 'wikiFrontmatterSchema',
+  },
+  {
+    // snake_case·UPPER_SNAKE·kebab 식별자. 앞뒤에 다른 낱말이 붙어도 막는다.
+    pattern: [caseless('wiki'), caseless('doc'), caseless('schema')].join('[_-]'),
+    replacement: 'wiki_frontmatter_schema',
   },
 ]
 
@@ -90,7 +102,8 @@ function inScope(rel: string) {
   if (SCOPE_DIRS.some((dir) => rel.startsWith(dir))) return true
   if (rel.startsWith('.husky/')) return !rel.startsWith('.husky/_/')
   if (ROOT_FILES.has(rel)) return true
-  return /^[^/]+\.config\.ts$/u.test(rel)
+  // `vitest.config.strict.ts`·`stryker.config.harness.ts` 같은 변형 설정 파일도 범위다.
+  return /^[^/]+\.config(?:\.[^/]+)?\.ts$/u.test(rel)
 }
 
 /** `repoRoot` 의 범위 안 파일에서 경로와 내용의 옛 이름을 모두 찾는다. */
@@ -127,6 +140,9 @@ describe('바꾼 옛 이름 가드 — 코퍼스', () => {
       'scripts/lib/artifact.ts',
       'harness/wiki-documents/documentReport.ts',
       'harness/wiki-documents/documentState.ts',
+      'vitest.config.ts',
+      'vitest.config.strict.ts',
+      'stryker.config.harness.ts',
       SELF_PATH,
     ]) {
       expect(scan.scope, `${known} 가 범위에 없다`).toContain(known)
@@ -176,6 +192,18 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
       write('scripts/oldLog.ts', `const file = \`logs/${OLD_LOG}.\${env}.json\`\n`)
       write('scripts/oldTitle.json', `{ "title": "${OLD_REPORT_TITLE}" }\n`)
       write('scripts/oldIdentifier.ts', `const ${OLD_FRONTMATTER_IDENTIFIER} = 1\n`)
+      const [wiki, doc, schema] = ['wiki', 'doc', 'schema']
+      const variants = {
+        camelPrefixed: `load${OLD_FRONTMATTER_IDENTIFIER.replace('w', 'W')}()`,
+        camelSuffixed: `${OLD_FRONTMATTER_IDENTIFIER}Path`,
+        kebab: [wiki, doc, schema].join('-'),
+        snake: [wiki, doc, schema].join('_'),
+        spacedTitle: `${['summary', 'report'].join(' ')} 2026-01-01T00:00:00Z`,
+        upperSnake: [wiki, doc, schema].join('_').toUpperCase(),
+      }
+      for (const [name, text] of Object.entries(variants)) {
+        write(`scripts/variant-${name}.ts`, `${text}\n`)
+      }
       write(
         'scripts/current.ts',
         [
@@ -185,6 +213,9 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
           "import './harness/wiki-documents/documentReport.ts'",
           'const wikiFrontmatterSchema = { title: "wiki_validation_report" }',
           "load('wiki.schema.json')",
+          'const wikiDoc = writeWikiDoc(options as WikiDocOptions)',
+          'const wiki_documents = loadWikiDocuments()',
+          'const title = "wiki validation report"',
         ].join('\n'),
       )
       write('docs/out-of-scope.md', `${OLD_FRONTMATTER}.schema.json 은 범위 밖이다\n`)
@@ -199,6 +230,12 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
         'scripts/oldReport.ts:1',
         'scripts/oldTitle.json:1',
         `scripts/schema/${OLD_FRONTMATTER}.schema.json:0`,
+        'scripts/variant-camelPrefixed.ts:1',
+        'scripts/variant-camelSuffixed.ts:1',
+        'scripts/variant-kebab.ts:1',
+        'scripts/variant-snake.ts:1',
+        'scripts/variant-spacedTitle.ts:1',
+        'scripts/variant-upperSnake.ts:1',
       ])
       expect(formatViolations(scan.hits)).toContain('wiki-frontmatter')
     } finally {

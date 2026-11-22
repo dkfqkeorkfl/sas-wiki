@@ -53,9 +53,9 @@
     "scripts/schema/body.schema.json",
     "scripts/schema/feeds.schema.json",
     "scripts/schema/ignore-feeds.schema.json",
-    "scripts/schema/report.schema.json",
     "scripts/schema/summary.schema.json",
-    "scripts/schema/wiki-doc.schema.json",
+    "scripts/schema/wiki-frontmatter.schema.json",
+    "scripts/schema/wiki-validation-report.schema.json",
     "scripts/schema/wiki.schema.json"
   ]
 }

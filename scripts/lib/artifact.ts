@@ -74,15 +74,15 @@ export function feedsArtifactPath(vaultDir: string, env: string): string {
 }
 
 /**
- * 리포트(관측 채널)의 경로 — **env 별로 갈린다**(F-29). 예전엔 `logs/summary.report.{json,txt}`
- * 단일 슬롯이라 dev·prod 교대 실행이 서로의 리포트를 덮어썼다.
+ * 리포트(관측 채널)의 경로 — **env 별로 갈린다**(F-29). 환경과 무관한 단일 파일 이름을 쓰면
+ * dev·prod 교대 실행이 서로의 리포트를 덮어쓰므로 환경마다 이름을 나눈다.
  *
  * @param vaultDir vault 리포 루트
  * @returns 절대 경로
  */
 export function reportPath(vaultDir: string, env: string, extension: 'json' | 'txt'): string {
   const logsDir = path.join(path.resolve(vaultDir), 'logs')
-  const target = path.join(logsDir, `summary.report.${env}.${extension}`)
+  const target = path.join(logsDir, `wiki-validation-report.${env}.${extension}`)
   assertWithinBoundary(target, logsDir, 'env/ext', `${env}/${extension}`)
   return target
 }

@@ -80,12 +80,12 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
 
 <!-- contract:artifacts -->
 
-| 산출물     | 경로                             | 무엇                                    |
-| ---------- | -------------------------------- | --------------------------------------- |
-| summary    | `cache/summary.<env>.json`       | 화면 뼈대. **유일한 wire 아티팩트**     |
-| feeds      | `cache/feeds.<env>.json`         | 최근 200건 윈도우. 응답과 **같은 형태** |
-| 리포트     | `logs/summary.report.<env>.json` | 문서 집행 테스트의 제외·prune 진단      |
-| 리포트(문) | `logs/summary.report.<env>.txt`  | 위와 같은 내용의 사람용                 |
+| 산출물     | 경로                                     | 무엇                                    |
+| ---------- | ---------------------------------------- | --------------------------------------- |
+| summary    | `cache/summary.<env>.json`               | 화면 뼈대. **유일한 wire 아티팩트**     |
+| feeds      | `cache/feeds.<env>.json`                 | 최근 200건 윈도우. 응답과 **같은 형태** |
+| 리포트     | `logs/wiki-validation-report.<env>.json` | 문서 집행 테스트의 제외·prune 진단      |
+| 리포트(문) | `logs/wiki-validation-report.<env>.txt`  | 위와 같은 내용의 사람용                 |
 
 - 봉투는 `schemaVersion: 1` 을 싣는다. summary·feeds 아티팩트와 wire 페이로드가 같은 값을 쓴다.
 - **빌드 쓰기 순서는 summary → feeds다.** 검사 보고서는 테스트가 생성하며 필수 빌드 단계가 아니다. 도중에 죽으면 뒤 단계 산출물이 갱신되지 않는다.
@@ -97,15 +97,15 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
 
 스키마 7종(`scripts/schema/`):
 
-| 파일                       | 무엇                                              |
-| -------------------------- | ------------------------------------------------- |
-| `wiki-doc.schema.json`     | 문서 frontmatter                                  |
-| `summary.schema.json`      | summary wire                                      |
-| `feeds.schema.json`        | feeds 페이지 — 응답과 발행 아티팩트가 같은 형태다 |
-| `body.schema.json`         | 본문(내부)                                        |
-| `report.schema.json`       | 생성 리포트                                       |
-| `ignore-feeds.schema.json` | 억제 목록                                         |
-| `wiki.schema.json`         | wiki 응답 — 3키 객체 또는 null                    |
+| 파일                                 | 무엇                                              |
+| ------------------------------------ | ------------------------------------------------- |
+| `wiki-frontmatter.schema.json`       | 문서 frontmatter                                  |
+| `summary.schema.json`                | summary wire                                      |
+| `feeds.schema.json`                  | feeds 페이지 — 응답과 발행 아티팩트가 같은 형태다 |
+| `body.schema.json`                   | 본문(내부)                                        |
+| `wiki-validation-report.schema.json` | 문서 검사 리포트                                  |
+| `ignore-feeds.schema.json`           | 억제 목록                                         |
+| `wiki.schema.json`                   | wiki 응답 — 3키 객체 또는 null                    |
 
 <!-- /contract:artifacts -->
 
@@ -310,7 +310,7 @@ pnpm run test:harness
 
 실제 집행은 커밋 컨벤션 → 문서 제외(허용치 0) → 데드링크 → 피드 해석 실패 → 산출물 스키마(strict) → [불변식 7종](#불변식-7종)을 확인한다. 없는 문서·앵커는 기본 경고, 동명 문서 충돌은 실패다. 억제 목록의 파싱·스키마 오류는 실패이고 대응 피드 없는 오래된 억제 항목은 경고다.
 
-확인 가능한 제외·prune·미해석 진단은 정책 실패 전에 `logs/summary.report.<env>.json`과 `.txt`에 남는다. 보고서 쓰기 실패도 테스트 실패다. 파싱 자체가 실패해 보고 재료를 얻지 못하면 파일 경로와 원인을 알린다.
+확인 가능한 제외·prune·미해석 진단은 정책 실패 전에 `logs/wiki-validation-report.<env>.json`과 `.txt`에 남는다. 보고서 쓰기 실패도 테스트 실패다. 파싱 자체가 실패해 보고 재료를 얻지 못하면 파일 경로와 원인을 알린다.
 
 ```text
 [wiki] env=dev total=6 included=6 excluded=0 prunedFeeds=0 unresolved=0 invalidExcludedRefs=0 sourceCommit=<40hex>

@@ -2,9 +2,10 @@
 //
 // 발행 아티팩트와 항상 생성 계약 (FA5~FA12)
 //
-// 무엇이 바뀌는가: 빌드 체인이 `cache/summary.<env>.json` · `cache/feeds.<env>.json`(내부 · 억제
-//   **전** 전량) · `logs/wiki-validation-report.<env>.{json,txt}` 를 낸다. 발행 주체는 summary · feeds ·
-//   validate 로 갈렸고, 쓰기 순서는 체인의 `&&` 가 만든다.
+// 무엇을 보는가: 빌드 체인(`build`·`build-dev`)은 `cache/summary.<env>.json` 을 먼저, 그다음
+//   `cache/feeds.<env>.json` 을 쓴다. 쓰기 순서는 체인의 `&&` 가 만든다. 문서 검사 리포트
+//   (`logs/wiki-validation-report.<env>.{json,txt}`)는 빌드가 아니라 문서 집행 테스트가 쓰므로, 빌드 뒤에
+//   리포트가 생기지 않는 것도 함께 본다.
 //
 // 검증 대상:
 //   · 공통 — `runSummaryGenerator` 는 CLI
@@ -250,9 +251,7 @@ describe('생성 2종 — 두 생성 파일이 같은 세대다 (FA5)', () => {
       expect(summaryRun.status, summaryRun.stderr).toBe(0)
       expect(feedsRun.status, feedsRun.stderr).toBe(0)
 
-      // 🔴 발행 주체가
-      //   summary · feeds · validate 셋으로 갈렸으므로, "한 생성기 실행이 셋을 썼다" 가 아니라
-      //   **빌드가 두 생성 파일을 실제로 냈다**를 관측한다.
+      // 빌드는 summary·feeds 두 생성 파일만 쓴다. 두 파일이 실제로 생겼고 리포트는 생기지 않았는지 본다.
       expect(existsSync(summaryFile(vault, 'dev'))).toBe(true)
       expect(existsSync(feedsFile(vault, 'dev'))).toBe(true)
       expect(existsSync(reportFile(vault))).toBe(false)

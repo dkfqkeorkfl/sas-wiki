@@ -197,9 +197,9 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('PT1: 문서화된 산출물 경로 == 경로 헬퍼 3종 + summary 리터럴 == 리터럴 (양방향)', () => {
-    // 🔴 왜 지금 red 인가: README 는 env 분리 **이전** 경로를 말한다 — `cache/summary.json`(5회) ·
-    //   `logs/wiki-validation-report.*`. 실제 계약은 `cache/summary.<env>.json` · **`cache/feeds.<env>.json`**
-    //   · `logs/wiki-validation-report.<env>.{json,txt}` 다. 이 경로들을 마커 구간에서 대조한다.
+    // README 산출물 구간의 경로가 코드가 만드는 산출물 경로 4종과 정확히 같은지 대조한다:
+    //   `cache/summary.<env>.json` · `cache/feeds.<env>.json` · `logs/wiki-validation-report.<env>.{json,txt}`.
+    //   한쪽에만 있는 경로가 있으면 실패한다.
     //
     // ★ summary 원소는 `scripts/lib/artifact.ts` 의 `artifactPath()` 에서
     //   왔었으나 그 함수가 **사라졌다**(경로를 파생하던 유일한 프로덕션 호출자 `scripts/wiki.ts` 가
@@ -283,8 +283,8 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('PT5: README 전문에 env 분리 **이전** 경로가 0회다 (팬텀 방향)', () => {
-    // 🔴 왜 지금 red 인가: `cache/summary.json` **5회**(:5·:44·:50·:153·:163) + `logs/wiki-validation-report.*`
-    //   계열 **2회**(:51·:153). 이것들은 env 로 구분되지 않은 **존재하지 않는 경로**다.
+    // env 로 구분되지 않은 산출물 경로(`cache/summary.json`, env 없는 리포트 경로)는 존재하지 않는 파일을
+    //   가리킨다. README 어디에든 남아 있으면 실패한다.
     // ★ 앵커가 먼저다: 새 형이 **실재해야** 한다 — 문서에서 경로 서술을 통째로 지워 통과하는 길을 막는다.
     const newForm = README.match(/cache\/summary\.(?:<env>|dev|prod)\.json/g) ?? []
     expect(
