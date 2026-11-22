@@ -31,22 +31,22 @@ describe('불변식 6 은 계약에서 사라지되 게이트는 남는다 · �
   it('AN3: 앵커 필드가 붙은 payload 로도 checkInvariants 가 throw 하지 않는다', () => {
     // 부재 단언 — 짝(아래)이 없으면 "불변식 게이트를 통째로 껐다" 와 구분되지 않는다.
     // 보호가 사라지지 않는다는 증명은 AN2 가 담당한다(같은 payload 를 **스키마**가 잡는다).
-    const { body, summary } = aWorld()
+    const { summary } = aWorld()
 
     expect(() => {
-      checkInvariants(summary, anchoredFeeds(), body)
+      checkInvariants(summary, anchoredFeeds())
     }).not.toThrow()
   })
 
   it('AN3-pair: 불변식 1 위반(summary 에 없는 doc id)은 여전히 throw 한다', () => {
-    const { body, summary } = aWorld()
+    const { summary } = aWorld()
     const feeds = aFeeds()
       .withItem(aFeedItem().refs([{ id: GHOST_ID }]))
       .build()
     assertFeedsFixture(feeds)
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(GHOST_ID))
   })
 })

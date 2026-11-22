@@ -825,8 +825,9 @@ describe('불변식 번호 상호참조 (IV)', () => {
       .map((line) => /^\|\s*(\d+)\s*\|/.exec(line))
       .filter((match) => match !== null)
       .map((match) => Number(match[1]))
-    // 앵커: 표가 7행이고 **6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
-    expect(numbers).toEqual([1, 2, 3, 4, 5, 7, 8])
+    // 앵커: 표가 6행이고 **2번·6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
+    //   2번(본문 맵 키 정합)은 내부 HTML 본문 페이로드와 함께 폐기했다. 번호는 재사용하지 않는다.
+    expect(numbers).toEqual([1, 3, 4, 5, 7, 8])
 
     const references = readme()
       .split('\n')

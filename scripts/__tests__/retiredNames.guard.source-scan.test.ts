@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// 바꾼 이름이 다시 쓰이지 않는지 지키는 가드.
+// 바꾸거나 없앤 이름이 다시 쓰이지 않는지 지키는 가드.
 //
 // ── 이 파일이 존재하는 이유 ─────────────────────────────────────────────────────────────────
 // 두 스키마와 리포트 로그의 이름을 내용이 드러나게 바꿨다.
@@ -9,6 +9,8 @@
 //   · 문서 검사 리포트 스키마: 옛 이름은 무엇의 보고인지 말하지 않았다 → `wiki-validation-report.schema.json`
 //   · 리포트 로그 파일: 옛 이름에 summary 가 들어 있었지만 summary 응답과 무관하다
 //     → `logs/wiki-validation-report.<env>.{json,txt}`
+// 내부 HTML 본문 페이로드는 대체 없이 없앴다. wiki CLI 가 마크다운 원문을 주고 상류가 직접 렌더한다.
+//   · 그 페이로드의 스키마 파일과 페이로드 파일 이름 → 삭제됨(대체 이름 없음)
 // 옛 이름은 실행되지 않는 주석·문서에 남아도 어떤 테스트도 실패하지 않는다. 그러면 다음 사람이 없는
 // 파일을 찾거나 옛 이름으로 새 코드를 쓴다. 그래서 코드·테스트·README·계약 파일 전체에서 옛 이름을 막는다.
 //
@@ -20,6 +22,8 @@
 //   · 대상: 범위 안 파일의 모든 줄(주석 포함)과 파일 경로 자체. 경로 매치는 줄 번호 0 으로 적는다.
 //   · 경계: 새 이름과 겹치는 부분 문자열은 잡지 않는다. 폴더 `wiki-documents`, 새 리포트 스키마
 //     이름 안의 리포트 스키마 조각, 새 로그 이름은 위반이 아니다(감도 케이스가 확인한다).
+//     없앤 본문 스키마·페이로드 파일은 정확한 파일 이름만 잡는다. 피드의 `body` 필드, 마크다운 본문,
+//     `body` 가 들어간 일반 식별자는 위반이 아니다.
 //   · 예외는 두지 않는다. 이 파일 자신도 옛 이름을 조각으로 이어 만들어 스스로 걸리지 않는다.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -45,6 +49,8 @@ const OLD_REPORT_SCHEMA = ['report', 'schema'].join('.')
 const OLD_LOG = ['summary', 'report'].join('.')
 const OLD_REPORT_TITLE = ['summary', 'report'].join('_')
 const OLD_FRONTMATTER_IDENTIFIER = ['wiki', 'Doc', 'Schema'].join('')
+const REMOVED_BODY_SCHEMA = ['body', 'schema', 'json'].join('.')
+const REMOVED_BODY_FILE = [['wiki', 'body'].join('_'), 'json'].join('.')
 
 const escape = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
@@ -83,6 +89,16 @@ const RETIRED_NAMES = [
     // snake_case·UPPER_SNAKE·kebab 식별자. 앞뒤에 다른 낱말이 붙어도 막는다.
     pattern: [caseless('wiki'), caseless('doc'), caseless('schema')].join('[_-]'),
     replacement: 'wiki_frontmatter_schema',
+  },
+  {
+    // 없앤 본문 스키마 파일. 앞이 이름 문자가 아니어야 한다 — 다른 스키마 이름의 꼬리를 잡지 않는다.
+    pattern: String.raw`(?<![\w-])${escape(REMOVED_BODY_SCHEMA)}\b`,
+    replacement: '삭제됨 — 대체 없음(본문은 wiki CLI 의 md 원문)',
+  },
+  {
+    // 없앤 본문 페이로드 파일 이름. 검사 진단·주석에 남아도 막는다.
+    pattern: String.raw`(?<![\w-])${escape(REMOVED_BODY_FILE)}\b`,
+    replacement: '삭제됨 — 대체 없음(본문은 wiki CLI 의 md 원문)',
   },
 ]
 
@@ -192,6 +208,9 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
       write('scripts/oldLog.ts', `const file = \`logs/${OLD_LOG}.\${env}.json\`\n`)
       write('scripts/oldTitle.json', `{ "title": "${OLD_REPORT_TITLE}" }\n`)
       write('scripts/oldIdentifier.ts', `const ${OLD_FRONTMATTER_IDENTIFIER} = 1\n`)
+      write(`scripts/schema/${REMOVED_BODY_SCHEMA}`, '{}\n')
+      write('scripts/removedBodySchema.ts', `load('scripts/schema/${REMOVED_BODY_SCHEMA}')\n`)
+      write('scripts/removedBodyFile.ts', `const files = { body: '${REMOVED_BODY_FILE}' }\n`)
       const [wiki, doc, schema] = ['wiki', 'doc', 'schema']
       const variants = {
         camelPrefixed: `load${OLD_FRONTMATTER_IDENTIFIER.replace('w', 'W')}()`,
@@ -216,6 +235,9 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
           'const wikiDoc = writeWikiDoc(options as WikiDocOptions)',
           'const wiki_documents = loadWikiDocuments()',
           'const title = "wiki validation report"',
+          'const body = feed.body ?? parsed.body',
+          "const bodySchema = load('feeds.schema.json')",
+          "load('wiki.schema.json').properties.md",
         ].join('\n'),
       )
       write('docs/out-of-scope.md', `${OLD_FRONTMATTER}.schema.json 은 범위 밖이다\n`)
@@ -229,6 +251,9 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
         'scripts/oldLog.ts:1',
         'scripts/oldReport.ts:1',
         'scripts/oldTitle.json:1',
+        'scripts/removedBodyFile.ts:1',
+        'scripts/removedBodySchema.ts:1',
+        `scripts/schema/${REMOVED_BODY_SCHEMA}:0`,
         `scripts/schema/${OLD_FRONTMATTER}.schema.json:0`,
         'scripts/variant-camelPrefixed.ts:1',
         'scripts/variant-camelSuffixed.ts:1',
@@ -238,6 +263,7 @@ describe('바꾼 옛 이름 가드 — 자기 참조와 감도', () => {
         'scripts/variant-upperSnake.ts:1',
       ])
       expect(formatViolations(scan.hits)).toContain('wiki-frontmatter')
+      expect(formatViolations(scan.hits)).toContain('삭제됨')
     } finally {
       cleanup(vault)
     }

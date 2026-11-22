@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  aBodyDoc,
   aDoc,
   aFeedItem,
   aFeeds,
@@ -47,24 +46,26 @@ function stubGitStatuses(byHash: Readonly<Record<string, string>>) {
     args.includes('show') ? (byHash[args.at(-1) ?? ''] ?? '') : ''
 }
 
-describe('checkInvariants — 정상 3 페이로드(과잉 검출 방지)', () => {
-  it('정상 세계는 throw 하지 않는다', () => {
-    const { body, feeds, summary } = aWorld()
+// 내부 HTML 본문 페이로드는 계약에서 빠졌다. 불변식은 summary·feeds 두 페이로드만 받는다.
+// 2번(본문 맵 키 정합)은 그 페이로드와 함께 폐기했고 6번처럼 번호를 재사용하지 않는다.
+describe('checkInvariants — 정상 summary·feeds 두 페이로드(과잉 검출 방지)', () => {
+  it('정상 세계는 본문 페이로드 없이 throw 하지 않는다', () => {
+    const { feeds, summary } = aWorld()
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).not.toThrow()
   })
 })
 
 describe('불변식 1 — feeds[].docs[].id ⊆ summary.docs.id (disable 포함)', () => {
   it('summary 에 없는 doc id 를 가리키는 피드는 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       readFirst(readFirst(world.feeds.items).docs).id = GHOST_ID
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(
       // 메시지가 **어느 피드**가 **어느 doc** 을 못 찾았는지 담아야 한다.
       new RegExp(String.raw`f1f1f1f1f1f1[\s\S]*${GHOST_ID}|${GHOST_ID}[\s\S]*f1f1f1f1f1f1`),
@@ -73,104 +74,72 @@ describe('불변식 1 — feeds[].docs[].id ⊆ summary.docs.id (disable 포함)
 
   it('[과잉검출 가드] disable 문서만 가리키는 피드는 통과한다', () => {
     // 정상적인 disable 운영(vault 커밋 14)이 빌드를 죽이면 계약이 틀린 것이다.
-    const { body, summary } = aWorld()
+    const { summary } = aWorld()
     const feeds = aFeeds()
       .withItem(aFeedItem().refs([{ anchor: null, anchorText: null, id: DOC_D.id }]))
       .build()
     assertFeedsFixture(feeds)
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).not.toThrow()
-  })
-})
-
-describe('불변식 2 — keys(body.docs) == active 문서의 breadcrumb.join("/") (양방향)', () => {
-  it('active 문서의 본문이 빠지면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
-      Reflect.deleteProperty(world.body.docs, DOC_A.path)
-    })
-
-    expect(() => {
-      checkInvariants(summary, feeds, body)
-    }).toThrow(new RegExp(DOC_A.path))
-  })
-
-  it('disable 문서의 본문이 실려 있으면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
-      world.body.docs[DOC_D.path] = aBodyDoc().build()
-    })
-
-    expect(() => {
-      checkInvariants(summary, feeds, body)
-    }).toThrow(new RegExp(DOC_D.path))
-  })
-
-  it('summary 에 없는 경로 키가 body 에 있으면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
-      world.body.docs['ghost/문서'] = aBodyDoc().build()
-    })
-
-    expect(() => {
-      checkInvariants(summary, feeds, body)
-    }).toThrow(/ghost\/문서/)
   })
 })
 
 describe('불변식 3 — tree 문서 ⊆ active, 모든 active 가 정확히 한 노드', () => {
   it('active 문서가 tree 에서 누락되면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       readFirst(world.summary.tree).docs = []
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_A.id))
   })
 
   it('같은 문서가 두 노드에 들어가면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       world.summary.tree.push({ children: [], docs: [DOC_A.id], path: 'company' })
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_A.id))
   })
 
   it('disable 문서가 tree 에 들어가면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       readFirst(world.summary.tree).docs.push(DOC_D.id)
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_D.id))
   })
 })
 
 describe('불변식 4 — tags[*] ⊆ active ids', () => {
   it('disable 문서 id 가 태그 색인에 있으면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       const ids = world.summary.tags['반도체']
       assertStringArray(ids)
       ids.push(DOC_D.id)
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_D.id))
   })
 
   it('존재하지 않는 문서 id 가 태그 색인에 있으면 throw 한다', () => {
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       const ids = world.summary.tags['반도체']
       assertStringArray(ids)
       ids.push(GHOST_ID)
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(GHOST_ID))
   })
 })
@@ -178,7 +147,7 @@ describe('불변식 4 — tags[*] ⊆ active ids', () => {
 describe('불변식 5 — tree[].path == 그 노드 문서들의 breadcrumb.slice(0,-1).join("/")', () => {
   it('문서가 엉뚱한 폴더 노드에 있으면 throw 한다', () => {
     // A(breadcrumb ['company','삼성전자'])를 'tech' 노드로 옮긴다 → 서브트리 필터가 엉뚱한 문서를 집계한다.
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       readFirst(world.summary.tree).docs = []
       const [, target] = world.summary.tree
       if (target === undefined) throw new Error('대상 트리 노드가 없다')
@@ -186,29 +155,43 @@ describe('불변식 5 — tree[].path == 그 노드 문서들의 breadcrumb.slic
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_A.id))
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(/company|tech/)
   })
 })
 
-describe('불변식 7 — 3 페이로드의 sourceCommit 이 동일', () => {
+describe('불변식 7 — summary·feeds 두 페이로드의 sourceCommit 이 동일', () => {
   it('feeds 의 sourceCommit 만 다르면 throw 한다', () => {
     const skew = '0000000000000000000000000000000000000000'
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       world.feeds.sourceCommit = skew
     })
 
-    // 메시지에 3개 값이 다 있어야 어느 페이로드가 뒤처졌는지 안다.
+    // 메시지에 두 값이 다 있어야 어느 페이로드가 뒤처졌는지 안다.
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(skew))
     assertString(summary.sourceCommit)
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(summary.sourceCommit))
+  })
+
+  it('summary 의 sourceCommit 만 다르면 throw 한다', () => {
+    const skew = '1111111111111111111111111111111111111111'
+    const { feeds, summary } = worldWith((world) => {
+      world.summary.sourceCommit = skew
+    })
+
+    expect(() => {
+      checkInvariants(summary, feeds)
+    }).toThrow(/불변식 7/)
+    expect(() => {
+      checkInvariants(summary, feeds)
+    }).toThrow(new RegExp(skew))
   })
 })
 
@@ -216,21 +199,21 @@ describe('불변식 8 — summary.docs[].id 가 유일 (문서 id 유일성의 �
   it('같은 id 를 가진 문서가 2건이면 throw 한다', () => {
     // 한 커밋이 문서 2개를 만들면 둘이 같은 생성 해시를 갖는다 →
     // byId Map 이 하나를 덮어써 참조가 **틀린 문서**를 가리킨다(비는 게 아니라 틀린다).
-    const { body, feeds, summary } = worldWith((world) => {
+    const { feeds, summary } = worldWith((world) => {
       world.summary.docs.push(aDoc().with({ title: '삼성전자(중복)' }).build())
     })
 
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).toThrow(new RegExp(DOC_A.id))
   })
 
   it('[과잉검출 가드] 서로 다른 id 는 통과한다', () => {
-    const { body, feeds, summary } = aWorld()
+    const { feeds, summary } = aWorld()
 
     expect(summary.docs.map((doc) => doc.id)).toEqual([DOC_A.id, DOC_B.id, DOC_D.id])
     expect(() => {
-      checkInvariants(summary, feeds, body)
+      checkInvariants(summary, feeds)
     }).not.toThrow()
   })
 })

@@ -37,7 +37,8 @@ function sourceCommitFailureRunner(vault: string, failure: unknown): RunGit {
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb'
 
-const SHAPE_KEYS = ['bodies', 'docs', 'generatedAt', 'items', 'sourceCommit', 'tags', 'tree']
+// 렌더한 HTML 본문 맵은 wire 에 싣지 않는다. 본문은 wiki CLI 가 원문으로 한 건씩 준다.
+const SHAPE_KEYS = ['docs', 'generatedAt', 'items', 'sourceCommit', 'tags', 'tree']
 
 /** active 1(prod 가시) + draft 1(dev/ 폴더) + feed 1(active 문서 대상). */
 function seedVault(vault: string) {
@@ -65,7 +66,7 @@ describe('parseVault(...).wire — shape (WP1·WP2 🟢회귀 · 좌표 이동)'
     expect(typeof parseVault).toBe('function')
   })
 
-  it('WP2: 반환 shape 이 pre-wire 데이터셋(8키)을 포함한다', () => {
+  it('WP2: 반환 shape 이 pre-wire 데이터셋(6키)과 정확히 같다', () => {
     const vault = initVault()
     try {
       seedVault(vault)
@@ -73,7 +74,7 @@ describe('parseVault(...).wire — shape (WP1·WP2 🟢회귀 · 좌표 이동)'
       const keys = Object.keys(wireOf(vault, 'dev')).toSorted()
 
       // ★ `arrayContaining` 은 부분집합 검사라 계약에 없는 **여분 키**가 섞여도 통과한다(SILENT_PASS —
-      //   예: 실수로 내부 필드를 wire 에 흘려도 잡지 못한다). SHAPE_KEYS 는 이미 정렬된 8키 전체이므로
+      //   예: 실수로 내부 필드를 wire 에 흘려도 잡지 못한다). SHAPE_KEYS 는 이미 정렬된 6키 전체이므로
       //   `toSorted()` 결과와 **정확히** 같아야 한다 — 부족도 초과도 여기서 잡는다.
       expect(keys).toEqual(SHAPE_KEYS)
     } finally {

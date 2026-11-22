@@ -61,8 +61,9 @@ const EXPECTED_ARTIFACT_PATHS = [
   'logs/wiki-validation-report.<env>.json',
   'logs/wiki-validation-report.<env>.txt',
 ]
+// 내부 HTML 본문 페이로드는 계약에서 빠졌다. wiki CLI 가 마크다운 원문(`md`)을 주고 상류가 직접 렌더하므로
+// 본문 스키마는 남기지 않는다.
 const EXPECTED_SCHEMA_FILES = [
-  'body.schema.json',
   'feeds.schema.json',
   'ignore-feeds.schema.json',
   'summary.schema.json',
@@ -226,7 +227,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     )
   })
 
-  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **7종** (양방향)', () => {
+  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **6종** (양방향)', () => {
     // 🔴 `feeds-artifact.schema.json` 이 디스크에 남아 있으면 불필요한 중복 스키마를 유지하게 된다.
     //   그 파일은 `feeds.schema.json` 과 동형이 되는 순간 「합치지 않은 이유」를 설명할 수 없어 폐지된다.
     const onDisk = readdirSync(path.join(REPO_ROOT, 'scripts/schema'))
