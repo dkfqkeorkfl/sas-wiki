@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
-# Runs on each container attach: apply permissions.json rules (host SSH sync +
-# exec-bit fixes for scripts lost on Windows/drvfs remount), then version hints.
+# Runs on each container attach: sync Codex policy, apply permissions.json
+# rules (host SSH sync and exec-bit fixes), then show version hints.
 
 set +e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "$REPO_ROOT"
+
+codex_policy_source="${SCRIPT_DIR}/codex-requirements.toml"
+codex_policy_destination="/etc/codex/requirements.toml"
+codex_policy_exit_status=0
+if ! cmp -s -- "$codex_policy_source" "$codex_policy_destination"; then
+  if ! sudo -n install -D -o root -g root -m 0644 -- /dev/stdin "$codex_policy_destination" < "$codex_policy_source"; then
+    printf '%s\n' '[post-attach] ERROR: Failed to install the Codex permissions policy.' >&2
+    codex_policy_exit_status=1
+  else
+    printf '%s\n' '[post-attach] Updated the Codex permissions policy.'
+  fi
+fi
 
 export HOST_SSH_MOUNT="${HOST_SSH_MOUNT:-/mnt/host-ssh}"
 
@@ -198,4 +210,4 @@ fi
 node -v 2>&1
 npm -v 2>&1
 
-exit 0
+exit "$codex_policy_exit_status"

@@ -1,4 +1,4 @@
-default_permissions = "claude-compatible"
+default_permissions = ":workspace"
 
 # cc-suite: generated-by-init  (this comment is consumed by unbridge)
 # Codex CLI configuration for this project.
@@ -39,24 +39,3 @@ env     = {}
 startup_timeout_sec = 60
 tool_timeout_sec    = 900
 # <<< cc-suite-claude-mcp <<<
-
-# Keep Claude and Codex permissions aligned where their enforcement permits it.
-# Filesystem deny entries use explicit file/directory paths, never discovery globs:
-# Codex expands deny globs before every sandbox launch, which repeatedly scans
-# slow host mounts. Do not mirror settings.json path patterns as recursive globs.
-# Home paths below stay protected; workspace secrets are not masked by this profile.
-# protectPaths checks applicable tool calls; it is not an equivalent sandbox layer.
-# Add project-specific protection only at its known, explicit location and verify
-# directory denial and normal session startup. install.sh overwrites this file;
-# keep consumer customizations separately and reapply them after reinstalling.
-[permissions.claude-compatible]
-extends = ":workspace"
-
-[permissions.claude-compatible.filesystem]
-"~/.ssh" = "deny"
-"~/.aws" = "deny"
-"~/.kube" = "deny"
-"~/.config/gh" = "deny"
-"~/.config/gcloud" = "deny"
-"~/.npmrc" = "deny"
-"~/.docker/config.json" = "deny"

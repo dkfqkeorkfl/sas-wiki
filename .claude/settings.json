@@ -99,8 +99,7 @@
       "Bash(*grep -r*)",
       "Bash(*grep -R*)",
       "Bash(*grep --recursive*)",
-      "Bash(*grep --dereference-recursive*)",
-      "Bash(*--update-baseline*)"
+      "Bash(*grep --dereference-recursive*)"
     ]
   },
   "hooks": {
