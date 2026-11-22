@@ -335,8 +335,8 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       expect(page.items.length).toBeGreaterThan(0)
 
       expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedSurvival.ts'))).toBe(true)
-      // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 3종은 **0회**여야 한다.
-      for (const forbidden of ['/lib/render.ts', '/lib/derive.ts', '/node_modules/']) {
+      // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 2종은 **0회**여야 한다.
+      for (const forbidden of ['/lib/derive.ts', '/node_modules/']) {
         const hits = run.loadedUrls.filter((url) => url.includes(forbidden))
         expect(hits, `조회가 ${forbidden} 를 열었다`).toEqual([])
       }

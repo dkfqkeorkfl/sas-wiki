@@ -200,9 +200,8 @@ describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () =>
     expect(ctx.prodResult.summary.docs).toEqual([])
   })
 
-  it('prod feeds.items · body.docs 가 비어 있다', () => {
+  it('prod feeds.items 가 비어 있다', () => {
     expect(ctx.prodResult.feeds.items).toEqual([])
-    expect(ctx.prodResult.body.docs).toEqual({})
   })
 
   it('deriveGeneratedAt([]) 는 1970 epoch 다 (빈 산출물 경로 회귀 가드)', () => {
@@ -234,9 +233,8 @@ describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재
     cleanup(cleanupVault)
   })
 
-  it('secret(draft) id 가 직렬화 prod payload(summary·feeds·body) 어디에도 없다 (정본 구조 단언)', () => {
+  it('secret(draft) id 가 직렬화 prod payload(summary·feeds) 어디에도 없다 (정본 구조 단언)', () => {
     const serialized = JSON.stringify({
-      body: ctx.prodResult.body,
       feeds: ctx.prodResult.feeds,
       summary: ctx.prodResult.summary,
     })
@@ -249,7 +247,6 @@ describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재
 
   it('prod payload 에 "draft" 필드 토큰이 없다 (보강 grep — pick 화이트리스트라 현행도 green, 미래 회귀 방어)', () => {
     const serialized = JSON.stringify({
-      body: ctx.prodResult.body,
       feeds: ctx.prodResult.feeds,
       summary: ctx.prodResult.summary,
     })

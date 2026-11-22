@@ -24,7 +24,6 @@ interface WikiDocOptions {
 
 interface BuildContext {
   docId: string
-  docPath: string
   entries: IgnoreEntry[]
   filtered: VaultPayloads
   raw: VaultPayloads
@@ -93,12 +92,11 @@ beforeAll(async () => {
   const docId = ref.id // 억제 피드가 가리키는 문서(살아남아야 한다)
   const doc = raw.summary.docs.find((entry) => entry.id === docId)
   assertSummaryDoc(doc)
-  const docPath = doc.breadcrumb.join('/')
   const entries = [{ id: suppressId, when: WHEN }]
 
   writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(entries), 'utf8')
   const filtered = await generatePayloads({ env: 'dev', vault })
-  ctx = { docId, docPath, entries, filtered, raw, suppressId }
+  ctx = { docId, entries, filtered, raw, suppressId }
 })
 
 afterAll(() => {
@@ -124,20 +122,19 @@ describe('IMCLEAR1: 우회불가(Complete Mediation) — 빌드 피드 출력이
   })
 })
 
-describe('IMSURVIVE1: 억제≠삭제 — 억제 피드가 가리킨 문서·본문은 생존', () => {
+describe('IMSURVIVE1: 억제≠삭제 — 억제 피드가 가리킨 문서는 생존', () => {
   it('억제 피드의 대상 문서가 summary.docs 에 여전히 존재한다 (#4)', () => {
     expect(ids(ctx.filtered.summary.docs)).toContain(ctx.docId)
   })
 
-  it('그 문서의 body·summary 콘텐츠가 억제 전과 동일하다(억제≠문서삭제) (#5)', () => {
-    expect(ctx.filtered.body.docs[ctx.docPath]).toEqual(ctx.raw.body.docs[ctx.docPath])
+  it('그 문서의 summary 콘텐츠가 억제 전과 동일하다(억제≠문서삭제) (#5)', () => {
     expect(ctx.filtered.summary.docs.find((doc) => doc.id === ctx.docId)).toEqual(
       ctx.raw.summary.docs.find((doc) => doc.id === ctx.docId),
     )
   })
 
-  it('억제 후 문서·본문 참조가 유지된다(참조 무결성 유지 — dangling 불가) (#6)', () => {
-    const { body, feeds, summary } = ctx.filtered
+  it('억제 후 문서 참조가 유지된다(참조 무결성 유지 — dangling 불가) (#6)', () => {
+    const { feeds, summary } = ctx.filtered
 
     expect(summary.docs.length).toBeGreaterThan(0)
     for (const item of feeds.items)
@@ -145,14 +142,14 @@ describe('IMSURVIVE1: 억제≠삭제 — 억제 피드가 가리킨 문서·본
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
         assertSummaryDoc(entry)
-        expect(Object.hasOwn(body.docs, entry.breadcrumb.join('/'))).toBe(true)
+        expect(entry.id).toBe(doc.id)
       }
   })
 
   it('억제 피드 콘텐츠만 소멸하고 문서는 살아있다(클릭 가능) (#7)', () => {
     // 피드 아이템(title)은 feeds 에서 사라지지만…
     expect(ctx.filtered.feeds.items.find((item) => item.title === '알파 소식')).toBeUndefined()
-    // …문서 본문은 body 에 그대로다(문서는 여전히 열린다).
-    expect(Object.hasOwn(ctx.filtered.body.docs, ctx.docPath)).toBe(true)
+    // …문서는 summary 에 그대로다(문서는 여전히 열린다).
+    expect(ids(ctx.filtered.summary.docs)).toContain(ctx.docId)
   })
 })

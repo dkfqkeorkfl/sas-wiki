@@ -59,7 +59,7 @@ describe('실제 위키 문서', () => {
   it.each(['dev', 'prod'] as const)(
     '%s 문서·이력·참조·산출물의 무결성을 지킨다',
     (env) => {
-      const { body, feeds, report, stats, summary } = inspectVault({
+      const { feeds, report, stats, summary } = inspectVault({
         env,
         snapshot,
         runGit,
@@ -87,7 +87,7 @@ describe('실제 위키 문서', () => {
       })
 
       console.log(
-        `[wiki] docs=${String(summary.docs.length)} body=${String(Object.keys(body.docs).length)} feeds=${String(feeds.items.length)}` +
+        `[wiki] docs=${String(summary.docs.length)} feeds=${String(feeds.items.length)}` +
           ` prune=${String(stats.prunedDocRefs)} prunedFeeds=${String(stats.prunedFeeds)}` +
           ` unresolved=${String(stats.unresolvedPaths.length)}` +
           ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,

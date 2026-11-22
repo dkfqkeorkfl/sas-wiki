@@ -188,22 +188,19 @@ afterAll(() => {
   }
 })
 
-describe('build.smoke — 3 페이로드 산출', () => {
-  it('3 페이로드(summary·feeds·body)를 in-memory 로 조립하고 유효하다', () => {
+describe('build.smoke — summary·feeds 산출', () => {
+  it('summary·feeds 를 in-memory 로 조립하고 유효하다', () => {
     expect(ctx.result.summary.docs.length).toBeGreaterThan(0)
     expect(ctx.result.feeds.items).toBeInstanceOf(Array)
-    expect(Object.keys(ctx.result.body.docs).length).toBeGreaterThan(0)
   })
 
-  it('3 페이로드가 strict 스키마를 통과한다', () => {
-    const { body, feeds, summary } = ctx.result
+  it('summary·feeds 가 strict 스키마를 통과한다', () => {
+    const { feeds, summary } = ctx.result
 
     const summarySchema = loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
     expect(validateItem(summary, summarySchema)).toEqual([])
     const feedsSchema = loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
     expect(validateItem(feeds, feedsSchema)).toEqual([])
-    const bodySchema = loadSchema(path.join(SCHEMA_DIR, 'body.schema.json'))
-    expect(validateItem(body, bodySchema)).toEqual([])
   })
 
   it('docs[] 는 정확히 1키(id)만 갖는다', () => {
@@ -217,7 +214,7 @@ describe('build.smoke — 3 페이로드 산출', () => {
   })
 
   it('제거된 필드가 산출물에 하나도 없다', () => {
-    const raw = JSON.stringify([ctx.result.summary, ctx.result.feeds, ctx.result.body])
+    const raw = JSON.stringify([ctx.result.summary, ctx.result.feeds])
 
     for (const dead of [
       '"md":',
@@ -234,14 +231,13 @@ describe('build.smoke — 3 페이로드 산출', () => {
 })
 
 describe('build.smoke — 삭제·prune·재생성', () => {
-  it('삭제된 문서는 summary·body 어디에도 없다', () => {
+  it('삭제된 문서는 summary 에 없다', () => {
     const paths = ctx.result.summary.docs.map((doc) => {
       assertSummaryDoc(doc)
       return doc.breadcrumb.join('/')
     })
 
     expect(paths).not.toContain('misc/del-me')
-    expect('misc/del-me' in ctx.result.body.docs).toBe(false)
   })
 
   it('삭제된 문서만 가리키던 피드는 docs[] 없이 살아남고 건수가 남는다', () => {
@@ -288,7 +284,7 @@ describe('build.smoke — 삭제·prune·재생성', () => {
 
 describe('build.smoke — 결정성', () => {
   it('같은 입력·같은 SOURCE_DATE_EPOCH 로 재조립하면 payload 가 byte-identical 이다', () => {
-    for (const key of ['summary', 'feeds', 'body'] as const) {
+    for (const key of ['summary', 'feeds'] as const) {
       const first = JSON.stringify(ctx.result[key])
       const second = JSON.stringify(ctx.result2[key])
 

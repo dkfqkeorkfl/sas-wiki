@@ -1,9 +1,9 @@
 import { parseVault } from '../lib/parseVault.ts'
-import { buildBody, buildFeeds, buildSummary } from '../lib/payloads.ts'
+import { buildFeeds, buildSummary } from '../lib/payloads.ts'
 
 import type { Env } from '../lib/cliEnv.ts'
 import type { ParsedVault } from '../lib/parseVault.ts'
-import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '../lib/payloads.ts'
+import type { FeedsPagePayload, SummaryPayload } from '../lib/payloads.ts'
 
 export interface VaultPayloadOptions {
   vault: string
@@ -11,7 +11,6 @@ export interface VaultPayloadOptions {
 }
 
 export interface VaultPayloads {
-  body: BodyPayload
   feeds: FeedsPagePayload
   stats: ParsedVault['stats']
   summary: SummaryPayload
@@ -21,7 +20,6 @@ export interface VaultPayloads {
 export function parsePayloads({ vault, env = 'prod' }: VaultPayloadOptions): VaultPayloads {
   const { stats, wire } = parseVault(vault, env)
   return {
-    body: buildBody({ docs: wire.bodies, sourceCommit: wire.sourceCommit }),
     feeds: {
       ...buildFeeds({
         env,

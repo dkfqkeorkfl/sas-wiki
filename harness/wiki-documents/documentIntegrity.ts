@@ -14,7 +14,7 @@ import {
 import { collectHeadDocuments, WIKI_PREFIX } from '#scripts/lib/headState'
 import { extractWikilinks } from '#scripts/lib/parse'
 import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
-import { buildBody, buildFeeds, buildSummary } from '#scripts/lib/payloads'
+import { buildFeeds, buildSummary } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
 import {
@@ -30,7 +30,7 @@ import type { RunGit } from '#scripts/lib/git'
 import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scripts/lib/headState'
 import type { ParsedVault } from '#scripts/lib/parseVault'
-import type { BodyPayload, FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
+import type { FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport } from './documentReport.ts'
 
 type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
@@ -75,7 +75,6 @@ export interface InspectVaultOptions {
 }
 
 export interface InspectedVault {
-  body: BodyPayload
   feeds: FeedsPagePayload
   report: InspectionReportResult
   stats: InspectionStats
@@ -84,7 +83,6 @@ export interface InspectedVault {
 
 const SCHEMA_DIR = fileURLToPath(new URL('../../scripts/schema/', import.meta.url))
 const PAYLOAD_FILES = {
-  body: 'wiki_body.json',
   feeds: 'wiki_feeds.json',
   summary: 'wiki_summary.json',
 }
@@ -166,15 +164,14 @@ export function inspectVault({
       }),
       nextCursor: null,
     }
-    const body = buildBody({ docs: wire.bodies, sourceCommit: wire.sourceCommit })
-    validatePayloads({ body, feeds, summary }, schemaDir)
-    checkInvariants(summary, feeds, body)
+    validatePayloads({ feeds, summary }, schemaDir)
+    checkInvariants(summary, feeds)
     for (const stale of reportIgnoreHygiene(ignore, allFeedIds)) {
       stats.warnings.push({ reason: 'stale ignore-feeds 억제(대응 feed 없음)', sha: stale.id })
     }
     if (report.error) throw new Error(`리포트 쓰기 실패: ${report.error}`)
     assertInspectionStats(stats)
-    return { body, feeds, report, stats, summary }
+    return { feeds, report, stats, summary }
   } catch (error) {
     if (report.error && error instanceof Error && !error.message.includes(report.error)) {
       throw new Error(`${error.message}\n리포트 쓰기 실패: ${report.error}`, { cause: error })

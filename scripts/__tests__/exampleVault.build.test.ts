@@ -18,11 +18,7 @@ import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import { seedVault } from '../test-utils/seedExampleVault.ts'
 
 import { git } from '../test-utils/vaultFacts.ts'
-import {
-  assertActiveDoc,
-  assertObjectRecord,
-  assertSummaryDoc,
-} from '../test-utils/payloadBuilders.ts'
+import { assertActiveDoc, assertSummaryDoc } from '../test-utils/payloadBuilders.ts'
 import type { VaultPayloads } from '../test-utils/vaultPayloads.ts'
 
 interface BuildContext {
@@ -208,12 +204,6 @@ describe('실 vault ① 문서 집합', () => {
     ])
   })
 
-  it('body.docs 키는 active 5개 경로다(disable·삭제 문서 부재 — 불변식 2)', () => {
-    expect(Object.keys(ctx.result.body.docs).toSorted()).toEqual(
-      [SAMSUNG, HYNIX, TSMC, HBM, MOC].toSorted(),
-    )
-  })
-
   it('tree 에 concept 노드가 없다(disable·삭제만 남은 폴더는 노드째 사라진다)', () => {
     expect(ctx.result.summary.tree.map((node) => node.path).toSorted()).toEqual([
       'company',
@@ -386,50 +376,32 @@ describe('실 vault ⑥ anchor null (커밋 17)', () => {
     if (ref === undefined) throw new Error('삼성전자 거래소 정보 정정의 문서 참조가 없다')
     expect(ref.id).toBe(docOf(SAMSUNG).id)
   })
-
-  it('body.meta 는 HEAD 스냅샷이다(커밋 17 의 KOSPI · KRX 가 아니다)', () => {
-    const doc = ctx.result.body.docs[SAMSUNG]
-    assertObjectRecord(doc)
-    assertObjectRecord(doc.meta)
-    expect(doc.meta.exchange).toBe('KOSPI')
-  })
-
-  it('body doc 은 정확히 4키다(html·headings·meta·sources)', () => {
-    const doc = ctx.result.body.docs[SAMSUNG]
-    assertObjectRecord(doc)
-    expect(Object.keys(doc).toSorted()).toEqual(['headings', 'html', 'meta', 'sources'])
-  })
 })
 
 describe('실 vault ⑦ 전역 계약', () => {
-  it('3 페이로드가 strict 스키마를 통과한다(제거 필드 0)', () => {
-    const { body, feeds, summary } = ctx.result
+  it('summary·feeds 가 strict 스키마를 통과한다(제거 필드 0)', () => {
+    const { feeds, summary } = ctx.result
 
     const summarySchema = loadSchema(path.join(SCHEMA_DIR, 'summary.schema.json'))
     expect(validateItem(summary, summarySchema)).toEqual([])
     const feedsSchema = loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
     expect(validateItem(feeds, feedsSchema)).toEqual([])
-    const bodySchema = loadSchema(path.join(SCHEMA_DIR, 'body.schema.json'))
-    expect(validateItem(body, bodySchema)).toEqual([])
   })
 
-  it('sourceCommit 3종이 동일하고 vault HEAD 와 일치한다(불변식 7)', () => {
+  it('sourceCommit 2종이 동일하고 vault HEAD 와 일치한다(불변식 7)', () => {
     const head = git(ctx.vault, ['rev-parse', 'HEAD'])
-    const { body, feeds, summary } = ctx.result
+    const { feeds, summary } = ctx.result
 
     expect(summary.sourceCommit).toBe(head)
     expect(feeds.sourceCommit).toBe(head)
-    expect(body.sourceCommit).toBe(head)
   })
 
-  it('schemaVersion 은 정수 1이고 body 봉투에는 generatedAt 이 없다', () => {
-    // 세 페이로드의 계약 버전은 모두 정수 1이다. 서로 다른 버전으로 분리되지 않도록 함께 검사한다.
-    // body 봉투에는 generatedAt 을 싣지 않는다.
-    const { body, feeds, summary } = ctx.result
+  it('schemaVersion 은 정수 1이다', () => {
+    // 두 페이로드의 계약 버전은 모두 정수 1이다. 서로 다른 버전으로 분리되지 않도록 함께 검사한다.
+    const { feeds, summary } = ctx.result
 
     expect(Number.isSafeInteger(summary.schemaVersion)).toBe(true)
-    expect([summary.schemaVersion, feeds.schemaVersion, body.schemaVersion]).toEqual([1, 1, 1])
-    expect('generatedAt' in body).toBe(false)
+    expect([summary.schemaVersion, feeds.schemaVersion]).toEqual([1, 1])
   })
 
   it('규약 밖 커밋 warning 이 0건이다(루트 README 커밋은 vault 를 안 건드린다)', () => {
@@ -440,7 +412,7 @@ describe('실 vault ⑦ 전역 계약', () => {
   })
 
   it('같은 SOURCE_DATE_EPOCH 로 재조립하면 payload 가 byte-identical 이다', () => {
-    for (const key of ['summary', 'feeds', 'body'] as const) {
+    for (const key of ['summary', 'feeds'] as const) {
       expect(JSON.stringify(ctx.result2[key]), key).toBe(JSON.stringify(ctx.result[key]))
     }
   })

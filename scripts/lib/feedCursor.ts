@@ -210,7 +210,7 @@ export function resolveCursorCommit(
  *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
  *   ⑤ `count` 를 채웠으면 종료. 못 채웠으면 **한 번만 더**(×4) 조회한다.
  *
- * ★ **`parseVault` 를 경유하지 않는다.** 커서 워크는 생성기 툴체인(render·derive)을 쓰지 않는다.
+ * ★ **`parseVault` 를 경유하지 않는다.** 커서 워크는 생성기 툴체인(derive)을 쓰지 않는다.
  *
  * @param vaultDir git vault repository root
  * @param options

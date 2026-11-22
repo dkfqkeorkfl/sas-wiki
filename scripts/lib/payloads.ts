@@ -1,5 +1,4 @@
 import type { Env } from './cliEnv.ts'
-import type { Heading } from './parse.ts'
 
 export interface ActiveDoc {
   aliases: string[]
@@ -29,23 +28,6 @@ export interface SummaryTreeNode {
   path: string
 }
 
-interface BodySource {
-  label: string
-  text: string
-}
-
-export interface BodyDoc {
-  headings: Heading[]
-  html: string
-  meta: Record<string, unknown>
-  sources: BodySource[]
-}
-
-export interface BodyRecord extends BodyDoc {
-  breadcrumb: string[]
-  status: string | undefined
-}
-
 export interface FeedDocRef {
   id: string
 }
@@ -58,12 +40,6 @@ export interface FeedItem {
   keywords: string[]
   title: string
   ts: string
-}
-
-export interface BodyPayload {
-  docs: Record<string, Partial<BodyDoc>>
-  schemaVersion: number
-  sourceCommit: string | null
 }
 
 export interface FeedsPayload {
@@ -88,11 +64,6 @@ export interface SummaryPayload {
   tree: readonly SummaryTreeNode[]
 }
 
-interface BodyInput {
-  docs: readonly BodyRecord[]
-  sourceCommit: string | null
-}
-
 interface FeedsInput {
   env: Env
   generatedAt: string
@@ -109,11 +80,10 @@ interface SummaryInput {
   tree: readonly SummaryTreeNode[]
 }
 
-// 3 페이로드 조립 — **wire 경계**다.
+// summary·feeds 페이로드 조립 — **wire 경계**다.
 //
-// 투영(projection)이 여기 있는 이유: 파생 단계의 레코드에 본문(html·md)이 섞여 들어와도 부팅
-// 페이로드(summary)에는 계약 키만 실린다. 투영이 없으면 "부팅에서 본문을 뺀다"는 이 phase 의
-// 목적이 조용히 무너진다(스키마가 잡아주긴 하지만, 그건 사후 검출이다).
+// 투영(projection)이 여기 있는 이유: 파생 단계의 레코드에 계약 밖 필드가 섞여 들어와도 summary
+// 에는 계약 키만 실린다(스키마가 잡아주긴 하지만, 그건 사후 검출이다).
 
 /**
  * 계약 버전(정수) — 발행 아티팩트와 wire 페이로드 전체를 덮는 공용 상수다.
@@ -138,14 +108,6 @@ const ACTIVE_DOC_KEYS = [
   'updated',
 ] as const satisfies readonly (keyof ActiveDoc)[]
 
-/** body.docs[path] — 4키. `md`·`links`·`footnotes`·`excerpt` 는 계약에 없다. */
-const BODY_DOC_KEYS = [
-  'headings',
-  'html',
-  'meta',
-  'sources',
-] as const satisfies readonly (keyof BodyDoc)[]
-
 /** disable 스텁 — 4키. 링크를 살려두는 최소 정보만. */
 const DISABLE_STUB_KEYS = [
   'breadcrumb',
@@ -153,23 +115,6 @@ const DISABLE_STUB_KEYS = [
   'status',
   'title',
 ] as const satisfies readonly (keyof DisableStub)[]
-
-/** `wiki_body.json` — 봉투에 **`generatedAt` 이 없다**(schema/body.schema.json). 키는 active 문서의 path. */
-export function buildBody({ docs, sourceCommit }: BodyInput): BodyPayload {
-  // ★ `Object.create(null)` 방어 심층화(defense-in-depth) — `record.breadcrumb.join('/')` 가
-  //   문자열 `"__proto__"` 를 낳으면 일반 `{}` 리터럴에서는 `projected["__proto__"] = value` 가
-  //   own 프로퍼티가 아니라 **프로토타입 세터**를 타 `projected` 자신의 프로토타입을 바꾼다(재현됨).
-  //   다운스트림 산출물 검증기는 `Object.hasOwn`/`Object.keys` 기반이라 이미 그 상태에 속지 않지만
-  //   (own-key 만 본다), 오염 가능한 대입 지점 자체를 없애 그 안전망에만 기대지 않는다.
-  //   `Object.create(null)` 은 `__proto__` 를 포함해 모든 키를 순수 own 데이터 프로퍼티로만 받는다.
-  const createRecord: <T>(prototype: null) => Record<string, T> = Object.create
-  const projected = createRecord<Partial<BodyDoc>>(null)
-  for (const record of docs) {
-    if (record.status === 'disable') continue
-    projected[record.breadcrumb.join('/')] = pick(record, BODY_DOC_KEYS)
-  }
-  return { docs: projected, schemaVersion: SCHEMA_VERSION, sourceCommit }
-}
 
 /**
  * feeds 봉투 — **wire 응답과 `cache/feeds.<env>.json` 아티팩트가 같은 함수를 쓴다**(층 ②).
@@ -202,7 +147,6 @@ export function buildFeeds({ env, generatedAt, items, sourceCommit }: FeedsInput
  * 내는데 실제로 서빙되는 파일은 7키가 되어 **형태가 둘**이 된다. 그러면 이 함수를 계약 기준으로
  * 쓰는 소비자 테스트가 실제 계약과 다른 모양을 단언하게 된다. 파일 = stdout = 응답이 같은 7키다.
  *
- * `buildBody` 는 `env` 를 스탬프하지 **않는다** — 본문은 발행 아티팩트가 아니라 파생 페이로드다.
  * `buildFeeds` 의 `env` 는 캐시 최소 검증의 유일한 판별축이다.
  */
 export function buildSummary({

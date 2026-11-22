@@ -31,7 +31,6 @@ const REGULAR_UUID_V4 = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
 const wikiFrontmatterSchema = load('wiki-frontmatter.schema.json')
 const summarySchema = load('summary.schema.json')
 const feedsSchema = load('feeds.schema.json')
-const bodySchema = load('body.schema.json')
 
 function load(name: string) {
   const schemaPath = fileURLToPath(new URL(`../../schema/${name}`, import.meta.url))
@@ -119,7 +118,6 @@ describe('R1 음성 대조(green-stay) — feed-id 12-hex KEEP (D6)', () => {
 
 describe('R1 음성 대조(green-stay) — sourceCommit 40-hex 불가침', () => {
   const owners = {
-    'body.sourceCommit': readProperty(bodySchema, 'sourceCommit'),
     'feeds.sourceCommit': readProperty(feedsSchema, 'sourceCommit'),
     'summary.sourceCommit': readProperty(summarySchema, 'sourceCommit'),
   }

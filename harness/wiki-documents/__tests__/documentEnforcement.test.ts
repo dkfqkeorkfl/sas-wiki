@@ -51,7 +51,7 @@ function probe({
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
            prunedFeeds: 0, unresolvedPaths: [], invalidExcludedRefs: [], excluded: [] }, { error })
          return {
-           body: { docs: {} }, feeds: { items: [] }, report: { error }, summary: { docs: [] },
+           feeds: { items: [] }, report: { error }, summary: { docs: [] },
            stats: { prunedDocRefs: 0, prunedFeeds: 0, unresolvedPaths: [], warnings: [],
              unpublishedFeedCommits: [], deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }
          }

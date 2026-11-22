@@ -81,7 +81,7 @@ describe('endpoints.feeds — on-demand 슬라이스 봉투 (E-F1)', () => {
       const page = await feeds(vault, 'dev', { count: 3 })
 
       expect(titlesOf(page)).toEqual(['n4', 'n3', 'n2'])
-      // 🔴 `SCHEMA_VERSION` 은 3 페이로드 **공용**이다(분리하면
+      // 🔴 `SCHEMA_VERSION` 은 summary·feeds **공용**이다(분리하면
       //   `WikiDataProvider` 부팅 게이트가 영구 false). 그 공용 상수를 **1 로 리셋**한다.
       expect(page.schemaVersion).toBe(1)
       // 앵커: 봉투가 **비어 있지 않다** — 키 0개짜리 응답이 "여분 키 없음" 으로 통과하는

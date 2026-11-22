@@ -57,9 +57,9 @@ export const T3 = '2026-03-03T00:00:00Z'
 
 // ── 경로·표시 문자열(리포 상대 posix — stats/리포트 좌표계와 같은 공간) ───────────────────────
 export const CONTROL_REL = 'company/정상'
-export const TWIN_A_REL = 'concept/쌍둥이-A'
+const TWIN_A_REL = 'concept/쌍둥이-A'
 export const TWIN_A_PATH = 'wiki/concept/쌍둥이-A.md'
-export const TWIN_B_REL = 'concept/쌍둥이-B'
+const TWIN_B_REL = 'concept/쌍둥이-B'
 export const TWIN_B_PATH = 'wiki/concept/쌍둥이-B.md'
 const STRAY_REL = 'concept/메모장'
 export const STRAY_PATH = 'wiki/concept/메모장.md'

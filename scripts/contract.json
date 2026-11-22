@@ -50,7 +50,6 @@
     }
   },
   "schemas": [
-    "scripts/schema/body.schema.json",
     "scripts/schema/feeds.schema.json",
     "scripts/schema/ignore-feeds.schema.json",
     "scripts/schema/summary.schema.json",

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   derivePathAndBreadcrumb,
   extractFrontmatterField,
+  extractHeadingsWithLines,
   findFrontmatterFieldLine,
   hasReadableFrontmatter,
   parseFrontmatterYaml,
@@ -160,6 +161,30 @@ describe('slugifyHeading', () => {
   it('특수문자를 제거하고 연속 하이픈을 접는다', () => {
     // 2번째 케이스: 특수문자 스트립·하이픈 접기 의도를 노출(하드코딩으로 통과 불가).
     expect(slugifyHeading('Q4 2025! Report?')).toBe('q4-2025-report')
+  })
+})
+
+describe('extractHeadingsWithLines — 앵커 중복 접미사', () => {
+  it('중복 heading 은 문서별 카운터로 -2 부터 접미사를 받는다(한글 포함)', () => {
+    const body = [
+      '## 공급망',
+      '',
+      '문단 1.',
+      '',
+      '## 공급망',
+      '',
+      '문단 2.',
+      '',
+      '## 삼성전자 HBM',
+      '',
+      '끝.',
+    ].join('\n')
+
+    expect(extractHeadingsWithLines(body).map((heading) => heading.anchor)).toEqual([
+      '공급망',
+      '공급망-2',
+      '삼성전자-hbm',
+    ])
   })
 })
 

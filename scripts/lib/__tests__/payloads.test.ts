@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// `payloads.ts` 의 3 페이로드 조립 — README 의 반환 데이터형 계약
+// `payloads.ts` 의 summary·feeds 페이로드 조립 — README 의 반환 데이터형 계약
 // 조립 함수의 반환값에서 봉투와 필드 투영을 확인한다.
 //
 // 계약:
@@ -8,44 +8,24 @@
 //     docs: derive 의 summary 레코드. **잉여 키가 섞여 들어와도 봉투에는 계약 키만 싣는다**
 //           (active 10키 / disable 4키) — payloads 가 wire 경계이므로 투영은 여기서 강제한다.
 //   buildFeeds({ items, sourceCommit, generatedAt, env })  → §5.2 봉투 (정렬은 scripts/lib/feed.ts 소관)
-//   buildBody({ docs, sourceCommit })                 → §5.3 봉투. **generatedAt·env 없음**
-//     docs: 본문 레코드 배열 `{ breadcrumb, status, html, headings, meta, sources }`.
-//           active 만, `breadcrumb.join('/')` 키로, 값은 4키(html·headings·meta·sources).
 //
 // 결정성 seam: `generatedAt` 은 **주입**받는다 — payloads 는 시계를 직접 읽지 않는다
 //   (SOURCE_DATE_EPOCH 계산은 scripts/lib/parseVault.ts 의 deriveGeneratedAt 소관). 여기서 Date.now() 를 부르면 재빌드가 흔들린다.
 import { describe, expect, it } from 'vitest'
 
-import { buildBody, buildFeeds, buildSummary } from '../payloads.ts'
-import type { BodyRecord, SummaryDoc } from '../payloads.ts'
+import { buildFeeds, buildSummary } from '../payloads.ts'
+import type { SummaryDoc } from '../payloads.ts'
 import {
   aDisableStub,
   aDoc,
   aFeedItem,
   DOC_A,
-  DOC_B,
-  DOC_D,
   GENERATED_AT,
   SOURCE_COMMIT,
 } from '#scripts/test-utils/payloadBuilders'
 
-type RawFixture = Record<string, unknown>
-
 const TREE = [{ children: [], docs: [DOC_A.id], path: 'company' }]
 const TAGS = { 반도체: [DOC_A.id] }
-
-/** buildBody 가 받는 본문 레코드(breadcrumb·status 를 들고 있다). */
-function aBodyRecord(patch: Partial<BodyRecord> & RawFixture = {}) {
-  return {
-    breadcrumb: ['company', '삼성전자'],
-    headings: [{ anchor: 'hbm-사업', level: 2, text: 'HBM 사업' }],
-    html: '<h2 id="hbm-사업">HBM 사업</h2>',
-    meta: { ticker: '005930' },
-    sources: [],
-    status: 'active',
-    ...patch,
-  }
-}
 
 /** 아티팩트 env 리터럴 — 프로덕션 상수를 import 하지 않는다. 드리프트 감지는 RD10 이 한다. */
 const ENV = 'dev'
@@ -107,8 +87,8 @@ describe('buildSummary', () => {
     ).toBe(true)
   })
 
-  it('active doc 은 정확히 10키다(body 필드가 새지 않는다)', () => {
-    // 오염된 입력을 준다 — 투영이 없으면 html·md 가 부팅 페이로드로 새어나간다(= 이 phase 의 목적 붕괴).
+  it('active doc 은 정확히 10키다(계약 밖 필드가 새지 않는다)', () => {
+    // 오염된 입력을 준다 — 투영이 없으면 html·md 가 summary 로 새어나간다.
     const contaminated = aDoc().with({
       html: '<p>본문</p>',
       md: '# 본문',
@@ -166,7 +146,7 @@ describe('buildFeeds', () => {
     expect(wireKeys).toEqual(['env', 'generatedAt', 'items', 'schemaVersion', 'sourceCommit'])
     expect(feeds.env).toBe('dev')
     expect(feeds.items).toEqual([item])
-    // 3 페이로드 **공용** 상수라 feeds 도 1 이다(쪼개지 않는다 · AR7 이 pin).
+    // 두 페이로드 **공용** 상수라 feeds 도 1 이다(쪼개지 않는다 · AR7 이 pin).
     expect(feeds.schemaVersion).toBe(1)
   })
 
@@ -180,42 +160,8 @@ describe('buildFeeds', () => {
   })
 })
 
-describe('buildBody', () => {
-  it('봉투 키 집합에 generatedAt 이 없다(§5.3)', () => {
-    const body = buildBody({ docs: [aBodyRecord()], sourceCommit: SOURCE_COMMIT })
-
-    expect(Object.keys(body).toSorted()).toEqual(['docs', 'schemaVersion', 'sourceCommit'])
-    expect('generatedAt' in body).toBe(false)
-  })
-
-  it('키는 active 문서의 breadcrumb.join("/") 이고 disable 은 실리지 않는다', () => {
-    const body = buildBody({
-      docs: [
-        aBodyRecord(),
-        aBodyRecord({ breadcrumb: ['tech', 'HBM'] }),
-        aBodyRecord({ breadcrumb: ['concept', '온디바이스-AI'], status: 'disable' }),
-      ],
-      sourceCommit: SOURCE_COMMIT,
-    })
-
-    expect(Object.keys(body.docs).toSorted()).toEqual([DOC_A.path, DOC_B.path].toSorted())
-    expect(Reflect.has(body.docs, DOC_D.path)).toBe(false)
-  })
-
-  it('값은 정확히 4키다(md·excerpt·links·footnotes 부재)', () => {
-    const body = buildBody({
-      docs: [aBodyRecord({ excerpt: '새면 안 된다', md: '# 본문' })],
-      sourceCommit: SOURCE_COMMIT,
-    })
-
-    const doc = body.docs[DOC_A.path]
-    if (doc === undefined) throw new Error('본문 문서가 없다')
-    expect(Object.keys(doc).toSorted()).toEqual(['headings', 'html', 'meta', 'sources'])
-  })
-})
-
-describe('payloads — sourceCommit 은 3 페이로드 공통(불변식 7 의 생산 측)', () => {
-  it('같은 인자를 받으면 3 봉투의 sourceCommit 이 같다', () => {
+describe('payloads — sourceCommit 은 두 페이로드 공통(불변식 7 의 생산 측)', () => {
+  it('같은 인자를 받으면 두 봉투의 sourceCommit 이 같다', () => {
     const summary = summaryOf([aDoc().build()])
     const feeds = buildFeeds({
       generatedAt: GENERATED_AT,
@@ -223,10 +169,7 @@ describe('payloads — sourceCommit 은 3 페이로드 공통(불변식 7 의 �
       items: [],
       sourceCommit: SOURCE_COMMIT,
     })
-    const body = buildBody({ docs: [aBodyRecord()], sourceCommit: SOURCE_COMMIT })
 
-    expect(new Set([body.sourceCommit, feeds.sourceCommit, summary.sourceCommit])).toEqual(
-      new Set([SOURCE_COMMIT]),
-    )
+    expect(new Set([feeds.sourceCommit, summary.sourceCommit])).toEqual(new Set([SOURCE_COMMIT]))
   })
 })

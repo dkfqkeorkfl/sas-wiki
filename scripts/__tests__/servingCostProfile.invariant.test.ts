@@ -18,7 +18,7 @@
 // 비용·로드 관측이 필요한 실패 사례:
 //   · TR1·TR2 — `feeds`·`wiki` 가 요청마다 vault 를 재파싱하면 비용이 커진다(실측: tmp vault
 //     기준 git 9회 · 실 vault 20회 — M2·M3).
-//   · TR3·TR5 — 두 CLI 가 `node_modules` 185+ · `scripts/lib/render.ts`·`scripts/lib/derive.ts`·
+//   · TR3·TR5 — 두 CLI 가 `node_modules` 185+ · `scripts/lib/derive.ts`·
 //     `scripts/lib/parseVault.ts` 를 **실행했다**(실측).
 //   · TR4 — **pair**. 생성 경로는 반대 방향이다 — "아예 생성하지 못하는 구현" 배제.
 //   · TR6 — 당시 프로덕션 소스에 남아 있던 세 심볼의 제거를 확인했다. 현재도 부재를 회귀로 지킨다.
@@ -56,7 +56,6 @@ import { assertItemsPayload } from '../test-utils/payloadBuilders.ts'
 const LIVE_WALK_VERBS = new Set(['rev-list', 'rev-parse'])
 
 /** 로드 관측 좌표 — 경로 조각 리터럴. */
-const RENDER = '/lib/render.ts'
 const DERIVE = '/lib/derive.ts'
 const PARSE = '/lib/parse.ts'
 const PARSE_VAULT = '/lib/parseVault.ts'
@@ -115,7 +114,7 @@ beforeAll(() => {
     ['--file', path.join(control.vault, 'wiki', `${DRIFT_REL}.md`)],
     { cwd: control.vault },
   )
-  // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 렌더를 여는 것이 계약(PU3)이라,
+  // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 파생을 여는 것이 계약(PU3)이라,
   // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
   argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
 
@@ -266,32 +265,16 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
   // ★ 이 케이스는 **PU2** 를 겸한다 — 계약과 관측 기법은 같고, 검사하는 것은
   //   조회 실행이 **생성기를 아예 안 부른다**는 것이다.
   //   짝(PU3)의 대상이 `coldFeeds` → `scripts/summary.ts` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
-  // ★★ **TR3′ 앵커 이전 — 「승계」가 아니라 「대체」다. 이 문단을 지우면 다음 독자가 «앵커를 왜
-  //    옮겼는지» 를 모른 채 되돌린다.**
-  //
-  //    옛 앵커는 `hitWiki` 였다: _"같은 하네스가 `scripts/wiki.ts` 히트 실행에서는 `scripts/lib/render.ts` 를
-  //    **실제로 관측한다**"_. 그 한 쌍이 「관측기(자식 프로세스 V8 coverage 로드 로그)가 살아 있다」
-  //    를 지고, 그 아래 `hitFeeds` **부재 단언 4개**가 그 위에 서 있었다.
-  //
-  //    🔴 md 컷오버가 `scripts/wiki.ts` 히트 경로의 렌더 로드를 **0 으로 만든다**(서버가 렌더를 그만두므로).
-  //    ⇒ 옛 앵커가 이 변경으로 **함께 죽는다**. 여기서 앵커를 지우거나 `toBe(0)` 으로 반전하면 이
-  //    케이스의 단언이 전부 「0건」이 되어, 관측기가 통째로 비어도 통과한다 — 부재 단언 4개가 한꺼번에
-  //    장식이 된다.
-  //
-  //    ⇒ 처분은 **반전이 아니라 이전**이다. `scripts/lib/render.ts` 를 여전히 여는 실행, 즉 `scripts/summary.ts`(warm)
-  //    로 옮긴다 — 벌크 생성은 이 컷오버 뒤에도 전 문서를 파싱·렌더한다. 그 실재는 같은 파일의
-  //    **PU3** 가 독립 케이스로 이미 관측하므로(`warm` 에서 `parse-vault`·`render`·패키지 로드),
-  //    앵커가 「있다고 가정한 것」이 아니라 「짝으로 보장된 것」이다.
-  //    지키던 것 → 지키게 된 것: 「조회 도구 wiki 는 렌더를 연다」 → **「관측기는 살아 있다 — 그
-  //    증거가 생성 경로로 옮겨갔다」**(부재 단언 4개가 지키는 계약 자체는 무손상).
-  it('TR3′(=PU2): `feeds.ts` 히트 실행이 렌더·파생·파싱 툴체인을 **실행하지 않는다**', () => {
-    // ★ 앵커(CX-K 대응): 같은 하네스가 `scripts/summary.ts` 실행에서는 `scripts/lib/render.ts` 를 **실제로
+  // 관측기 생존의 앵커는 생성 경로(`scripts/summary.ts` warm 실행)다. 그 실행이 `derive` 를 실제로
+  //   여는 것은 PU3 이 독립 케이스로 관측하므로, 앵커가 「있다고 가정한 것」이 아니라 「짝으로
+  //   보장된 것」이다. 조회 실행의 부재 단언은 이 앵커 위에 선다.
+  it('TR3′(=PU2): `feeds.ts` 히트 실행이 파생·파싱 툴체인을 **실행하지 않는다**', () => {
+    // ★ 앵커(CX-K 대응): 같은 하네스가 `scripts/summary.ts` 실행에서는 `scripts/lib/derive.ts` 를 **실제로
     //   관측한다**. 관측기가 항상 빈 집합을 내면 아래 부재 단언들은 장식이다.
     expect(warm.loadedUrls.length).toBeGreaterThan(0)
-    expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
+    expect(countUrls(warm, DERIVE)).toBeGreaterThan(0)
 
     expect(hitFeeds.loadedUrls.length).toBeGreaterThan(0)
-    expect(countUrls(hitFeeds, RENDER)).toBe(0)
     expect(countUrls(hitFeeds, DERIVE)).toBe(0)
     expect(countUrls(hitFeeds, PARSE_VAULT)).toBe(0)
     expect(countUrls(hitFeeds, NODE_MODULES)).toBe(0)
@@ -305,42 +288,41 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
   //    `{md, meta, status}` 3키를 만드는 단일 문서 파서가 되었다. 그러므로 `GIT_WALK > 0` 을
   //    삭제하는 것이 아니라 **`GIT_WALK === 0` 으로 반전**한다. `loadedUrls.length > 0` 은 로드
   //    관측기가 살아 있음을, `PARSE > 0` 은 「아무것도 안 열었다」가 아니라 「git-walk 만
-  //    안 열었다」는 것을 각각 증명한다. `render`·`derive` 0건 계약도 그대로 유지한다.
-  it('TR5′: `wiki.ts` 히트 실행은 `parse` 만 열고 `render`·`derive`·`gitWalk` 는 **안 연다** (🔴축 교체)', () => {
+  //    안 열었다」는 것을 각각 증명한다. `derive` 0건 계약도 그대로 유지한다.
+  it('TR5′: `wiki.ts` 히트 실행은 `parse` 만 열고 `derive`·`gitWalk` 는 **안 연다** (🔴축 교체)', () => {
     // 앵커: 이 실행의 로드 관측이 살아 있다(빈 로그로 아래 0건이 참이 되는 것을 배제).
     expect(hitWiki.loadedUrls.length).toBeGreaterThan(0)
 
     // 양성 축: 지정된 단일 문서는 실제로 파싱한다.
     expect(countUrls(hitWiki, PARSE)).toBeGreaterThan(0)
 
-    expect(countUrls(hitWiki, RENDER)).toBe(0)
     expect(countUrls(hitWiki, DERIVE)).toBe(0)
     expect(countUrls(hitWiki, GIT_WALK)).toBe(0)
   })
 
   // ★★ **「승계」가 아니라 「대체」다 — 소스 파싱 검사 IG1·IG6 을 이 케이스가 잇는다.**
   //
-  //    지키던 것 → 지키게 된 것: 「`summary.ts` 의 정적 전이 폐쇄에 `render`·`parseVault` 가 없다」 →
+  //    지키던 것 → 지키게 된 것: 「`summary.ts` 의 정적 전이 폐쇄에 `derive`·`parseVault` 가 없다」 →
   //    **「인자 오류로 끝나는 실행이 두 모듈을 로드하지 않는다」**. 정적 import 는 `main()` 이 돌기
   //    전에 모두 로드되므로, 이 실행의 로드 집합은 `summary.ts` 의 정적 폐쇄를 그대로 담는다.
   //    `import type` 은 지워져 세지 않으므로 타입 간선은 이 검사의 대상이 아니다. 정상 실행은 PU3 이
   //    요구하는 대로 두 모듈을 열기 때문에, 이 단언의 대상은 인자 오류 실행뿐이다.
-  it('IG1′·IG6′: `summary.ts` 인자 오류 실행은 `render`·`parseVault` 를 **로드하지 않는다**', () => {
+  it('IG1′·IG6′: `summary.ts` 인자 오류 실행은 `derive`·`parseVault` 를 **로드하지 않는다**', () => {
     // 앵커: 같은 관측기가 정상 실행에서는 두 모듈을 실제로 본다(독립 케이스 PU3 이 그 짝이다).
-    expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
+    expect(countUrls(warm, DERIVE)).toBeGreaterThan(0)
     expect(countUrls(warm, PARSE_VAULT)).toBeGreaterThan(0)
 
     // 앵커: 인자 검증까지 도달해 exit 2 로 끝났고, 이 실행의 로드 로그가 살아 있다.
     expect(argumentErrorSummary.exitCode, argumentErrorSummary.stderr).toBe(2)
     expect(argumentErrorSummary.loadedUrls.length).toBeGreaterThan(0)
 
-    expect(countUrls(argumentErrorSummary, RENDER)).toBe(0)
+    expect(countUrls(argumentErrorSummary, DERIVE)).toBe(0)
     expect(countUrls(argumentErrorSummary, PARSE_VAULT)).toBe(0)
   })
 })
 
 describe('짝 가드 — 생성 경로는 반대 방향이다 (PU3 · 🟩pair)', () => {
-  it('PU3(구 TR4): `summary.ts` 실행은 `parseVault`·`render`·패키지를 **로드한다**', () => {
+  it('PU3(구 TR4): `summary.ts` 실행은 `parseVault`·`derive` 를 **로드한다**', () => {
     // "아예 만들지 못하는 구현" 배제 + **동적 import 가 실제로 열린다는 증거**. PU2 와 정확히 반대
     //   방향이다 — 로드 부재만 검사하면 동적 import 자체가 고장 난 구현을 통과시킬 수 있다.
     //
@@ -348,8 +330,7 @@ describe('짝 가드 — 생성 경로는 반대 방향이다 (PU3 · 🟩pair)'
     //   그 실행은 **throw** 해서 아무것도 로드하지 않는다 — 그러면 이 짝이 통째로 죽고, PU2 의
     //   "로드하지 않는다" 가 **관측기 사망과 구분 불가**가 된다. 항상 파싱하는 `scripts/summary.ts` 로 옮긴다.
     expect(countUrls(warm, PARSE_VAULT)).toBeGreaterThan(0)
-    expect(countUrls(warm, RENDER)).toBeGreaterThan(0)
-    expect(countUrls(warm, NODE_MODULES)).toBeGreaterThan(0)
+    expect(countUrls(warm, DERIVE)).toBeGreaterThan(0)
   })
 })
 

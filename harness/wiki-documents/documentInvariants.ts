@@ -1,7 +1,8 @@
-// 불변식 7종 (README · 불변식 7종) — 위반 시 문서 집행 실패.
-// 6번은 앵커 검사에 쓰던 번호다. 번호는 재사용하지 않는다.
+// 불변식 6종 (README · 불변식 6종) — 위반 시 문서 집행 실패.
+// 2번은 본문 맵과 summary 문서 경로를 대조하던 번호, 6번은 앵커 검사에 쓰던 번호다.
+// 두 번호 모두 폐기했고 번호는 재사용하지 않는다.
 //
-// 세 페이로드가 따로 배포되면 아래는 더 이상 자명하지 않다. 지금 성립하는 건 "빌드가 한 번에
+// 두 페이로드가 따로 배포되면 아래는 더 이상 자명하지 않다. 지금 성립하는 건 "빌드가 한 번에
 // 만들기 때문"이라는 우연이고, 그 우연이 깨지는 첫 순간이 서버 연동이다.
 //
 // 메시지 계약: **무엇이 무엇을 못 찾았는지**를 담는다. "invariant 1 violated" 류는 대량 실패 시
@@ -12,7 +13,6 @@ import { getCommitDocStatuses, underWikiPrefix } from '#scripts/lib/git'
 import type { GitCommitRecord, GitDocStatus, RunGitText } from '#scripts/lib/git'
 import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type {
-  BodyPayload,
   FeedsPayload,
   SummaryDoc,
   SummaryPayload,
@@ -71,50 +71,17 @@ export function checkFeedResolution(stats: FeedResolutionStats): void {
 }
 
 /** 정상이면 void, 위반이면 구체 메시지와 함께 throw. */
-export function checkInvariants(
-  summary: SummaryPayload,
-  feeds: FeedsPayload,
-  body: BodyPayload,
-): void {
+export function checkInvariants(summary: SummaryPayload, feeds: FeedsPayload): void {
   const activeDocs = summary.docs.filter((doc) => doc.status !== 'disable')
   const activeIds = new Set(activeDocs.map((doc) => doc.id))
   const docById = new Map(summary.docs.map((doc) => [doc.id, doc]))
-  const activePaths = new Set(activeDocs.map((doc) => readBreadcrumb(doc, 2).join('/')))
 
   checkFeedDocRefs(feeds, docById)
-  checkBodyKeys(body, activePaths, activeIds, summary)
   checkTreeMembership(summary, activeIds)
   checkTagIndex(summary, activeIds)
   checkTreePaths(summary, docById)
-  checkSourceCommit(summary, feeds, body)
+  checkSourceCommit(summary, feeds)
   checkUniqueIds(summary)
-}
-
-/** 2. `keys(body.docs)` == active 문서의 `breadcrumb.join('/')` — **양방향**. */
-function checkBodyKeys(
-  body: BodyPayload,
-  activePaths: ReadonlySet<string>,
-  activeIds: ReadonlySet<InvariantId>,
-  summary: SummaryPayload,
-) {
-  const bodyKeys = new Set(Object.keys(body.docs))
-  for (const activePath of activePaths) {
-    if (!bodyKeys.has(activePath)) {
-      fail(`불변식 2: active 문서 "${activePath}" 의 본문이 body.docs 에 없다(문서 클릭 시 크래시)`)
-    }
-  }
-  const disablePaths = new Map(
-    summary.docs
-      .filter((doc) => !activeIds.has(doc.id))
-      .map((doc) => [readBreadcrumb(doc, 2).join('/'), doc.id]),
-  )
-  for (const key of bodyKeys) {
-    if (activePaths.has(key)) continue
-    const reason = disablePaths.has(key)
-      ? `disable 문서(${String(disablePaths.get(key))})의 본문이 실려 있다`
-      : 'summary 의 active 문서에 없는 경로다'
-    fail(`불변식 2: body.docs 의 키 "${key}" — ${reason}`)
-  }
 }
 
 /** 1. `feeds[].docs[].id` ⊆ `summary.docs[].id` — **disable 포함**(정상적인 disable 운영을 죽이지 않는다). */
@@ -133,12 +100,11 @@ function checkFeedDocRefs(
   }
 }
 
-/** 7. 3 페이로드의 `sourceCommit` 이 동일. 다르면 배포 중 세대 혼합이다. */
-function checkSourceCommit(summary: SummaryPayload, feeds: FeedsPayload, body: BodyPayload) {
-  const values = new Set([body.sourceCommit, feeds.sourceCommit, summary.sourceCommit])
-  if (values.size > 1) {
+/** 7. summary 와 feeds 의 `sourceCommit` 이 동일. 다르면 배포 중 세대 혼합이다. */
+function checkSourceCommit(summary: SummaryPayload, feeds: FeedsPayload) {
+  if (summary.sourceCommit !== feeds.sourceCommit) {
     fail(
-      `불변식 7: sourceCommit 불일치 — summary=${String(summary.sourceCommit)} feeds=${String(feeds.sourceCommit)} body=${String(body.sourceCommit)}`,
+      `불변식 7: sourceCommit 불일치 — summary=${String(summary.sourceCommit)} feeds=${String(feeds.sourceCommit)}`,
     )
   }
 }

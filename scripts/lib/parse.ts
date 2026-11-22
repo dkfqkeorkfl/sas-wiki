@@ -20,7 +20,7 @@ export interface DocumentPath {
   path: string
 }
 
-export interface Heading {
+interface Heading {
   anchor: string
   level: number
   text: string
@@ -206,7 +206,7 @@ export function slugifyHeading(text: unknown): string {
     .replaceAll(/^-|-$/g, '')
 }
 
-export function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
+function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
   const previous = usedCount.get(baseSlug)
   const n = previous === undefined || Number.isNaN(previous) ? 0 : previous
   usedCount.set(baseSlug, n + 1)
@@ -253,21 +253,6 @@ export function extractBlockIds(body: string, filePath = ''): Set<string> {
     ids.add(id)
   }
   return ids
-}
-
-export function extractFootnoteDefs(body: string): Record<string, string> {
-  const defs: Record<string, string> = {}
-  const re = /^\[\^([^\]]+)\]:\s*(\S.*|[^\S\r\n\u{2028}\u{2029}])$/gmu
-  let match
-  while ((match = re.exec(body)) !== null) {
-    const [, id = '', text = ''] = match
-    defs[id] = text.trim()
-  }
-  return defs
-}
-
-export function extractHeadings(body: string): Heading[] {
-  return extractHeadingsWithLines(body).map(({ anchor, level, text }) => ({ anchor, level, text }))
 }
 
 export function extractHeadingsWithLines(body: string): HeadingWithLine[] {

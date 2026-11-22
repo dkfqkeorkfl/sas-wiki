@@ -135,8 +135,8 @@ describe('build 배선 — fail-open / fail-loud 구분', () => {
 })
 
 describe('build 배선 — 참조 무결성(억제≠참조 파괴)', () => {
-  it('억제 후에도 문서·본문 참조가 유지된다 (#7 — 억제는 item 제거일 뿐 ref 무결성 무영향)', async () => {
-    const { body, feeds, summary } = await build([{ id: ctx.suppressId, when: WHEN }])
+  it('억제 후에도 문서 참조가 유지된다 (#7 — 억제는 item 제거일 뿐 ref 무결성 무영향)', async () => {
+    const { feeds, summary } = await build([{ id: ctx.suppressId, when: WHEN }])
 
     expect(summary.docs.length).toBeGreaterThan(0)
     for (const item of feeds.items)
@@ -144,7 +144,7 @@ describe('build 배선 — 참조 무결성(억제≠참조 파괴)', () => {
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
         assertSummaryDoc(entry)
-        expect(Object.hasOwn(body.docs, entry.breadcrumb.join('/'))).toBe(true)
+        expect(entry.id).toBe(doc.id)
       }
   })
 })

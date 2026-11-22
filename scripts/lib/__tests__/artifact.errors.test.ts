@@ -163,8 +163,8 @@ function assertDocPayload(value: unknown): asserts value is DocPayload {
 }
 
 // ── 커밋 픽스처가 선언한 값 — 전부 **리터럴**이다 ──────────────────────────────────────
-// 내부 wire 계약 번호는 **1**이다. 이 값은 발행물 3종 +
-//   wire 3 페이로드 공용이며, 리터럴 복제는 **복제로 유지한다**(import 로 바꾸면 구현이 어떤 값이든
+// 내부 wire 계약 번호는 **1**이다. 이 값은 summary·feeds 발행물과
+//   wire 페이로드 공용이며, 리터럴 복제는 **복제로 유지한다**(import 로 바꾸면 구현이 어떤 값이든
 //   통과한다). RD10 이 이 드리프트를 실제로 잡는다: 픽스처
 //   (`scripts/lib/__fixtures__/artifact/` 의 JSON 파일)는 상수와 함께 갱신해야 하며,
 //   `schema-version-next.json` 은 **항상 "다음 버전"** 이어야 하므로 2로 내린다.

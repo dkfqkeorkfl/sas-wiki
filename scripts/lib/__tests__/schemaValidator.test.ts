@@ -5,7 +5,7 @@
 // 검증기가 JSON Schema **서브셋**이더라도 `additionalProperties` 를 **무시하면 안 된다**.
 //   이를 무시하면 산출물의 strict 검증(= 제거된 필드가 정말 없는가)이 불가능하다.
 //   → `additionalProperties: false`(잉여 키 거부)와 `additionalProperties: <스키마>`(Record<K,V>)를
-//     지원해야 스키마 3종(summary·feeds·body)이 계약을 강제할 수 있다.
+//     지원해야 summary·feeds 등 저장소 스키마가 계약을 강제할 수 있다.
 //
 // 삭제(기능 소멸): `feed-item 스키마` 케이스 — `feed-item.schema.json` 은 `feeds.schema.json` 이
 //   대체한다(피드 7필드). 죽은 계약을 두 벌 유지하지 않는다. "안 통과해서" 지우는 것이 아니다.
@@ -113,7 +113,7 @@ describe('validateItem — additionalProperties: false (strict 쓰기)', () => {
 })
 
 describe('validateItem — additionalProperties: <스키마> (Record<K, V>)', () => {
-  // wiki_body.json 의 `docs` 는 `Record<path, WikiDocBody>` 다 — 키가 문서 경로라 열거할 수 없다.
+  // 키를 열거할 수 없는 `Record<경로, 값>` 형태를 값 스키마로 검증한다.
   const recordSchema = {
     additionalProperties: {
       properties: { html: { type: 'string' } },
@@ -472,7 +472,6 @@ describe('validateItem — 저장소 스키마의 정상·비정상 입력', () 
   const cases = [
     { file: 'summary.schema.json', data: { ...page, docs: [], tree: [], tags: {} } },
     { file: 'feeds.schema.json', data: { ...page, items: [], nextCursor: null } },
-    { file: 'body.schema.json', data: { ...envelope, docs: {} } },
     {
       file: 'wiki-frontmatter.schema.json',
       data: { id: '0192a000-0000-7000-8000-0000000000aa', status: 'active', type: 'concept' },

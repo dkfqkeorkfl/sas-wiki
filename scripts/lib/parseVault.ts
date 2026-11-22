@@ -28,7 +28,7 @@ export interface ParsedVault {
     runGit: RunGit
   }
   stats: FeedWalkStats & { excluded?: HeadDocState['excluded'] | undefined }
-  wire: Pick<DerivedVault, 'bodies' | 'docs' | 'tags' | 'tree'> & {
+  wire: Pick<DerivedVault, 'docs' | 'tags' | 'tree'> & {
     generatedAt: string
     items: CollectedFeedItems['items']
     sourceCommit: string | null
@@ -36,7 +36,7 @@ export interface ParsedVault {
 }
 
 /**
- * 기능 파싱·렌더·피드 해석의 공통 경로. 문서 감사와 억제 목록 위생 검사는 하네스가 소유한다.
+ * 기능 파싱·피드 해석의 공통 경로. 문서 감사와 억제 목록 위생 검사는 하네스가 소유한다.
  *
  * @param vaultDir vault 리포 루트(절대경로)
  * @param options 한 실행에서 재사용할 처리 상태
@@ -73,7 +73,6 @@ export function parseVault(
     context: { derived, headState, runGit },
     stats,
     wire: {
-      bodies: derived.bodies,
       docs: derived.docs,
       generatedAt: deriveGeneratedAt(derived.docs),
       items,

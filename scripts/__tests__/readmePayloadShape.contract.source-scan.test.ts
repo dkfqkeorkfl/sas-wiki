@@ -19,15 +19,9 @@
 // wiki 절(README:490~525)은 실측 7키가 **일치한다** — 드리프트는 summary·feeds 두 절에 있다.
 // 따라서 WP1·WP2 는 `pin`(회귀 방지)이 본분이다.
 //
-// ── ★ 앵커는 **반만 죽었다** (이 파일에서 가장 틀리기 쉬운 지점) ─────────────────────────────
-// 이 작업은 _"README 에서 `anchor` 라는 낱말을 0건으로 만드는 것"_ 이 **아니다.**
-//   · 죽음: feeds `docs[]`(docRef) 스코프의 `anchor`·`anchorText` — 계약에 없는 필드다.
-//   · 생존: **벌크 body** 원소의 `headings[].anchor` — **현역**이고 `body.schema.json` 이
-//           `required:["anchor","level","text"]` 로 **강제한다**.
-//           (초판은 이 자리를 _wiki 응답_ `headings[].anchor` 로 적었다. md 컷오버가 wiki 응답에서
-//            `headings` 를 없앴으므로 **생존 좌표가 벌크 쪽으로 옮겨갔다** — WP2′ 문단 참조.)
-// 그래서 부재 단언(AN1)에는 **위험 실재 앵커**(WP2′)를 짝지운다. 낱말만 훑어 지우는 미래의 오수정은
-// WP2′ 에서 실패한다 — 부재만 단언하는 가드는 "다 지우면 통과" 라는 최악의 검증 누락을 허용한다.
+// ── 앵커 어휘 ─────────────────────────────────────────────────────────────────────────────
+// feeds `docs[]`(docRef) 스코프의 `anchor`·`anchorText` 는 계약에 없는 필드다. AN1 이 feeds 구간과
+// README 전문에서 그 어휘의 부재를 지킨다. 문서 안쪽을 가리키는 앵커는 위키링크의 몫이다.
 //
 // ── 결속 방향 ─────────────────────────────────────────────────────────────────────────────
 // 기대값은 **코드·스키마에서 유도해 문서와 대조**한다 — 이 가드의 본분이 그것이다. 금지되는 것은
@@ -48,21 +42,13 @@
 //           **최소**: ① active 문서 예시 블록.
 //           ★ 초판은 이 자리에 _"= 살아 있는 `headings[].anchor` 가 있는 곳"_ 이라 적었다. md 컷오버로
 //             wiki 응답에 `headings` 가 없어졌으므로 **그 역할은 아래 네 번째 마커로 옮겨간다**.
-//     · 🔴 `<!-- contract:body-payload -->` … `<!-- /contract:body-payload -->` (**md 컷오버 신설**)
-//         → README 에 **벌크 body 페이로드 예시 절**을 새로 만들고 그 절을 감싼다.
-//           **최소**: `headings[]` 를 담은 jsonc 예시 1블록(`{ "anchor": …, "level": …, "text": … }`).
-//           이유: 살아 있는 `headings[].anchor` 예시가 README 에서 사라지면 AN1(앵커 어휘 부재 단언)의
-//           짝이 없어져 「anchor 를 전부 지운다」가 통과한다. WP2′ 가 이 절을 읽는다.
-//           🔴 **배치**: 위 세 마커 span **밖**에 둔다. 안에 두면 그 구간의 예시 블록이 2개가 되어
-//           `exampleObject` 가 _"예시 블록이 2개다(1개여야 한다)"_ 로 던지고, red 의 사유가
-//           「값이 어긋났다」에서 「구간을 잘못 잡았다」로 뒤바뀐다.
 // [2] **값·키를 고친다.** ②⑤: summary 예시·표에 `env` 추가, feeds 예시와 스키마 required 집합
 //     일치. schemaVersion 은 이미 소스(`scripts/lib/payloads.ts` 의 `SCHEMA_VERSION`)와 같은 1 이다(D29
 //     리셋 반영 — 더 손댈 것 없다). `producer` 는 wire 계약에 없는 키다(요구 키는 `env` 뿐 —
 //     SP1 실측).
 // [3] **죽은 앵커를 지운다.** ⑥⑦⑧⑨: feeds 예시 `docs[]` 를 `[{ "id": … }]` 로, `docs[]` 표에서
 //     `anchor`·`anchorText` 두 행 삭제, 그 아래 앵커 3문단(README:476·478·480) 삭제, 매핑표
-//     (README:627)의 `docs[].anchor, docs[].anchorText` 행 삭제. **`headings[].anchor` 는 건드리지 않는다.**
+//     (README:627)의 `docs[].anchor, docs[].anchorText` 행 삭제.
 // [4] **③ 거짓 서술은 사람이 고친다 — 이 파일은 결속하지 않는다.** README:378 _"계약 버전. 파괴적
 //     교체에만 +1 (필드 추가로는 안 올린다)"_ 은 **거짓**이다: 이 리포는
 //     strict(`additionalProperties:false`) 검증이라 필드 추가도
@@ -83,18 +69,13 @@
 //          FP2(문서 1 vs 소스 3) · FP3(docs[0] 유령 anchor,anchorText) · FP4(표 유령 2행)
 //          AN1(feeds 구간 anchor 6줄 · 전문 anchorText 4줄) · MP1(매핑표 유령 행)
 //          IV1(README:480 이 없는 불변식 6 참조)
-//   ✅green WP2(살아 있는 headings[].anchor — AN1 의 짝)
 //   WP1′ — wiki 반환 키 집합을 검사한다.
 //          wiki 반환 키가 7 → **8**(`feed` 가산)이 되므로 옛 7키 pin 은 「승계」가 아니라 「대체」다.
 //          사유는 WP1′ 케이스 위 문단 참조.
 //
 // ── md 원문 응답의 검증 대상 (서버가 렌더를 하지 않고 `md` 원문만 싣는다) ───────────────
 //   WP0′ — 구간 확인 토큰은 `"md"` 다. README 예시에 `"md"` 가 있어야 한다.
-//   WP1″ — 「본문 4키 + 봉투 4키 = 8」 유도식이 성립하지 않는다(교집합이 `meta`
-//          하나로 줄어든다). 오늘 코드가 8키를 반환하므로 red 다. 사유는 그 케이스 위 문단.
-//   WP2′ — 살아 있는 `headings[].anchor` 예시는 wiki 응답 구간의 계약과 다르므로
-//          그 예시의 집을 README 의 **벌크 body 페이로드 절**(`contract:body-payload`)로 옮긴다.
-//          오늘 그 마커·절이 없어 red 다. 이 짝을 잃으면 AN1 이 공허해진다.
+//   WP1″ — CLI 예시의 키가 코드 반환 3키(`md`·`meta`·`status`)와 양방향으로 같다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -106,7 +87,6 @@ import type { JsonSchema } from '../lib/schemaValidator.ts'
 import { loadSchema } from '../lib/schemaValidator.ts'
 import {
   assertDocRecordsPayload,
-  assertObjectArray,
   assertSchemaObject,
   assertString,
   isErrorObject,
@@ -221,27 +201,6 @@ function docScope(marker: keyof typeof SCOPE_BOUNDS) {
 }
 
 const scopeText = (scope: TextScope) => scope.lines.join('\n')
-
-/** WP2′ 가 요구하는 **새 결속면**의 마커 이름 — 벌크 body 페이로드 예시 절. 리터럴이다. */
-const BODY_PAYLOAD_MARKER = 'body-payload'
-
-/**
- * 마커 구간만 읽는 결속면 — **폴백이 없다.**
- *
- * `docScope` 의 폴백은 「그 절이 이미 있고 마커만 없다」를 위한 것인데, 이 결속면은 절 자체가 아직
- * 없으므로 유도할 `###` 경계가 없다. 절 제목을 여기서 지어내면 그 이름이 계약이 아닌데 계약처럼
- * 보인다 ⇒ 부재는 폴백으로 덮지 않고 **케이스가 명시 red 로** 문다.
- *
- * `expect` 없이 값만 돌려준다(없으면 `null`).
- */
-function markerScope(marker: string) {
-  const block: string[] | null = markdownHelpers().extractMarkerBlock(readme(), marker)
-  if (block === null) return null
-  const open = readme()
-    .split('\n')
-    .findIndex((line) => line.includes(`<!-- contract:${marker} -->`))
-  return { lines: block, offset: open + 1, via: 'marker' } satisfies DocScope
-}
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
 // jsonc 예시 블록 → 구조. 정규식으로 키를 훑지 않는 이유: 예시가 **여러 개**인 절에서 정규식은
@@ -666,7 +625,7 @@ function topLevelReturnKeys(returnBlock: string) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// WP — wiki CLI 반환값 ↔ `scripts/wiki.ts` (양방향) + 벌크 `body.schema.json` 분리 앵커 · AN1 의 짝
+// WP — wiki CLI 반환값 ↔ `scripts/wiki.ts` (양방향)
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('결속 — wiki 반환값 (WP · pin)', () => {
   // ★ WP0′ 축 교체 — 두 번째 단언의 관측 토큰이 `"headings"` → `"md"` 로 바뀐다.
@@ -693,10 +652,9 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
 
   // **승계가 아니라 대체**다. 이전 축은 서버 응답 5키가 README의 5키 예시와 같은지 지켰다.
   // 이제 이 저장소가 소유하는 계약은 wiki CLI가 내는 3키와 README가 문서화한 CLI 3키의 일치다.
-  // 나머지 `feed`·`path`는 소비자 서버가 얹으므로 이 저장소의 CLI 계약이 아니다. 벌크 4키 계약과
-  // 교집합 `meta` 하나를 함께 고정해, CLI 축 교체가 벌크 스키마 변경으로 번지는 것도 막는다.
+  // 나머지 `feed`·`path`는 소비자 서버가 얹으므로 이 저장소의 CLI 계약이 아니다.
   // `topLevelReturnKeys`는 마지막 `return {`를 정적으로 읽으며 spread를 만나면 명시적으로 실패한다.
-  it('WP1″: CLI 예시의 키 == 코드 반환 **3키**(양방향) · 벌크와의 교집합은 `meta` 하나', () => {
+  it('WP1″: CLI 예시의 키 == 코드 반환 **3키**(양방향)', () => {
     // ⓐ 코드 축 — `scripts/wiki.ts` 의 **마지막** return 블록(정적 텍스트 스캔).
     const source = readSource('scripts/wiki.ts')
     const returnStart = source.lastIndexOf('  return {')
@@ -707,76 +665,11 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     // 리터럴 축 + 앵커 겸용: 파서가 죽어 빈 배열을 냈다면 이 정확 일치가 즉시 red 다.
     expect(projection, 'wiki CLI 응답 계약은 정확히 3키다').toEqual(['md', 'meta', 'status'])
 
-    // ⓑ 분리 앵커 — 벌크 원소 계약은 **무손상**이고 응답과 갈라섰다.
-    //   🔴 `md` 를 `body.schema.json` 의 `wikiDocBody` 에 넣지 마라 — 그것은 벌크 아티팩트
-    //   원소 타입이고 _"정확히 4키"_ + `additionalProperties:false` 다.
-    const bodySchema = readSchema('body.schema.json')
-    const wikiDocBody = readSchemaDefinition(bodySchema, 'wikiDocBody')
-    const bodyKeys = sorted(readSchemaRequired(wikiDocBody))
-    expect(
-      bodyKeys,
-      '벌크 원소 계약이 함께 흔들렸다(이 컷오버에서 벌크는 무수정이 정답이다)',
-    ).toEqual(['headings', 'html', 'meta', 'sources'])
-    expect(
-      projection.filter((key) => bodyKeys.includes(key)),
-      '응답 ∩ 벌크 는 `meta` 하나여야 한다',
-    ).toEqual(['meta'])
-
-    // ⓒ 문서 축 — README 예시와 **양방향** 정확 일치.
+    // ⓑ 문서 축 — README 예시와 **양방향** 정확 일치.
     const scope = docScope('wiki-payload')
     const documented = sorted(Object.keys(exampleObject(scope, 'wiki-payload', '"md"')))
 
     expect(documented, `wiki CLI 예시(${scope.via}) — 실제 응답 3키와 대조`).toEqual(projection)
-  })
-
-  // ★★ **재설계(WP2 → WP2′) — 「승계」가 아니라 「대체」다. 이 문단을 지우면 AN1 이 조용히
-  //    공허해진다.**
-  //
-  //    WP2 는 **AN1(부재 단언)의 짝**이었다. 이 파일 머리가 못박는다: _"부재만 단언하는 가드는
-  //    «다 지우면 통과» 라는 최악의 검증 누락을 허용한다"_. 그래서 「feeds `docs[]` 스코프에 `anchor` 가
-  //    0건」(AN1) 옆에는 반드시 **「그런데 `headings[].anchor` 는 살아 있다」**를 보이는 위험 실재
-  //    앵커가 있어야 한다. 그 앵커가 WP2 였고, 그것은 **wiki 응답 예시**(`contract:wiki-payload`
-  //    구간의 `headings[]`)를 읽었다.
-  //
-  //    🔴 md 컷오버가 wiki 응답에서 `headings` 를 **없앤다** ⇒ 옛 관측 좌표가 이 변경과 함께 죽는다.
-  //    그리고 README 전체에서 살아 있는 `headings[].anchor` 예시가 있던 곳은 그 구간뿐이었다.
-  //    ⇒ 여기서 케이스를 지우거나 스키마 한 줄만 남기면, 「README 에서 anchor 를 전부 지운다」는
-  //    오수정이 AN1 을 통과한다 — **부재 단언만 남는 그 상태가 정확히 이 파일이 막으려는 것**이다.
-  //
-  //    ⇒ 처분은 **두 축을 함께 옮기는 것**이다.
-  //      ① **스키마 축** — `headings[].anchor` 는 **벌크 body 계약**에서 현역이다. 벌크 아티팩트는
-  //         이 컷오버에서 무수정이므로 `definitions.heading.required` 는 그대로 3키다.
-  //      ② 🔴 **문서 축** — README 에 **벌크 body 페이로드 예시 절**을 만들고(`contract:body-payload`
-  //         마커) 거기에 살아 있는 `headings[].anchor` 예시를 둔다. 스키마 축만 남기면 AN1 의 짝은
-  //         「문서에서 다 지워도 통과」로 되돌아간다(스키마는 README 가 아니다).
-  //
-  //    지키던 것 → 지키게 된 것: 「wiki 응답 예시의 `headings[].anchor` 는 현역이다」 →
-  //    **「`headings[].anchor` 는 벌크 body 계약에서 현역이고, README 가 그것을 보여준다」**.
-  it('WP2′: ★ 살아 있는 앵커 — `headings[].anchor` 는 **벌크 body 계약**에서 현역이다 (🔴재설계)', () => {
-    // ① 스키마 축 — 벌크 원소의 heading 정의는 무손상이다.
-    const heading = readSchemaDefinition(readSchema('body.schema.json'), 'heading')
-    expect(
-      heading.required,
-      '벌크 heading 계약이 흔들렸다(이 컷오버에서 벌크는 무수정이 정답이다)',
-    ).toEqual(['anchor', 'level', 'text'])
-
-    // ② 문서 축 — **AN1 의 짝**. 살아 있는 예시가 README 에 실재해야 한다.
-    const scope = markerScope(BODY_PAYLOAD_MARKER)
-    expect(
-      scope,
-      `README 에 벌크 body 페이로드 예시 절을 만들고 \`<!-- contract:${BODY_PAYLOAD_MARKER} -->\` … \`<!-- /contract:${BODY_PAYLOAD_MARKER} -->\` 로 감싸라. 그 안에 살아 있는 \`headings[]\` 예시(\`{ "anchor": …, "level": …, "text": … }\`)를 둔다 — wiki 응답에서 사라진 그 예시의 새 집이고, AN1(앵커 어휘 부재 단언)의 짝이다.`,
-    ).not.toBeNull()
-    if (scope === null) throw new Error('본문 예시 구간이 없다')
-
-    const body = exampleObject(scope, BODY_PAYLOAD_MARKER, '"headings"')
-    assertObjectArray(body.headings)
-
-    expect(body.headings.length, '벌크 body 예시에 headings 항목이 없다').toBeGreaterThan(0)
-    const firstHeadingKeys = Object.keys(readFirst(body.headings))
-    expect(
-      sorted(firstHeadingKeys),
-      `벌크 body headings[] 예시(${scope.via})는 살아 있는 계약이다 — 지우지 마라`,
-    ).toEqual(['anchor', 'level', 'text'])
   })
 })
 

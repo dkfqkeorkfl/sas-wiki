@@ -1,17 +1,10 @@
 import { getFileCommitDates } from './git.ts'
-import {
-  extractBlockIds,
-  extractFootnoteDefs,
-  extractHeadings,
-  extractHeadingsWithLines,
-  slugifyHeading,
-} from './parse.ts'
-import { renderMarkdownToHtml } from './render.ts'
+import { extractBlockIds, extractHeadingsWithLines, slugifyHeading } from './parse.ts'
 
 import type { GitFileCommitDates, RunGitText } from './git.ts'
 import type { HeadDocument } from './headState.ts'
 import type { Frontmatter, HeadingWithLine } from './parse.ts'
-import type { BodyRecord, SummaryDoc, SummaryTreeNode } from './payloads.ts'
+import type { SummaryDoc, SummaryTreeNode } from './payloads.ts'
 
 interface DerivableDocument extends Pick<
   HeadDocument,
@@ -51,7 +44,6 @@ interface TreeBuilderNode {
 }
 
 export interface DerivedVault {
-  bodies: BodyRecord[]
   docs: SummaryDoc[]
   pathToDoc: Map<string, ResolvedDocument>
   resolveTargetPath: TargetResolver
@@ -88,10 +80,9 @@ export function checkAnchorExists(
 }
 
 /**
- * 파싱된 문서 → summary 파생물 + 본문 레코드.
+ * 파싱된 문서 → summary 파생물.
  *
  * - `docs`   : summary 레코드. active = 10키 / **disable = 4키 스텁**(id·breadcrumb·title·status)
- * - `bodies` : 본문 레코드(active 만) — `buildBody` 입력
  * - `tree`   : `[{ path, docs: id[], children }]` — 루트 래퍼 없음. active 만
  * - `tags`   : `Record<tag, docId[]>` — active 만
  * - `pathToDoc` : **disable 포함**(위키링크 데드링크 방지)
@@ -131,7 +122,6 @@ export function derive(
   }
   const resolveTargetPath = makeTargetResolver(pathToDoc)
 
-  const bodies: BodyRecord[] = []
   const docs: SummaryDoc[] = []
   const tags = new Map<string, string[]>()
 
@@ -149,7 +139,6 @@ export function derive(
       continue
     }
 
-    const resolver = makeWikilinkResolver(pathToDoc, resolveTargetPath, doc.relPath)
     const fields = readFrontmatter(doc.frontmatter)
     for (const tag of fields.tags) {
       let taggedDocs = tags.get(tag)
@@ -172,22 +161,9 @@ export function derive(
       type: fields.type,
       updated: doc.updated,
     })
-
-    bodies.push({
-      breadcrumb: doc.breadcrumb,
-      headings: extractHeadings(doc.body),
-      html: renderMarkdownToHtml(doc.body, resolver),
-      meta: fields.meta,
-      sources: Object.entries(extractFootnoteDefs(doc.body)).map(([label, text]) => ({
-        label,
-        text,
-      })),
-      status,
-    })
   }
 
   return {
-    bodies,
     docs,
     pathToDoc,
     resolveTargetPath,
@@ -209,14 +185,9 @@ function isStringArray(value: unknown): value is string[] {
   return true
 }
 
-function isMetadata(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readFrontmatter(frontmatter: Frontmatter) {
   return {
     aliases: isStringArray(frontmatter.aliases) ? frontmatter.aliases : [],
-    meta: isMetadata(frontmatter.meta) ? frontmatter.meta : {},
     tags: isStringArray(frontmatter.tags) ? frontmatter.tags : [],
     type: readString(frontmatter.type),
   }
@@ -318,29 +289,6 @@ function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
     if (candidates.length === 1) return { ambiguous: false, path: candidates[0] }
     if (candidates.length > 1) return { ambiguous: true, candidates, path: null }
     return { ambiguous: false, path: null }
-  }
-}
-
-/**
- * 위키링크 대상 해석기 — `(target, anchor) => { path, exists }`.
- *
- * 렌더 플러그인(scripts/lib/wikilinkPlugin.ts)이 이 결과로 `<a>` 계약(class·href·data-*·label)을 조립한다.
- * 대상 생략(`[[#anchor]]`)은 자기 문서로, 미해결·동명충돌은 `exists:false` 로 돌려준다(데드 class).
- * 동명충돌은 검증에서 계속 선차단하고, 미해결 문서·앵커는 `--deadlinks` 심각도에 따라 런타임에
- * 도달할 수 있다.
- */
-function makeWikilinkResolver(
-  pathToDoc: ReadonlyMap<string, unknown>,
-  resolveTargetPath: TargetResolver,
-  selfPath: string,
-) {
-  return (target: string | null | undefined) => {
-    const targetRaw = target ? target.trim() : ''
-    if (targetRaw === '') return { exists: pathToDoc.has(selfPath), path: selfPath }
-    const resolved = resolveTargetPath(targetRaw)
-    return resolved.path
-      ? { exists: pathToDoc.has(resolved.path), path: resolved.path }
-      : { exists: false, path: targetRaw }
   }
 }
 

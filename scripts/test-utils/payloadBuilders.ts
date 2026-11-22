@@ -1,18 +1,16 @@
-// 3 페이로드 Test Data Builder — payloads·invariants·schema 테스트 공용.
+// summary·feeds 페이로드 Test Data Builder — payloads·invariants·schema 테스트 공용.
 //
 // DAMP 경계: 이 파일은 **정상(green) 픽스처만** 만든다. `expect` 를 넣지 않는다.
 //   위반은 스펙 본문에서 **딱 한 곳만** 망가뜨린다 → 무엇이 틀렸는지가 테스트 본문에 보인다.
 //   (vitest.config.ts는 scripts 아래의 .test.ts와 문서 guard 테스트를 수집하므로 이 파일은 제외된다.)
 //
 // 세계관(aWorld): active 2 · disable 1 · 피드 2(하나는 disable 문서를 가리킨다).
-//   이 조합은 **불변식 8종을 전부 통과**한다 — 정상적인 disable 운영이 빌드를 죽이면 계약이 틀린 것이다.
+//   이 조합은 **불변식 6종을 전부 통과**한다 — 정상적인 disable 운영이 빌드를 죽이면 계약이 틀린 것이다.
 
 import { defineGitRunner } from '../lib/git.ts'
 
 import type {
   ActiveDoc,
-  BodyDoc,
-  BodyPayload,
   DisableStub,
   FeedItem,
   FeedsPagePayload,
@@ -263,10 +261,6 @@ export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras
 
 type BuilderExtra<T extends object> = (value: T, ...args: never[]) => object
 
-interface BodyFixture extends Omit<BodyPayload, 'docs'> {
-  docs: Record<string, unknown>
-}
-
 export interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
   items: unknown[]
 }
@@ -279,10 +273,6 @@ interface SummaryFixture extends Omit<SummaryPayload, 'docs' | 'tags' | 'tree'> 
 
 interface FeedItemFixture extends Omit<FeedItem, 'docs'> {
   docs: unknown
-}
-
-export interface BodyBuilderExtras {
-  withDoc: (value: BodyFixture, docPath: string, bodyDoc: object) => Pick<BodyFixture, 'docs'>
 }
 
 export interface FeedItemBuilderExtras {
@@ -300,7 +290,6 @@ export interface SummaryBuilderExtras {
 }
 
 export interface WorldFixture {
-  body: BodyPayload
   feeds: WorldFeeds
   summary: WorldSummary
 }
@@ -340,25 +329,6 @@ export function assertFeedsFixture(value: FeedsFixture): asserts value is WorldF
   }
 }
 
-function assertBodyFixture(value: BodyFixture): asserts value is BodyFixture & BodyPayload {
-  for (const doc of Object.values(value.docs)) {
-    assertObjectRecord(doc)
-    assertString(doc.html)
-    assertObjectRecord(doc.meta)
-    assertObjectArray(doc.headings)
-    for (const heading of doc.headings) {
-      assertString(heading.anchor)
-      assertString(heading.text)
-      if (typeof heading.level !== 'number') throw new TypeError('제목 단계가 필요하다')
-    }
-    assertObjectArray(doc.sources)
-    for (const source of doc.sources) {
-      assertString(source.label)
-      assertString(source.text)
-    }
-  }
-}
-
 /** disable 문서 D — concept/온디바이스-AI (4키 스텁). id = frontmatter 저작 UUIDv7. */
 export const DOC_D = { id: '0192d000-0000-7000-8000-0000000000dd', path: 'concept/온디바이스-AI' }
 
@@ -373,15 +343,8 @@ export const GENERATED_AT = '2023-11-14T22:13:20.000Z'
 /** 어디에도 없는 문서 id(유효 UUIDv7) — 불변식 1·3·4 의 위반 주입용 */
 export const GHOST_ID = '0192f000-0000-7000-8000-0000000000ff'
 
-/** 3 페이로드 공통 sourceCommit(40 hex) — 불변식 7 의 기준값. */
+/** summary·feeds 공통 sourceCommit(40 hex) — 불변식 7 의 기준값. */
 export const SOURCE_COMMIT = '9e0a3a0c8072f436503c5065ca4b4b863cd434fb'
-
-const DEFAULT_BODY_DOC: BodyDoc = {
-  headings: [{ anchor: 'hbm-사업', level: 2, text: 'HBM 사업' }],
-  html: '<h2 id="hbm-사업">HBM 사업</h2>',
-  meta: {},
-  sources: [],
-}
 
 const DEFAULT_DOC: ActiveDoc = {
   aliases: [],
@@ -411,24 +374,6 @@ const DEFAULT_STUB: DisableStub = {
   id: DOC_D.id,
   status: 'disable',
   title: '온디바이스 AI',
-}
-
-/** wiki_body.json 봉투 — generatedAt 이 **없다**(§5.3). */
-export function aBody(): Builder<BodyPayload, BodyBuilderExtras> {
-  return builder<BodyPayload, BodyBuilderExtras>(
-    { docs: {}, schemaVersion: 1, sourceCommit: SOURCE_COMMIT },
-    {
-      withDoc: (value, docPath, bodyDoc) => ({
-        ...value,
-        docs: { ...value.docs, [docPath]: unwrap(bodyDoc) },
-      }),
-    },
-  )
-}
-
-/** body.docs[path] 값 — { html, headings, meta, sources } 4키. */
-export function aBodyDoc(): Builder<BodyDoc> {
-  return builder(DEFAULT_BODY_DOC)
 }
 
 /** disable 스텁 — 4키(id·breadcrumb·title·status). */
@@ -487,7 +432,7 @@ export function aSummary(): Builder<SummaryPayload, SummaryBuilderExtras> {
 }
 
 /**
- * 불변식 8종을 **전부 통과**하는 정상 3 페이로드.
+ * 불변식 6종을 **전부 통과**하는 정상 summary·feeds 페이로드.
  *
  * 위반 픽스처는 이 결과를 받아 **한 곳만** 망가뜨린다(매 호출 새 객체 — 구조적 공유 없음).
  */
@@ -524,21 +469,9 @@ export function aWorld(): WorldFixture {
     )
     .build()
 
-  const body = aBody()
-    .withDoc(DOC_A.path, aBodyDoc())
-    .withDoc(
-      DOC_B.path,
-      aBodyDoc().with({
-        headings: [{ anchor: '공급망', level: 2, text: '공급망' }],
-        html: '<h2 id="공급망">공급망</h2>',
-      }),
-    )
-    .build()
-
   assertSummaryFixture(summary)
   assertFeedsFixture(feeds)
-  assertBodyFixture(body)
-  return { body, feeds, summary }
+  return { feeds, summary }
 }
 
 function builder<T extends object>(value: T): Builder<T>

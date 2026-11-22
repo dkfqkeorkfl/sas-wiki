@@ -342,10 +342,10 @@ describe('쓰기 순서 계약 — summary 먼저, feeds 나중 (FA6)', () => {
   )
 })
 
-describe('버전은 하나다 — 5 산출물 공용 (FA10)', () => {
+describe('버전은 하나다 — summary·feeds 공용 (FA10)', () => {
   // ★ 케이스별 타임아웃 사유: 위와 같다 — Arrange 가 spawn 2회가 되며 실측 12.9 s.
   it(
-    'FA10: `SCHEMA_VERSION === 1` 이고 네 기능 산출물의 버전이 서로 같다',
+    'FA10: `SCHEMA_VERSION === 1` 이고 두 산출물과 wire feeds 의 버전이 서로 같다',
     { timeout: 300_000 },
     async () => {
       // ★ 분리 금지 pin 의 확장. 페이로드별로 쪼개면 소비자 `WikiDataProvider` 부팅 게이트가
@@ -358,15 +358,13 @@ describe('버전은 하나다 — 5 산출물 공용 (FA10)', () => {
         throw new TypeError('[RED] scripts/feeds.ts 에 feeds export 가 없다')
       }
       const wireFeeds = await feedsModule.feeds(vault, 'dev', {})
-      const wireBody = payloadsModule.buildBody({ docs: [], sourceCommit: '0'.repeat(40) })
 
       expect(payloadsModule.SCHEMA_VERSION).toBe(SCHEMA_VERSION)
       expect([
         readJson(summaryFile(vault, 'dev')).schemaVersion,
         readJson(feedsFile(vault, 'dev')).schemaVersion,
         wireFeeds.schemaVersion,
-        wireBody.schemaVersion,
-      ]).toEqual([SCHEMA_VERSION, SCHEMA_VERSION, SCHEMA_VERSION, SCHEMA_VERSION])
+      ]).toEqual([SCHEMA_VERSION, SCHEMA_VERSION, SCHEMA_VERSION])
     },
   )
 })

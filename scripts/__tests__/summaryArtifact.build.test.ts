@@ -82,7 +82,7 @@ const ARTIFACT_KEYS = [
   'tree',
 ]
 
-/** 계약 버전 — **리터럴 1**. 발행물 3종 + wire 3 페이로드 공용. */
+/** 계약 버전 — **리터럴 1**. summary·feeds 발행물과 wire 페이로드 공용. */
 const SCHEMA_VERSION = 1
 
 const tmps: string[] = []

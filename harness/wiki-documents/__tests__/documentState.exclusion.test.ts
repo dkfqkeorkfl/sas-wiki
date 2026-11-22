@@ -14,7 +14,7 @@ import { makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
 import { auditHeadDocState } from '../documentState.ts'
 import type { Env } from '#scripts/lib/cliEnv'
 import type { ParsedVault } from '#scripts/lib/parseVault'
-import type { BodyRecord, FeedItem, SummaryDoc, SummaryTreeNode } from '#scripts/lib/payloads'
+import type { FeedItem, SummaryDoc, SummaryTreeNode } from '#scripts/lib/payloads'
 
 import { cleanup } from '#scripts/test-utils/tmpGitVault'
 import { assertError, assertObjectRecord, readFirst } from '#scripts/test-utils/payloadBuilders'
@@ -22,7 +22,6 @@ import type { HeadDocExclusion } from '#scripts/lib/headState'
 
 import {
   CONTROL_FEED_TITLE,
-  CONTROL_REL,
   CONTROL_TAG,
   ID_A,
   ID_DUP,
@@ -31,9 +30,7 @@ import {
   seedStrayVault,
   STRAY_PATH,
   TWIN_A_PATH,
-  TWIN_A_REL,
   TWIN_B_PATH,
-  TWIN_B_REL,
   TWIN_FEED_TITLE,
   TWIN_TAG,
 } from '#scripts/test-utils/pollutedVault'
@@ -105,9 +102,6 @@ const idsOf = (docs: readonly Pick<SummaryDoc, 'id'>[]) => docs.map((doc) => doc
 
 const titlesOf = (items: readonly Pick<FeedItem, 'title'>[]) => items.map((item) => item.title)
 
-const bodyPathsOf = (bodies: readonly Pick<BodyRecord, 'breadcrumb'>[]) =>
-  bodies.map((record) => record.breadcrumb.join('/'))
-
 /** tree 를 평탄화해 등장하는 모든 문서 id 를 모은다(폴더 깊이에 무관하게 "유령 노드" 를 잡는다). */
 function treeIds(nodes: readonly SummaryTreeNode[]): string[] {
   const out = []
@@ -134,8 +128,8 @@ describe('제외 전파 — 파싱이 죽지 않고 사유를 값으로 낸다 )
 })
 
 describe('제외 전파 — 유령 노드 금지', () => {
-  it('PG2: 제외 문서 2건이 docs·tree·tags·bodies **네 곳 모두**에서 부재한다', () => {
-    // ★ "유령 노드 금지". 네 곳을 **각각** 단언한다 — `tree` 만 빼먹는 구현이 흔하다.
+  it('PG2: 제외 문서 2건이 docs·tree·tags **세 곳 모두**에서 부재한다', () => {
+    // ★ "유령 노드 금지". 세 곳을 **각각** 단언한다 — `tree` 만 빼먹는 구현이 흔하다.
     //   각 단언은 **대조군 존재/제외 부재의 쌍**이다(대칭). 앵커 없이 부재만 보면 payload 가 통째로
     //   빈 픽스처에서 공허 통과한다(WCV4 형).
     const { wire } = mustParse(polluted.vault, 'dev')
@@ -148,10 +142,6 @@ describe('제외 전파 — 유령 노드 금지', () => {
 
     expect(wire.tags[CONTROL_TAG]).toContain(ID_A)
     expect(wire.tags[TWIN_TAG] ?? []).not.toContain(ID_DUP)
-
-    expect(bodyPathsOf(wire.bodies)).toContain(CONTROL_REL)
-    expect(bodyPathsOf(wire.bodies)).not.toContain(TWIN_A_REL)
-    expect(bodyPathsOf(wire.bodies)).not.toContain(TWIN_B_REL)
   })
 })
 

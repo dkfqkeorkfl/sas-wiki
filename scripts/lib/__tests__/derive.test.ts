@@ -8,10 +8,9 @@
 //   tags 는 `{docs:[], feed:[]}`(신 계약은 `Record<tag, docId[]>`), `excerpt` 가 아예 없다.
 //
 // 계약:
-//   deriveForTest(parsedDocs, runGit) → { bodies, docs, pathToDoc, resolveTargetPath, tags, tree }
+//   deriveForTest(parsedDocs, runGit) → { docs, pathToDoc, resolveTargetPath, tags, tree }
 //     docs   : active = 10키 / disable = **4키 스텁**(id·breadcrumb·title·status)
-//     bodies : buildBody 입력 — { breadcrumb, status, html, headings, meta, sources } (active 만)
-//     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
+// //     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
 //     tags   : Record<tag, docId[]> — active 만
 //     pathToDoc: **disable 포함**(위키링크 데드링크 방지)
 //   breadcrumb 은 **문서 슬러그를 포함**한다 — path = breadcrumb.join('/')
@@ -220,24 +219,6 @@ describe('derive — summary docs 필드 집합', () => {
 
     expect(docOf(docs, 'tech/HBM').id).toBe('')
     expect(parsed.frontmatter.id).toBe(123)
-  })
-
-  it('bodies 는 active 문서의 본문 레코드다(buildBody 입력 · disable 부재)', () => {
-    const { bodies } = deriveForTest(WORLD, WORLD_RUNNER)
-    const samsung = bodies.find((body) => body.breadcrumb.join('/') === 'company/삼성전자')
-    if (samsung === undefined) throw new Error('본문을 찾지 못했습니다: company/삼성전자')
-
-    expect(Object.keys(samsung).toSorted()).toEqual([
-      'breadcrumb',
-      'headings',
-      'html',
-      'meta',
-      'sources',
-      'status',
-    ])
-    expect(samsung.meta).toEqual({ ticker: '005930' }) // 인포박스는 body 소관(§0.2 C3)
-    expect(samsung.headings.map((heading) => heading.anchor)).toEqual(['개요', '사업-부문'])
-    expect(bodies.some((body) => body.breadcrumb.join('/') === 'legacy/폐문서')).toBe(false)
   })
 })
 

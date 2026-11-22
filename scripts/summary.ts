@@ -4,7 +4,7 @@
 // `runSummaryGenerator` 는 `lib/generator.ts` 가 소유한다(재export 없음). 이 파일은
 //   argv 파싱·exit code·stdout 포맷만 남은 **CLI 껍데기**다. `feeds.ts`·`wiki.ts` 도
 //   각자의 생성기를 `lib/generator.ts` 에서 직접 부른다(CLI 가 CLI 를 물지 않는다).
-//   이 파일의 **정적** import 그래프에도 여전히 파싱·렌더 툴체인이 들어오면 안 된다 — `lib/generator.ts`
+//   이 파일의 **정적** import 그래프에도 여전히 파싱·파생 툴체인이 들어오면 안 된다 — `lib/generator.ts`
 //   가 재생성 분기에서만 동적으로 열기 때문이다. 이 규칙은 산문이 아니라 인자 오류 실행의 런타임 로드
 //   관측(`servingCostProfile.invariant.test.ts` 의 IG1′·IG6′)이 지킨다.
 import path from 'node:path'
