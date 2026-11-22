@@ -68,6 +68,7 @@ const EXPECTED_SCHEMA_FILES = [
   'report.schema.json',
   'summary.schema.json',
   'wiki-doc.schema.json',
+  'wiki.schema.json',
 ]
 function expandBraces(token: string) {
   let closing = -1
@@ -225,7 +226,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     )
   })
 
-  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **6종** (양방향)', () => {
+  it('PT2: 문서화된 스키마 파일 목록 == `scripts/schema/*.json` **7종** (양방향)', () => {
     // 🔴 `feeds-artifact.schema.json` 이 디스크에 남아 있으면 불필요한 중복 스키마를 유지하게 된다.
     //   그 파일은 `feeds.schema.json` 과 동형이 되는 순간 「합치지 않은 이유」를 설명할 수 없어 폐지된다.
     const onDisk = readdirSync(path.join(REPO_ROOT, 'scripts/schema'))
@@ -378,5 +379,46 @@ describe('결속 — 호출 형태와 공개 계약 파일', () => {
       expect(line, `호출 형태 \`${form.command}\` 를 적은 줄이 없다`).toBeDefined()
       expect(line).toContain(INVOCATION_STATUS_WORDS[form.status])
     }
+  })
+})
+
+describe('결속 — 스키마 개수와 wiki 응답 스키마', () => {
+  it('README 가 적은 스키마 개수는 모두 scripts/schema 의 실제 JSON 파일 개수와 같다', () => {
+    const onDisk = readdirSync(path.join(REPO_ROOT, 'scripts/schema')).filter((name) =>
+      name.endsWith('.json'),
+    )
+    const counts = README_LINES.flatMap((line) =>
+      captures(line, /(?:JSON Schema|스키마)\s*(\d+)종/g).map(Number),
+    )
+
+    // 앵커: 개수를 적은 서술이 실제로 있다(서술을 지워 통과하는 길을 막는다).
+    expect(counts.length).toBeGreaterThanOrEqual(2)
+    expect(unique(counts)).toEqual([onDisk.length])
+  })
+
+  it('README 산출물 구간의 스키마 표에 wiki 응답 스키마 행이 있다', () => {
+    const scope = docScope('artifacts', ['wiki.schema.json'])
+    const row = scope.lines.find((line) => line.includes('`wiki.schema.json`'))
+
+    expect(row, '스키마 표에 `wiki.schema.json` 행이 없다').toBeDefined()
+    expect(row).toContain('응답')
+  })
+})
+
+describe('결속 — 옵션을 바꿀 때 공개 계약 파일도 함께 고친다', () => {
+  it('README 호출 구간에 CLI 옵션을 추가·변경하면 공개 계약 파일도 함께 고친다는 줄이 있다', () => {
+    const { extractMarkerBlock } = markdownHelpers()
+    const block = extractMarkerBlock(README, 'invocation') ?? []
+
+    // 문서 표현 규칙이라 문장 전체가 아니라 한 줄에 계약 파일·옵션·변경·「함께」가 같이 나오는지만 본다.
+    const line = block.find(
+      (candidate) =>
+        candidate.includes(`\`${CONTRACT_REL_PATH}\``) &&
+        candidate.includes('옵션') &&
+        /추가|바꾸|바뀌|변경/u.test(candidate) &&
+        candidate.includes('함께'),
+    )
+
+    expect(line, '옵션을 바꿀 때 계약 파일도 함께 고친다는 줄이 호출 구간에 없다').toBeDefined()
   })
 })

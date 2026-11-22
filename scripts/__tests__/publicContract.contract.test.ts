@@ -29,7 +29,12 @@ import {
   runEndpoint,
   seedContractVault,
 } from '../test-utils/contractVault.ts'
-import { assertObjectRecord, assertString } from '../test-utils/payloadBuilders.ts'
+import {
+  assertObjectRecord,
+  assertSchemaObject,
+  assertString,
+  readSchemaProperty,
+} from '../test-utils/payloadBuilders.ts'
 import {
   ENV_PLACEHOLDER,
   EXIT_MEANINGS,
@@ -40,10 +45,10 @@ import {
   parsePublicContract,
   requirePublicContract,
 } from '../test-utils/contractFile.ts'
-import { cleanup } from '../test-utils/tmpGitVault.ts'
+import { cleanup, writeDoc } from '../test-utils/tmpGitVault.ts'
 
 import type { ContractVault, EndpointName, SampleContext } from '../test-utils/contractVault.ts'
-import type { ExitMeaning, PublicContract } from '../test-utils/contractFile.ts'
+import type { ContractEndpoint, ExitMeaning, PublicContract } from '../test-utils/contractFile.ts'
 
 const SCHEMA_DIR_REL = 'scripts/schema'
 
@@ -52,6 +57,29 @@ function packageScripts(): Record<string, unknown> {
   assertObjectRecord(pkg)
   assertObjectRecord(pkg.scripts)
   return pkg.scripts
+}
+
+/** 엔드포인트의 응답 스키마 경로. 모든 엔드포인트가 응답 스키마를 가져야 하므로 없으면 던진다. */
+function stdoutSchemaPath(name: string, endpoint: ContractEndpoint) {
+  if (endpoint.stdout === null) throw new Error(`${name}: 계약에 응답 스키마가 없다(stdout: null)`)
+  return endpoint.stdout
+}
+
+/** 계약이 가리키는 wiki 응답 스키마를 읽는다. */
+function loadWikiResponseSchema() {
+  const endpoint = endpointOf(requirePublicContract(), 'wiki')
+  return loadSchema(path.join(REPO_ROOT, stdoutSchemaPath('wiki', endpoint)))
+}
+
+/** 문서 머리말 스키마가 허용하는 status 값. wiki 응답의 status 는 이 값 중 하나다. */
+function documentStatuses() {
+  const schema = loadSchema(path.join(REPO_ROOT, SCHEMA_DIR_REL, 'wiki-doc.schema.json'))
+  assertSchemaObject(schema)
+  const statuses = readSchemaProperty(schema, 'status').enum
+  if (!Array.isArray(statuses) || statuses.length === 0) {
+    throw new TypeError('wiki-doc.schema.json 의 status 허용값을 읽지 못했다')
+  }
+  return statuses.map(String)
 }
 
 /** `a && b` 로 이어진 package 스크립트를 명령 하나씩 낱말 배열로 나눈다. */
@@ -255,12 +283,18 @@ describe('스키마 파일 목록', () => {
     expect(requirePublicContract().schemas.toSorted()).toEqual(onDisk)
   })
 
-  it.each(ENDPOINT_NAMES)('%s 의 stdout 스키마는 계약의 스키마 목록에 있다', (name) => {
-    const contract = requirePublicContract()
-    const { stdout } = endpointOf(contract, name)
+  it.each(ENDPOINT_NAMES)(
+    '%s 의 stdout 스키마는 계약의 스키마 목록에 있는 `<엔드포인트>.schema.json` 이다',
+    (name) => {
+      const contract = requirePublicContract()
+      const { stdout } = endpointOf(contract, name)
 
-    expect([null, ...contract.schemas]).toContain(stdout)
-  })
+      // 응답 스키마가 없는 엔드포인트는 두지 않는다. 상류는 세 응답 모두를 스키마로 대조한다.
+      expect(stdout, `${name} 의 응답 스키마가 없다`).not.toBeNull()
+      expect(contract.schemas).toContain(stdout)
+      expect(path.posix.basename(String(stdout))).toBe(`${name}.schema.json`)
+    },
+  )
 })
 
 describe('경로', () => {
@@ -413,17 +447,15 @@ describe('종료 코드와 stdout 응답', () => {
     const declaresEnv = endpoint.options.some((option) => option.name === '--env')
     const envArgs = declaresEnv ? contract.envs.values.map((env) => ['--env', env]) : [[]]
 
-    const schema =
-      endpoint.stdout === null ? null : loadSchema(path.join(REPO_ROOT, endpoint.stdout))
+    const schema = loadSchema(path.join(REPO_ROOT, stdoutSchemaPath(name, endpoint)))
 
-    // 같은 프로세스 실행은 전역 출력을 가로채므로 하나씩 차례로 실행한다. 응답 스키마가 없는
-    // 엔드포인트도 stdout 이 JSON 으로 읽혀야 한다.
+    // 같은 프로세스 실행은 전역 출력을 가로채므로 하나씩 차례로 실행한다.
     for (const extra of envArgs) {
       const run = await runEndpoint(name, [...baselineArgs(name, endpoint, context), ...extra])
 
       expect(run.exitCode, run.stderr).toBe(0)
       const payload: unknown = JSON.parse(run.stdout)
-      expect(schema === null ? [] : validateItem(payload, schema, `$${name}`)).toEqual([])
+      expect(validateItem(payload, schema, `$${name}`)).toEqual([])
     }
   })
 
@@ -449,3 +481,121 @@ describe('종료 코드와 stdout 응답', () => {
     },
   )
 })
+
+// wiki 는 호출자가 고른 마크다운 파일 하나를 파싱해 `{ md, meta, status }` 3키를 내고, 머리말이 없거나
+// 깨진 파일이면 `null` 을 낸다. 응답 스키마는 그 두 갈래를 모두 받고, 다른 모양은 거절해야 한다.
+describe('wiki 응답 스키마', () => {
+  const ACTIVE_ID = '0192c000-0000-7000-8000-0000000000cc'
+  const DISABLE_ID = '0192d000-0000-7000-8000-0000000000dd'
+  const PLAIN_ID = '0192e000-0000-7000-8000-0000000000ee'
+  let root: string | undefined
+
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'wiki-contract-response-'))
+  })
+
+  afterAll(() => {
+    if (root !== undefined) cleanup(root)
+  })
+
+  function fixtureRoot() {
+    if (root === undefined) throw new Error('시험 폴더가 없다')
+    return root
+  }
+
+  it('실제 wiki 응답(공개·비활성·meta 없음·머리말 없음·닫는 줄 없는 머리말)이 모두 응답 스키마를 통과한다', async () => {
+    const dir = fixtureRoot()
+    const files = {
+      active: writeDoc(dir, 'company/활성', { id: ACTIVE_ID, type: 'company' }),
+      unclosed: path.join(dir, '닫히지않은머리말.md'),
+      disable: writeDoc(dir, 'concept/비활성', { id: DISABLE_ID, status: 'disable' }),
+      plain: path.join(dir, '메모.md'),
+      withoutMeta: writeDoc(dir, 'concept/메타없음', { id: PLAIN_ID }),
+    }
+    writeFileSync(files.plain, '# 메모\n\n머리말이 없는 파일이다.\n')
+    // 닫는 `---` 줄이 없으면 머리말을 찾지 못한 파일로 보고 null 을 낸다.
+    writeFileSync(files.unclosed, '---\nstatus: active\n\n본문\n')
+    const schema = loadWikiResponseSchema()
+
+    const observed: Record<string, unknown> = {}
+    for (const [label, file] of Object.entries(files)) {
+      const run = await runEndpoint('wiki', ['--file', file])
+      const payload: unknown = run.exitCode === 0 ? JSON.parse(run.stdout) : run.stderr
+      observed[label] = {
+        errors: validateItem(payload, schema, '$wiki'),
+        exitCode: run.exitCode,
+        shape: payload === null ? null : summarizeWikiPayload(payload),
+      }
+    }
+
+    // 앵커: 각 표본이 뜻한 갈래로 나왔는지(비활성·빈 meta·null)를 함께 본다. 모두 null 이거나 모두
+    // 같은 모양이면 스키마 통과가 공허하다.
+    expect(observed).toEqual({
+      active: {
+        errors: [],
+        exitCode: 0,
+        shape: { metaKeys: ['exchange', 'sector', 'ticker'], status: 'active' },
+      },
+      disable: { errors: [], exitCode: 0, shape: { metaKeys: [], status: 'disable' } },
+      plain: { errors: [], exitCode: 0, shape: null },
+      unclosed: { errors: [], exitCode: 0, shape: null },
+      withoutMeta: { errors: [], exitCode: 0, shape: { metaKeys: [], status: 'active' } },
+    })
+  })
+
+  it('응답 스키마는 null 과 문서 머리말이 허용하는 모든 status 의 3키 응답을 받는다', () => {
+    const schema = loadWikiResponseSchema()
+    const statuses = documentStatuses()
+
+    expect(validateItem(null, schema, '$wiki')).toEqual([])
+    for (const status of statuses) {
+      expect(validateItem(wikiResponse({ status }), schema, '$wiki'), status).toEqual([])
+    }
+    expect(validateItem(wikiResponse({ meta: {} }), schema, '$wiki')).toEqual([])
+  })
+
+  it('응답 스키마는 키 누락·남는 키·틀린 타입·허용 밖 status 를 거절한다', () => {
+    const schema = loadWikiResponseSchema()
+    const { md, meta, status } = wikiResponse({})
+    const rejected = {
+      extraKey: { ...wikiResponse({}), path: 'company/삼성전자' },
+      mdNotString: wikiResponse({ md: 42 }),
+      metaArray: wikiResponse({ meta: [] }),
+      metaNull: wikiResponse({ meta: null }),
+      metaString: wikiResponse({ meta: '005930' }),
+      missingMd: { meta, status },
+      missingMeta: { md, status },
+      missingStatus: { md, meta },
+      notObject: '## 개요',
+      statusOutside: wikiResponse({ status: 'draft' }),
+    }
+
+    const accepted = Object.entries(rejected)
+      .filter(([, value]) => validateItem(value, schema, '$wiki').length === 0)
+      .map(([label]) => label)
+
+    expect(accepted).toEqual([])
+    // 허용 밖 status 표본이 문서 머리말의 허용값과 겹치지 않는지 확인한다(겹치면 거절 시험이 아니다).
+    expect(documentStatuses()).not.toContain(rejected.statusOutside.status)
+  })
+})
+
+/** wiki 응답 표본. 바꿀 키만 넘긴다. */
+function wikiResponse(overrides: Record<string, unknown>) {
+  return {
+    md: '## 개요\n\n본문 문단이다.\n',
+    meta: { ticker: '005930' },
+    status: 'active',
+    ...overrides,
+  }
+}
+
+/** 실제 wiki 응답에서 갈래를 가르는 값만 뽑는다. */
+function summarizeWikiPayload(payload: unknown) {
+  assertObjectRecord(payload)
+  const { meta, status } = payload
+  return {
+    metaKeys: typeof meta === 'object' && meta !== null ? Object.keys(meta).toSorted() : meta,
+    status,
+  }
+}
