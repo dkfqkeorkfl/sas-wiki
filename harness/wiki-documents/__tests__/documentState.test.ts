@@ -15,10 +15,10 @@ import type {
 } from '../documentState.ts'
 
 const WIKI_SCHEMA = loadSchema(
-  fileURLToPath(new URL('../../../scripts/schema/wiki-doc.schema.json', import.meta.url)),
+  fileURLToPath(new URL('../../../scripts/schema/wiki-frontmatter.schema.json', import.meta.url)),
 )
 
-// 유효 UUIDv7 리터럴 — wiki-doc.schema.json 의 pattern 을 만족한다.
+// 유효 UUIDv7 리터럴 — wiki-frontmatter.schema.json 의 pattern 을 만족한다.
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
@@ -172,7 +172,7 @@ describe('judgeDocs — 오염 1종씩', () => {
 
   it('DG4: 제거된 `created` 가 frontmatter 에 남았다 → SCHEMA_VIOLATION · message 에 `created`', () => {
     // `created` 검사가 제외 사유를 만드는가(스키마는 이 키를 막지 않는다 —
-    //   wiki-doc.schema.json 은 additionalProperties: true 다).
+    //   wiki-frontmatter.schema.json 은 additionalProperties: true 다).
     const docs = [
       doc('company/정상', fm(ID_A)),
       doc('concept/날짜잔존', fm(ID_B, { created: '2026-01-01' })),

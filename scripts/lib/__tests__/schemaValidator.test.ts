@@ -10,7 +10,7 @@
 // 삭제(기능 소멸): `feed-item 스키마` 케이스 — `feed-item.schema.json` 은 `feeds.schema.json` 이
 //   대체한다(피드 7필드). 죽은 계약을 두 벌 유지하지 않는다. "안 통과해서" 지우는 것이 아니다.
 //
-// 회귀 위험: `wiki-doc.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
+// 회귀 위험: `wiki-frontmatter.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
 //   허용한다. 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -18,8 +18,8 @@ import { describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../schemaValidator.ts'
 import type { JsonSchemaValue } from '../schemaValidator.ts'
 
-const wikiDocSchema = loadSchema(
-  fileURLToPath(new URL('../../schema/wiki-doc.schema.json', import.meta.url)),
+const wikiFrontmatterSchema = loadSchema(
+  fileURLToPath(new URL('../../schema/wiki-frontmatter.schema.json', import.meta.url)),
 )
 
 const STRICT = {
@@ -28,7 +28,7 @@ const STRICT = {
   type: 'object',
 }
 
-describe('validateItem — 신형 wiki-doc 스키마', () => {
+describe('validateItem — 신형 wiki-frontmatter 스키마', () => {
   it('신형(id UUIDv7 · status active) 문서는 위반이 없다', () => {
     const errors = validateItem(
       {
@@ -37,7 +37,7 @@ describe('validateItem — 신형 wiki-doc 스키마', () => {
         title: '삼성전자',
         type: 'concept',
       },
-      wikiDocSchema,
+      wikiFrontmatterSchema,
       'doc',
     )
 
@@ -53,7 +53,7 @@ describe('validateItem — 신형 wiki-doc 스키마', () => {
         title: 'X',
         type: 'concept',
       },
-      wikiDocSchema,
+      wikiFrontmatterSchema,
       'doc',
     )
 
@@ -137,7 +137,7 @@ describe('validateItem — additionalProperties: <스키마> (Record<K, V>)', ()
 })
 
 describe('validateItem — additionalProperties 회귀 가드', () => {
-  it('additionalProperties: true 인 wiki-doc 은 자유 키(meta 하위)를 계속 허용한다', () => {
+  it('additionalProperties: true 인 wiki-frontmatter 은 자유 키(meta 하위)를 계속 허용한다', () => {
     // 이걸 깨면 **입력 frontmatter 검증이 전부 죽는다**.
     const errors = validateItem(
       {
@@ -147,7 +147,7 @@ describe('validateItem — additionalProperties 회귀 가드', () => {
         title: '삼성전자',
         type: 'company',
       },
-      wikiDocSchema,
+      wikiFrontmatterSchema,
       'doc',
     )
 
@@ -474,11 +474,11 @@ describe('validateItem — 저장소 스키마의 정상·비정상 입력', () 
     { file: 'feeds.schema.json', data: { ...page, items: [], nextCursor: null } },
     { file: 'body.schema.json', data: { ...envelope, docs: {} } },
     {
-      file: 'wiki-doc.schema.json',
+      file: 'wiki-frontmatter.schema.json',
       data: { id: '0192a000-0000-7000-8000-0000000000aa', status: 'active', type: 'concept' },
     },
     {
-      file: 'report.schema.json',
+      file: 'wiki-validation-report.schema.json',
       data: {
         ...page,
         summary: { total: 0, included: 0, excluded: 0 },

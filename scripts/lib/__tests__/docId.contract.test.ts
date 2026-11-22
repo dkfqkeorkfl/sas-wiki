@@ -2,7 +2,7 @@
 //
 // doc-id 형식 게이트 (스키마 pattern 직접 · 파이프라인 무의존)
 //
-// 거부해야 하는 형식은 doc-id 의 `^[0-9a-f]{12}$` 다(wiki-doc.id · summary.activeDoc.id ·
+// 거부해야 하는 형식은 doc-id 의 `^[0-9a-f]{12}$` 다(wiki-frontmatter.id · summary.activeDoc.id ·
 //   summary.disableStub.id · feeds.docRef.id). 이 게이트가 UUIDv7 을 **거부**하고 12-hex 를 **수락**하는
 //   한, frontmatter UUIDv7 doc id 는 산출물로 흐를 수 없다. → 스키마 파일의 pattern 을 §0 UUIDv7
 //   정규식으로 바꿔야 green.
@@ -29,7 +29,7 @@ const SOURCE_40HEX = '9e0a3a0c8072f436503c5065ca4b4b863cd434fb'
 //   없는 12자)는 하이픈 유무만으로도 걸러지므로, "버전 니블까지 실제로 본다"는 별도로 확인해야 한다.
 const REGULAR_UUID_V4 = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
 
-const wikiDocSchema = load('wiki-doc.schema.json')
+const wikiFrontmatterSchema = load('wiki-frontmatter.schema.json')
 const summarySchema = load('summary.schema.json')
 const feedsSchema = load('feeds.schema.json')
 const bodySchema = load('body.schema.json')
@@ -67,7 +67,7 @@ const docIdOwners = {
   'feeds.docRef.id': readProperty(readDefinition(feedsSchema, 'docRef'), 'id'),
   'summary.activeDoc.id': readProperty(readDefinition(summarySchema, 'activeDoc'), 'id'),
   'summary.disableStub.id': readProperty(readDefinition(summarySchema, 'disableStub'), 'id'),
-  'wiki-doc.id': readProperty(wikiDocSchema, 'id'),
+  'wiki-frontmatter.id': readProperty(wikiFrontmatterSchema, 'id'),
 }
 
 describe('doc-id pattern 단일 출처 — 스키마 JSON 은 docId.ts 의 DOC_ID_PATTERN 과 같은 문자열이다', () => {
@@ -95,12 +95,14 @@ describe('R1 doc-id 형식 — UUIDv7 수락 / 12-hex 거부 (4 pattern)', () =>
     })
   }
 
-  it('wiki-doc 전체 문서 형태로도 UUIDv7 id 는 무오류, 12-hex id 는 오류다', () => {
+  it('wiki-frontmatter 전체 문서 형태로도 UUIDv7 id 는 무오류, 12-hex id 는 오류다', () => {
     // required + pattern 이 문서 레벨에서 함께 작동한다(type=concept 는 meta 무요구).
     const base = { status: 'active', title: '삼성전자', type: 'concept' }
 
-    expect(validateItem({ ...base, id: UUIDV7_A }, wikiDocSchema, 'doc')).toEqual([])
-    expect(validateItem({ ...base, id: DOC_12HEX }, wikiDocSchema, 'doc').length).toBeGreaterThan(0)
+    expect(validateItem({ ...base, id: UUIDV7_A }, wikiFrontmatterSchema, 'doc')).toEqual([])
+    expect(
+      validateItem({ ...base, id: DOC_12HEX }, wikiFrontmatterSchema, 'doc').length,
+    ).toBeGreaterThan(0)
   })
 })
 

@@ -19,11 +19,16 @@ const REASON_CODES_LITERAL = [
 ]
 
 describe('문서 검사 계약 회귀', () => {
-  it('PL3: `REASON_CODES`(코드) · report.schema.json enum · 리터럴 7값이 일치한다', () => {
+  it('PL3: `REASON_CODES`(코드) · wiki-validation-report.schema.json enum · 리터럴 7값이 일치한다', () => {
     // ★ 리터럴 기대값과 코드·스키마를 맞대는 두 자리 중 하나(다른 하나는 PG9). 한쪽만 넓히면 리포트가 조용히 자기
     //   스키마를 어기고, 그 리포트를 읽는 사람은 사유가 왜 비었는지 영원히 모른다.
-    const reportSchemaPath = new URL('../../../scripts/schema/report.schema.json', import.meta.url)
-    expect(existsSync(reportSchemaPath), 'scripts/schema/report.schema.json').toBe(true)
+    const reportSchemaPath = new URL(
+      '../../../scripts/schema/wiki-validation-report.schema.json',
+      import.meta.url,
+    )
+    expect(existsSync(reportSchemaPath), 'scripts/schema/wiki-validation-report.schema.json').toBe(
+      true,
+    )
 
     const reportSchema = loadSchema(fileURLToPath(reportSchemaPath))
     assertSchemaObject(reportSchema)
@@ -31,7 +36,10 @@ describe('문서 검사 계약 회귀', () => {
     const item = excluded.items
     assertSchemaObject(item)
     const schemaEnum = readSchemaProperty(item, 'reasonCode').enum
-    expect(Array.isArray(schemaEnum), 'report.schema.json 에 reasonCode enum 이 없다').toBe(true)
+    expect(
+      Array.isArray(schemaEnum),
+      'wiki-validation-report.schema.json 에 reasonCode enum 이 없다',
+    ).toBe(true)
     assertStringArray(schemaEnum)
     expect([...schemaEnum].toSorted()).toEqual([...REASON_CODES_LITERAL].toSorted())
   })

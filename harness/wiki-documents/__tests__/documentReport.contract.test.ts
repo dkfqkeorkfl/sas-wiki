@@ -14,7 +14,7 @@ import {
   readSchemaProperties,
 } from '#scripts/test-utils/payloadBuilders'
 const REPORT_SCHEMA = fileURLToPath(
-  new URL('../../../scripts/schema/report.schema.json', import.meta.url),
+  new URL('../../../scripts/schema/wiki-validation-report.schema.json', import.meta.url),
 )
 const REPORT_PROPERTY_KEYS = [
   'env',
@@ -80,9 +80,12 @@ describe('문서 검사 계약 회귀', () => {
       assertError(failure)
 
       // 앵커: 리포트 2형식이 **지정한 디렉토리에** 실제로 생겼다(읽기 실패로 뭉개지는 것을 배제).
-      const reportJson = path.join(reportDir, 'summary.report.dev.json')
+      const reportJson = path.join(reportDir, 'wiki-validation-report.dev.json')
       expect(existsSync(reportJson), failure.message).toBe(true)
-      expect(existsSync(path.join(reportDir, 'summary.report.dev.txt')), failure.message).toBe(true)
+      expect(
+        existsSync(path.join(reportDir, 'wiki-validation-report.dev.txt')),
+        failure.message,
+      ).toBe(true)
       const report = parseObjectJson(readFileSync(reportJson, 'utf8'))
       assertObjectArray(report.unresolvedPaths)
 

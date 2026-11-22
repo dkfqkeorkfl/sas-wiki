@@ -23,7 +23,9 @@ describe('현재 문서 수집과 ID 이력 감사의 경계', () => {
         strayPaths: state.strayDocPaths,
         wikiPrefix: WIKI_PREFIX,
         wikiSchema: loadSchema(
-          fileURLToPath(new URL('../../../scripts/schema/wiki-doc.schema.json', import.meta.url)),
+          fileURLToPath(
+            new URL('../../../scripts/schema/wiki-frontmatter.schema.json', import.meta.url),
+          ),
         ),
       }
       expect(state.parsedDocs).toHaveLength(2)

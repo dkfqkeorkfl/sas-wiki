@@ -3,7 +3,7 @@
 // 발행 아티팩트와 항상 생성 계약 (FA5~FA12)
 //
 // 무엇이 바뀌는가: 빌드 체인이 `cache/summary.<env>.json` · `cache/feeds.<env>.json`(내부 · 억제
-//   **전** 전량) · `logs/summary.report.<env>.{json,txt}` 를 낸다. 발행 주체는 summary · feeds ·
+//   **전** 전량) · `logs/wiki-validation-report.<env>.{json,txt}` 를 낸다. 발행 주체는 summary · feeds ·
 //   validate 로 갈렸고, 쓰기 순서는 체인의 `&&` 가 만든다.
 //
 // 검증 대상:
@@ -62,7 +62,7 @@ const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 /** 산출물 3종의 경로 — **리터럴 조립**이다. 정확 형태의 계약은 PL9 가 한 번만 고정한다. */
 const summaryFile = (vault: string, env: Env) => path.join(vault, 'cache', `summary.${env}.json`)
 const feedsFile = (vault: string, env: Env) => path.join(vault, 'cache', `feeds.${env}.json`)
-const reportFile = (vault: string) => path.join(vault, 'logs', 'summary.report.dev.json')
+const reportFile = (vault: string) => path.join(vault, 'logs', 'wiki-validation-report.dev.json')
 
 /** 공용 계약 번호. 리터럴 복제는 **복제로 유지**한다(프로덕션 상수에 의존하지 않는다). */
 const SCHEMA_VERSION = 1

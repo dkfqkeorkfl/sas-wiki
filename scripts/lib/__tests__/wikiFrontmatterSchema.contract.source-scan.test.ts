@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../schemaValidator.ts'
 
 const schema = loadSchema(
-  fileURLToPath(new URL('../../schema/wiki-doc.schema.json', import.meta.url)),
+  fileURLToPath(new URL('../../schema/wiki-frontmatter.schema.json', import.meta.url)),
 )
 
 describe('파일명 제목을 사용하는 문서 스키마', () => {

@@ -75,11 +75,11 @@ function loadWikiResponseSchema() {
 
 /** 문서 머리말 스키마가 허용하는 status 값. wiki 응답의 status 는 이 값 중 하나다. */
 function documentStatuses() {
-  const schema = loadSchema(path.join(REPO_ROOT, SCHEMA_DIR_REL, 'wiki-doc.schema.json'))
+  const schema = loadSchema(path.join(REPO_ROOT, SCHEMA_DIR_REL, 'wiki-frontmatter.schema.json'))
   assertSchemaObject(schema)
   const statuses = readSchemaProperty(schema, 'status').enum
   if (!Array.isArray(statuses) || statuses.length === 0) {
-    throw new TypeError('wiki-doc.schema.json 의 status 허용값을 읽지 못했다')
+    throw new TypeError('wiki-frontmatter.schema.json 의 status 허용값을 읽지 못했다')
   }
   return statuses.map(String)
 }
@@ -283,6 +283,21 @@ describe('스키마 파일 목록', () => {
 
     expect(onDisk.length).toBeGreaterThan(0)
     expect(requirePublicContract().schemas.toSorted()).toEqual(onDisk)
+  })
+
+  it('계약이 나열한 스키마 파일마다 $id 가 `sas-wiki/schema/<파일 이름>` 이다', () => {
+    const schemas = requirePublicContract().schemas
+    // 파일 이름을 바꾸고 $id 를 그대로 두면 두 이름이 같은 스키마를 가리키게 된다.
+    const mismatched = schemas
+      .map((rel) => {
+        const raw: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
+        assertObjectRecord(raw)
+        return { actual: raw.$id, expected: `sas-wiki/schema/${path.posix.basename(rel)}`, rel }
+      })
+      .filter(({ actual, expected }) => actual !== expected)
+
+    expect(schemas.length).toBeGreaterThan(0)
+    expect(mismatched).toEqual([])
   })
 
   it.each(ENDPOINT_NAMES)(

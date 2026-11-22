@@ -41,7 +41,7 @@ export interface ConventionViolationVault {
   vault: string
 }
 
-// ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
+// ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-frontmatter.schema.json pattern 준수) ────────────────────────
 export const ID_A = '0192a000-0000-7000-8000-0000000000aa' // 대조군(반드시 살아남는다)
 export const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 const ID_C = '0192c000-0000-7000-8000-0000000000cc'

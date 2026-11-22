@@ -23,7 +23,9 @@ interface ReportObservation {
 }
 
 const schema = loadSchema(
-  fileURLToPath(new URL('../../../scripts/schema/report.schema.json', import.meta.url)),
+  fileURLToPath(
+    new URL('../../../scripts/schema/wiki-validation-report.schema.json', import.meta.url),
+  ),
 )
 const id = '0192a000-0000-7000-8000-0000000000aa'
 
@@ -49,8 +51,8 @@ describe('문서 집행 보고와 실패 관측', () => {
         assertString(result.report.txtPath)
         const report = parseObjectJson(readFileSync(result.report.jsonPath, 'utf8'))
         const text = readFileSync(result.report.txtPath, 'utf8')
-        expect(path.basename(result.report.jsonPath)).toBe(`summary.report.${env}.json`)
-        expect(path.basename(result.report.txtPath)).toBe(`summary.report.${env}.txt`)
+        expect(path.basename(result.report.jsonPath)).toBe(`wiki-validation-report.${env}.json`)
+        expect(path.basename(result.report.txtPath)).toBe(`wiki-validation-report.${env}.txt`)
         expect(validateItem(report, schema)).toEqual([])
         expect(report).toEqual(observed)
         expect(report.sourceCommit).toBe(sha)
@@ -171,7 +173,7 @@ describe('문서 집행 보고와 실패 관측', () => {
         }),
       ).toThrow(/DUPLICATE_ID/)
       const saved = parseObjectJson(
-        readFileSync(path.join(reportDir, 'summary.report.dev.json'), 'utf8'),
+        readFileSync(path.join(reportDir, 'wiki-validation-report.dev.json'), 'utf8'),
       )
       expect(saved).toEqual(observed)
       assertObjectArray(saved.excluded)

@@ -58,16 +58,16 @@ const ENV_PLACEHOLDER = '<env>'
 const EXPECTED_ARTIFACT_PATHS = [
   'cache/feeds.<env>.json',
   'cache/summary.<env>.json',
-  'logs/summary.report.<env>.json',
-  'logs/summary.report.<env>.txt',
+  'logs/wiki-validation-report.<env>.json',
+  'logs/wiki-validation-report.<env>.txt',
 ]
 const EXPECTED_SCHEMA_FILES = [
   'body.schema.json',
   'feeds.schema.json',
   'ignore-feeds.schema.json',
-  'report.schema.json',
   'summary.schema.json',
-  'wiki-doc.schema.json',
+  'wiki-frontmatter.schema.json',
+  'wiki-validation-report.schema.json',
   'wiki.schema.json',
 ]
 function expandBraces(token: string) {
@@ -198,8 +198,8 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
 
   it('PT1: 문서화된 산출물 경로 == 경로 헬퍼 3종 + summary 리터럴 == 리터럴 (양방향)', () => {
     // 🔴 왜 지금 red 인가: README 는 env 분리 **이전** 경로를 말한다 — `cache/summary.json`(5회) ·
-    //   `logs/summary.report.*`. 실제 계약은 `cache/summary.<env>.json` · **`cache/feeds.<env>.json`**
-    //   · `logs/summary.report.<env>.{json,txt}` 다. 이 경로들을 마커 구간에서 대조한다.
+    //   `logs/wiki-validation-report.*`. 실제 계약은 `cache/summary.<env>.json` · **`cache/feeds.<env>.json`**
+    //   · `logs/wiki-validation-report.<env>.{json,txt}` 다. 이 경로들을 마커 구간에서 대조한다.
     //
     // ★ summary 원소는 `scripts/lib/artifact.ts` 의 `artifactPath()` 에서
     //   왔었으나 그 함수가 **사라졌다**(경로를 파생하던 유일한 프로덕션 호출자 `scripts/wiki.ts` 가
@@ -220,7 +220,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     expect(unique(fromCode)).toHaveLength(4)
     expect(fromCode).toEqual(EXPECTED_ARTIFACT_PATHS)
 
-    const scope = docScope('artifacts', ['cache/', 'logs/summary.report'])
+    const scope = docScope('artifacts', ['cache/', 'logs/wiki-validation-report'])
     expect(documentedArtifactPaths(scope), `문서 결속면(${scope.via})`).toEqual(
       EXPECTED_ARTIFACT_PATHS,
     )
@@ -237,7 +237,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     expect(onDisk).toHaveLength(EXPECTED_SCHEMA_FILES.length) // 개수와 정확한 목록을 함께 검사한다
     expect(onDisk).toEqual(EXPECTED_SCHEMA_FILES)
     expect(onDisk).toContain('feeds.schema.json')
-    expect(onDisk).toContain('report.schema.json')
+    expect(onDisk).toContain('wiki-validation-report.schema.json')
     expect(onDisk, 'feeds-artifact.schema.json 이 아직 살아 있다').not.toContain(
       'feeds-artifact.schema.json',
     )
@@ -283,7 +283,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('PT5: README 전문에 env 분리 **이전** 경로가 0회다 (팬텀 방향)', () => {
-    // 🔴 왜 지금 red 인가: `cache/summary.json` **5회**(:5·:44·:50·:153·:163) + `logs/summary.report.*`
+    // 🔴 왜 지금 red 인가: `cache/summary.json` **5회**(:5·:44·:50·:153·:163) + `logs/wiki-validation-report.*`
     //   계열 **2회**(:51·:153). 이것들은 env 로 구분되지 않은 **존재하지 않는 경로**다.
     // ★ 앵커가 먼저다: 새 형이 **실재해야** 한다 — 문서에서 경로 서술을 통째로 지워 통과하는 길을 막는다.
     const newForm = README.match(/cache\/summary\.(?:<env>|dev|prod)\.json/g) ?? []
@@ -296,8 +296,8 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     for (const [index, line] of README_LINES.entries()) {
       if (line.includes('cache/summary.json'))
         stale.push(`README.md:${String(index + 1)} cache/summary.json`)
-      if (/logs\/summary\.report\.(?:json|txt|\*)/.test(line))
-        stale.push(`README.md:${String(index + 1)} logs/summary.report.*`)
+      if (/logs\/wiki-validation-report\.(?:json|txt|\*)/.test(line))
+        stale.push(`README.md:${String(index + 1)} logs/wiki-validation-report.*`)
     }
     expect(stale, 'env 없는 옛 경로 서술 — 복붙하면 없는 파일을 가리킨다').toEqual([])
   })

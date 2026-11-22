@@ -8,7 +8,7 @@
 //
 // 이 파일의 앵커:
 //   · PL9 — `feedsArtifactPath`·`reportPath` 의 리터럴 경로를 고정한다.
-//   · PL11 — 리포트에 prune 진단 3키가 있고 `report.schema.json` 이 선언한다.
+//   · PL11 — 리포트에 prune 진단 3키가 있고 `wiki-validation-report.schema.json` 이 선언한다.
 //   · PL10 — 실제 .gitignore 로 cache·logs 산출물이 무시되는지 확인한다.
 //     .cache 나 reports 등 규칙 밖 경로로 옮기면 실패한다.
 //   · PL12 — **pin**. `package.json` 의 CLI 엔트리 경로가 여기에 결속돼 있다.
@@ -59,10 +59,10 @@ describe('경로 정확 형태 고정 (PL9)', () => {
       path.join(vault, 'cache', 'feeds.prod.json'),
     )
     expect(artifactModule.reportPath(vault, 'dev', 'json')).toBe(
-      path.join(vault, 'logs', 'summary.report.dev.json'),
+      path.join(vault, 'logs', 'wiki-validation-report.dev.json'),
     )
     expect(artifactModule.reportPath(vault, 'prod', 'txt')).toBe(
-      path.join(vault, 'logs', 'summary.report.prod.txt'),
+      path.join(vault, 'logs', 'wiki-validation-report.prod.txt'),
     )
     // 호출자가 정하는 summary 슬롯을 리터럴로 조립해 다른 산출물이 덮어쓰지 않는지 확인한다.
     const summarySlot = path.join(vault, 'cache', 'summary.dev.json')

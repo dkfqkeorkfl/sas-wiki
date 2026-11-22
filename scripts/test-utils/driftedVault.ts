@@ -40,7 +40,7 @@ export interface IdReuseVault {
   vault: string
 }
 
-// ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-doc.schema.json pattern 준수) ────────────────────────
+// ── 문서 정체성(유효 UUIDv7 리터럴 — wiki-frontmatter.schema.json pattern 준수) ────────────────────────
 /** 대조군 문서 — 어느 vault 에서도 **반드시 살아남는다**(드리프트가 전면 확산되지 않았다는 앵커). */
 const ID_HEALTHY = '0192e000-0000-7000-8000-0000000000e1'
 /** 드리프트 문서의 **처음** id — 변조 전 값이자 대조 vault 의 최종 값이다. */

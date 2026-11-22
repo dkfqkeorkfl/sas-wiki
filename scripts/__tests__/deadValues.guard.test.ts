@@ -204,7 +204,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     // 이 단언이 깨지면 SC2~SC4 가 통째로 약해진다 — 미선언 키가 그냥 통과한다.
     // feeds 는 feeds.schema.json 으로 단일화한다. 검사 대상 개수만 줄여서는 폐지를 증명하지
     // 못하므로 feeds-artifact.schema.json 의 부재도 함께 확인한다.
-    const names = ['summary.schema.json', 'feeds.schema.json', 'report.schema.json']
+    const names = ['summary.schema.json', 'feeds.schema.json', 'wiki-validation-report.schema.json']
 
     for (const name of names) {
       expect(readSchema(name).additionalProperties, name).toBe(false)
@@ -283,7 +283,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
         },
       },
       {
-        name: 'report.schema.json',
+        name: 'wiki-validation-report.schema.json',
         payload: {
           env: 'dev',
           excluded: [],
@@ -350,7 +350,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     // report 는 regenerated 를 required 로 요구하지 않는다. feeds 는 단일 feeds.schema.json 을 검사한다.
     // nextCursor: null 허용과 키 누락 거부는 LZ5 의 required 계약이 별도로 확인한다.
     const feeds = readSchema('feeds.schema.json')
-    const report = readSchema('report.schema.json')
+    const report = readSchema('wiki-validation-report.schema.json')
 
     expect(feeds.required).toHaveLength(FEEDS_ARTIFACT_KEYS.length)
     expect(readSchemaRequired(feeds).toSorted()).toEqual(FEEDS_ARTIFACT_KEYS)

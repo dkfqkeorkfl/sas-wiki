@@ -87,7 +87,7 @@ const DOC_SAMSUNG = 'company/삼성전자'
 const DOC_SCRAP = 'concept/폐기예정-메모'
 const DOC_TSMC = 'company/TSMC'
 
-// ── 문서 7종 (frontmatter 계약: schema/wiki-doc.schema.json) ────────────────────
+// ── 문서 7종 (frontmatter 계약: schema/wiki-frontmatter.schema.json) ────────────────────
 // GOTCHA(파서가 진짜 YAML 이 아니다 — `parse.ts` 의 `parseFrontmatterYaml`):
 //   · 최상위 키는 들여쓰기 0, 중첩 맵은 1단계까지 · `meta:` 하위는 **정확히 2칸**.
 //   · 숫자로만 이뤄진 값(`005930`)은 따옴표 없이 쓰면 **number 로 파싱**된다 → 스키마의 string 위반.
