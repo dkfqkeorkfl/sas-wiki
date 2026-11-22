@@ -2,7 +2,7 @@
 // wiki 엔드포인트 — 호출자가 지정한 마크다운 파일 1건을 파싱해 원문과 머리말 투영만 반환한다.
 import { parseArgs } from 'node:util'
 
-import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
+import { isDirectRun, parseCliInvocation, runCliEntry, syncCliMain } from './lib/cliEntry.ts'
 import { parseMarkdownFile } from './lib/parse.ts'
 
 export interface WikiResult {
@@ -31,24 +31,20 @@ export function wiki(filePath: string): WikiResult | null {
   }
 }
 
-export function main(argv?: readonly string[]): Promise<void> {
-  return new Promise((resolve) => {
-    runCli(argv)
-    resolve()
+export const main = syncCliMain(runCli)
+
+function parseCliArgs(argv: readonly string[]) {
+  return parseArgs({
+    allowPositionals: false,
+    args: argv,
+    options: {
+      file: { type: 'string' },
+    },
   })
 }
 
-function runCli(argv: readonly string[] = process.argv.slice(2)) {
-  const values = parseCliInvocation(
-    () =>
-      parseArgs({
-        allowPositionals: false,
-        args: argv,
-        options: {
-          file: { type: 'string' },
-        },
-      }).values,
-  )
+function runCli(argv: readonly string[]) {
+  const values = parseCliInvocation(() => parseCliArgs(argv).values)
   if (values === undefined) return
 
   if (values.file === undefined) {

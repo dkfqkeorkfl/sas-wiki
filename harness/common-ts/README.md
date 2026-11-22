@@ -161,9 +161,12 @@ core. The [Git check](docs/checks/suppression-grants-cli.md) verifies introducti
 against actual repository history. Consumers compose the
 [ESLint and Stylelint rules](docs/rules/no-unapproved-suppressions.md) with their
 own native form policies and choose the files, grants, and test scopes.
-The [tool observation checks](docs/checks/suppression-tools.md) compare native
-settings, invocation arguments and explicit reports with consumer-supplied policy.
-They provide separate API and CLI functions without managing project configurations.
+
+The [lint effective config check](docs/checks/lint-effective-config.md) compares
+applied ESLint and Stylelint rule values and ignore decisions with expectations
+set in the project's enforcement test.
+The [text requirements check](docs/checks/text-requirements.md) checks script
+options, failure handling, and configuration keys against the shared policy.
 
 The `/vitest` entry provides
 `createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` for explicit,

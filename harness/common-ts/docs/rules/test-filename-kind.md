@@ -130,6 +130,31 @@ expose collection and silent execution. Both accept `repoRoot`, `basePath`,
 `include`, `exclude`, layout `options`, and optional filenameTokens (the exact
 project table path relative to `basePath`).
 
+## Splitting large test files
+
+Vitest suggests splitting large test files by theme or feature area. When a
+filename uses that convention, this rule reads a segment such as `creation` in
+`userService.creation.test.ts` as a kind if it occupies the kind slot. The kind
+must be registered in the project's filename token table. Place the test files
+in `__tests__/` as required by [test-filename](test-filename.md).
+[Vitest guide on splitting large files](https://vitest.dev/guide/learn/testing-in-practice#splitting-large-files)
+
+1. Use registered kinds when they describe distinct groups of tests for the
+   same target. For example, move rejection cases to `userService.errors.test.ts`
+   and round trips with a real database to `userService.integration.test.ts`.
+2. If the suite still needs splitting, look for distinct responsibilities in
+   the source module. For example, extract `userCreation.ts` and `userAuth.ts`
+   from `userService.ts`, then put their tests in `userCreation.test.ts` and
+   `userAuth.test.ts`. A supporting source module can also use an already
+   registered role if that role describes the module.
+
+Add a project kind when it describes a check that can recur across multiple
+targets and has a distinct meaning from existing kinds. Choose kinds and
+roles for the checks and source responsibilities they describe. Use
+`describe` blocks for topics within a file. When moving cases, compare the
+test names and their counts before and after the split.
+[Test split verification](../composition.md#three-working-practices)
+
 ## Prerequisites
 
 ESLint 10 and real filenames. The ESLint rule needs no TypeScript Program.

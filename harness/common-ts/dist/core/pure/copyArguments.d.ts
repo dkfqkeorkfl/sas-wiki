@@ -42,7 +42,7 @@ export declare const copyArgumentOptions: {
     };
 };
 export declare function readCopyArguments(arguments_: string[]): {
-    readonly action: "run" | "sync";
+    readonly action: "sync" | "run";
     readonly values: {
         dest?: string | undefined;
         mode?: string | undefined;

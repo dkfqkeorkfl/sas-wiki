@@ -4,10 +4,14 @@ import { coverageIgnorePrefixes, unknownSuppressionPrefixes } from './suppressio
 import { compareText } from './validation.js';
 const coverageAffectedDirective = new RegExp(String.raw `^(?:${coverageIgnorePrefixes.join('|')}) ignore (?:next|if|else)\b`, 'u');
 const coverageRangeCandidate = new RegExp(String.raw `^(?:${coverageIgnorePrefixes.join('|')})\s+ignore\s+(?:start|stop)(?=\W|$)`, 'u');
+const knipIgnoreTag = /^@knip-ignore(?![\w-])/u;
 const forbidden = { classification: 'forbidden' };
 const nonapproval = { classification: 'nonapproval' };
 const unknown = { classification: 'unknown' };
 const eslintComments = new ConfigCommentParser();
+function forbiddenWithReason(reason) {
+    return { classification: 'forbidden', reason };
+}
 function body(comment) {
     return comment.text.replaceAll(/^\/\/|^\/\*+|\*\/$/gu, '').trim();
 }
@@ -105,13 +109,14 @@ function stylelintParts(raw) {
         reason: separator ? after.slice(separator.index + separator[0].length).trim() : '',
     };
 }
-function rangeDescriptor(raw) {
+function rangeDescriptor(comment) {
+    const raw = body(comment);
     if (raw.startsWith('jscpd:ignore-start'))
         return { kind: 'open', key: 'jscpd' };
     if (raw === 'jscpd:ignore-end')
         return { kind: 'close', key: 'jscpd' };
     let tool;
-    if (raw.startsWith('eslint-'))
+    if (raw.startsWith('eslint-') && !comment.text.startsWith('//'))
         tool = 'eslint';
     if (raw.startsWith('stylelint-'))
         tool = 'stylelint';
@@ -130,15 +135,15 @@ function rangeDescriptor(raw) {
         : undefined;
 }
 function isMatchingEnd(open, close) {
-    const left = rangeDescriptor(body(open));
-    const right = rangeDescriptor(body(close));
+    const left = rangeDescriptor(open);
+    const right = rangeDescriptor(close);
     return left?.kind === 'open' && right?.kind === 'close' && left.key === right.key;
 }
 function pairedRangeIndexes(comments) {
     const openings = new Map();
     const pairs = new Map();
     for (const [index, comment] of comments.entries()) {
-        const descriptor = rangeDescriptor(body(comment));
+        const descriptor = rangeDescriptor(comment);
         if (!descriptor)
             continue;
         const stack = openings.get(descriptor.key) ?? [];
@@ -154,16 +159,19 @@ function pairedRangeIndexes(comments) {
     return pairs;
 }
 function approval(input, comment, raw, type, form, targets, reason, lines, rawOffset) {
-    if (/[\r\n\u{2028}\u{2029}]/u.test(reason))
-        return forbidden;
     const metadata = /^\[approval:([^\s[\]]+)\]/u.exec(reason);
+    if (!metadata && reason.startsWith('[approval:'))
+        return forbiddenWithReason('invalid-approval-id');
+    if (/[\r\n\u{2028}\u{2029}]/u.test(reason))
+        return forbiddenWithReason('multiline-reason');
     const remainder = metadata ? reason.slice(metadata[0].length) : '';
     const separatorLength = remainder.length - remainder.trimStart().length;
     const humanReason = metadata ? remainder.slice(separatorLength) : reason;
-    if (reason.includes('[approval:') &&
-        (!metadata || separatorLength === 0 || !humanReason || humanReason.includes('[approval:')))
+    if (!humanReason)
+        return forbiddenWithReason('missing-reason');
+    if (humanReason.includes('[approval:') || (metadata && separatorLength === 0))
         return forbidden;
-    if (!humanReason || humanReason !== humanReason.trim())
+    if (humanReason !== humanReason.trim())
         return forbidden;
     const rawStart = rawOffset ?? comment.text.indexOf(raw);
     const reasonStart = raw.lastIndexOf(reason);
@@ -213,18 +221,22 @@ function lintDirective(input, comment, pair, tool) {
         form = 'same-line';
     if (parts?.label === `${tool}-disable`)
         form = 'range';
+    if (tool === 'eslint' && comment.text.startsWith('//') && (form === 'range' || !form))
+        return nonapproval;
     if (!form || !parts)
         return forbidden;
     const { targets, reason } = parts;
-    const isPaired = form === 'range' && pair !== undefined && isMatchingEnd(comment, pair);
+    if (targets.length === 0 || !targets.every(Boolean))
+        return forbidden;
+    if (form === 'range' && (!pair || !isMatchingEnd(comment, pair)))
+        return forbiddenWithReason('unclosed-range');
     const lines = form === 'range' ? rangeLines(input, comment, pair) : 1;
-    const isValid = targets.length > 0 &&
-        targets.every(Boolean) &&
-        reason.trim().length > 0 &&
-        (form !== 'range' || (isPaired && lines > 0));
-    return isValid
-        ? approval(input, comment, raw, tool, form, targets, reason.trim(), lines)
-        : forbidden;
+    if (lines === 0)
+        return forbidden;
+    const justification = reason.trim();
+    return justification
+        ? approval(input, comment, raw, tool, form, targets, justification, lines)
+        : forbiddenWithReason('missing-reason');
 }
 function strykerDirective(input, comment, raw) {
     const prefix = 'Stryker disable next-line ';
@@ -306,12 +318,10 @@ function knipDirective(input, comment, raw, rawOffset) {
         if (/[^ \t]/u.test(input.source.slice(previousLineBreak + 1, comment.start)))
             return nonapproval;
     }
-    const tag = /^@(\w+)/u.exec(raw)?.[1];
-    if (!tag)
-        return nonapproval;
-    if (tag === 'knip-ignore')
+    if (knipIgnoreTag.test(raw))
         return forbidden;
-    if (!['internal', 'public', 'beta', 'alias', ...(input.customTags ?? [])].includes(tag))
+    const tag = /^@(\w+)/u.exec(raw)?.[1];
+    if (!tag || !['internal', 'public', 'beta', 'alias', ...(input.customTags ?? [])].includes(tag))
         return nonapproval;
     if (input.projectKind === 'app' && ['public', 'beta'].includes(tag))
         return forbidden;
@@ -334,7 +344,9 @@ function classifyCss(input, comment, pair, raw) {
         coverageIgnorePrefixes.some((name) => raw.startsWith(`${name} ignore`)))
         return forbidden;
     if (raw.startsWith('@'))
-        return /^@(?:internal|public|beta|alias|knip-ignore)\b/u.test(raw) ? forbidden : nonapproval;
+        return knipIgnoreTag.test(raw) || /^@(?:internal|public|beta|alias)\b/u.test(raw)
+            ? forbidden
+            : nonapproval;
     return isUnknownPrefix(raw) ? unknown : nonapproval;
 }
 function classifyJs(input, comment, pair, raw) {
@@ -350,7 +362,7 @@ function classifyJs(input, comment, pair, raw) {
         return coverageDirective(input, comment, raw);
     const tsMarker = typescriptMarker(comment);
     if (tsMarker)
-        return typescriptDirective(input, comment, tsMarker);
+        return { ...typescriptDirective(input, comment, tsMarker), markerOffset: tsMarker.offset };
     if (raw.startsWith('@ts-'))
         return forbidden;
     if (raw.startsWith('jscpd:ignore-'))
@@ -362,28 +374,30 @@ function classifyJs(input, comment, pair, raw) {
 function isSecretlintDirective(raw) {
     return raw.startsWith('secretlint-disable') || raw.startsWith('secretlint-enable');
 }
-function classifyComment(input, comment, pair) {
-    const raw = body(comment);
+function classifyComment(input, comment, pair, raw) {
     if (raw.startsWith('prettier-ignore'))
         return nonapproval;
     if ((!input.isSecretlintIgnored && isSecretlintDirective(raw)) ||
         raw.startsWith('global ') ||
         raw.startsWith('exported ') ||
-        raw.startsWith('eslint-enable') ||
+        (raw.startsWith('eslint-enable') && !comment.text.startsWith('//')) ||
         raw.startsWith('stylelint-enable'))
         return forbidden;
     return input.file.endsWith('.css')
         ? classifyCss(input, comment, pair, raw)
         : classifyJs(input, comment, pair, raw);
 }
-function classifyCommentDecisions(input, comment, pair) {
-    const whole = classifyComment(input, comment, pair);
+function classifyCommentDecisions(input, comment, pair, isPrimaryMarkerSkipped) {
+    const raw = body(comment);
+    const decision = isPrimaryMarkerSkipped ? undefined : classifyComment(input, comment, pair, raw);
+    const whole = decision && {
+        ...decision,
+        markerOffset: decision.markerOffset ?? comment.text.indexOf(raw),
+    };
     if (!comment.text.startsWith('/*') || !comment.text.includes('\n'))
-        return [whole];
+        return whole ? [whole] : [];
     let nextLineOffset = 0;
-    const lines = body(comment)
-        .split(/\r?\n/u)
-        .map((line) => {
+    const lines = raw.split(/\r?\n/u).map((line) => {
         const text = line.replace(/^\s*\*\s?/u, '').trim();
         const offset = comment.text.indexOf(text, nextLineOffset);
         nextLineOffset = offset + text.length;
@@ -393,22 +407,26 @@ function classifyCommentDecisions(input, comment, pair) {
         comment.text.startsWith('/**') &&
         lines[0]?.text.startsWith('@') &&
         knipDirective(input, comment, lines[0].text, lines[0].offset).classification !== 'nonapproval';
-    const embedded = lines.flatMap(({ text: line, offset }, index) => {
-        if (index === 0 && !hasLeadingKnipTag && whole.classification !== 'nonapproval')
-            return [];
+    const embedded = lines
+        .map(({ text: line, offset }, index) => {
+        if (index === 0 && !hasLeadingKnipTag && whole?.classification !== 'nonapproval')
+            return;
         if (comment.text.startsWith('/**') && line.startsWith('@')) {
             const decision = knipDirective(input, comment, line, offset);
-            return decision.classification === 'nonapproval' ? [] : [decision];
+            return decision.classification === 'nonapproval'
+                ? undefined
+                : { ...decision, markerOffset: offset };
         }
         if ((!input.isSecretlintIgnored && isSecretlintDirective(line)) ||
             line.startsWith('eslint-enable') ||
             line.startsWith('stylelint-enable') ||
             line.startsWith('global ') ||
             line.startsWith('exported '))
-            return [forbidden];
-        return isUnknownPrefix(line) ? [unknown] : [];
-    });
-    if (hasLeadingKnipTag)
+            return { ...forbidden, markerOffset: offset };
+        return isUnknownPrefix(line) ? { ...unknown, markerOffset: offset } : undefined;
+    })
+        .filter((decision) => decision !== undefined);
+    if (hasLeadingKnipTag || !whole)
         return embedded;
     if (whole.classification === 'nonapproval')
         return embedded.length > 0 ? embedded : [whole];
@@ -492,10 +510,31 @@ function prepareInput(input, isTestFile) {
 export function inspectRawSuppressionOccurrences(input) {
     return inspectRawOccurrences(input);
 }
-export function inspectRawSuppressionOccurrencesForFile(input, isTestFile) {
-    return inspectRawOccurrences(input, isTestFile);
+export function inspectRawSuppressionOccurrencesForFile(input, isTestFile, spanDiagnostics) {
+    return inspectRawOccurrences(input, {
+        isTestFile,
+        shouldIncludeMarkerStart: true,
+        spanDiagnostics,
+    });
 }
-function inspectRawOccurrences(input, isTestFile) {
+function rawOccurrence(classified, comment, pair, shouldIncludeMarkerStart) {
+    const { metadataStart, metadataEnd, markerOffset, ...decision } = classified;
+    return {
+        decision,
+        ...(metadataStart !== undefined && { metadataStart }),
+        ...(metadataEnd !== undefined && { metadataEnd }),
+        ...(shouldIncludeMarkerStart &&
+            markerOffset !== undefined && {
+            markerStart: comment.start + markerOffset,
+        }),
+        start: comment.start,
+        end: comment.end,
+        ...(pair && { closingStart: pair.start, closingEnd: pair.end }),
+        ...(comment.affectedEnd !== undefined && { affectedEnd: comment.affectedEnd }),
+        ...(comment.affectedStart !== undefined && { affectedStart: comment.affectedStart }),
+    };
+}
+function inspectRawOccurrences(input, { isTestFile, shouldIncludeMarkerStart = false, spanDiagnostics, } = {}) {
     const preparedResult = prepareInput(input, isTestFile);
     if (!preparedResult.ok)
         return preparedResult;
@@ -508,32 +547,21 @@ function inspectRawOccurrences(input, isTestFile) {
         if (pairedEnds.has(index))
             continue;
         const comment = ordered[index];
-        if (isRequiredAffectedSpanMissing(input, comment))
-            return {
-                ok: false,
-                diagnostics: [
-                    {
-                        code: 'common-ts/suppression/span',
-                        path: input.file,
-                        message: 'This coverage hint needs a parser-confirmed affected syntax span.',
-                    },
-                ],
+        const hasMissingSpan = isRequiredAffectedSpanMissing(input, comment);
+        if (hasMissingSpan) {
+            const diagnostic = {
+                code: 'common-ts/suppression/span',
+                path: input.file,
+                message: 'This coverage hint needs a parser-confirmed affected syntax span.',
             };
+            if (!spanDiagnostics)
+                return { ok: false, diagnostics: [diagnostic] };
+            spanDiagnostics.push(diagnostic);
+        }
         const closingIndex = pairs.get(index);
         const pair = closingIndex === undefined ? undefined : ordered[closingIndex];
-        for (const classified of classifyCommentDecisions(prepared, comment, pair)) {
-            const { metadataStart, metadataEnd, ...decision } = classified;
-            occurrences.push({
-                decision,
-                ...(metadataStart !== undefined && { metadataStart }),
-                ...(metadataEnd !== undefined && { metadataEnd }),
-                start: comment.start,
-                end: comment.end,
-                ...(pair && { closingStart: pair.start, closingEnd: pair.end }),
-                ...(comment.affectedEnd !== undefined && { affectedEnd: comment.affectedEnd }),
-                ...(comment.affectedStart !== undefined && { affectedStart: comment.affectedStart }),
-            });
-        }
+        for (const classified of classifyCommentDecisions(prepared, comment, pair, hasMissingSpan))
+            occurrences.push(rawOccurrence(classified, comment, pair, shouldIncludeMarkerStart));
     }
     return { ok: true, value: occurrences };
 }
@@ -553,8 +581,10 @@ export function inspectSuppressionOccurrences(input) {
                 ...(item.affectedStart !== undefined && { affectedStart: item.affectedStart }),
                 ...(item.affectedEnd !== undefined && { affectedEnd: item.affectedEnd }),
             };
-            if (decision.classification !== 'approval')
-                return { ...span, decision: { classification: decision.classification } };
+            if (decision.classification !== 'approval') {
+                const { classification, reason } = decision;
+                return { ...span, decision: { classification, ...(reason && { reason }) } };
+            }
             const observation = decision.observation;
             if (!observation?.approvalId)
                 return {

@@ -89,12 +89,54 @@ function validateBindings(project, statement, literal) {
     }
     return { ok: true, value: undefined };
 }
+// Static asset extensions recognized by Vite's default asset handling.
+const staticAssetExtensions = new Set([
+    // Images
+    '.apng',
+    '.bmp',
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.jfif',
+    '.pjpeg',
+    '.pjp',
+    '.gif',
+    '.svg',
+    '.ico',
+    '.webp',
+    '.avif',
+    '.cur',
+    '.jxl',
+    // Media
+    '.mp4',
+    '.webm',
+    '.ogg',
+    '.mp3',
+    '.wav',
+    '.flac',
+    '.aac',
+    '.opus',
+    '.mov',
+    '.m4a',
+    '.vtt',
+    // Fonts
+    '.woff',
+    '.woff2',
+    '.eot',
+    '.ttf',
+    '.otf',
+    // Other assets
+    '.webmanifest',
+    '.pdf',
+    '.txt',
+]);
 function validateModules(project, source, options, host, moduleResolutionCache) {
     const { compiler } = project;
     for (const statement of source.statements) {
         const literal = moduleSpecifier(compiler, statement);
         if (!literal ||
             /\.(?:json|css|html|md)$|\?/u.test(literal.text) ||
+            staticAssetExtensions.has(path.posix.extname(literal.text).toLowerCase()) ||
             !isProjectSpecifier(literal.text, options))
             continue;
         const mode = compiler.getModeForUsageLocation(source, literal, options);

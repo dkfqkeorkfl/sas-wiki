@@ -1,7 +1,7 @@
 import { lstat, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { LintSourceError, probeLintDirectives } from '#common-ts/eslint/lintBypassProbe';
-import { lintBypassProperties, validateLintBypassFacts, } from '../pure/lintBypass.js';
+import { lintBypassProperties, lintCallerMessage, validateLintBypassFacts, } from '../pure/lintBypass.js';
 import { createValidator, schemaDiagnostics, compareText } from '../pure/validation.js';
 import { repositoryDiagnostic } from '../pure/repositoryValidation.js';
 import { repositoryFiles, repositorySelectionProperties, } from './repositoryFiles.js';
@@ -29,6 +29,7 @@ const failure = (kind, file, message) => ({
     ok: false,
     diagnostics: [repositoryDiagnostic('lint-bypass', kind, file, message)],
 });
+const callerFailure = (kind, caller, message) => failure(kind, caller.file, lintCallerMessage(caller, message));
 const probeFailure = () => failure('probe', '', 'Cannot calculate ESLint configuration or complete the independent directive probe.');
 function withDiagnostics(result, earlier) {
     return result.ok ? result : { ok: false, diagnostics: [...earlier, ...result.diagnostics] };
@@ -88,18 +89,18 @@ async function collectDirectives(input, files, selected) {
 async function callerDirectory(files, caller, reader) {
     const directory = path.resolve(files.root, files.prefix, caller.cwd);
     if (!isWithin(files.root, directory))
-        return failure('outside', caller.file, 'Caller cwd escapes repoRoot.');
+        return callerFailure('outside', caller, 'Caller cwd escapes repoRoot.');
     try {
         const physical = await reader.realpath(directory);
         if (!isWithin(files.root, physical))
-            return failure('outside', caller.file, 'Caller cwd resolves outside repoRoot.');
+            return callerFailure('outside', caller, 'Caller cwd resolves outside repoRoot.');
         const metadata = await reader.stat(physical);
         return metadata.isDirectory()
             ? { ok: true, value: physical }
-            : failure('cwd', caller.file, 'Caller cwd must be an existing directory.');
+            : callerFailure('cwd', caller, 'Caller cwd must be an existing directory.');
     }
     catch {
-        return failure('cwd', caller.file, 'Cannot resolve the caller working directory.');
+        return callerFailure('cwd', caller, 'Cannot resolve the caller working directory.');
     }
 }
 async function localSuppression(files, caller, reader) {
@@ -110,15 +111,15 @@ async function localSuppression(files, caller, reader) {
     try {
         const metadata = await reader.lstat(local);
         if (!metadata.isFile())
-            return failure('bulk', caller.file, 'A local suppression path must be a regular file.');
+            return callerFailure('bulk', caller, 'A local suppression path must be a regular file.');
         if (!isWithin(files.root, await reader.realpath(local)))
-            return failure('outside', caller.file, 'The caller suppression path escapes repoRoot.');
+            return callerFailure('outside', caller, 'The caller suppression path escapes repoRoot.');
         return { ok: true, value: path.relative(files.root, local).split(path.sep).join('/') };
     }
     catch (error) {
         return error instanceof Error && 'code' in error && error.code === 'ENOENT'
             ? { ok: true, value: undefined }
-            : failure('bulk', caller.file, 'Cannot inspect the caller suppression path.');
+            : callerFailure('bulk', caller, 'Cannot inspect the caller suppression path.');
     }
 }
 async function collectBulkFiles(files, callers, reader) {

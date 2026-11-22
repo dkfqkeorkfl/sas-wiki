@@ -6,13 +6,15 @@
     "harness/common-ts/**",
     "harness/common-hooks/**",
     "harness/common-scripts/**",
+    "sas-devc/**",
     "**/*.d.ts",
     "**/__tests__/**",
     "**/*.test.ts"
   ],
-  "baseline": "harness/enforce/jscpd.baseline.json",
-  "failOnNewClones": 0,
   "failOnEmpty": true,
   "reporters": ["console", "json"],
-  "output": "logs/jscpd"
+  "output": "logs/jscpd",
+  "minTokens": 50,
+  "minLines": 5,
+  "threshold": 0
 }

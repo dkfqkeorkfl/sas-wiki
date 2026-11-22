@@ -23,6 +23,16 @@ export function compareText(left, right) {
         return 0;
     return left < right ? -1 : 1;
 }
+export function isOrderedUnique(values) {
+    return values.every((value, index) => value.length > 0 && (index === 0 || compareText(values[index - 1] ?? '', value) < 0));
+}
+export function isValidRelativePath(value) {
+    return (value.length > 0 &&
+        !value.startsWith('/') &&
+        !value.includes('\\') &&
+        !value.includes('\0') &&
+        value.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..'));
+}
 export function sortDiagnostics(diagnostics) {
     return diagnostics.toSorted((left, right) => compareText(left.path, right.path) ||
         compareText(left.code, right.code) ||

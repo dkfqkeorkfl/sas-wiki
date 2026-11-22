@@ -89,6 +89,11 @@ const hasSuppressionOptions = createValidator({
         testFiles: { $ref: '#/definitions/pathPatterns' },
         customTags: { type: 'array', items: { type: 'string', minLength: 1 } },
         coreRules: { type: 'array', items: { type: 'string', minLength: 1 } },
+        eslintCommentsNamespace: {
+            type: 'string',
+            pattern: '^(?:@?[\\w.-]+|@[\\w.-]+/[\\w.-]+)$',
+            not: { const: 'common-ts' },
+        },
         eslintCommentsPlugin: hostSchema,
     },
     definitions: featureDefinitions,

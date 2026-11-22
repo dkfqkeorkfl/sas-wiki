@@ -1,6 +1,5 @@
 import schema from '#common-ts/schemas/grants.schema' with { type: 'json' };
-import { compareLedger } from './ledger.js';
-import { compareText, createValidator, schemaDiagnostics, sortDiagnostics } from './validation.js';
+import { compareText, createValidator, isOrderedUnique, isValidRelativePath, schemaDiagnostics, sortDiagnostics, } from './validation.js';
 import { suppressionGrantMessage } from './suppressionMessages.js';
 const hasValidStructure = createValidator(schema);
 const diagnostic = (code, path, message) => ({
@@ -155,16 +154,6 @@ function isValidText(value) {
 function isValidApprovalId(value) {
     return value.length > 0 && !/[\s[\]]/u.test(value);
 }
-function isValidRelativePath(value) {
-    return (value.length > 0 &&
-        !value.startsWith('/') &&
-        !value.includes('\\') &&
-        !value.includes('\0') &&
-        value.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..'));
-}
-function isOrderedUnique(values) {
-    return values.every((value, index) => value.length > 0 && (index === 0 || compareText(values[index - 1] ?? '', value) < 0));
-}
 // Deliberately accepts seconds and an explicit offset, but never normalizes an invalid calendar date.
 export function parseExactGrantTimestamp(value) {
     if (typeof value !== 'string')
@@ -255,39 +244,17 @@ export function parseGrantWindow(input) {
     };
 }
 export function grantIdentity(item) {
-    const { kind, reason } = item;
-    const common = { kind, reason };
-    if (kind === 'inline')
-        return {
-            ...common,
-            type: item.type,
-            file: item.file,
-            targets: item.targets,
-            lines: item.lines,
-        };
-    if (kind === 'config')
-        return {
-            ...common,
-            type: item.type,
-            file: item.file,
-            setting: item.setting,
-            value: item.value,
-        };
-    return { ...common, types: item.types, class: item.class, paths: item.paths };
+    const { kind, reason, type, file, targets, lines } = item;
+    return { kind, reason, type, file, targets, lines };
 }
 export function grantIdentityKey(item) {
-    const value = grantIdentity(item);
-    return JSON.stringify(value, (_, nested) => {
-        return isPlainRecord(nested)
-            ? Object.fromEntries(Object.entries(nested).toSorted(([a], [b]) => compareText(a, b)))
-            : nested;
-    });
+    const fields = Object.entries(grantIdentity(item));
+    const orderedFields = fields.toSorted(([left], [right]) => compareText(left, right));
+    return JSON.stringify(Object.fromEntries(orderedFields));
 }
 export function grantAuthorizationKey(item) {
     const scope = grantIdentityKey(item);
-    return item.kind === 'inline'
-        ? JSON.stringify(['id' in item ? item.id : item.approvalId, scope])
-        : scope;
+    return JSON.stringify(['id' in item ? item.id : item.approvalId, scope]);
 }
 function shapeDiagnostics(item, path) {
     const diagnostics = [];
@@ -298,16 +265,10 @@ function shapeDiagnostics(item, path) {
     }
     if (!isValidApprovalId(item.id))
         diagnostics.push(diagnostic('id', `${path}/id`, 'Expected an approval ID token.'));
-    if (item.kind !== 'pathClass' && !isValidRelativePath(item.file))
+    if (!isValidRelativePath(item.file))
         diagnostics.push(diagnostic('path', `${path}/file`, 'Expected an exact relative POSIX path.'));
-    if (item.kind === 'inline' && !isOrderedUnique(item.targets))
+    if (!isOrderedUnique(item.targets))
         diagnostics.push(diagnostic('order', `${path}/targets`, 'Entries must be sorted and unique.'));
-    if (item.kind === 'pathClass' && !isOrderedUnique(item.types))
-        diagnostics.push(diagnostic('order', `${path}/types`, 'Entries must be sorted and unique.'));
-    if (item.kind === 'pathClass' && !isOrderedUnique(item.paths))
-        diagnostics.push(diagnostic('order', `${path}/paths`, 'Entries must be sorted and unique.'));
-    if (item.kind === 'pathClass' && item.paths.some((value) => !isValidRelativePath(value)))
-        diagnostics.push(diagnostic('path', `${path}/paths`, 'Expected relative POSIX patterns.'));
     return diagnostics;
 }
 function semanticDiagnostics(item, path) {
@@ -400,21 +361,14 @@ export function observationDiagnostics(value, path) {
         'targets',
         'lines',
         'count',
-        'setting',
-        'value',
-        'types',
-        'class',
-        'paths',
         'approvalId',
         'introducedAt',
     ]);
     if (Object.keys(value).some((key) => !allowed.has(key)))
         return [diagnostic('observation', path, 'Unknown observation property.')];
-    if (!['inline', 'config', 'pathClass'].includes(value.kind))
+    if (value.kind !== 'inline')
         return [diagnostic('observation', path, 'Unknown observation kind.')];
-    if (value.kind === 'inline'
-        ? typeof value.approvalId !== 'string' || !isValidApprovalId(value.approvalId)
-        : value.approvalId !== undefined || value.form !== undefined)
+    if (typeof value.approvalId !== 'string' || !isValidApprovalId(value.approvalId))
         return [diagnostic('observation', path, 'Expected an inline approval ID only.')];
     if (value.form !== undefined && (typeof value.form !== 'string' || !isValidText(value.form)))
         return [diagnostic('observation', path, 'Expected a valid native form.')];
@@ -422,7 +376,7 @@ export function observationDiagnostics(value, path) {
     const candidate = {
         ...fields,
         id: 'observation',
-        ...(value.kind === 'inline' && value.count === undefined && { count: 1 }),
+        ...(value.count === undefined && { count: 1 }),
         baseline: { commit: '0'.repeat(40) },
     };
     const checked = validateSuppressionGrants({
@@ -433,42 +387,24 @@ export function observationDiagnostics(value, path) {
         ? []
         : checked.diagnostics.map((entry) => ({ ...entry, path: `${path}${entry.path}` }));
 }
-function authorizationIdentity(item) {
-    return {
-        scope: grantIdentity(item),
-        ...(item.kind === 'inline' && { approvalId: 'id' in item ? item.id : item.approvalId }),
-    };
-}
-function reconcileScope(input) {
+function collectAssignedTypes(assignedTypes) {
     const assigned = new Set();
-    const complete = new Set();
     const diagnostics = [];
-    const assignedTypes = input.assignedTypes;
-    const completeKinds = input.completeKinds;
     for (const type of assignedTypes) {
         if (typeof type === 'string' && isValidText(type))
             assigned.add(type);
         else
             diagnostics.push(diagnostic('input', '/assignedTypes', 'Expected analyzer type names.'));
     }
-    for (const candidate of completeKinds) {
-        if (['inline', 'config', 'pathClass'].includes(candidate))
-            complete.add(candidate);
-        else
-            diagnostics.push(diagnostic('input', '/completeKinds', 'Unknown complete kind.'));
-    }
-    return { assigned, complete, diagnostics };
+    return { assigned, diagnostics };
 }
-function inlineUsageDiagnostics(grants, observations) {
+function usageDiagnostics(grants, observations) {
     const approved = new Map();
     const used = new Map();
     const diagnostics = [];
     for (const item of grants)
-        if (item.kind === 'inline')
-            approved.set(grantAuthorizationKey(item), item);
+        approved.set(grantAuthorizationKey(item), item);
     for (const [index, item] of observations.entries()) {
-        if (item.kind !== 'inline')
-            continue;
         const key = grantAuthorizationKey(item);
         if (!approved.has(key)) {
             diagnostics.push(diagnostic('missing', `/observations/${String(index)}`, suppressionGrantMessage(item, 'missing')));
@@ -497,55 +433,26 @@ export function reconcileSuppressionGrants(input) {
         !Array.isArray(input.grants) ||
         !Array.isArray(input.observations) ||
         !Array.isArray(input.assignedTypes) ||
-        !Array.isArray(input.completeKinds))
-        return failure([
-            diagnostic('input', '', 'Expected grants, observations, assigned types, and complete kinds.'),
-        ]);
+        Object.keys(input).some((key) => !['grants', 'observations', 'assignedTypes'].includes(key)))
+        return failure([diagnostic('input', '', 'Expected grants, observations, and assigned types.')]);
     const checked = validateSuppressionGrants({
         $schema: './grants.schema.json',
         items: input.grants,
     });
     if (!checked.ok)
         return failure(checked.diagnostics);
-    const { assigned, complete, diagnostics } = reconcileScope(input);
+    const { assigned, diagnostics } = collectAssignedTypes(input.assignedTypes);
     for (const [index, item] of input.observations.entries())
         diagnostics.push(...observationDiagnostics(item, `/observations/${String(index)}`));
     if (diagnostics.length > 0)
         return failure(diagnostics);
-    const grants = checked.value.items.filter((item) => {
-        const types = item.kind === 'pathClass' ? item.types : [item.type];
-        if (types.some((type) => !assigned.has(type)))
+    const grants = checked.value.items;
+    for (const item of grants) {
+        if (!assigned.has(item.type))
             diagnostics.push(diagnostic('unassigned', `/grants/${item.id}`, 'Grant analyzer has no assigned consumer.'));
-        return complete.has(item.kind);
-    });
+    }
     if (diagnostics.length > 0)
         return failure(diagnostics);
-    const observations = input.observations.filter((item) => complete.has(item.kind));
-    diagnostics.push(...inlineUsageDiagnostics(grants, observations));
-    const aggregate = new Map();
-    for (const item of grants) {
-        if (item.kind === 'inline')
-            continue;
-        const key = grantAuthorizationKey(item);
-        const prior = aggregate.get(key);
-        if (prior)
-            prior.count += 1;
-        else
-            aggregate.set(key, { identity: authorizationIdentity(item), count: 1 });
-    }
-    const otherObservations = observations
-        .filter((item) => item.kind !== 'inline')
-        .map((item) => ({ identity: authorizationIdentity(item), count: 1 }));
-    const comparison = compareLedger({
-        entries: aggregate.values().toArray(),
-        observations: otherObservations,
-        keyOf: (item) => item.identity,
-        countOf: (item) => item.count,
-    });
-    if (!comparison.ok)
-        diagnostics.push(...comparison.diagnostics.map((entry) => ({
-            ...entry,
-            code: entry.code.replace('common-ts/ledger/', 'common-ts/grants/'),
-        })));
-    return diagnostics.length > 0 ? failure(diagnostics) : { ok: true, value: { matched: true } };
+    const usage = usageDiagnostics(grants, input.observations);
+    return usage.length > 0 ? failure(usage) : { ok: true, value: { matched: true } };
 }

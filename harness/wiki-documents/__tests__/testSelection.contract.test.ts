@@ -4,11 +4,13 @@
 // 집행 테스트만 따로 보는 test:harness:enforce 도 있다. 각 명령은 Vitest project 나 설정을 골라
 // 실행하므로, 명령이 고르는 project 와 실제로 수집되는 파일의 관계를 확인한다. 명령 문자열을 다시 적어
 // 비교하지 않는다. 테스트·뮤테이션 명령은 사본 실행기를 거치므로 실행기 옵션끼리, 실행기 옵션과 Vitest·
-// Stryker 설정의 관계, 뮤테이션 하한 검사 인자와 Stryker 설정의 관계도 확인한다.
+// Stryker 설정의 관계, 하한 검사 인자와 보고서 회수 경로도 확인한다. Stryker 의 뮤테이션 대상이 일반
+// 커버리지에 드는지는 자동 집행 가드(harness/enforce 의 strykerConfig 가드)가 본다.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseCliArguments } from '@sas/eslint-plugin-common-ts/cli'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
@@ -554,30 +556,18 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
   })
 })
 
-/** 하한 검사기 `--options` 의 JSON. */
-function floorOptions(name: string): Record<string, unknown> {
-  const values = optionValues(mutationScript(name).floorArgs, '--options')
-  expect(values, `${name}: 하한 검사에 --options 가 하나가 아니다.`).toHaveLength(1)
-  return parseObjectJson(values[0] ?? '')
-}
-
 async function strykerConfig(name: string): Promise<Record<string, unknown>> {
   return loadDefaultExport(mutationScript(name).strykerConfig)
 }
 
 describe('뮤테이션 실행과 파일별 하한 검사의 연결', () => {
-  // 하한 검사기는 보고서의 mutate 와 기대 범위가 순서까지 같아야 통과한다. 둘이 어긋나면 뮤테이션을 다
-  // 돌린 뒤에야 하한 검사가 입력 오류로 끝난다.
-  it.each(mutationScripts)(
-    '%s 하한 검사의 기대 범위는 그 Stryker 설정의 mutate 와 같다',
-    async (name) => {
-      const config = await strykerConfig(name)
-      const options = floorOptions(name)
+  // 하한 검사 인자가 공용 CLI 계약에 어긋나면 뮤테이션을 다 돌린 뒤에야 입력 오류로 끝난다.
+  it.each(mutationScripts)('%s 하한 검사 인자를 공용 CLI 가 그대로 받아들인다', (name) => {
+    const { floorArgs } = mutationScript(name)
+    const parsed = parseCliArguments(['mutation-floor', 'check', ...floorArgs])
 
-      expect(Array.isArray(config.mutate), `${name}: Stryker 설정에 mutate 가 없다.`).toBe(true)
-      expect(options.expectedMutate).toEqual(config.mutate)
-    },
-  )
+    expect(parsed.ok, JSON.stringify(parsed)).toBe(true)
+  })
 
   // 하한 검사는 원본에서 돈다. 사본의 보고서를 회수하지 않거나 다른 파일을 읽으면 옛 보고서를 검사한다.
   it.each(mutationScripts)(

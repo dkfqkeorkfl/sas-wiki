@@ -2,8 +2,8 @@
 //   · 이름: `<기능>.json`·`<기능>.project.json` 은 `<기능>.schema.json`, `<이름>.grants.json` 은
 //     `grants.schema.json` 과 짝이다. `.local.` 같은 점 조각을 더한 이름은 문법 위반이다.
 //   · 내용: 첫 키가 `$schema` 이고, 그 경로가 파일 위치 기준으로 실재하며 짝 스키마와 이름이 같다.
-// 기능 이름은 설치된 공용 스키마 파일에서 얻는다. 공용 스키마와 관계없는 도구 소유 파일(jscpd
-// 기준선 등)은 대상이 아니다.
+// 기능 이름은 설치된 공용 스키마 파일에서 얻는다. 이름 조각에 기능 이름이 없고 공용 스키마도 선언하지
+// 않는 JSON(도구가 읽고 쓰는 파일 등)은 대상이 아니다. 지금 harness/enforce 에는 그런 파일이 없다.
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -144,7 +144,7 @@ describe('승인 파일과 공용 스키마의 짝', () => {
 
   it('공용 스키마와 관계없는 도구 소유 파일은 대상이 아니다', () => {
     expect(
-      approvalFileProblems('harness/enforce/jscpd.baseline.json', { clones: [] }, stems),
+      approvalFileProblems('harness/enforce/tool-report.json', { clones: [] }, stems),
     ).toBeUndefined()
   })
 })

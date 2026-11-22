@@ -6,8 +6,7 @@ import { repositoryCommands } from './repositoryArguments.js';
 import { executeRepositoryCommand } from './repositoryExecution.js';
 import { strykerCommands } from './strykerArguments.js';
 import { executeStrykerCommand } from './strykerExecution.js';
-import { suppressionToolCommands } from './suppressionToolArguments.js';
-import { executeSuppressionToolCommand } from './suppressionToolExecution.js';
+import { runLintEffectiveConfigCheck } from './lintEffectiveConfigChecks.js';
 import { exitCodeFor, parseCliArguments, renderCheckResult, runAliasCheck, runDeclarationCheck, runCitationCheck, } from './index.js';
 import { requestedCommand } from './arguments.js';
 import { argumentsBeforeTerminator, copyResultArguments } from './copyArguments.js';
@@ -35,7 +34,7 @@ export async function runCommandLine(arguments_, cwd, streams) {
             ...repositoryCommands,
             ...strykerCommands,
             'suppression-grants',
-            ...suppressionToolCommands,
+            'lint-effective-config',
         ];
         return command !== undefined && knownCommands.includes(command)
             ? `common-ts/${command}`
@@ -83,9 +82,10 @@ export async function runCommandLine(arguments_, cwd, streams) {
                 },
             };
         }
+        const basePath = parsed.ok && 'basePath' in parsed.value ? parsed.value.basePath : copyRouting?.basePath;
         const input = {
             repoRoot: repositoryRoot,
-            basePath: path.resolve(cwd, (parsed.ok ? parsed.value.basePath : copyRouting?.basePath) ?? '.'),
+            basePath: path.resolve(cwd, basePath ?? '.'),
         };
         let output;
         if (copyRouting?.output !== undefined) {
@@ -116,7 +116,6 @@ export async function runCommandLine(arguments_, cwd, streams) {
                     grantFiles: flags.grantFiles,
                     assignedTypes: flags.assignedTypes,
                     forbiddenTypes: flags.forbiddenTypes,
-                    completeKinds: flags.completeKinds,
                     mode: flags.mode,
                     ...(flags.snapshot && { snapshot: flags.snapshot }),
                     ...(flags.now && { now: flags.now }),
@@ -127,10 +126,8 @@ export async function runCommandLine(arguments_, cwd, streams) {
                     ...(flags.projectKind && { projectKind: flags.projectKind }),
                 });
             }
-            case 'suppression-settings':
-            case 'suppression-invocations':
-            case 'suppression-artifacts': {
-                return executeSuppressionToolCommand(parsed.value, input);
+            case 'lint-effective-config': {
+                return runLintEffectiveConfigCheck(parsed.value.options);
             }
             case 'mutation-floor':
             case 'mutation-targets':

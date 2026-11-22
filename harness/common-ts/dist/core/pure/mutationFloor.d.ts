@@ -3,7 +3,6 @@ import { type MutationExceptions } from './mutationValidation.js';
 import type { Diagnostic, ValidationResult } from './result.js';
 export interface MutationFloorInput {
     report: MutationReport;
-    expectedMutate: string[];
     floor: number;
     recommended: number;
     exceptions: MutationExceptions;

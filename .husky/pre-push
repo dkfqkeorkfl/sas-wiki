@@ -13,7 +13,7 @@ unset pre_push_git_env_names pre_push_git_env_name
 #   lint:strict    ESLint 저장소 전체 + 순환 import
 #   format:check   Prettier 서식
 #   knip           쓰지 않는 파일·export·의존성
-#   dup:report     새 코드 중복(기준선 harness/enforce/jscpd.baseline.json 밖)
+#   dup:report     코드 중복(한 건이라도 있으면 실패)
 #   secretlint     저장소 전체 시크릿
 #   test:strict    테스트 + 순서 섞기 + 커버리지 하한(느린 WSL 9p 마운트면 common-ts copy run 이 Linux 사본에서 돌리고
 #                  보고서를 logs/coverage 로 가져온다)

@@ -1,0 +1,269 @@
+# 텍스트 요구 조건
+
+지정한 파일에서 정규식으로 표현을 찾아 공용 정책과 프로젝트 정책에 대조합니다.
+검사 범위는 파일에 적힌 텍스트까지입니다. 도구의 설정 상속과 실행 결과는 각 도구에서
+확인합니다.
+검사는 호출 중 실제로 읽은 파일을 기준으로 하므로, 같은 시점에 파일이 교체되면 교체된
+내용이 결과에 반영될 수 있습니다.
+
+## 의도와 범위
+
+공용 정책은 상류가 정한 **결정 목록**입니다. 설정 파일과 스크립트에 쓸 표현, 쓰지 않을 표현,
+권장값을 적어 제안합니다. 검사를 실제로 실행하고 결과를 판정하는 일은 각 프로젝트의 집행 테스트가
+맡습니다.
+
+- 프로젝트는 자신의 파일 구성에 맞게 규칙마다 `requests`를 직접 연결합니다. 실행 환경(웹
+  프론트엔드, Electron, 스크립트 등)과 도입한 정적 분석기가 프로젝트마다 다르므로, 어떤 파일의
+  어느 위치를 검사할지는 프로젝트만 정할 수 있습니다.
+- 쓰지 않는 도구는 `disabledSubjects`로 끄고, 대체가 허용된 규칙은 프로젝트 정책에서 다시
+  정의합니다.
+- 상류는 모든 우회를 막지 않습니다. 대소문자나 붙여 쓰기 같은 철자 변형, 스크립트 밖에서 한 번
+  실행하는 명령, 일부러 꾸민 입력은 판정 대상이 아닙니다. 공용 규칙으로 설정을 강제하려 해도
+  이런 우회를 상류에서 모두 막을 수는 없으므로, 남는 빈틈은 프로젝트의 리뷰와 집행 테스트가
+  맡습니다.
+- 파일에 적힌 글자로 판정할 수 있는 조건만 이 검사가 맡습니다. 도구가 계산해야 알 수 있는
+  조건은 다른 검사가 맡으며, 같은 조건을 두 검사가 함께 판정하지 않습니다. 기능별 경계는
+  [composition](../composition.md#choosing-a-check)에 있습니다.
+
+## 공용 정책과 프로젝트 정책
+
+패키지는 일반 설정용 `@sas/eslint-plugin-common-ts/text-requirements.default.json`과
+`package.json`용 `@sas/eslint-plugin-common-ts/text-requirements.package.default.json`을
+배포합니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
+`text-requirements.default.json`을 먼저 읽고, `text-requirements.<kind>.default.json`
+형식의 파일을 `<kind>` 오름차순으로 읽습니다. 기본 규칙은 subject별로 다음 항목을 검사합니다.
+
+- **Vitest**는 테스트 간 복구 설정 `restoreMocks`, `unstubEnvs`, `unstubGlobals`를
+  요구합니다. 엄격 실행에는 커버리지 측정과 파일·테스트 순서 섞기를 요구하고, 줄·함수·분기·문장
+  커버리지에 각각 80% 이상을 권장합니다. 테스트 탐색의 `exclude`와 `coverage.exclude`,
+  일반·감시·엄격 테스트와 하니스 테스트 스크립트도 요구합니다.
+- **Stryker**는 전체 테스트를 반복 실행하는 `coverageAnalysis`의 `off`와 `all`을 금지하고,
+  테스트별 커버리지에서 동작하는 `ignoreStatic: true`를 권장합니다. `excludedMutations`와
+  `ignorers`는 선언 자체를 금지합니다. `ignorePatterns`와
+  `test:mutation`, `test:harness:mutation` 스크립트를 요구하고 `--floor` 65 이상,
+  `--recommended` 75 이상을 권장합니다.
+- **TypeScript**는 `strict: true`, `exclude`, `typecheck` 스크립트를 요구합니다.
+- **ESLint**는 `globalIgnores`와 검사·자동 수정·스테이징 파일용 스크립트를 요구합니다.
+  검사 명령은 경고를 실패로 처리합니다. 검사 전용 스크립트는 `--fix` 단독 표기와
+  `--fix=true`처럼 값을 붙인 표기를 모두 금지합니다.
+- **Stylelint**는 `.stylelintignore`와 경고를 실패로 처리하는 일반·스테이징 CSS 검사
+  스크립트를 요구합니다. 일반 CSS 검사에도 같은 `--fix` 제한을 적용합니다.
+  ESLint와 Stylelint의 필수 옵션은 해당 도구를 실행하는 한 명령 안에서 함께 충족해야 합니다.
+  명령 범위는 도구 이름부터 다음 `;`, `&`, `|` 또는 스크립트 끝까지입니다.
+  검사 전용 스크립트의 `--fix` 제한은 같은 도구를 실행하는 모든 명령에 적용합니다.
+- **Prettier**는 `endOfLine: lf`, `.prettierignore`, 저장소 전체 포맷 적용·검사 및
+  스테이징 파일 포맷 스크립트를 요구합니다.
+- **Knip**은 사용하지 않는 파일·의존성·내보내기를 찾는 `knip` 스크립트를 요구하고,
+  설정에서 문제 유형의 심각도나 검사 범위를 바꾸는 `rules`, `include`, `exclude`를 금지합니다.
+- **jscpd**는 `ignore`와 중복 코드 검사 스크립트 `dup:report`를 요구합니다.
+  `minTokens`는 50 이하, `minLines`는 5 이하의 양의 정수를 권장합니다.
+  기준선 관련 키 `baseline`, `failOnNewClones`, `baselineFromRef`와
+  중복을 발견해도 성공으로 끝나는 `exitCode: 0`을 금지합니다.
+  기준선을 사용하면 보고된 중복을 신규와 기존으로 분류합니다.
+  `failOnNewClones`는 새 중복 수가 허용치를 넘을 때 실패하므로 기존 중복이 남아도 통과할 수 있습니다.
+- **Secretlint**는 `.secretlintignore`와 저장소 전체 및 스테이징 파일의 비밀값 검사
+  스크립트를 요구합니다. 스테이징 검사는 `--no-glob`과 `--no-gitignore`를 함께 써서
+  `.gitignore` 대상이지만 강제로 스테이징한 파일까지 검사합니다. 모든 규칙에서
+  `disabled: true`를 금지합니다.
+- **Husky**는 훅을 설치하는 `prepare` 스크립트와 `.husky/pre-commit`의 lint-staged 직렬
+  실행을 요구합니다. `--concurrent false`, `--concurrent=false`, `-p false`, `-pfalse`를
+  허용합니다. `-p=false`를 쓰면 lint-staged가 `=false`를 값으로 읽어 직렬 실행 조건을
+  충족하지 못합니다. 직렬 실행은 겹치는 glob의 작업이 같은 파일을 동시에 수정하는 일을 막습니다.
+
+제외 규칙은 설정이 선언되어 있는지만 확인합니다. 무시 파일은 `node_modules/` 줄을 찾습니다.
+Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구의 제외 설정에 서브모듈 폴더를
+추가합니다. Vitest의 `exclude`처럼 한 파일에서 같은 키가 여러 번 일치하면 위치 표식으로
+규칙마다 검사할 줄을 지정합니다.
+
+### 스크립트 금지 옵션
+
+도구마다 `<tool>.scripts.forbiddenOptions` 규칙을 하나씩 둡니다. 소비 프로젝트는
+스크립트 이름과 관계없이 해당 도구를 실행하는 모든 스크립트를 요청에 포함합니다.
+정책은 `&&`, `||`, `;`로 구분된 명령 구간 중 도구가 실행되는 구간의 옵션만 판정합니다.
+공용 정책은 아래에 명시된 표기를 기준으로 판정합니다.
+
+| 도구               | 금지 옵션                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ESLint             | `--suppress-all`, `--suppress-rule`, `--quiet`, `--suppressions-location`, `--pass-on-unpruned-suppressions`, `--ignore-pattern`, `--no-config-lookup`, `--no-error-on-unmatched-pattern`, `--print-config`, `--init`, `--env-info`, `--help` / `-h`, `--version` / `-v`                                                    |
+| Stylelint          | `--suppress`, `--suppress-location`, `--ignore-path` / `-i`, `--ignore-pattern` / `--ip`, `--quiet` / `-q`, `--ignore-disables` / `--id`, `--disable-default-ignores` / `--di`                                                                                                                                              |
+| Vitest             | `--allowOnly` / `--allow-only`, `--passWithNoTests` / `--pass-with-no-tests`, `--dangerouslyIgnoreUnhandledErrors` / `--dangerously-ignore-unhandled-errors` (값과 관계없이 금지), `--coverage.enabled=false`, `--coverage.enabled false`, `--no-coverage.enabled`, `--no-coverage`, `--coverage=false`, `--coverage false` |
+| Stryker            | `--dryRunOnly`, `--allowEmpty`                                                                                                                                                                                                                                                                                              |
+| TypeScript (`tsc`) | `--noCheck`, `--skipLibCheck` (값과 관계없이 금지), `--strict false`, `--noEmit false`, `--ignoreConfig`, `--showConfig`, `--listFilesOnly`, `--init`, `--all`, `--help` / `-h` / `-?`, `--version`                                                                                                                         |
+| Secretlint         | `--output`, `--secretlintignore`, `--secretlintrc`, `--secretlintrcJSON`, `--no-maskSecrets`                                                                                                                                                                                                                                |
+| jscpd              | `--ignore` / `-i`, `--ignore-pattern`, `--baseline`, `--update-baseline`, `--fail-on-new-clones`, `--baseline-from-ref`, `--changed`, `--changed-only`, `--exit-code 0` / `--exit-code=0`, `--min-tokens` / `-k`, `--min-lines` / `-l`                                                                                      |
+| Knip               | `--no-exit-code`, 양의 정수를 지정한 `--max-issues` (공백 또는 `=`로 값 구분), `--no-config-hints`, `--no-tag-hints`, `--exclude`, `--include`, `--production` / `-p`, `--fix` / `-f`, `--tags`, `--dependencies`, `--exports`, `--files`, `--cycles`                                                                       |
+
+Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행되지 않아도 실패하지 않도록 합니다.
+
+`scripts.failureSwallowing`은 앞 명령이 실패했을 때 성공으로 끝내는 `|| true` 표현만
+금지합니다. 소비 프로젝트는 검사할 패키지 스크립트와 훅을 이 규칙에 연결합니다.
+
+### 프로젝트 정책 추가
+
+프로젝트 항목을 더하려면 `additionalFiles`에 정책 파일 경로 배열을 전달합니다. 권장
+파일명은 `text-requirements.project.json` 또는 `text-requirements.<kind>.project.json`이며,
+파일은 배열 순서대로 읽습니다. 배열을 생략하거나 비워 두면 공용 정책만 적용합니다.
+`<kind>`는 파일을 분류하는 이름이며, 적용을 끄는 단위는 모든 파일에 걸쳐 `subject`입니다.
+두 층의 공용 스키마는
+`@sas/eslint-plugin-common-ts/schemas/text-requirements.schema.json`으로 배포합니다.
+이 정책 JSON은 텍스트 요구 조건 검사 전용입니다. 프로젝트 전체 설정은 각 도구의
+설정 파일에서 관리합니다.
+
+```json
+{
+  "rules": [
+    {
+      "id": "deploy-guide.support-contact",
+      "subject": "deploy-guide",
+      "key": "지원 연락처",
+      "level": "required",
+      "reason": "배포 담당자가 지원 연락처를 확인할 수 있어야 합니다."
+    }
+  ]
+}
+```
+
+요청과 위치 표식은 공백 없는 `id`로 정책 항목을 가리킵니다. `key`는 파일에서 찾아야 하는 문자 그대로의
+텍스트입니다. 같은 `subject`와 `key`를 쓰는 항목도 `id`를 달리해 따로 정의할 수
+있습니다.
+
+| `level`       | `valuePattern` 생략     | `valuePattern` 지정                   | 위반 |
+| ------------- | ----------------------- | ------------------------------------- | ---- |
+| `required`    | 일치가 필요합니다.      | 일치한 값이 패턴에 맞아야 합니다.     | 오류 |
+| `recommended` | 일치를 권장합니다.      | 일치한 값이 패턴에 맞기를 권장합니다. | 경고 |
+| `forbidden`   | 모든 일치를 금지합니다. | 패턴에 맞는 값만 금지합니다.          | 오류 |
+
+`valuePattern`은 `u` 플래그를 사용하는 정규식 문자열입니다. 요청의 `regex`에
+`(?<value>...)`를 사용해 비교할 값을 캡처합니다. 값은 파일에 적힌 문자열 그대로
+비교합니다.
+
+### 공용 항목 대체
+
+공용 정책에서 `overridable: true`를 지정한 규칙은 프로젝트 정책에 같은 `id`로 규칙을
+추가해 대체할 수 있습니다. 대체하면 `subject`, `key`, `level`, `valuePattern`, `reason`을
+모두 프로젝트 규칙에서 가져옵니다. `valuePattern`을 생략하면 값 비교 없이 일치 여부를
+확인합니다. 대체된 규칙의 요청 행과 항목 행에는 `replacesShared: true`가 표시됩니다.
+
+`overridable`을 생략하거나 `false`로 설정한 공용 규칙을 프로젝트가 다시 쓰면
+`fixed-rule`을 보고합니다. `overridable`을 넣은 프로젝트 규칙은 값과 관계없이
+`project-overridable`로 보고합니다. 대체 허용 여부는 공용 파일 전체에서 확인합니다.
+
+같은 층에서 `id`가 반복되면 같은 파일 안에 있든 여러 파일에 있든
+로드 순서상 뒤에 나온 항목의 위치에 `duplicate-rule`을 보고합니다. `additionalFiles`에서
+같은 실경로를 가리키는 파일을 반복하면 뒤에 지정한 경로의 배열 위치에 `duplicate-file`을
+보고합니다.
+
+## 집행 테스트 연결
+
+소비 프로젝트는 `requests`에 파일 경로를 키로 두고, 각 키에 `{ id, regex }` 요청 배열을
+지정합니다. 빈 배열은 해당 파일에 요청이 없다는 뜻입니다. 쓰지 않는 subject는
+`disabledSubjects`에 지정해 끕니다. 같은 `id`에 여러 요청을 보내면 각각 판정합니다.
+파일 키와 `additionalFiles`에 적은 상대 경로는 호출을 시작할 때의 작업 폴더 기준입니다.
+한 호출에서 같은 실경로의 파일은 한 번 읽습니다. 앞선 요청과 `id`, 파일, 정규식의
+`source`와 플래그가 모두 같으면 뒤의 요청에 `duplicate-request`를 보고하고 판정을 시작하지
+않습니다. 파일은 실경로로 비교하며, 실경로를 확인할 수 없으면 입력한 파일 키로 비교합니다.
+
+요청 진단은 다음 JSON Pointer를 사용합니다. `<key>`는 RFC 6901에 따라 파일 키의 `~`를
+`~0`으로, `/`를 `~1`로 바꾼 토큰입니다.
+
+- `/requests`는 파일별 요청 객체가 없거나 형식이 잘못된 경우를 가리킵니다.
+- `/requests/<key>`는 빈 파일 키, NUL이 포함된 파일 키, 배열이 아닌 값을 가리킵니다.
+- `/requests/<key>/<index>`는 알 수 없는 `id`, 비활성화된 subject, 중복 요청을 가리킵니다.
+- `/requests/<key>/<index>/id`와 `/requests/<key>/<index>/regex`는 해당 필드의 오류를 가리킵니다.
+
+요청의 `RegExp`는 파일 전체에서 일치하는 곳을 모두 찾습니다. 검색에는 복제본을 사용해
+호출자가 전달한 객체와 `lastIndex`를 보존합니다. `y` 플래그가 있는 정규식도 파일
+전체를 검색합니다.
+
+정책과 요청 정규식은 신뢰할 수 있는 입력을 전제로 합니다. 패턴은 테스트 스레드에서
+시간 제한 없이 실행됩니다.
+
+일치한 텍스트마다 정책의 `key`가 대소문자까지 그대로 들어 있어야 합니다. 필수·권장
+항목의 각 요청은 정확히 한 곳에서 일치해야 합니다. 같은 키가 여러 곳에서 잡히면
+정규식 범위를 좁히거나 위치 표식을 달아 검사할 줄을 고를 수 있습니다.
+
+```ts
+import { inspectTextRequirements } from '@sas/eslint-plugin-common-ts/core';
+import { summarizeTextRequirements } from '@sas/eslint-plugin-common-ts/core/pure';
+import { expect, it } from 'vitest';
+
+// Matches typecheck inside the top-level scripts object in two-space JSON.
+const typecheckScript =
+  /(?<=^ {2}"scripts"[ \t]*:[ \t]*\{(?:\r?\n {4}[^\r\n]*)*\r?\n) {4}"typecheck"[ \t]*:[ \t]*"(?<value>(?:[^"\\\r\n]|\\.)*)"/mu;
+
+// Captures scripts containing a tsc command from the same scripts object.
+const tscScripts =
+  /(?<=^ {2}"scripts"[ \t]*:[ \t]*\{(?:\r?\n {4}[^\r\n]*)*\r?\n) {4}"[^"\r\n]+"[ \t]*:[ \t]*"(?<value>(?=(?:[^"\\\r\n]|\\.)*\btsc\b)(?:[^"\\\r\n]|\\.)*)"/mu;
+
+it('checks the shared TypeScript rules', async () => {
+  const details = await inspectTextRequirements({
+    disabledSubjects: [
+      'vitest',
+      'stryker',
+      'eslint',
+      'stylelint',
+      'prettier',
+      'knip',
+      'jscpd',
+      'secretlint',
+      'husky',
+      'scripts',
+    ],
+    requests: {
+      './tsconfig.json': [
+        { id: 'typescript.strict', regex: /^[ \t]*"strict":[ \t]*(?<value>[^,\s]+)/mu },
+        { id: 'typescript.exclude', regex: /^[ \t]*"exclude"[ \t]*:/mu },
+      ],
+      './package.json': [
+        { id: 'typescript.scripts.typecheck', regex: typecheckScript },
+        { id: 'typescript.scripts.forbiddenOptions', regex: tscScripts },
+      ],
+    },
+  });
+  expect(summarizeTextRequirements(details).errors).toEqual([]);
+});
+```
+
+### 위치 표식
+
+검사할 줄에 `// @text-requirements vitest.restoreMocks 설정을 검사하는 줄`처럼 적습니다.
+`restoreMocks: true, // @text-requirements vitest.restoreMocks`에서는 정규식이 표식 줄과
+일치하고 `true`를 `value`로 캡처해야 합니다. 쉼표를 생략하면 `//` 앞에서 값 캡처를 끝냅니다.
+표식은 `//` 문법만 지원합니다. `//`와 태그 사이에는 공백이나 탭을 넣을 수 있습니다.
+태그 뒤 첫 단어를 `id` 하나로 읽고, 그 뒤에는 자유롭게 주석을 적을 수 있습니다.
+하니스는 요청 파일의 텍스트에서 표식을 찾습니다.
+
+키가 빠진 일치가 있는지 먼저 확인합니다. 필수·권장 규칙의 `id`에 해당하는 표식이
+요청 파일에 있으면 표식 줄을 포함하는 일치만 남깁니다. 여러 줄에 걸친 일치도 표식
+줄을 포함하면 남기며 시작 줄을 기록합니다. 정규식이 표식 줄을 잡지 못하면
+`marker-mismatch`, 표식이 두 줄 이상이거나 한 표식 줄에서 두 곳 이상이 잡히면
+`multiple-matches`를 보고합니다. 금지 규칙은 표식 위치와 관계없이 파일에서 일치한
+곳 전체를 판정합니다.
+
+## 결과와 진단
+
+파일을 읽었지만 정규식이 찾지 못하면 금지 규칙은 `pass`가 됩니다. 필수·권장 규칙은
+파일에 해당 `id`의 표식이 없을 때 `absent`가 됩니다. 표식이 한 줄에 있고 정규식이
+그 줄을 잡지 못하면 `marker-mismatch`입니다. 요청이 빠진 활성 규칙은 `uncollected`
+오류입니다. `collection-error`에는 다음 원인이 표시됩니다.
+
+- `read-failure`는 요청 파일을 읽지 못한 경우입니다.
+- `missing-key`는 일치한 텍스트 중 하나라도 `key`를 포함하지 않는 경우입니다.
+- `missing-value`는 값 비교에 필요한 `value` 캡처가 없는 경우입니다.
+- `multiple-matches`는 필수·권장 요청의 판정 대상이 두 곳 이상이거나 표식이 두 줄 이상인 경우입니다.
+- `marker-mismatch`는 해당 규칙의 표식 줄을 정규식이 잡지 못한 경우입니다.
+
+상세 행과 판정 요약에는 `id`가 포함됩니다. 요청 행에는 입력 파일명과 정규식이
+포함되며, 경로 해석이 성공한 경우에만 `resolvedFile`이 채워집니다. 파일을 읽으면 각
+일치의 줄 번호와 캡처한 값도 기록합니다.
+같은 `id`의 표식이 여러 줄에 있으면 요청 행의 `markerLines`와 요약 메시지에 그 줄
+번호를 표시합니다.
+
+정책에 없는 `id`, `id`가 빠진 표식, 금지 규칙의 표식은 `entries`와 별개인
+`markerErrors` 배열에 파일과 줄 번호, `id`, 원인을 담아 보고합니다. 같은 파일을 여러
+요청이 읽어도 각 표식 오류는 한 번 기록합니다. 비활성화한 subject의 표식은 무시합니다.
+
+`summarizeTextRequirements`는 입력 오류와 판정 오류를 `errors`, 권장 위반을
+`warnings`, 통과를 `passed`에 담습니다. 표식 오류도 `errors`에 포함됩니다.
+`disabled` 행은 상세 결과에 표시됩니다.
+집행 테스트는 `errors`가 비어 있는지 확인하고, 경고를 어떻게 보여 줄지 정합니다.

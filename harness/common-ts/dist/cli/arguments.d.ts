@@ -6,12 +6,12 @@ import type { ValidationResult } from '../core/pure/result.js';
 import { type StrykerCliArguments } from './strykerArguments.js';
 import { type RepositoryCliArguments } from './repositoryArguments.js';
 import { type SuppressionCliArguments } from './suppressionArguments.js';
-import { type SuppressionToolCliArguments } from './suppressionToolArguments.js';
+import { type LintEffectiveConfigCliArguments } from './lintEffectiveConfigArguments.js';
 interface CommonArguments {
     basePath?: string;
     format: 'json' | 'text';
 }
-export type CliArguments = CopyCliArguments | StrykerCliArguments | RepositoryCliArguments | SuppressionCliArguments | SuppressionToolCliArguments | (CommonArguments & ({
+export type CliArguments = CopyCliArguments | StrykerCliArguments | RepositoryCliArguments | SuppressionCliArguments | LintEffectiveConfigCliArguments | (CommonArguments & ({
     command: 'aliases';
     source: AliasOwner;
     tools: AliasTool[];

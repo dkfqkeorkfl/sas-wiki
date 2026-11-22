@@ -3,10 +3,8 @@ export { validateFilenameTokens } from './pure/filenameTokens.js';
 export { jsonMemberNames } from './pure/jsonMemberNames.js';
 export { loadFolderFilenameCase, } from './collect/folderFilenameCase.js';
 export { loadFilenameTokens, collectFilenameTokens, } from './collect/filenameTokens.js';
-export { collectSuppressionInvocations, } from './collect/suppressionInvocations.js';
-export { collectSuppressionArtifacts, } from './collect/suppressionArtifacts.js';
 export { collectSuppressionGit } from './collect/suppressionGit.js';
-export { collectSuppressionSettings, } from './collect/suppressionSettings.js';
+export { collectLintEffectiveConfig, } from './collect/lintEffectiveConfig.js';
 export { collectSuppressionText, isSupportedSuppressionTextFile, } from './collect/suppressionText.js';
 export { collectSourceScanFacts, } from './collect/sourceScanFacts.js';
 export { collectStrykerConfigFacts, } from './collect/strykerConfig.js';
@@ -26,3 +24,4 @@ export { collectAliasSource, collectAliasSources, } from './collect/aliasSources
 export { loadCommentPatterns } from './collect/commentPolicy.js';
 export { collectExplicitRules, loadExplicitRulePolicy, } from './collect/explicitRules.js';
 export { readTrackedFile } from './collect/readTrackedFile.js';
+export { inspectTextRequirements } from './collect/textRequirements.js';

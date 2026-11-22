@@ -1,7 +1,6 @@
 import type { ValidationResult } from './result.js';
 export interface LintCaller {
     file: string;
-    text: string;
     cwd: string;
     site?: string;
 }
@@ -65,9 +64,6 @@ export declare const lintBypassProperties: {
                     type: string;
                     minLength: number;
                 };
-                text: {
-                    type: string;
-                };
                 cwd: {
                     type: string;
                     minLength: number;
@@ -94,6 +90,7 @@ export declare const lintBypassProperties: {
         };
     };
 };
+export declare function lintCallerMessage(caller: LintCaller, message: string): string;
 export declare function validateLintBypassFacts(input: unknown): ValidationResult<LintBypassFacts>;
 export declare function checkLintBypass(input: unknown): ValidationResult<{
     checked: true;

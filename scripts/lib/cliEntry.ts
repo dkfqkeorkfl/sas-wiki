@@ -17,6 +17,20 @@ export async function runCliEntry(main: () => Promise<void>): Promise<void> {
   }
 }
 
+/**
+ * 동기 CLI 본체(`run`)를 `main` 으로 만든다. 인자를 생략하면 `process.argv` 를 쓰고, 본체가 던지면
+ * 반환된 Promise 가 거부된다.
+ */
+export function syncCliMain(
+  run: (argv: readonly string[]) => void,
+): (argv?: readonly string[]) => Promise<void> {
+  return (argv = process.argv.slice(2)) =>
+    new Promise((resolve) => {
+      run(argv)
+      resolve()
+    })
+}
+
 /** 인자 해석기가 던지면 호출 오류로 끝내고 undefined 를 돌려준다. */
 export function parseCliInvocation<T>(parse: () => T): T | undefined {
   try {

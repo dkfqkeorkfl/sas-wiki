@@ -8,13 +8,16 @@ export default defineConfig({
     ...base.test,
     coverage: {
       ...base.test?.coverage,
-      enabled: true,
+      enabled: true, // @text-requirements vitest.strict.coverage.enabled
       autoAttachSubprocess: true,
       reportOnFailure: true,
     },
     sequence: {
       ...base.test?.sequence,
-      shuffle: { files: true, tests: true },
+      shuffle: {
+        files: true, // @text-requirements vitest.strict.sequence.shuffle.files
+        tests: true, // @text-requirements vitest.strict.sequence.shuffle.tests
+      },
     },
   },
 })

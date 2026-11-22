@@ -51,10 +51,6 @@ const hasStructure = createValidator({
                 },
             },
         },
-        config: {
-            type: 'object',
-            properties: { mutate: { type: 'array', items: { type: 'string' } } },
-        },
     },
 });
 export function normalizeMutationPath(file) {

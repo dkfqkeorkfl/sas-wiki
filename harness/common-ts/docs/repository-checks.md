@@ -255,16 +255,17 @@ single-line text. The schema is exported at
 ## Lint bypass observations
 
 Options contain `blockedRuleIds`, `blockedRulePrefixes` and explicit
-`callers: [{ file, text, cwd, site? }]`. The optional `site` names the script or task within the
-caller file for diagnostic messages. API consumers additionally provide their ESLint instance as
+`callers: [{ file, cwd, site? }]`. The optional `site` names the script or task within the
+caller file. Caller directory and local suppression path diagnostics use the prefix
+`Caller at <site>: ` when supplied. API consumers additionally provide their ESLint instance as
 `eslint`; CLI consumers use `--eslint-config`. Existing host ignore decisions and parser options
 define the observed source set. An independent probe uses disabled inline configuration and does
 not apply bulk suppressions or depend on the original host's lint rules, fixes or cache.
 
-Include the installed enforcement rules themselves in the protected IDs or prefixes. For example,
-a consumer using both this plugin and eslint-comments can protect `common-ts/` and
-`@eslint-community/eslint-comments/`. Protecting only the rules being enforced leaves their
-directive monitors outside this independent check.
+Include the installed enforcement rules themselves in the protected IDs or prefixes. Protect
+`common-ts/` for the shared rules. The suppression factory defaults to `eslint-comments/` and
+can use the official preset's `@eslint-community/eslint-comments/` prefix through
+`eslintCommentsNamespace`. Include each comments-plugin prefix active in your ESLint configuration.
 
 When a Vitest consumer already imports its real configuration through the test runner's module
 loader, pass that same configuration object to the host. This preserves the actual rules and
@@ -291,11 +292,7 @@ before them.
 Tracked [eslint-suppressions.json](https://eslint.org/docs/latest/use/suppressions)
 names anywhere in the repository are checked without
 case sensitivity; untracked local defaults are checked only at the explicit caller directories.
-Supplied caller text is checked for suppression flags. A flag is recognized at the start of the
-text or after whitespace, a quote or a shell separator (`;`, `|`, `&`, `(`, `)`), and ends before
-whitespace, `=`, a quote, a separator or the end of the text. This does not interpret arbitrary
-shell expansion, follow every program entry point, or search arbitrary untracked directories. Text-only
-flag detection can also match explanatory text supplied as a caller; consumers own that boundary.
+Use text requirements to check suppression options in scripts. See [text requirements](checks/text-requirements.md).
 
 ## Direct rule decisions
 
@@ -329,14 +326,15 @@ ordinary path guards. An empty ledger is valid. This checks that explanations st
 recorded declarations; it is not an approval lock or a census of all lint decisions.
 
 Compare source expressions without importing or executing the config, following variables,
-calculating paths, or resolving imported presets. Comments, whitespace and quote style do not
-change the setting. Direct array and object literals are compared recursively; object key order
-is irrelevant when their properties can be normalized, while array order remains significant.
-Other expressions, including function calls and objects with spread properties, are compared
-as normalized printed source rather than evaluated results. Objects inside those expressions
-are not recursively key-sorted: `fn({ a: 1, b: 2 })` and `fn({ b: 2, a: 1 })` can therefore
-produce a setting mismatch. This check compares recorded declarations, not whether arbitrary
-expressions have the same meaning or runtime result.
+calculating paths, or resolving imported presets. The check compares direct array and object
+literals recursively, ignoring whitespace in their layout. Object key order is irrelevant when
+all properties can be normalized. Array order remains significant.
+For other expressions, including function calls and objects with spread properties, the check
+compares TypeScript's printed output, with comments removed and string literal quotes normalized.
+The printer can preserve line breaks within those expressions. Splitting the object in
+`fn({ a: 1, b: 2 })` across multiple lines can produce a mismatch. Reordering its properties
+can also produce a mismatch because objects inside a printed expression are outside recursive
+key sorting.
 Equivalent literal severities and scalar/one-element array forms are normalized. An explicit
 `off` is distinct from an absent rule. Named blocks and recorded rules must be directly identifiable
 in the supplied source. This check does not reconstruct arbitrary dynamic configurations or the

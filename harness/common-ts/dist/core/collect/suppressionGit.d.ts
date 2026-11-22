@@ -8,7 +8,6 @@ export interface SuppressionGitOptions {
     grantFiles: string[];
     assignedTypes: string[];
     forbiddenTypes?: string[];
-    completeKinds: string[];
     mode: 'full' | 'pre-commit' | 'range';
     snapshot?: 'index' | 'worktree';
     now?: string;

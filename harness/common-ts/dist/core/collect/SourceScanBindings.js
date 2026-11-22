@@ -13,6 +13,7 @@ export class SourceScanBindings {
         const c = this.compiler;
         while (node &&
             (c.isParenthesizedExpression(node) ||
+                c.isExpressionWithTypeArguments(node) ||
                 c.isAsExpression(node) ||
                 c.isTypeAssertionExpression(node) ||
                 c.isSatisfiesExpression(node) ||

@@ -113,8 +113,12 @@ Install the optional TypeScript peer. The explicit project configuration must
 resolve runtime value imports in their actual module mode. Unresolved project
 helper modules or requested value exports cause collection errors. A project
 specifier with a bundler query, such as `icon.png?asset` or `worker.ts?worker`,
-and a JSON, CSS, HTML or Markdown file are not resolved as helper modules. A
-selected file that the tsconfig does not put in the compiler program, for example
+is excluded from helper module validation. The same applies to JSON, CSS, HTML,
+Markdown and static assets with Vite's default asset extensions, such as `.png`,
+`.svg`, `.woff2` and `.webm`, even without a query. The bundler resolves those
+asset imports.
+
+A selected file that the tsconfig does not put in the compiler program, for example
 a JavaScript file without `allowJs`, is reported as a `program` error, separate
 from a worktree text that differs from the compiler's text, which is a `snapshot`
 error. Type-only correctness remains the project's type-checking responsibility.

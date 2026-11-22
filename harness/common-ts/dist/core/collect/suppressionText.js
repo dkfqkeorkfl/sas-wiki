@@ -116,10 +116,10 @@ function appendRawOccurrences(occurrences, input, shouldScanRawSecretlint) {
 export function collectSuppressionText(input) {
     return collectTextOccurrences(input);
 }
-export function collectSuppressionTextForFile(input, isTestFile) {
-    return collectTextOccurrences(input, isTestFile);
+export function collectSuppressionTextForFile(input, isTestFile, spanDiagnostics) {
+    return collectTextOccurrences(input, { isTestFile, spanDiagnostics });
 }
-function collectTextOccurrences(input, isTestFile) {
+function collectTextOccurrences(input, fileOptions) {
     if (!hasSupportedForbiddenTypes(input.forbiddenTypes))
         return {
             ok: false,
@@ -175,9 +175,9 @@ function collectTextOccurrences(input, isTestFile) {
         requireAffectedSpan: input.comments !== undefined,
         isSecretlintIgnored,
     };
-    const inspected = isTestFile === undefined
-        ? inspectRawSuppressionOccurrences({ ...markerInput, testFiles: input.testFiles })
-        : inspectRawSuppressionOccurrencesForFile(markerInput, isTestFile);
+    const inspected = fileOptions
+        ? inspectRawSuppressionOccurrencesForFile(markerInput, fileOptions.isTestFile, fileOptions.spanDiagnostics)
+        : inspectRawSuppressionOccurrences({ ...markerInput, testFiles: input.testFiles });
     if (!inspected.ok)
         return inspected;
     const occurrences = [...inspected.value];

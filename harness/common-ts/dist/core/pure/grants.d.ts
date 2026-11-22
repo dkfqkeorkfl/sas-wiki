@@ -1,6 +1,4 @@
-import { type JsonValue } from './ledger.js';
 import type { Diagnostic, ValidationResult } from './result.js';
-export type SuppressionKind = 'inline' | 'config' | 'pathClass';
 export interface SuppressionBaseline {
     commit: string;
 }
@@ -8,32 +6,15 @@ export interface SuppressionTimedGrant {
     approvedAt: string;
     timeoutSeconds: number;
 }
-interface CommonFields {
+interface InlineScope {
+    kind: 'inline';
     reason: string;
     rechallenge?: string;
-}
-interface InlineScope extends CommonFields {
-    kind: 'inline';
     type: string;
     file: string;
     targets: string[];
     lines: number;
     count?: number;
-}
-interface ConfigScope extends CommonFields {
-    kind: 'config';
-    type: string;
-    file: string;
-    setting: string;
-    value: JsonValue;
-    count?: never;
-}
-interface PathClassScope extends CommonFields {
-    kind: 'pathClass';
-    types: string[];
-    class: string;
-    paths: string[];
-    count?: never;
 }
 type Approval = {
     baseline: SuppressionBaseline;
@@ -42,15 +23,13 @@ type Approval = {
     grant: SuppressionTimedGrant;
     baseline?: never;
 };
-export type SuppressionGrant = ((InlineScope & {
-    count: number;
-}) | ConfigScope | PathClassScope) & {
+export type SuppressionGrant = InlineScope & {
     id: string;
+    count: number;
 } & Approval;
-export type SuppressionObservation = ((InlineScope & {
+export type SuppressionObservation = InlineScope & {
     approvalId: string;
     form?: string;
-}) | ConfigScope | PathClassScope) & {
     introducedAt?: string;
 };
 export interface SuppressionGrantTable {
@@ -71,7 +50,14 @@ export declare function parseGrantWindow(input: unknown): {
     start: ExactGrantTimestamp;
     end: ExactGrantTimestamp;
 } | undefined;
-export declare function grantIdentity(item: SuppressionGrant | SuppressionObservation): JsonValue;
+export declare function grantIdentity(item: SuppressionGrant | SuppressionObservation): {
+    kind: "inline";
+    reason: string;
+    type: string;
+    file: string;
+    targets: string[];
+    lines: number;
+};
 export declare function grantIdentityKey(item: SuppressionGrant | SuppressionObservation): string;
 export declare function grantAuthorizationKey(item: SuppressionGrant | SuppressionObservation): string;
 export declare function validateSuppressionGrants(input: unknown): ValidationResult<SuppressionGrantTable>;

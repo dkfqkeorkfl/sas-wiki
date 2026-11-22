@@ -82,7 +82,10 @@
     "./folder-filename-case.json": "./dist/schemas/folder-filename-case.json",
     "./schemas/folder-filename-case.schema.json": "./dist/schemas/folder-filename-case.schema.json",
     "./explicit-rules.json": "./dist/schemas/explicit-rules.json",
-    "./restricted-messages.json": "./dist/schemas/restricted-messages.json"
+    "./restricted-messages.json": "./dist/schemas/restricted-messages.json",
+    "./text-requirements.default.json": "./dist/schemas/text-requirements.default.json",
+    "./text-requirements.package.default.json": "./dist/schemas/text-requirements.package.default.json",
+    "./schemas/text-requirements.schema.json": "./dist/schemas/text-requirements.schema.json"
   },
   "main": "./dist/eslint/index.js",
   "bin": {

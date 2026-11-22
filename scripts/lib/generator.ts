@@ -70,16 +70,7 @@ export async function runSummaryGenerator({
   runGit,
   vault,
 }: SummaryGeneratorInput): Promise<SummaryGeneratorResult> {
-  const vaultDir = path.resolve(vault)
-  const git = makeGeneratorGitRunner(vaultDir, runGit)
-  const sourceCommit = git(['rev-parse', 'HEAD']).trim()
-
-  // ★ 여기서 비로소 파싱·렌더 툴체인을 연다(위 헤더 주석 참조). 이 함수 안에는 조기 반환 분기가
-  //   없다 — 일단 호출되면 예외 없이 이 지점까지 진행한다. 비용을 피하는 유일한 경로는 이 함수
-  //   자체를 호출하지 않는 것이다(정적 import 였다면 호출 여부와 무관하게 로드 시점에 항상 비용을
-  //   냈을 것이다).
-  const { parseVault } = await import('./parseVault.ts')
-  const parsed = parseVault(vaultDir, env, { runGit: git })
+  const { parsed, sourceCommit } = await parseVaultAt(vault, env, runGit)
   const payload = buildSummary({
     docs: parsed.wire.docs,
     env,
@@ -128,10 +119,7 @@ export async function runFeedsGenerator({
   vault,
 }: FeedsGeneratorInput): Promise<FeedsGeneratorResult> {
   const vaultDir = path.resolve(vault)
-  const git = makeGeneratorGitRunner(vaultDir, runGit)
-  const sourceCommit = git(['rev-parse', 'HEAD']).trim()
-  const { parseVault } = await import('./parseVault.ts')
-  const parsed = parseVault(vaultDir, env, { runGit: git })
+  const { parsed, sourceCommit } = await parseVaultAt(vaultDir, env, runGit)
   // ★ 해석기를 **다시 돌리지 않는다.** `parseVault` 가 이미 `collectFeedItems`(전량 워크)로 모든
   //   `feed:` 커밋을 해석해 뒀고(`wire.items`), 그것이 `resolveItems` 가 낼 값 **그 자체**다 —
   //   같은 HEAD·같은 생존 판정이므로 다시 부르면 HEAD 문서 상태와 경로 역인덱스를 통째로 재구성하는
@@ -165,6 +153,21 @@ export async function runFeedsGenerator({
 
   writeFileAtomic(artifactPath, `${JSON.stringify(payload)}\n`)
   return { artifactPath, payload, sourceCommit }
+}
+
+/**
+ * 두 생성기가 공유하는 도입부 — HEAD 해시를 읽고 vault 를 파싱한다.
+ *
+ * ★ 여기서 비로소 파싱·렌더 툴체인을 연다(위 헤더 주석 참조). 이 함수 안에는 조기 반환 분기가
+ *   없다 — 일단 호출되면 예외 없이 끝까지 진행한다. 비용을 피하는 유일한 경로는 이 함수 자체를
+ *   호출하지 않는 것이다(정적 import 였다면 호출 여부와 무관하게 로드 시점에 항상 비용을 냈을 것이다).
+ */
+async function parseVaultAt(vault: string, env: Env, runGit: RunGit | undefined) {
+  const vaultDir = path.resolve(vault)
+  const git = makeGeneratorGitRunner(vaultDir, runGit)
+  const sourceCommit = git(['rev-parse', 'HEAD']).trim()
+  const { parseVault } = await import('./parseVault.ts')
+  return { parsed: parseVault(vaultDir, env, { runGit: git }), sourceCommit }
 }
 
 function makeGeneratorGitRunner(vaultDir: string, runGit: RunGit | undefined) {

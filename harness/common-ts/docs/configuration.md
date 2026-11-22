@@ -281,6 +281,11 @@ spellings of the same key, and duplicate keys between shared and project tables.
 The bundled table's source-level duplicate check runs in this repository's JSON lint
 (`jsonc/no-dupe-keys`), not at load time.
 Every `restricted` key compiles separately as `^(?:key)$` with the `u` flag.
+The shared `p`, `w` and `t` work number patterns reject standalone fragments
+made of the letter and digits alone and hyphen-separated prefixes that start with
+such a fragment. Names such as `p3ProbePlan` and `w3c-color` pass these patterns.
+Projects can add stricter patterns in `filename-tokens.project.json`.
+
 At most 100 patterns of at most 200 characters each are allowed. Backreferences,
 named captures, lookarounds, inline modifiers and nested repeated quantifiers are
 rejected. Quantifiers with a maximum above one may repeat only a character or character class.

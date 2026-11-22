@@ -4,8 +4,8 @@ import { collectCitationFacts, type CitationCollectionInput } from '../core/coll
 import { type ReferencePattern } from '../core/pure/commentPatterns.js';
 import type { Diagnostic } from '../core/pure/result.js';
 export { parseCliArguments, type CliArguments } from './arguments.js';
-export { runSuppressionGrantCheck, runSuppressionInvocationCheck, runSuppressionArtifactCheck, type SuppressionCheckResult, } from './suppressionChecks.js';
-export { runSuppressionSettingsCheck } from './suppressionToolChecks.js';
+export { runSuppressionGrantCheck, type SuppressionCheckResult } from './suppressionChecks.js';
+export { runLintEffectiveConfigCheck } from './lintEffectiveConfigChecks.js';
 export type { SuppressionCliArguments } from './suppressionArguments.js';
 export type { RepositoryCliArguments, RepositoryCommand, CaseIdOptions, LintBypassOptions, } from './repositoryArguments.js';
 export { runTestTargetCheck, runCaseIdCheck, type TestTargetResult } from './repositoryChecks.js';

@@ -21,10 +21,9 @@ export const lintBypassProperties = {
         items: {
             type: 'object',
             additionalProperties: false,
-            required: ['file', 'text', 'cwd'],
+            required: ['file', 'cwd'],
             properties: {
                 file: { type: 'string', minLength: 1 },
-                text: { type: 'string' },
                 cwd: { type: 'string', minLength: 1 },
                 site: { type: 'string', minLength: 1 },
             },
@@ -40,6 +39,9 @@ const hasStructure = createValidator({
     properties: lintBypassProperties,
 });
 const diagnostic = (kind, file, message, line) => repositoryDiagnostic('lint-bypass', kind, file, message, line);
+export function lintCallerMessage(caller, message) {
+    return caller.site === undefined ? message : `Caller at ${caller.site}: ${message}`;
+}
 export function validateLintBypassFacts(input) {
     if (!hasStructure(input))
         return {
@@ -50,30 +52,22 @@ export function validateLintBypassFacts(input) {
     if (input.blockedRuleIds.length + input.blockedRulePrefixes.length === 0 ||
         [...input.blockedRuleIds, ...input.blockedRulePrefixes].some((rule) => !rule.trim()))
         diagnostics.push(diagnostic('policy', '', 'Provide at least one nonblank protected rule ID or prefix.'));
-    for (const file of [
-        ...input.directives.map((row) => row.file),
-        ...input.bulkFiles,
-        ...input.callers.map((row) => row.file),
-    ])
+    for (const file of [...input.directives.map((row) => row.file), ...input.bulkFiles])
         if (!isExactRepositoryPath(file))
             diagnostics.push(diagnostic('path', file, 'Expected an exact relative repository path.'));
     for (const caller of input.callers) {
+        if (!isExactRepositoryPath(caller.file))
+            diagnostics.push(diagnostic('path', caller.file, lintCallerMessage(caller, 'Expected an exact relative repository path.')));
         if (!caller.cwd.trim() ||
             /[\\\0*?[\]{}()!]/u.test(caller.cwd) ||
             caller.cwd.startsWith('/') ||
             /^[a-z]:/iu.test(caller.cwd) ||
             caller.cwd.split('/').some((part) => part.length === 0))
-            diagnostics.push(diagnostic('cwd', caller.file, 'Caller cwd must be an explicit relative directory path.'));
+            diagnostics.push(diagnostic('cwd', caller.file, lintCallerMessage(caller, 'Caller cwd must be an explicit relative directory path.')));
         if (caller.site !== undefined && !caller.site.trim())
             diagnostics.push(diagnostic('site', caller.file, 'Caller site must be nonblank.'));
     }
     return repositoryResult(input, diagnostics);
-}
-function suppressionFlags(callerText) {
-    return callerText
-        .matchAll(/(?:^|[\s"';|&()])(--[a-z-]*suppress[a-z-]*)(?=$|[\s="';|&()])/gu)
-        .map((match) => match[1])
-        .toArray();
 }
 export function checkLintBypass(input) {
     const validated = validateLintBypassFacts(input);
@@ -89,11 +83,5 @@ export function checkLintBypass(input) {
             diagnostics.push(diagnostic('directive', directive.file, 'A lint directive changes protected rules or inline configuration. Remove the directive and fix the underlying problem.', directive.line));
     for (const file of facts.bulkFiles)
         diagnostics.push(diagnostic('bulk', file, 'Bulk suppression files bypass lint enforcement; this path is relative to repoRoot. Delete the suppression file and fix the reported problems.'));
-    for (const caller of facts.callers) {
-        const flags = suppressionFlags(caller.text);
-        const site = caller.site === undefined ? '' : ` at ${caller.site}`;
-        if (flags.length > 0)
-            diagnostics.push(diagnostic('caller', caller.file, `Caller${site} contains suppression controls: ${flags.join(', ')}. Remove the suppression flags from the caller.`));
-    }
     return repositoryResult({ checked: true }, diagnostics);
 }

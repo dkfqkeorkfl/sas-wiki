@@ -7,9 +7,9 @@ export { checkHoistedImport, type HoistedImportFact } from './hoistedImports.js'
 export { checkFakeLifecycle, type FakeContext, type FakeLifecycleFact } from './fakeLifecycle.js';
 export { compareLedger, validateLedger, type JsonValue, type Ledger } from './ledger.js';
 export { inspectSuppressionComments, type SuppressionComment, type SuppressionCommentInput, type SuppressionDecision, } from './suppressionMarkers.js';
-export { validateSuppressionGrants, mergeSuppressionGrantTables, reconcileSuppressionGrants, grantIdentity, grantIdentityKey, type SuppressionKind, type SuppressionGrant, type SuppressionObservation, type SuppressionGrantTable, type SuppressionBaseline, type SuppressionTimedGrant, } from './grants.js';
+export { validateSuppressionGrants, mergeSuppressionGrantTables, reconcileSuppressionGrants, grantIdentity, grantIdentityKey, type SuppressionGrant, type SuppressionObservation, type SuppressionGrantTable, type SuppressionBaseline, type SuppressionTimedGrant, } from './grants.js';
 export { checkSuppressionGrantWindow, checkSuppressionBaseline } from './grantHistory.js';
-export { checkSuppressionSettings, type ConfigSettingSelection, type PathClassSettingSelection, type SuppressionSettingSelection, type SuppressionSettingsInput, } from './suppressionSettings.js';
+export { checkLintEffectiveConfig, type ConfigSettingSelection, type PathClassSettingSelection, type LintEffectiveConfigSelection, type LintEffectiveConfigInput, } from './lintEffectiveConfig.js';
 export { selectPaths, validatePatterns } from './paths.js';
 export { checkSourceScan, type SourceScanFact, type SourceScanFacts, type SourceScanInput, type SourceScanPending, type SourceScanRule, } from './sourceScan.js';
 export { checkStrykerConfig, type StrykerConfigFacts } from './strykerConfig.js';
@@ -20,8 +20,6 @@ export { checkLintBypass, type LintBypassFacts, type LintDirective, type LintCal
 export { checkRuleDecisions, type RuleDecisionFacts, type RuleDecisionEntry, type RuleDecisionLedger, type RuleSetting, } from './ruleDecisions.js';
 export type { Diagnostic, ValidationResult } from './result.js';
 export { checkRestrictedMessages, type RestrictedMessageTarget, type RestrictedMessagePolicy, type RestrictedMessageFile, type RestrictedMessageFacts, } from './restrictedMessages.js';
-export { checkSuppressionInvocations, type SuppressionInvocation, type SuppressionInvocationInput, type SuppressionAnalyzer, type SuppressionGate, } from './suppressionInvocations.js';
-export { checkSuppressionArtifacts, type SuppressionArtifactInput, type SuppressionArtifactResult, } from './suppressionArtifacts.js';
 export { validateMutationReport, type MutationReport, type MutationEntry, type MutationStatus, type MutationPosition, } from './mutationReport.js';
 export { evaluateMutationFloor, checkMutationFloor, type MutationFloorInput, type MutationFileScore, type MutationFloorSummary, } from './mutationFloor.js';
 export { extractMutationTargets, type MutationTargetData, type MutationTargetFile, type MutationTarget, } from './mutationTargets.js';
@@ -33,3 +31,4 @@ export { checkAliasSources, type AliasOwner, type AliasTool, type AliasSourceFac
 export { checkFarRelativeImport, checkNearImport, checkTestUtilitiesImport, type ImportBoundaryOptions, } from './importPaths.js';
 export { parseTestFilename, checkSpecFilename, checkDirectoryName, checkFilenameRoleSuffix, checkFilenameExportMatch, type TestFilenameOptions, type SpecFilenameOptions, type TestFilenameLayoutOptions, type ParsedTestFilename, type DirectoryNameOptions, type FilenameRoleOptions, type FilenameExportFact, } from './naming.js';
 export { checkExplicitRules, validateExplicitRulePolicy, type ExplicitRuleEntry, type ExplicitRulePolicy, type ExplicitRuleObservation, type ExplicitRuleFacts, } from './explicitRules.js';
+export { summarizeTextRequirements, type TextRequirementCause, type TextRequirementDetails, type TextRequirementEntry, type TextRequirementFinding, type TextRequirementLevel, type TextRequirementMarkerCause, type TextRequirementMarkerError, type TextRequirementMatch, type TextRequirementPolicy, type TextRequirementRequest, type TextRequirementResult, type TextRequirementRule, type TextRequirementSeverity, type TextRequirementStatus, type TextRequirementSummary, type TextRequirementsInput, } from './textRequirements.js';

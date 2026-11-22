@@ -65,18 +65,19 @@ export function createSuppressionConfig(input) {
     const basePath = options.basePath;
     const files = [...options.files];
     const testFiles = [...options.testFiles];
+    const namespace = options.eslintCommentsNamespace ?? 'eslint-comments';
     const coreRules = [
         ...new Set([
             ...(options.coreRules ?? []),
             'common-ts/no-unapproved-suppressions',
-            'eslint-comments/no-use',
-            'eslint-comments/no-restricted-disable',
-            'eslint-comments/require-description',
-            'eslint-comments/no-duplicate-disable',
-            'eslint-comments/no-unlimited-disable',
-            'eslint-comments/disable-enable-pair',
-            'eslint-comments/no-aggregating-enable',
-            'eslint-comments/no-unused-enable',
+            `${namespace}/no-use`,
+            `${namespace}/no-restricted-disable`,
+            `${namespace}/require-description`,
+            `${namespace}/no-duplicate-disable`,
+            `${namespace}/no-unlimited-disable`,
+            `${namespace}/disable-enable-pair`,
+            `${namespace}/no-aggregating-enable`,
+            `${namespace}/no-unused-enable`,
             '@typescript-eslint/ban-ts-comment',
         ]),
     ].toSorted((left, right) => left.localeCompare(right));
@@ -86,7 +87,7 @@ export function createSuppressionConfig(input) {
         basePath,
         files,
         ignores: [...options.ignores],
-        plugins: { 'common-ts': plugin, 'eslint-comments': options.eslintCommentsPlugin },
+        plugins: { 'common-ts': plugin, [namespace]: options.eslintCommentsPlugin },
         linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' },
         rules: {
             'common-ts/no-unapproved-suppressions': [
@@ -100,13 +101,13 @@ export function createSuppressionConfig(input) {
                     coreRules,
                 },
             ],
-            'eslint-comments/no-unlimited-disable': 'error',
-            'eslint-comments/no-restricted-disable': ['error', ...coreRules],
-            'eslint-comments/require-description': ['error', { ignore: ['eslint-enable'] }],
-            'eslint-comments/no-duplicate-disable': 'error',
-            'eslint-comments/disable-enable-pair': ['error', { allowWholeFile: false }],
-            'eslint-comments/no-aggregating-enable': 'error',
-            'eslint-comments/no-unused-enable': 'error',
+            [`${namespace}/no-unlimited-disable`]: 'error',
+            [`${namespace}/no-restricted-disable`]: ['error', ...coreRules],
+            [`${namespace}/require-description`]: ['error', { ignore: ['eslint-enable'] }],
+            [`${namespace}/no-duplicate-disable`]: 'error',
+            [`${namespace}/disable-enable-pair`]: ['error', { allowWholeFile: false }],
+            [`${namespace}/no-aggregating-enable`]: 'error',
+            [`${namespace}/no-unused-enable`]: 'error',
         },
     };
     return { ok: true, value: [common] };

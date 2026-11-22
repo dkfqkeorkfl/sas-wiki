@@ -1,5 +1,5 @@
 import type { SuppressionObservation } from './grants.js';
-import type { ValidationResult } from './result.js';
+import type { Diagnostic, ValidationResult } from './result.js';
 export interface SuppressionComment {
     file: string;
     text: string;
@@ -21,10 +21,12 @@ export interface SuppressionCommentInput {
     requireAffectedSpan?: boolean;
     isSecretlintIgnored?: boolean;
 }
+export type SuppressionMarkerReason = 'multiline-reason' | 'unclosed-range' | 'invalid-approval-id' | 'missing-reason';
 export interface SuppressionDecision {
     classification: 'approval' | 'forbidden' | 'nonapproval' | 'unknown';
+    reason?: SuppressionMarkerReason;
     observation?: SuppressionObservation;
-    missingApproval?: RawInlineObservation;
+    missingApproval?: RawSuppressionObservation;
 }
 export interface SuppressionOccurrence {
     decision: SuppressionDecision;
@@ -35,24 +37,25 @@ export interface SuppressionOccurrence {
     affectedEnd?: number;
     affectedStart?: number;
 }
-type RawInlineObservation = Omit<Extract<SuppressionObservation, {
-    kind: 'inline';
-}>, 'approvalId'> & {
+type RawSuppressionObservation = Omit<SuppressionObservation, 'approvalId'> & {
     approvalId?: string;
 };
 interface RawSuppressionDecision {
     classification: SuppressionDecision['classification'];
-    observation?: RawInlineObservation;
+    reason?: SuppressionMarkerReason;
+    observation?: RawSuppressionObservation;
     metadataStart?: number;
     metadataEnd?: number;
+    markerOffset?: number;
 }
 export interface RawSuppressionOccurrence extends Omit<SuppressionOccurrence, 'decision'> {
     decision: RawSuppressionDecision;
     metadataStart?: number;
     metadataEnd?: number;
+    markerStart?: number;
 }
 export declare function inspectRawSuppressionOccurrences(input: SuppressionCommentInput): ValidationResult<RawSuppressionOccurrence[]>;
-export declare function inspectRawSuppressionOccurrencesForFile(input: Omit<SuppressionCommentInput, 'testFiles'>, isTestFile: boolean): ValidationResult<RawSuppressionOccurrence[]>;
+export declare function inspectRawSuppressionOccurrencesForFile(input: Omit<SuppressionCommentInput, 'testFiles'>, isTestFile: boolean, spanDiagnostics: Diagnostic[]): ValidationResult<RawSuppressionOccurrence[]>;
 export declare function inspectSuppressionOccurrences(input: SuppressionCommentInput): ValidationResult<SuppressionOccurrence[]>;
 export declare function inspectSuppressionComments(input: SuppressionCommentInput): ValidationResult<SuppressionDecision[]>;
 export {};

@@ -8,7 +8,7 @@ import { selectPaths, validatePatternGroups } from '../pure/paths.js';
 import { checkSuppressionBaseline, checkSuppressionGrantWindow } from '../pure/grantHistory.js';
 import { grantIdentityKey, isPlainRecord, mergeSuppressionGrantTables, parseExactGrantTimestamp, parseGrantWindow, reconcileSuppressionGrants, validateSuppressionGrants, } from '../pure/grants.js';
 import { isSupportedInlineSuppressionType } from '../pure/suppressionTypes.js';
-import { forbiddenSuppressionMessage, missingSuppressionApprovalMessage, } from '../pure/suppressionMessages.js';
+import { missingSuppressionApprovalMessage, suppressionRejection, } from '../pure/suppressionMessages.js';
 import { collectSuppressionTextForFile, isSupportedSuppressionTextFile, } from './suppressionText.js';
 import { collectCssComments } from './cssComments.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
@@ -125,7 +125,6 @@ function isValidOptions(options) {
         'grantFiles',
         'assignedTypes',
         'forbiddenTypes',
-        'completeKinds',
         'mode',
         'snapshot',
         'now',
@@ -166,15 +165,12 @@ function hasValidLists(options) {
         options.grantFiles,
         options.assignedTypes,
         options.forbiddenTypes ?? [],
-        options.completeKinds,
     ];
     const areStringLists = values.every((value) => Array.isArray(value) && value.every((item) => typeof item === 'string'));
     return (areStringLists &&
         options.include.length > 0 &&
         options.grantFiles.length > 0 &&
         (options.assignedTypes.length > 0 || options.forbiddenTypes?.length === 1) &&
-        options.completeKinds.length === 1 &&
-        options.completeKinds[0] === 'inline' &&
         options.assignedTypes.every((type) => isSupportedInlineSuppressionType(type)) &&
         (options.forbiddenTypes === undefined ||
             (options.forbiddenTypes.length === 1 && options.forbiddenTypes[0] === 'secretlint')));
@@ -510,14 +506,6 @@ async function readGrantTable(snapshot, file) {
         ? checked
         : fail(checked.diagnostics.map((entry) => ({ ...entry, path: `${file}${entry.path}` })));
 }
-function reconcileCurrent(items, found, options) {
-    return reconcileSuppressionGrants({
-        grants: items,
-        observations: found,
-        assignedTypes: options.assignedTypes,
-        completeKinds: options.completeKinds,
-    });
-}
 const maxBlobAnalyses = 4096;
 const maxBlobAnalysisBytes = 16 * 1024 * 1024;
 class BlobAnalysisCache {
@@ -572,6 +560,12 @@ function indexSourceLines(source) {
 }
 function sourceLineAt(lines, offset) {
     return lowerBound(lines, offset + 1, (line) => line.start) - 1;
+}
+function indexMarkerLineStarts(source) {
+    const starts = [0];
+    for (const match of source.matchAll(/\r\n|[\n\r\u{2028}\u{2029}]/gu))
+        starts.push(match.index + match[0].length);
+    return starts;
 }
 function target(source, index, end) {
     const { lines } = index;
@@ -745,31 +739,40 @@ async function occurrences(snapshot, prefix, options, selection, isEmptyAllowed 
             issue('selection', options.include.join(','), 'No supported source or text file was selected.'),
         ]);
     const found = [];
+    const diagnostics = [];
     for (const file of files) {
-        const result = await occurrencesInFile(snapshot, prefix, options, file, secretlintFiles?.has(file) ?? false);
-        if (!result.ok)
-            return result;
-        found.push(...result.value);
+        const { found: fileFound, diagnostics: fileDiagnostics } = await occurrencesInFile(snapshot, prefix, options, file, secretlintFiles?.has(file) ?? false);
+        for (const occurrence of fileFound)
+            found.push(occurrence);
+        for (const diagnostic of fileDiagnostics)
+            diagnostics.push(diagnostic);
     }
-    return { ok: true, value: found };
+    return diagnostics.length > 0 ? fail(diagnostics) : { ok: true, value: found };
 }
 async function inspectOccurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint = options.forbiddenTypes?.includes('secretlint') === true) {
     const relative = prefix ? file.slice(prefix.length + 1) : file;
     const cache = snapshot.sourceAnalysis;
     const entry = snapshot.byPath.get(file);
-    if (!cache || entry?.kind !== 'file') {
-        const source = await readSelectedFile(snapshot, file);
-        const comments = occurrenceComments(relative, source);
-        return comments.ok
-            ? analyzeOccurrences({ file: relative, source, comments: comments.value }, options, shouldScanSecretlint, hasTestDirectiveCandidate(relative, comments.value, options) &&
-                isTestPath(relative, options))
-            : comments;
+    try {
+        if (!cache || entry?.kind !== 'file') {
+            const source = await readSelectedFile(snapshot, file);
+            const comments = occurrenceComments(relative, source);
+            return comments.ok
+                ? analyzeOccurrences({ file: relative, source, comments: comments.value }, options, shouldScanSecretlint, hasTestDirectiveCandidate(relative, comments.value, options) &&
+                    isTestPath(relative, options))
+                : comments;
+        }
+        const analysisFile = blobAnalysisFile(relative);
+        const key = `${entry.objectId}:${analysisFile}`;
+        const analysis = cache.get(key) ??
+            cache.retain(key, analyzeBlob(await readSelectedFile(snapshot, file), analysisFile, options));
+        return occurrencesAtPath(analysis, analysisFile, relative, options, shouldScanSecretlint);
     }
-    const analysisFile = blobAnalysisFile(relative);
-    const key = `${entry.objectId}:${analysisFile}`;
-    const analysis = cache.get(key) ??
-        cache.retain(key, analyzeBlob(await readSelectedFile(snapshot, file), analysisFile, options));
-    return occurrencesAtPath(analysis, analysisFile, relative, options, shouldScanSecretlint);
+    catch (error) {
+        if (!(error instanceof SnapshotSelectionError))
+            throw error;
+        return fail(error.diagnostics);
+    }
 }
 const suppressionCodeSuffix = /\.(?:[cm]?[jt]sx?|css)$/u;
 function blobAnalysisFile(file) {
@@ -832,69 +835,91 @@ function occurrencesAtPath(analysis, analysisFile, file, options, shouldScanSecr
     }
     else
         result = analysis;
-    if (!result.ok)
-        return fail(result.diagnostics.map((entry) => ({
+    function diagnosticsAtPath(diagnostics) {
+        return diagnostics.map((entry) => ({
             ...entry,
             path: entry.path ? file + entry.path.slice(analysisFile.length) : '',
-        })));
+        }));
+    }
+    if (!result.ok)
+        return fail(diagnosticsAtPath(result.diagnostics));
+    const occurrences = result.value.occurrences.map((occurrence) => {
+        const { decision } = occurrence;
+        return decision.observation
+            ? {
+                ...occurrence,
+                decision: { ...decision, observation: { ...decision.observation, file } },
+            }
+            : occurrence;
+    });
     return {
         ok: true,
-        value: result.value.map((occurrence) => {
-            const { decision } = occurrence;
-            return decision.observation
-                ? {
-                    ...occurrence,
-                    decision: { ...decision, observation: { ...decision.observation, file } },
-                }
-                : occurrence;
-        }),
+        value: { occurrences, spanDiagnostics: diagnosticsAtPath(result.value.spanDiagnostics) },
     };
 }
 function analyzeOccurrences(input, options, shouldScanSecretlint, isTestFile) {
+    const spanDiagnostics = [];
     const inspected = collectSuppressionTextForFile({
         ...input,
         projectKind: options.projectKind,
         forbiddenTypes: shouldScanSecretlint ? options.forbiddenTypes : undefined,
         isSecretlintIgnored: !shouldScanSecretlint && options.forbiddenTypes?.includes('secretlint'),
-    }, isTestFile);
+    }, isTestFile, spanDiagnostics);
     if (!inspected.ok)
         return inspected;
     const { source } = input;
     let lineIndex;
-    const value = [];
+    let markerLineStarts;
+    const forbiddenOffsets = new Set();
+    const occurrences = [];
     for (const occurrence of inspected.value) {
         const { decision } = occurrence;
         if (decision.classification === 'nonapproval')
             continue;
+        const markerStart = occurrence.markerStart ?? occurrence.start;
+        if (decision.classification === 'forbidden' || decision.classification === 'unknown') {
+            // A raw-text scanner and the comment parser can find the same directive.
+            if (forbiddenOffsets.has(markerStart))
+                continue;
+            forbiddenOffsets.add(markerStart);
+        }
         let isAffectedSourcePresent = false;
         if (decision.observation?.approvalId) {
             lineIndex ??= indexSourceLines(source);
             isAffectedSourcePresent = hasAffectedSource(source, lineIndex, occurrence, decision.observation.form);
         }
-        value.push({ decision, isAffectedSourcePresent });
+        markerLineStarts ??= indexMarkerLineStarts(source);
+        const line = lowerBound(markerLineStarts, markerStart + 1, (start) => start);
+        occurrences.push({ decision, isAffectedSourcePresent, line });
     }
-    return { ok: true, value };
+    return { ok: true, value: { occurrences, spanDiagnostics } };
 }
 async function occurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint) {
     const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file, shouldScanSecretlint);
     if (!inspected.ok)
-        return inspected;
+        return { found: [], diagnostics: inspected.diagnostics };
     const relative = prefix ? file.slice(prefix.length + 1) : file;
     const found = [];
-    for (const { decision, isAffectedSourcePresent } of inspected.value) {
-        if (decision.classification === 'forbidden' || decision.classification === 'unknown')
-            return fail([issue('marker', relative, forbiddenSuppressionMessage)]);
-        if (!decision.observation)
+    const diagnostics = [...inspected.value.spanDiagnostics];
+    for (const { decision, isAffectedSourcePresent, line } of inspected.value.occurrences) {
+        const { observation } = decision;
+        if (decision.classification === 'forbidden' || decision.classification === 'unknown') {
+            const { message, reason } = suppressionRejection(decision);
+            diagnostics.push({ ...issue('marker', relative, message), line, ...(reason && { reason }) });
             continue;
-        if (!decision.observation.approvalId)
-            return fail([issue('marker', relative, missingSuppressionApprovalMessage)]);
-        if (!isAffectedSourcePresent)
-            return fail([issue('marker', relative, 'A suppression marker has no affected source line.')]);
-        found.push({
-            observation: { ...decision.observation, approvalId: decision.observation.approvalId },
-        });
+        }
+        if (!observation)
+            continue;
+        if (isAffectedSourcePresent && observation.approvalId) {
+            found.push({ observation: { ...observation, approvalId: observation.approvalId } });
+            continue;
+        }
+        const message = observation.approvalId
+            ? 'A suppression marker has no affected source line.'
+            : missingSuppressionApprovalMessage;
+        diagnostics.push({ ...issue('marker', relative, message), line });
     }
-    return { ok: true, value: found };
+    return { found, diagnostics };
 }
 function commentsWithAffectedSpans(file, source) {
     const comments = file.endsWith('.css')
@@ -925,7 +950,7 @@ function contractKey(item) {
     return JSON.stringify([
         item.id,
         grantIdentityKey(item),
-        item.kind === 'inline' ? item.count : undefined,
+        item.count,
         item.rechallenge,
         authorization,
     ]);
@@ -946,7 +971,9 @@ function checkChangedContracts(current, parents, timestamp) {
             continue;
         if (item.baseline) {
             if (hasPreviousContract)
-                return fail([issue('baseline', item.id, 'A changed baseline needs a timed grant.')]);
+                return fail([
+                    issue('baseline', item.id, 'A parent grant table already contains an approval. Use a timed grant for this new or changed exception.'),
+                ]);
             continue;
         }
         const isWithinWindow = checkSuppressionGrantWindow({ grant: item, introducedAt: timestamp }).ok;
@@ -967,8 +994,11 @@ async function baselineFileEvidence(snapshot, prefix, options, file) {
     const inspected = await inspectOccurrencesInFile(snapshot, prefix, options, file);
     if (!inspected.ok)
         return inspected;
+    const spanDiagnostic = inspected.value.spanDiagnostics.at(0);
+    if (spanDiagnostic)
+        return fail([spanDiagnostic]);
     const evidence = [];
-    for (const { decision, isAffectedSourcePresent } of inspected.value) {
+    for (const { decision, isAffectedSourcePresent } of inspected.value.occurrences) {
         if (!isAffectedSourcePresent ||
             decision.classification === 'forbidden' ||
             decision.classification === 'unknown' ||
@@ -985,8 +1015,7 @@ function baselineFilesByReference(items, prefix) {
         if (!reference)
             continue;
         const files = filesByReference.get(reference) ?? new Set();
-        if (item.kind === 'inline')
-            files.add(prefix ? `${prefix}/${item.file}` : item.file);
+        files.add(prefix ? `${prefix}/${item.file}` : item.file);
         filesByReference.set(reference, files);
     }
     return filesByReference;
@@ -1031,7 +1060,11 @@ async function checkFixedBaseline(root, prefix, options, table, lineageHead, obs
     return checked.ok ? { ok: true, value: undefined } : checked;
 }
 function checkCensus(table, found, options) {
-    const checked = reconcileCurrent(table.items, found.map(({ observation }) => observation), options);
+    const checked = reconcileSuppressionGrants({
+        grants: table.items,
+        observations: found.map(({ observation }) => observation),
+        assignedTypes: options.assignedTypes,
+    });
     return checked.ok ? { ok: true, value: undefined } : checked;
 }
 async function parentsOf(root, commit) {

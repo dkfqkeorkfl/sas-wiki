@@ -21,9 +21,6 @@ export interface MutationReport {
         mutants: MutationEntry[];
         source?: string;
     }>;
-    config?: {
-        mutate?: string[];
-    };
 }
 export declare function normalizeMutationPath(file: string): string | undefined;
 export declare function mutationDiagnostic(kind: string, path: string, message: string): Diagnostic;

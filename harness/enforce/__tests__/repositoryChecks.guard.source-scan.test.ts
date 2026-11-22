@@ -37,16 +37,15 @@ const testTargetOptions = {
   e2ePatterns: [],
 }
 
+// ESLint 을 부르는 package.json 스크립트마다 그 작업 폴더에 일괄 억제 파일이 있는지 본다.
+// 스크립트 인자(일괄 억제 옵션 등)는 공용 텍스트 요구사항 검사가 맡는다.
 function lintCallers(): core.LintCaller[] {
   const manifest = readRepositoryJson('package.json')
   assertObjectRecord(manifest)
   assertObjectRecord(manifest.scripts)
   return Object.entries(manifest.scripts)
-    .filter((entry): entry is [string, string] => {
-      const [, text] = entry
-      return typeof text === 'string' && /\beslint\b/u.test(text)
-    })
-    .map(([site, text]) => ({ file: 'package.json', text, cwd: '.', site }))
+    .filter(([, text]) => typeof text === 'string' && /\beslint\b/u.test(text))
+    .map(([name]) => ({ file: 'package.json', cwd: '.', site: `package.json scripts › ${name}` }))
 }
 
 function protectedRuleIds(): string[] {
@@ -195,7 +194,7 @@ describe('lint 우회', () => {
     })
   }, REPOSITORY_SCAN_TIMEOUT_MS)
 
-  it('공용 규칙을 끄는 주석·설정과 package.json 의 우회 플래그가 없다', () => {
+  it('공용 규칙을 끄는 주석·설정과 lint 호출 폴더의 일괄 억제 파일이 없다', () => {
     expect(callers.length).toBeGreaterThan(0)
     expect(blockedRuleIds.length).toBeGreaterThan(0)
     assert.ok(result)
@@ -213,18 +212,29 @@ describe('lint 우회', () => {
       blockedRulePrefixes: protectedRulePrefixes,
     })
 
-    expect(checked.ok).toBe(false)
+    expect(checked).toMatchObject({
+      ok: false,
+      diagnostics: [expect.objectContaining({ code: 'common-ts/lint-bypass/directive' })],
+    })
   })
 
-  it('일괄 억제 플래그를 붙인 lint 호출을 위반으로 본다', () => {
+  it('lint 호출 폴더의 일괄 억제 파일을 위반으로 본다', () => {
     const checked = core.checkLintBypass({
       directives: [],
-      bulkFiles: [],
-      callers: [{ file: 'package.json', text: 'eslint . --suppress-all', cwd: '.' }],
+      bulkFiles: ['eslint-suppressions.json'],
+      callers: [{ file: 'package.json', cwd: '.', site: 'package.json scripts › lint' }],
       blockedRuleIds,
       blockedRulePrefixes: protectedRulePrefixes,
     })
 
-    expect(checked.ok).toBe(false)
+    expect(checked).toMatchObject({
+      ok: false,
+      diagnostics: [
+        expect.objectContaining({
+          code: 'common-ts/lint-bypass/bulk',
+          path: 'eslint-suppressions.json',
+        }),
+      ],
+    })
   })
 })

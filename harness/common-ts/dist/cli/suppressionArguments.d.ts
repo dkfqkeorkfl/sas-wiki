@@ -18,10 +18,6 @@ export declare const suppressionArgumentOptions: {
         readonly type: "string";
         readonly multiple: true;
     };
-    readonly 'complete-kind': {
-        readonly type: "string";
-        readonly multiple: true;
-    };
     readonly mode: {
         readonly type: "string";
     };
@@ -55,7 +51,6 @@ interface Values {
     grant?: string[];
     'assigned-type'?: string[];
     'forbidden-type'?: string[];
-    'complete-kind'?: string[];
     mode?: string;
     snapshot?: string;
     now?: string;

@@ -116,9 +116,10 @@ through that feature's existing tool configuration or CLI/API arguments.
 | B2 nearby relative imports                  | [relative-near-import](rules/relative-near-import.md)                                                                                                     | Alias owner, zones, runtime resolution and Program                                  |
 | B3 one alias owner                          | [aliases](checks/aliases.md)                                                                                                                              | tsconfig paths or package imports owner and declared consuming tools                |
 | B4 product/test-support boundary            | [no-test-utilities-import](rules/no-test-utilities-import.md)                                                                                             | Product file scope                                                                  |
-| C1/C3 suppression approval                  | [grants](checks/suppression-grants.md), [Git runner](checks/suppression-grants-cli.md), [tool observations](checks/suppression-tools.md)                  | IDs, grants, analyzer assignments, paths, native policy and history mode            |
+| C1/C3 suppression approval                  | [grants](checks/suppression-grants.md), [Git runner](checks/suppression-grants-cli.md)                                                                    | IDs, grants, analyzer assignments, paths, native policy and history mode            |
+| Lint effective configuration                | [lint-effective-config](checks/lint-effective-config.md)                                                                                                  | Expected rule values, path classes and lint hosts                                   |
 | C2 independent lint bypass check            | [lint bypass](repository-checks.md#lint-bypass-observations)                                                                                              | Protected rules/prefixes, caller observations and actual ESLint host                |
-| C4 per-file mutation floor                  | [mutation floor](checks/mutation-floor.md)                                                                                                                | Report, expected scope, floor, recommendation and exception ledger                  |
+| C4 per-file mutation floor                  | [mutation floor](checks/mutation-floor.md)                                                                                                                | Report, floor, recommendation and exception ledger                                  |
 | C5 reviewed rule decisions                  | [rule decisions](repository-checks.md#direct-rule-decisions)                                                                                              | Selective explanations matched to recorded source expressions                       |
 | D1 comment/title patterns                   | [no-reference-patterns](rules/no-reference-patterns.md), [declarations](checks/declarations.md)                                                           | Patterns and code/test/CSS/declaration selections                                   |
 | D2 local citations                          | [citations](checks/citations.md)                                                                                                                          | Documents, source facts and citation syntax                                         |
@@ -127,6 +128,7 @@ through that feature's existing tool configuration or CLI/API arguments.
 | E3 tracked repository reads                 | `/core`: `listTrackedFiles`, `listTrackedEntries`, `readTrackedFile`; `/core/tracked-files` for the listing functions and `selectPaths` alone             | Repository root and exact tracked file paths                                        |
 | Pinned-value test marker                    | [configuration](configuration.md#marking-pinned-value-tests), `/vitest/change-detector`                                                                   | Tests that pin a value and the reason for each                                      |
 | Fake installation lifetime                  | [vitest-fake-lifecycle](rules/vitest-fake-lifecycle.md), `createVitestConfig`                                                                             | Tests, official plugin and matching automatic runner restoration                    |
+| Text requirements                           | [text-requirements](checks/text-requirements.md), `inspectTextRequirements`, `summarizeTextRequirements`                                                  | Requests grouped by file, disabled subjects and optional project policy             |
 | F1 tagged-call test layer                   | [source-scan](checks/source-scan.md)                                                                                                                      | Tests/helpers, JSDoc tags, filename grammar, tsconfig and pending ledger            |
 | F2 case ID uniqueness                       | [case IDs](repository-checks.md#static-case-id-ownership)                                                                                                 | ID grammar, call roots, selected tests and exact shared-owner ledger                |
 | F4 Stryker agreement                        | [Stryker config](checks/stryker-config.md)                                                                                                                | Actual Stryker values and coverage selections                                       |
@@ -169,6 +171,20 @@ project-dependent rules explicitly. A consumer's `lint:strict` script is separat
 from preset names and from approval matching; approval matching does not forbid
 native range forms.
 
+## Choosing a check
+
+Each condition belongs to exactly one feature, so two checks never judge it differently.
+
+| Condition                                                                                      | Feature                                                                             |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Text written in a configuration file or script: required, recommended or forbidden expressions | [text requirements](checks/text-requirements.md)                                    |
+| Rule value ESLint or Stylelint actually applies to a file, and whether that file is ignored    | [lint-effective-config](checks/lint-effective-config.md)                            |
+| A caller that turns protected ESLint rules off, observed by running ESLint                     | [lint bypass](repository-checks.md#lint-bypass-observations)                        |
+| Inline suppression marker in a selected file                                                   | [suppression grants](checks/suppression-grants.md) and `no-unapproved-suppressions` |
+| Mutation score of an executed Stryker run                                                      | [mutation-floor](checks/mutation-floor.md)                                          |
+
+When a new condition could fit two features, choose by what the condition needs: plain text goes to text requirements; a value only the tool can compute, such as inherited configuration, presets or ignore decisions, goes to the tool-based check. Do not add a text rule for a value another feature already judges.
+
 ## Native lint configuration
 
 For example, a frontend can load its current approval values in its own flat
@@ -206,12 +222,33 @@ comments plugin. Naming/path/comment factories follow the same explicit scope
 pattern; see [configuration](configuration.md). Retain a single plugin object for
 the `common-ts` namespace across composed fragments.
 
+When using the official `eslint-comments` recommended preset, apply it before
+the suppression fragments. Give both settings the same plugin namespace and
+pass the preset's own plugin object to the factory.
+
+```js
+import commentsPresets from '@eslint-community/eslint-plugin-eslint-comments/configs';
+
+const preset = commentsPresets.recommended;
+const namespace = '@eslint-community/eslint-comments';
+const configured = createSuppressionConfig({
+  ...projectOptions,
+  eslintCommentsNamespace: namespace,
+  eslintCommentsPlugin: preset.plugins[namespace],
+});
+if (!configured.ok) throw new Error(JSON.stringify(configured.diagnostics));
+export default [preset, ...configured.value];
+```
+
+Use that same namespace in project rule overrides and protected rule prefixes.
+The factory uses `eslint-comments` when `eslintCommentsNamespace` is omitted.
+
 ## CLI or consumer enforcement test
 
 The script-only consumer can connect the installed binary directly:
 
 ```sh
-pnpm exec common-ts suppression-grants check --mode full --snapshot index --include 'tasks/**/*.ts' --grant 'policy/inline.grants.json' --assigned-type eslint --complete-kind inline --format json
+pnpm exec common-ts suppression-grants check --mode full --snapshot index --include 'tasks/**/*.ts' --grant 'policy/inline.grants.json' --assigned-type eslint --format json
 ```
 
 Source files and the approval table must be Git tracked. The same selected
@@ -230,7 +267,6 @@ it('uses only approved inline exceptions', async () => {
     exclude: [],
     grantFiles: ['verification/inline.grants.json'],
     assignedTypes: ['eslint'],
-    completeKinds: ['inline'],
     mode: 'full',
     snapshot: 'index',
   });
@@ -282,7 +318,9 @@ lines and count must match. Duplicate IDs, missing approvals, unused approvals
 and excess current use fail. Duplicate reasons are allowed.
 
 Baseline entries prove an existing exception in their own `baseline.commit`.
-New or changed contracts use `grant.approvedAt` and `timeoutSeconds`. Full mode
+Pre-commit and range modes allow the first baseline when all selected parent
+grant tables are empty. Once any selected parent table contains an approval
+item, new or changed contracts use `grant.approvedAt` and `timeoutSeconds`. Full mode
 checks current correspondence; pre-commit or range mode checks introduction
 timing. A valid introduction does not expire later, and an unchanged contract
 allows movement or changed code within its approved file. No source hash or

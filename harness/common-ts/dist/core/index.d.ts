@@ -3,10 +3,8 @@ export { validateFilenameTokens, type FilenameTokens } from './pure/filenameToke
 export { jsonMemberNames } from './pure/jsonMemberNames.js';
 export { loadFolderFilenameCase, type FolderFilenameCaseOptions, } from './collect/folderFilenameCase.js';
 export { loadFilenameTokens, collectFilenameTokens, type FilenameTokensOptions, type FilenameTokenCollectionInput, } from './collect/filenameTokens.js';
-export { collectSuppressionInvocations, type SuppressionCaller, type SuppressionCallerInput, } from './collect/suppressionInvocations.js';
-export { collectSuppressionArtifacts, type SuppressionArtifactCollectionInput, } from './collect/suppressionArtifacts.js';
 export { collectSuppressionGit, type SuppressionGitOptions } from './collect/suppressionGit.js';
-export { collectSuppressionSettings, type SuppressionSettingsCollectionInput, } from './collect/suppressionSettings.js';
+export { collectLintEffectiveConfig, type LintEffectiveConfigCollectionInput, } from './collect/lintEffectiveConfig.js';
 export { collectSuppressionText, isSupportedSuppressionTextFile, type SuppressionTextInput, } from './collect/suppressionText.js';
 export { collectSourceScanFacts, type SourceScanCollectionInput, } from './collect/sourceScanFacts.js';
 export { collectStrykerConfigFacts, type StrykerConfigCollectionInput, } from './collect/strykerConfig.js';
@@ -27,3 +25,4 @@ export { collectAliasSource, collectAliasSources, type AliasSourceInput, type Al
 export { loadCommentPatterns, type CommentPolicyOptions } from './collect/commentPolicy.js';
 export { collectExplicitRules, loadExplicitRulePolicy, type ExplicitRuleInput, } from './collect/explicitRules.js';
 export { readTrackedFile, type ReadTrackedFileInput } from './collect/readTrackedFile.js';
+export { inspectTextRequirements } from './collect/textRequirements.js';

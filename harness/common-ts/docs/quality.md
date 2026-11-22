@@ -117,6 +117,8 @@ without necessarily contributing coverage or killing mutants in the runner's
 own process. Do not infer mutation strength from integration test counts alone.
 Survivors, uncovered mutants, timeouts and runtime errors need separate
 interpretation; a survivor is not automatically an equivalent mutant.
+When an import-time value is reported as `Survived`, use the
+[static and hybrid mutant troubleshooting steps](checks/mutation-floor.md#static-and-hybrid-mutants).
 
 The recorded measurements ran on Linux with Node 24.22.1 and pnpm 12.16.1.
 The dependency audit of the same frozen graph reported one Low advisory

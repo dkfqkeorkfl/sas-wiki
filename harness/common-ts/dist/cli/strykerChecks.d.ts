@@ -7,7 +7,6 @@ import { type SourceScanPending } from '../core/pure/sourceScan.js';
 import { type SourceScanOptions } from './strykerArguments.js';
 import type { CheckResult } from './index.js';
 export interface MutationFloorOptions extends MutationCollectionInput {
-    expectedMutate: string[];
     floor: number;
     recommended: number;
 }

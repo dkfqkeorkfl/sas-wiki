@@ -4,11 +4,10 @@ import { compareText, createValidator, schemaDiagnostics } from './validation.js
 const threshold = { type: 'number', minimum: 0, maximum: 100 };
 const hasStructure = createValidator({
     type: 'object',
-    required: ['report', 'expectedMutate', 'floor', 'recommended', 'exceptions'],
+    required: ['report', 'floor', 'recommended', 'exceptions'],
     properties: {
         report: true,
         exceptions: true,
-        expectedMutate: { type: 'array', minItems: 1, items: { type: 'string', pattern: '\\S' } },
         floor: threshold,
         recommended: threshold,
     },
@@ -80,16 +79,6 @@ export function evaluateMutationFloor(input) {
         return {
             ok: false,
             diagnostics: [mutationDiagnostic('policy', '', 'The floor must not exceed recommended.')],
-        };
-    const mutate = report.value.config?.mutate;
-    if (mutate === undefined ||
-        mutate.length !== input.expectedMutate.length ||
-        mutate.some((pattern, index) => pattern !== input.expectedMutate[index]))
-        return {
-            ok: false,
-            diagnostics: [
-                mutationDiagnostic('scope', '/config/mutate', 'The ordered mutation scope must match.'),
-            ],
         };
     const summary = summarize({ ...input, report: report.value, exceptions: exceptions.value });
     return summary.checked > 0

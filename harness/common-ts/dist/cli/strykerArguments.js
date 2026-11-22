@@ -20,11 +20,10 @@ const threshold = { type: 'number', minimum: 0, maximum: 100 };
 const hasFloorOptions = createValidator({
     type: 'object',
     additionalProperties: false,
-    required: ['floor', 'recommended', 'expectedMutate'],
+    required: ['floor', 'recommended'],
     properties: {
         floor: threshold,
         recommended: threshold,
-        expectedMutate: { type: 'array', minItems: 1, items: { type: 'string', pattern: '\\S' } },
     },
 });
 export const hasSourceScanOptions = createValidator({

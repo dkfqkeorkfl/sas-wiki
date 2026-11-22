@@ -7,7 +7,7 @@ import { validatePatterns } from '../core/pure/paths.js';
 import { isStrykerCommand, parseStrykerArguments, strykerArgumentOptions, } from './strykerArguments.js';
 import { isRepositoryCommand, parseRepositoryArguments, repositoryArgumentOptions, } from './repositoryArguments.js';
 import { parseSuppressionArguments, suppressionArgumentOptions, } from './suppressionArguments.js';
-import { isSuppressionToolCommand, parseSuppressionToolArguments, } from './suppressionToolArguments.js';
+import { parseLintEffectiveConfigArguments, } from './lintEffectiveConfigArguments.js';
 const fileSchema = { type: 'string', minLength: 1, pattern: '\\S' };
 export const hasAliasOwner = createValidator({
     type: 'object',
@@ -144,13 +144,6 @@ function hasDuplicateScalarOptions({ values, tokens }) {
     }
     return false;
 }
-function parseSuppressionCommand(command, common, values) {
-    if (command === 'suppression-grants')
-        return parseSuppressionArguments(common, values);
-    if (isSuppressionToolCommand(command))
-        return parseSuppressionToolArguments(command, common, values);
-    return undefined;
-}
 function parseStandardArguments(arguments_) {
     try {
         const parsed = readArguments(arguments_);
@@ -169,13 +162,19 @@ function parseStandardArguments(arguments_) {
             return parseStrykerArguments(positionals[0], positionals[1], common, values);
         if (positionals[1] !== 'check')
             return usage();
-        const suppression = parseSuppressionCommand(positionals[0], common, values);
-        if (suppression)
-            return suppression;
+        switch (positionals[0]) {
+            case 'suppression-grants': {
+                return parseSuppressionArguments(common, values);
+            }
+            case 'lint-effective-config': {
+                return parseLintEffectiveConfigArguments(common, values);
+            }
+            case 'aliases': {
+                return aliasArguments(common, values);
+            }
+        }
         if (isRepositoryCommand(positionals[0]))
             return parseRepositoryArguments(positionals[0], common, values);
-        if (positionals[0] === 'aliases')
-            return aliasArguments(common, values);
         if (positionals[0] !== 'declarations' && positionals[0] !== 'citations')
             return usage();
         const patterns = validateReferencePatterns((values.pattern ?? []).map((value) => json(value)));

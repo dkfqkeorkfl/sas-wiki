@@ -13,7 +13,6 @@ export interface SourceScanOptions {
 interface FloorOptions {
     floor: number;
     recommended: number;
-    expectedMutate: string[];
 }
 type ConfigOptions = Omit<StrykerConfigFacts, 'trackedPaths'>;
 export type StrykerCliArguments = CommonArguments & ({

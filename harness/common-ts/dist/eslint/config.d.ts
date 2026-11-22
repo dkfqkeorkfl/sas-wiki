@@ -17,6 +17,7 @@ export interface SuppressionConfigOptions extends FeatureScope {
     testFiles?: string[];
     customTags?: string[];
     coreRules?: string[];
+    eslintCommentsNamespace?: string;
     eslintCommentsPlugin?: ESLint.Plugin;
 }
 export declare function createSuppressionConfig(input: SuppressionConfigOptions): ValidationResult<Linter.Config[]>;

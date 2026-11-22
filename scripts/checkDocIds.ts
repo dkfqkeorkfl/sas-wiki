@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { writeFileAtomic } from './lib/atomic.ts'
-import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
+import { isDirectRun, parseCliInvocation, runCliEntry, syncCliMain } from './lib/cliEntry.ts'
 import { DOC_ID_FIELD, isDocId, judgeDocId } from './lib/docId.ts'
 import {
   checkGitAvailable,
@@ -260,25 +260,21 @@ function decodeUtf8(bytes: Uint8Array) {
   }
 }
 
-export function main(argv?: readonly string[]): Promise<void> {
-  return new Promise((resolve) => {
-    runCli(argv)
-    resolve()
+export const main = syncCliMain(runCli)
+
+function parseCliArgs(argv: readonly string[]) {
+  return parseArgs({
+    allowPositionals: false,
+    args: argv,
+    options: {
+      help: { short: 'h', type: 'boolean' },
+      vault: { type: 'string' },
+    },
   })
 }
 
-function runCli(argv: readonly string[] = process.argv.slice(2)) {
-  const values = parseCliInvocation(
-    () =>
-      parseArgs({
-        allowPositionals: false,
-        args: argv,
-        options: {
-          help: { short: 'h', type: 'boolean' },
-          vault: { type: 'string' },
-        },
-      }).values,
-  )
+function runCli(argv: readonly string[]) {
+  const values = parseCliInvocation(() => parseCliArgs(argv).values)
   if (values === undefined) return
   if (values.help) {
     console.log(usage())

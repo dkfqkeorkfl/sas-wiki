@@ -19,7 +19,7 @@ The consumer selects the report, exact targets and optional artifact destination
 
 ## Prerequisites
 
-Use a schemaVersion 1.0 mutation report with valid mutant IDs, names and positive line/column locations. The command accepts a report for inspection without requiring a full expected mutate array.
+Use a schemaVersion 1.0 mutation report with valid mutant IDs, names and positive line/column locations. The command accepts a report for inspection.
 
 ## Known limitations
 
@@ -29,4 +29,4 @@ Structured data preserves original metadata. Artifact strings escape quotes, bac
 
 ## When not to use
 
-Use mutation-floor to enforce thresholds against an expected configuration scope. Run Stryker through the consumer's existing execution flow when a new measurement is required; extraction does not run it automatically.
+Use mutation-floor to enforce score thresholds for the files in a report. Run Stryker through the consumer's existing execution flow to produce a new measurement.

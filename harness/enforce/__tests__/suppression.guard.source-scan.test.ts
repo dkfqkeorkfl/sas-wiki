@@ -48,7 +48,6 @@ const grantOptions = {
   grant: repeated,
   'assigned-type': repeated,
   'forbidden-type': repeated,
-  'complete-kind': repeated,
   'test-glob': repeated,
   'project-kind': single,
 } as const
@@ -104,7 +103,6 @@ function scriptArguments(name: string): GrantCheckArguments {
     exclude: values.exclude ?? [],
     grantFiles: values.grant ?? [],
     assignedTypes: values['assigned-type'] ?? [],
-    completeKinds: values['complete-kind'] ?? [],
     ...(values['forbidden-type'] !== undefined && { forbiddenTypes: values['forbidden-type'] }),
     ...(values['test-glob'] !== undefined && { testGlobs: values['test-glob'] }),
     ...(projectKind !== undefined && { projectKind }),
@@ -160,7 +158,6 @@ describe('억제 검사 스크립트', () => {
 
     expect(sorted(forbidden.grantFiles)).toEqual(sorted(grants.grantFiles))
     expect(sorted(forbidden.assignedTypes)).toEqual(sorted(grants.assignedTypes))
-    expect(sorted(forbidden.completeKinds)).toEqual(sorted(grants.completeKinds))
     expect(sorted(forbidden.testGlobs)).toEqual(sorted(grants.testGlobs))
     expect(forbidden.projectKind).toBe(grants.projectKind)
   })

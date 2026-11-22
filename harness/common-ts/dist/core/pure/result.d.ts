@@ -3,6 +3,7 @@ export interface Diagnostic {
     path: string;
     line?: number;
     message: string;
+    reason?: string;
 }
 export type ValidationResult<T> = {
     ok: true;

@@ -1,6 +1,10 @@
 import type { SuppressionGrant, SuppressionObservation } from './grants.js';
+import type { SuppressionDecision, SuppressionMarkerReason } from './suppressionMarkers.js';
 export declare const missingSuppressionApprovalMessage: string;
-export declare const forbiddenSuppressionMessage = "This suppression form is forbidden or unknown. Remove or replace the suppression.";
-export declare function suppressionGrantMessage(item: Extract<SuppressionGrant | SuppressionObservation, {
-    kind: 'inline';
-}>, problem: 'missing' | 'count', count?: number): string;
+type SuppressionRejectionReason = SuppressionMarkerReason | 'unsupported-analyzer';
+export declare function suppressionRejection(decision: Pick<SuppressionDecision, 'classification' | 'reason'>): {
+    message: string;
+    reason?: SuppressionRejectionReason;
+};
+export declare function suppressionGrantMessage(item: SuppressionGrant | SuppressionObservation, problem: 'missing' | 'count', count?: number): string;
+export {};
