@@ -25,8 +25,8 @@ updated: 2026-11-22
 - [[deferred-harness-adoptions]]: 들이지 않은 공용 하네스 선택 기능 넷과 다시 볼 조건
 - [[upstream-issue-candidates]]: 올리지 않은 sas-devc 상류 이슈 후보와 다시 볼 조건
 - [[upstream-consumer-migration]]: 상류 개발 서버의 `.mjs` → `.ts` 호출 이전과 `pnpm run` 전환 때 sas-wiki 가 할 일
-- [[public-contract-gaps]]: 공개 계약 파일이 아직 확인하지 못하는 두 가지와 다시 볼 조건
 
 ### decisions
 
+- [[contract-option-sync-by-convention]]: CLI 옵션과 공개 계약의 일치는 테스트가 아니라 관례로 지킨다
 - [[doc-feed-history-on-request]]: 문서별 피드 이력은 빌드가 아니라 요청할 때 계산한다
