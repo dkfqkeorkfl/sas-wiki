@@ -1,27 +1,11 @@
 #!/usr/bin/env node
-// codex-chat.mjs — Run a free-form Codex turn (fresh or resumed) via `codex exec`
-// and watch it in short rounds. Not the MCP bridge: that has no controllable
-// timeout and hangs on long single responses. A fresh `codex exec` subprocess
-// per call has no shared state to go stale, so concurrent calls do not block
-// each other.
-//
-// Two kinds of process take part (the skill docs call them 러너 and 감시자):
-//   worker   Runs `codex exec` detached, so it outlives the command that started
-//            it. It owns the run log, a state file next to it (<log>.state.json),
-//            the safety-net deadline (2 hours) and a "Check:" line in the log
-//            every tick.
-//   watcher  The command the caller starts. It starts the worker (or finds it
-//            with --attach), watches for at most one tick (--tick-ms, 15 minutes)
-//            and prints one JSON line. The caller wakes up when it exits; the
-//            worker keeps running. --stop ends the worker.
-//
-// The deadline is a safety net, not a work limit. This script never retries and
-// never falls back; it reports what happened and the caller decides what next.
+// The worker runs Codex and writes the log and state. The watcher returns one
+// JSON result per round. Callers decide when to retry or switch agents.
 //
 // Usage:
-//   node codex-chat.mjs --model <nickname-or-slug> [--effort <level>] \
+//   node codex-chat.mjs [--model <nickname-or-slug>] [--sub-agent <name>] [--effort <level>] \
 //     [--timeout-ms <ms>] [--tick-ms <ms>] [--resume <threadId>] \
-//     [--log-file <path>] -- <prompt>
+//     [--sandbox :read-only|:workspace] [--log-file <path>] -- <prompt>
 //   node codex-chat.mjs --attach <log-file> [--tick-ms <ms>]
 //   node codex-chat.mjs --stop <log-file>
 
@@ -36,10 +20,13 @@ import { createResourceSampler, pidAlive, summarizeEvent } from './core/codexWat
 import { signalProcessGroup, superviseChild } from './core/workerProcess.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+const DELEGATION_REFERENCE = new URL('../references/named-delegation.md', import.meta.url);
+const CODEX_HOME_DIRECTORY = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 
 const DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000; // 2 hours
 const DEFAULT_TICK_MS = 15 * 60 * 1000; // 15 minutes
-const DEFAULT_EFFORT = 'high';
+const DEFAULT_MODEL = 'luna';
+const DEFAULT_EFFORT = 'medium';
 const SIGKILL_GRACE_MS = 5 * 1000;
 const STOP_WAIT_MS = SIGKILL_GRACE_MS + 5 * 1000;
 const STATE_WRITE_MS = 100;
@@ -55,6 +42,8 @@ function parseArgs(argv) {
   const args = {
     model: null,
     effort: DEFAULT_EFFORT,
+    subAgent: null,
+    permissionProfile: null,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     tickMs: DEFAULT_TICK_MS,
     resume: null,
@@ -84,6 +73,20 @@ function parseArgs(argv) {
       args.model = argv[++i];
     } else if (arg === '--effort' && argv[i + 1]) {
       args.effort = argv[++i];
+    } else if (arg === '--sub-agent') {
+      const name = argv[++i];
+      if (!name || !/^[a-z\d][a-z\d_-]*$/iu.test(name)) {
+        args.error = '--sub-agent에는 등록된 에이전트 이름을 지정해야 함.';
+        break;
+      }
+      args.subAgent = name;
+    } else if (arg === '--sandbox') {
+      const profile = argv[++i];
+      if (profile !== ':read-only' && profile !== ':workspace') {
+        args.error = '--sandbox에는 :read-only 또는 :workspace를 지정해야 함.';
+        break;
+      }
+      args.permissionProfile = profile;
     } else if (arg === '--timeout-ms' && argv[i + 1]) {
       const n = positive(arg, argv[++i]);
       if (n === null) break;
@@ -113,14 +116,17 @@ function parseArgs(argv) {
   if (!args.error && args.attach && args.stop) {
     args.error = '--attach와 --stop은 함께 쓸 수 없음.';
   }
+  if (!args.error && args.subAgent && (args.attach || args.stop)) {
+    args.error = '--sub-agent는 신규 호출 또는 --resume에만 쓸 수 있음.';
+  }
+  if (!args.error && args.permissionProfile && (args.attach || args.stop)) {
+    args.error = '--sandbox는 신규 호출 또는 --resume에만 쓸 수 있음.';
+  }
+  args.permissionProfile ??= ':read-only';
   return args;
 }
 
-// Model nicknames (sol/luna, or their Korean names) resolve against
-// `~/.codex/models_cache.json` — the file the `codex` CLI itself maintains on
-// login/refresh. Reading it directly avoids depending on any plugin's own
-// script path for something this simple. A value that isn't a known nickname
-// is passed through as a literal slug.
+// Resolve aliases from the Codex model cache. Pass model slugs through unchanged.
 function resolveModel(rawValue) {
   const trimmed = rawValue.trim();
   const suffix = NICKNAME_SUFFIX.get(trimmed) ?? NICKNAME_SUFFIX.get(trimmed.toLowerCase());
@@ -128,8 +134,7 @@ function resolveModel(rawValue) {
     return trimmed;
   }
 
-  const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-  const cachePath = path.join(codexHome, 'models_cache.json');
+  const cachePath = path.join(CODEX_HOME_DIRECTORY, 'models_cache.json');
   let data;
   try {
     data = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
@@ -156,16 +161,9 @@ function buildCodexArgs(args, model, outFile) {
   if (model) {
     codexArgs.push('--model', model);
   }
-  if (!args.resume) {
-    codexArgs.push('--sandbox', 'read-only');
-  }
   codexArgs.push('--skip-git-repo-check', '--json');
-  // `codex exec resume` has no -s/--sandbox flag. Confirmed empirically that
-  // an unrestricted resume falls back to the global config's sandbox_mode
-  // (workspace-write here) instead of the original session's read-only
-  // setting, so a plain resume can actually write files. Force read-only via
-  // the generic -c override on every call, fresh or resumed.
-  codexArgs.push('-c', `sandbox_mode="read-only"`);
+  // Legacy sandbox options replace the project's permission profile.
+  codexArgs.push('-c', `default_permissions="${args.permissionProfile}"`);
   if (args.effort) {
     codexArgs.push('-c', `model_reasoning_effort=${args.effort}`);
   }
@@ -174,15 +172,107 @@ function buildCodexArgs(args, model, outFile) {
   return codexArgs;
 }
 
-function extractThreadId(line) {
+function extractThreadId(line, startedOnly = false) {
   try {
     const evt = JSON.parse(line);
-    if (evt && typeof evt.thread_id === 'string') return evt.thread_id;
+    if (typeof evt?.thread_id === 'string' && (!startedOnly || evt.type === 'thread.started')) {
+      return evt.thread_id;
+    }
   } catch {
     // fall through to the tolerant regex scan below
   }
+  if (startedOnly) return null;
   const m = line.match(/"thread_id"\s*:\s*"([0-9a-fA-F-]{16,})"/);
   return m ? m[1] : null;
+}
+
+function findSessionLog(threadId) {
+  if (!threadId) return undefined;
+  const directory = path.join(CODEX_HOME_DIRECTORY, 'sessions');
+  const suffix = `-${threadId}.jsonl`;
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { recursive: true, withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return undefined;
+    throw err;
+  }
+  const entry = entries.find((candidate) => candidate.isFile() && candidate.name.endsWith(suffix));
+  return entry ? path.join(entry.parentPath, entry.name) : undefined;
+}
+
+function snapshotSessionLog(threadId) {
+  try {
+    const file = findSessionLog(threadId);
+    return file ? { file, offset: fs.statSync(file).size } : { offset: 0 };
+  } catch {
+    // Confirm resumed delegations only when the previous log size is known.
+    return undefined;
+  }
+}
+
+function readSessionLog(file, offset) {
+  if (offset === 0) return fs.readFileSync(file, 'utf8');
+
+  const descriptor = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(descriptor).size;
+    if (size <= offset) return '';
+    const appended = Buffer.alloc(size - offset);
+    let bytesRead = 0;
+    while (bytesRead < appended.length) {
+      const count = fs.readSync(
+        descriptor,
+        appended,
+        bytesRead,
+        appended.length - bytesRead,
+        offset + bytesRead,
+      );
+      if (count === 0) break;
+      bytesRead += count;
+    }
+    return appended.toString('utf8', 0, bytesRead);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+function findDelegation(threadId, agent, sessionStart) {
+  if (!sessionStart) return undefined;
+  let record;
+  try {
+    const file = sessionStart.file ?? findSessionLog(threadId);
+    if (!file) return undefined;
+    record = readSessionLog(file, sessionStart.offset);
+  } catch {
+    return undefined;
+  }
+
+  const matchingCalls = new Set();
+  for (const line of record.split('\n')) {
+    try {
+      const payload = JSON.parse(line)?.payload;
+      if (typeof payload?.call_id !== 'string') continue;
+      if (
+        payload.type === 'function_call' &&
+        payload.name === 'spawn_agent' &&
+        typeof payload.arguments === 'string' &&
+        JSON.parse(payload.arguments)?.agent_type === agent
+      ) {
+        matchingCalls.add(payload.call_id);
+      } else if (
+        payload.type === 'function_call_output' &&
+        matchingCalls.has(payload.call_id) &&
+        typeof payload.output === 'string'
+      ) {
+        const agentPath = JSON.parse(payload.output)?.task_name;
+        if (typeof agentPath === 'string') return { agent, agentPath };
+      }
+    } catch {
+      // Skip malformed records and non-JSON tool output.
+    }
+  }
+  return undefined;
 }
 
 function readLastMessage(file) {
@@ -219,6 +309,8 @@ function createRunLog(file) {
 // too, so a watcher that starts after the worker finished still gets it.
 
 const stateFileOf = (logFile) => `${logFile}.state.json`;
+// --stop writes this marker before sending SIGTERM so the worker can record a cancellation.
+const stopFileOf = (logFile) => `${logFile}.stop`;
 
 function writeState(file, state) {
   const tmp = `${file}.${process.pid}.tmp`;
@@ -300,7 +392,7 @@ function runWorker(args) {
 
   log.note(`Started pid=${process.pid}`);
   log.note(
-    `Model: ${args.model ?? '(resumed session)'}, Effort: ${args.effort}, Resume: ${args.resume ?? 'none'}`,
+    `Model: ${args.model ?? '(resumed session)'}, Effort: ${args.effort}, Profile: ${args.permissionProfile}, Resume: ${args.resume ?? 'none'}`,
   );
   log.note(`Deadline: ${Math.round(args.timeoutMs / 1000)}s`);
   flush();
@@ -309,6 +401,8 @@ function runWorker(args) {
   let timedOut = false;
   let terminatedBy = null;
   let stderrTail = '';
+  const sessionStart =
+    args.subAgent && args.resume ? snapshotSessionLog(args.resume) : { offset: 0 };
 
   // stdio[0] = "ignore": `codex exec` can hang on stdin when there is no
   // controlling TTY (background/hook contexts), so fd 0 is /dev/null.
@@ -361,7 +455,7 @@ function runWorker(args) {
     }
     state.result = result;
     flush();
-    setImmediate(() => process.exit(result.status === 'completed' ? 0 : 1));
+    setImmediate(() => process.exit(0));
   }
 
   function onLine(line) {
@@ -370,7 +464,7 @@ function runWorker(args) {
     state.lastOutputAtMs = Date.now();
     state.lastActivity = summarizeEvent(line);
     if (!state.threadId) {
-      const found = extractThreadId(line);
+      const found = extractThreadId(line, Boolean(args.subAgent));
       if (found) {
         state.threadId = found;
         log.note(`Thread: ${found}`);
@@ -416,6 +510,19 @@ function runWorker(args) {
     stderrLines.end();
     const rawOutput = readLastMessage(outFile);
 
+    if (terminatedBy && fs.existsSync(stopFileOf(args.logFile))) {
+      log.note('Cancelled by --stop');
+      finish({
+        status: 'cancelled',
+        threadId: state.threadId,
+        elapsedSeconds: elapsed(),
+        rawOutput,
+        lastActivity: lastActivityOf(state),
+        reason: '--stop 요청으로 종료함. thread_id가 있으면 --resume으로 이어갈 수 있음.',
+      });
+      return;
+    }
+
     if (terminatedBy) {
       finish(
         failedResult(
@@ -449,18 +556,39 @@ function runWorker(args) {
       return;
     }
 
+    if (args.subAgent) state.threadId ??= args.resume;
+    const delegation = args.subAgent
+      ? findDelegation(args.resume ?? state.threadId, args.subAgent, sessionStart)
+      : undefined;
+    if (args.subAgent && !delegation) {
+      const reason = `세션 로그에서 ${args.subAgent} 위임을 확인하지 못함.`;
+      log.note(reason);
+      finish({
+        status: 'needs_review',
+        threadId: state.threadId,
+        elapsedSeconds: elapsed(),
+        rawOutput,
+        delegation: { agent: args.subAgent },
+        reason,
+      });
+      return;
+    }
+
     log.note('Completed successfully');
     finish({
       status: 'completed',
       threadId: state.threadId,
       elapsedSeconds: elapsed(),
       rawOutput,
+      ...(delegation && { delegation }),
     });
   }
 }
 
 // --------------------------------------------------------------- watcher ----
 
+// The caller reads the task outcome from `status`. The watcher exits 0 after reporting
+// progress or a worker result, and 1 when observation or setup fails.
 function emit(payload, exitCode) {
   console.log(JSON.stringify(payload));
   process.exitCode = exitCode;
@@ -468,8 +596,7 @@ function emit(payload, exitCode) {
 
 const fail = (message) => emit({ status: 'failed', errorMessage: message }, 1);
 
-const emitResult = (result, logFile) =>
-  emit({ ...result, logFile }, result.status === 'completed' ? 0 : 1);
+const emitResult = (result, logFile) => emit({ ...result, logFile }, 0);
 
 const elapsedOf = (state, fallbackStartMs) =>
   Math.round((Date.now() - (state?.startedAtMs ?? fallbackStartMs)) / 1000);
@@ -537,15 +664,19 @@ async function startCall(args) {
   if (!args.prompt) {
     return fail("prompt가 없음. '-- <prompt>' 형식으로 넘겨야 함.");
   }
-  if (!args.resume && !args.model) {
-    return fail(
-      'model이 없음. 신규 호출(--resume 없음)은 model이 필수임(sol/솔, luna/루나, 또는 실제 슬러그).',
-    );
-  }
+  const requestedModel = args.model ?? (args.resume ? null : DEFAULT_MODEL);
 
   let model = null;
+  let prompt = args.prompt;
   try {
-    if (args.model) model = resolveModel(args.model);
+    if (requestedModel) model = resolveModel(requestedModel);
+    if (args.subAgent) {
+      const reference = fs.readFileSync(DELEGATION_REFERENCE, 'utf8').trim();
+      const mode = args.resume
+        ? `이어가기\nspawn_agent를 다시 호출해 같은 등록 이름(${args.subAgent})의 에이전트에 후속 요청을 맡긴다.`
+        : '신규';
+      prompt = `${reference}\n\n에이전트 이름: ${args.subAgent}\n호출 방식: ${mode}\n\n## 작업 요청\n\n${prompt}`;
+    }
   } catch (err) {
     return fail(err.message);
   }
@@ -562,6 +693,7 @@ async function startCall(args) {
       fs.closeSync(logDescriptor);
     }
     fs.rmSync(stateFileOf(logFile), { force: true });
+    fs.rmSync(stopFileOf(logFile), { force: true });
   } catch (err) {
     return fail(`--log-file을 쓸 수 없음 ("${args.logFile ?? logFile}"): ${err.message}`);
   }
@@ -571,6 +703,8 @@ async function startCall(args) {
     '--worker',
     '--effort',
     args.effort,
+    '--sandbox',
+    args.permissionProfile,
     '--timeout-ms',
     String(args.timeoutMs),
     '--tick-ms',
@@ -580,7 +714,8 @@ async function startCall(args) {
   ];
   if (model) workerArgs.push('--model', model);
   if (args.resume) workerArgs.push('--resume', args.resume);
-  workerArgs.push('--', args.prompt);
+  if (args.subAgent) workerArgs.push('--sub-agent', args.subAgent);
+  workerArgs.push('--', prompt);
 
   const worker = spawn(process.execPath, workerArgs, {
     detached: true,
@@ -624,6 +759,11 @@ async function stopCall(args) {
   if (state.result) return emitResult(state.result, logFile);
 
   try {
+    fs.writeFileSync(stopFileOf(logFile), '', { mode: 0o600 });
+  } catch (err) {
+    return fail(`중단 요청 표시를 남기지 못함: ${err.message}`);
+  }
+  try {
     process.kill(state.pid, 'SIGTERM');
   } catch {
     // already gone; the checks below report what is left
@@ -647,14 +787,14 @@ async function stopCall(args) {
   }
   return emit(
     {
-      status: 'failed',
-      errorMessage: `--stop 후에도 종료되지 않아 SIGKILL로 정리함. thread_id가 있으면 --resume으로 이어갈 수 있음.`,
+      status: 'cancelled',
+      reason: `--stop 요청으로 SIGKILL로 정리함. thread_id가 있으면 --resume으로 이어갈 수 있음.`,
       threadId: last?.threadId ?? null,
       elapsedSeconds: elapsedOf(last, Date.now()),
       lastActivity: lastActivityOf(last),
       logFile,
     },
-    1,
+    0,
   );
 }
 

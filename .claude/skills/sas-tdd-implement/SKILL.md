@@ -21,20 +21,20 @@ allowed-tools: Read Grep Glob Bash Skill Agent AskUserQuestion
 
 ## 위임 경로와 모델·effort 기준
 
-| 단계         | 1순위                            | 2순위                        | 전달 가이드                                       | 비고                                                            |
-| ------------ | -------------------------------- | ---------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
-| RED          | `sas-tdd-guide`                  | 없음                         | 해당 에이전트의 정의                              | RED 테스트와 GREEN 인계 사항                                    |
-| GREEN: 단순  | 하이쿠 (즉석 범용 서브에이전트)  | 없음                         | [green-guide.md](delegation/green-guide.md)       | 기계적·지시 명확·단순 반복. 실패하면 그 밖의 GREEN으로 재분류   |
-| GREEN: 그 밖 | 솔, high (`/cc-suite:implement`) | `tdd-guide`                  | [green-guide.md](delegation/green-guide.md)       | 단순 코딩인지 애매한 경우도 포함                                |
-| REFACTOR     | 솔 (`/cc-suite:implement`)       | 전문 에이전트 또는 범용 소넷 | [refactor-guide.md](delegation/refactor-guide.md) | 수정 모드. 전문 에이전트는 `sas-refactoring-master` 등에서 선택 |
+| 단계         | 1순위                                             | 2순위                           | 전달 가이드                                 | 비고                                                          |
+| ------------ | ------------------------------------------------- | ------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| RED          | Codex `sas-tdd-guide` (`sas-codex-chat`)          | Claude `sas-tdd-guide`          | 해당 에이전트의 정의                        | RED 테스트와 GREEN 인계 사항                                  |
+| GREEN: 단순  | 하이쿠 (즉석 범용 서브에이전트)                   | 없음                            | [green-guide.md](delegation/green-guide.md) | 기계적·지시 명확·단순 반복. 실패하면 그 밖의 GREEN으로 재분류 |
+| GREEN: 그 밖 | 솔, high (`/cc-suite:implement`)                  | `tdd-guide`                     | [green-guide.md](delegation/green-guide.md) | 단순 코딩인지 애매한 경우도 포함                              |
+| REFACTOR     | Codex `sas-refactoring-master` (`sas-codex-chat`) | Claude `sas-refactoring-master` | 해당 에이전트의 정의                        | 수정 모드                                                     |
 
-정의된 에이전트의 모델 선언은 유지한다. 명시하지 않은 effort와 실패 시 전환은 아래 「위임 실행 규칙」을 따른다.
+네임드 에이전트의 모델·effort는 각 정의를 따른다.
 
 ## 위임 실행 규칙
 
 ### 모델·effort와 위임 한도
 
-- **effort**: 명시한 effort(사용자 지정, 표·스킬에 적힌 값)가 없으면 기본적으로 high를 쓰되 복잡도에 따라 xhigh까지 사용할 수 있다.
+- 호출자가 모델·effort를 정하는 경로는 표와 사용자 지시를 따른다. 별도 기본값이 없는 effort는 `high`를 쓰고, 복잡도에 따라 `xhigh`까지 선택할 수 있다.
 - **위임 수**: 위임은 건수로 센다(서브에이전트 호출 하나, Codex 호출 하나가 한 건). 호출자는 자기가 직접 띄운 위임만 자기 실행 한 번 동안 합산하며, 비슷한 일은 정확도를 해치지 않는 범위에서 묶어 맡긴다. 한도를 넘기면 위임 전에 확인을 받는다. `inherit`인 정의 에이전트 호출과 재시도·이어가기·다음 순위 전환은 세지 않는다.
 
   | 모델                             | 한도                                                   |
@@ -47,15 +47,20 @@ allowed-tools: Read Grep Glob Bash Skill Agent AskUserQuestion
 ### 호출 제약과 이어가기
 
 - **호출 제약**: Codex MCP는 사용하지 않는다.
-- **이어가기**: 맥락 유지가 필요하거나 재시도할 때는 처음 사용한 호출 경로로 이어간다(cc-suite는 `/cc-suite:continue`, sas-codex-chat은 `--resume`).
-- **이어가기 effort**: Codex 이어가기 호출 시 기존 작업의 effort를 `--effort`에 명시적으로 다시 전달한다. 사용자 지시나 해당 단계의 기준으로 변경하면 변경한 값을 전달한다. 기존 값이 불명확하면 이전 호출 정보나 해당 작업의 effort 기준으로 확인하며, 러너 기본값에 맡기지 않는다.
-- **cc-suite 실행 제한**: 신규 실행과 `/cc-suite:continue` 모두 러너에 `--timeout-ms 7200000`(2시간)을 명시한다.
-- **cc-suite preflight**: `/cc-suite:*` 호출은 preflight 를 자동으로 돌린다. 이때 `$'\r': command not found` 같은 셸 오류가 나오면 cc-suite 상류 저장소가 CRLF 로 체크아웃된 것이다. `sas-setup-project` 가 최초 세팅 때 LF 로 변환해 두지만 플러그인 업데이트로 다시 롤백될 수 있으며, 같은 변환을 다시 돌리면 해결된다.
+- 같은 경로와 담당자에게 이어간다. `sas-codex-chat`에는 `--resume`을, cc-suite에는 `/cc-suite:continue`를 사용한다. 이전 기록에서 세션을 확인하고 기존 메인 effort를 `--effort`로 전달한다.
+- cc-suite는 신규 실행과 이어가기에 `--timeout-ms 7200000`을 지정한다. preflight에서 CRLF 오류가 나면 `sas-setup-project`의 LF 정규화 절차를 따른다.
 
 ### 실패·재시도·후순위 전환
 
-- **실패와 멈춤**: 실패와 멈춤(stalled)은 구분하며 멈춤을 실패로 가정하지 않는다. 호출자에 의해 hang으로 판단 시 오류로 판단한다.
-  - 실패는 최대 1회 재시도할 수 있으며 기계적으로 1회를 반드시 재시도 하지 않는다. 명백한 오류로 사용할 수 없을 때에는 후순위가 사용된다(cc-suite의 내장 폴백은 쓰지 않는다). 후순위까지 안 되면 호출한 쪽에 보고한다.
+- `stalled`는 해당 감시 구간에 새 출력이 없었다는 뜻이다. 실행 기록으로 실제 멈춤을 판단한다.
+- 실패는 필요할 때 한 번 재시도한다. 호출 경로를 쓸 수 없으면 표의 후순위로 전환한다. cc-suite의 내장 폴백은 비활성화하고, 후순위도 사용할 수 없으면 보고한다.
+
+### Codex 네임드 에이전트
+
+- Claude Code에서는 `sas-codex-chat --sub-agent <이름> --sandbox :workspace`로 위임한다. Codex에서는 현재 세션의 서브에이전트로 위임하고 대체 경로는 Codex용 프로젝트 지침을 따른다.
+- 세션과 담당자 식별자, 로그 경로를 기록한다. 담당자가 작업 불가를 보고하면 「결과 확인과 처리」를 따른다.
+- `sas-codex-chat`의 결과가 `failed`·`timed_out`이거나, 스킬 절차대로 한 번 재개한 뒤에도 `needs_review`가 남으면 후순위 담당자에게 넘긴다.
+- 후순위 담당자는 앞선 결과와 실제 변경을 검토해 활용할 결과를 이어받는다. 요청 범위 안에서 빠진 작업을 채우고 필요한 부분을 보완한다. 앞선 변경이 남아 있지 않으면 처음부터 진행한다.
 
 ## 진행 절차
 
@@ -67,13 +72,11 @@ RED를 수행할 때는 GREEN에 필요한 하네스·패키지가 예상되면 
 
 ### 2. 위임 실행
 
-「위임 경로와 모델·effort 기준」에 따라 담당·모델·effort를 정하고, 스펙·범위·이전 산출물과 해당 가이드를 전달한다. 가이드의 전달 방법은 「단계별 가이드」를 따른다.
-
-표에 없는 sandbox 등은 정해진 지침·설정을 적용한다. 설정이 없으면 preflight 결과를 바탕으로 `AskUserQuestion`으로 확인한다. 단계 완료 후 다음 행동은 이 스킬의 절차에 따라 결정한다.
+표에 따라 담당을 정하고 작업 범위, 수용 기준, 상태, 산출물 경로를 전달한다. 권한 설정이 불명확하면 preflight 결과를 바탕으로 확인한다. 추가 입력은 「단계별 가이드」를 따른다.
 
 - **순차·병렬**: 같은 작업의 단계는 순서대로 진행한다. 독립된 작업은 작업별 서브에이전트에 해당 단계와 위임 기준을 맡겨 병렬로 진행하고, 각 결과를 회수한다.
-- **cc-suite 호출 경합**: `/cc-suite:*`는 한 번에 하나만 호출한다. 병렬 작업에서 cc-suite 경로가 여러 개 필요하면 오케스트레이터가 위임 전에 호출 경로를 배정한다. 한 작업만 1순위를 사용하고 나머지는 표의 2순위를 사용한다. GREEN과 REFACTOR가 경합하면 GREEN을 우선한다. RED와 단순 GREEN은 이 경합과 무관하다.
-- **이어가기·인계**: Codex의 대화 번호(`threadId`)·적용한 effort와 에이전트의 작업 맥락을 작업·단계별로 유지한다. 추가 지시나 결정한 조치는 Codex에는 `/cc-suite:continue`로, 에이전트에는 같은 작업에 포함해 다시 전달한다. 이어가기 정보가 없거나 작업과 대응되지 않으면 임의의 세션으로 연결하지 않고 필요한 정보를 확인한다. 담당 전환 시 기존 변경을 보존하고, 다음 담당에게 진행 상황을 전달해 이어갈지 새로 시작할지 판단하게 한다.
+- **cc-suite 호출 경합**: `/cc-suite:*`는 한 번에 하나만 호출한다. 병렬 작업에서 `/cc-suite:implement` 경로의 GREEN이 여럿이면 한 작업에 1순위를 배정하고 나머지는 표의 2순위를 사용한다. `sas-codex-chat`을 쓰는 RED와 REFACTOR 및 단순 GREEN은 이 경합과 무관하다.
+- 작업별로 단계와 세션을 연결해 둔다. 담당자를 바꿀 때 기존 실행의 종료를 확인하고 변경·결정·산출물을 인계한다.
 
 ### 3. 결과 확인과 처리
 
@@ -102,14 +105,12 @@ RED를 수행할 때는 GREEN에 필요한 하네스·패키지가 예상되면 
 
 관련 테스트에는 해당 작업 검증에 필요한 E2E 시나리오도 포함한다. 각 단계에서 전체 단위·통합·E2E 회귀 스위트를 추가 실행하지 않는다. 실행한 테스트의 범위·명령·결과를 보고한다.
 
+REFACTOR에서 잠금 단언을 기능 테스트로 바꾸면 그 근거를 보고한다. 코드와 주석에 필요한 배경은 직접 적고 임시 작업 문서를 참조로 남기지 않는다.
+
 ### 가이드 전달
 
-GREEN과 REFACTOR 가이드는 담당이 Codex인지 에이전트인지와 무관하게 동일한 내용을 전달한다. 경로는 이 스킬 폴더 기준이다. Codex 호출은 파일 내용을 실행 프롬프트에 포함하고, REFACTOR는 [references/lock-tests.md](references/lock-tests.md)와 [references/temporary-tests.md](references/temporary-tests.md) 내용도 함께 포함한다. 에이전트 호출은 파일 경로를 알려 직접 읽게 한다.
-
-- **GREEN**: 최소 구현의 범위와 제한, 관련 범위 테스트 검증을 정의한다.
-- **REFACTOR**: 동작 보존, 구조 정리의 판단 기준, 관련 범위 테스트 검증, 제안·잔여 부채의 보고 형식을 정의한다.
-
-두 가이드에는 특이사항 보고와 코드·주석의 자기완결성 규약도 포함한다. RED는 `sas-tdd-guide`의 정의를 따른다.
+- **RED·REFACTOR**는 각각 `sas-tdd-guide`와 `sas-refactoring-master`의 정의를 따른다.
+- **GREEN**은 [green-guide.md](delegation/green-guide.md)를 따른다. `/cc-suite:implement`에는 본문을 포함하고, Claude 서브에이전트에는 경로를 전달해 직접 읽게 한다.
 
 ## 산출물과 완료 기준
 
@@ -120,5 +121,5 @@ GREEN과 REFACTOR 가이드는 담당이 Codex인지 에이전트인지와 무�
 ## 외부 의존
 
 - 에이전트 `sas-tdd-guide`, `tdd-guide`, `sas-refactoring-master` 및 즉석 범용 서브에이전트.
-- `/cc-suite:implement`·`/cc-suite:continue`.
-- `delegation/green-guide.md`·`delegation/refactor-guide.md`·`references/lock-tests.md`·`references/temporary-tests.md`.
+- `sas-codex-chat`과 GREEN용 `/cc-suite:implement`·`/cc-suite:continue`.
+- `delegation/green-guide.md`.
