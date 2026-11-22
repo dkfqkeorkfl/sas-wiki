@@ -95,6 +95,8 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
 - 독자는 발행물을 **전면 불신**한다. 부재·파싱 실패·버전 불일치·env 불일치를 실패로 보고, 옛 계약과 새
   계약을 동시에 지원하지 않는다.
 
+스키마는 역할이 둘로 갈린다. 상류가 받는 응답 스키마는 `summary`·`feeds`·`wiki` 셋이고, `scripts/contract.json` 의 `endpoints.<이름>.stdout` 이 가리킨다. 나머지 셋(`wiki-frontmatter`·`wiki-validation-report`·`ignore-feeds`)은 이 리포 안에서 문서·검사 리포트·억제 목록을 검사하는 내부용이라 상류가 읽을 필요가 없다. `contract.json` 의 `schemas` 에는 여섯 모두 실린다.
+
 스키마 6종(`scripts/schema/`):
 
 | 파일                                 | 무엇                                              |
