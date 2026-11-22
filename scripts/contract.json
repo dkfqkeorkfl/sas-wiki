@@ -37,7 +37,7 @@
     "wiki": {
       "entry": "scripts/wiki.ts",
       "packageScript": "wiki",
-      "stdout": null,
+      "stdout": "scripts/schema/wiki.schema.json",
       "options": [{ "name": "--file", "value": "path", "required": true }]
     }
   },
@@ -55,6 +55,7 @@
     "scripts/schema/ignore-feeds.schema.json",
     "scripts/schema/report.schema.json",
     "scripts/schema/summary.schema.json",
-    "scripts/schema/wiki-doc.schema.json"
+    "scripts/schema/wiki-doc.schema.json",
+    "scripts/schema/wiki.schema.json"
   ]
 }

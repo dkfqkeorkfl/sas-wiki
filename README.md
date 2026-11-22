@@ -45,6 +45,8 @@ node scripts/feeds.ts --env dev --count 20
 
 `pnpm run` 에서는 플래그 앞에 `--` 를 붙이지 않는다(붙이면 exit 2).
 
+CLI 옵션을 추가하거나 바꾸면 `scripts/contract.json` 도 함께 고친다.
+
 <!-- /contract:invocation -->
 
 ---
@@ -61,7 +63,7 @@ scripts/
   contract.json         공개 계약 파일 — 호출 형태·CLI 옵션·종료 코드·산출물 경로·스키마 목록(정본, 「빠른 시작」 참고)
   checkDocIds.ts        커밋 직전 훅 — 문서 id 를 판단해 채우거나 커밋을 막는다(엔드포인트 아님)
   lib/                  공용 부품 (파싱·git 워크·렌더·payload)
-  schema/               JSON Schema 6종 — 아래 산출물 참고
+  schema/               JSON Schema 7종 — 아래 산출물 참고
 harness/wiki-documents/  문서 검사 정책과 __tests__(수동 회귀·설정 연결 계약)
 harness/enforce/         공용 하네스 승인 파일(규칙 결정·억제 승인·설정 승인·이름 토큰·사례 ID)·jscpd 기준선과 __tests__(자동 집행 테스트)
 harness/test-utils/      하네스 테스트의 공통 지원 코드
@@ -93,7 +95,7 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
 - 독자는 발행물을 **전면 불신**한다. 부재·파싱 실패·버전 불일치·env 불일치를 실패로 보고, 옛 계약과 새
   계약을 동시에 지원하지 않는다.
 
-스키마 6종(`scripts/schema/`):
+스키마 7종(`scripts/schema/`):
 
 | 파일                       | 무엇                                              |
 | -------------------------- | ------------------------------------------------- |
@@ -103,6 +105,7 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
 | `body.schema.json`         | 본문(내부)                                        |
 | `report.schema.json`       | 생성 리포트                                       |
 | `ignore-feeds.schema.json` | 억제 목록                                         |
+| `wiki.schema.json`         | wiki 응답 — 3키 객체 또는 null                    |
 
 <!-- /contract:artifacts -->
 
@@ -181,7 +184,7 @@ wiki/company/삼성전자.md
         → path       = "company/삼성전자"   (breadcrumb.join('/'))
 ```
 
-**문서**의 계약에는 문자열 `path` 필드가 없다 — summary 의 `docs[]` 를 봐도 `breadcrumb` 뿐이고, 경로는 거기서 만든다. (`tree[]` 는 문서가 아니라 폴더 노드라 `path` 를 직접 갖는다. wiki 응답의 `path` 는 요청에 쓴 ref 를 그대로 돌려주는 에코다.)
+**문서**의 계약에는 문자열 `path` 필드가 없다 — summary 의 `docs[]` 를 봐도 `breadcrumb` 뿐이고, 경로는 거기서 만든다. (`tree[]` 는 문서가 아니라 폴더 노드라 `path` 를 직접 갖는다. wiki CLI 응답에는 `path` 가 없고, 소비자(서버 층)가 응답에 얹는 값이다.)
 
 ### 피드 — 커밋 하나가 뉴스 하나다
 
@@ -551,7 +554,7 @@ node scripts/wiki.ts --file /absolute/path/to/wiki/company/삼성전자.md
 | `meta`   | frontmatter의 `meta` 객체. 없으면 빈 객체 |
 | `status` | frontmatter의 문서 상태                   |
 
-**② 머리말이 없는 파일 — `null`, exit 0.** `null`이 stdout에 한 줄로 찍힌다.
+**② 머리말이 없는 파일 — `null`, exit 0.** `null`이 stdout에 한 줄로 찍힌다. 닫는 `---` 가 없는 머리말도 같다. 닫혀 있지만 `키: 값` 형식이 틀린 머리말은 `null` 이 아니라 stderr 에 이유를 쓰고 exit 1 이다.
 
 **③ 실패 — 파일 부재는 exit 1, 인자 계약 위반은 exit 2.** 알 수 없는 인자나 필수 `--file` 누락은
 사용법 오류이므로 stderr에 이유를 쓰고 exit 2로 끝난다.

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sas-wiki/schema/wiki.schema.json",
+  "title": "wiki_response",
+  "description": "wiki 엔드포인트(scripts/wiki.ts --file <경로>)의 stdout. 머리말이 있는 파일은 정확히 3키(md·meta·status), 머리말이 없거나 닫는 구분자가 없는 파일은 null 이다. 닫혀 있지만 문법이 틀린 머리말은 stdout 없이 exit 1 로 끝난다. 어느 문서를 서빙할지와 비활성 스텁·발행 이력은 호출자가 정한다.",
+  "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/wikiDocument" }],
+  "definitions": {
+    "wikiDocument": {
+      "type": "object",
+      "description": "정확히 3키.",
+      "additionalProperties": false,
+      "required": ["md", "meta", "status"],
+      "properties": {
+        "md": { "type": "string", "description": "frontmatter 를 뺀 마크다운 본문 원문." },
+        "meta": { "type": "object", "description": "frontmatter 의 meta 객체. 없으면 빈 객체." },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disable"],
+          "description": "frontmatter 의 문서 상태. 허용값은 wiki-doc.schema.json 의 status 와 같다."
+        }
+      }
+    }
+  }
+}

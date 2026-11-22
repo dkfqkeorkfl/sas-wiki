@@ -33,6 +33,7 @@ import {
   assertObjectRecord,
   assertSchemaObject,
   assertString,
+  readSchemaDefinition,
   readSchemaProperty,
 } from '../test-utils/payloadBuilders.ts'
 import {
@@ -41,6 +42,7 @@ import {
   NAME_PLACEHOLDER,
   REPO_ROOT,
   endpointOf,
+  exitCodeFor,
   loadPublicContract,
   parsePublicContract,
   requirePublicContract,
@@ -482,8 +484,11 @@ describe('종료 코드와 stdout 응답', () => {
   )
 })
 
-// wiki 는 호출자가 고른 마크다운 파일 하나를 파싱해 `{ md, meta, status }` 3키를 내고, 머리말이 없거나
-// 깨진 파일이면 `null` 을 낸다. 응답 스키마는 그 두 갈래를 모두 받고, 다른 모양은 거절해야 한다.
+// wiki 는 호출자가 고른 마크다운 파일 하나를 파싱해 `{ md, meta, status }` 3키를 낸다. 머리말을 찾지
+// 못한 파일(머리말이 없거나 닫는 `---` 줄이 없는 파일)이면 `null` 을 내고 exit 0 이다. 머리말이 닫혀
+// 있지만 `키: 값` 문법이 틀린 파일은 다르다 — stdout 없이 stderr 에 사유를 쓰고 실행 실패로 끝난다.
+// 응답 스키마는 앞의 두 갈래(3키·null)를 모두 받고 다른 모양은 거절해야 한다. 스키마 설명이 세 번째
+// 갈래(실행 실패)도 말하므로 그 CLI 동작도 여기서 함께 지킨다.
 describe('wiki 응답 스키마', () => {
   const ACTIVE_ID = '0192c000-0000-7000-8000-0000000000cc'
   const DISABLE_ID = '0192d000-0000-7000-8000-0000000000dd'
@@ -541,6 +546,33 @@ describe('wiki 응답 스키마', () => {
       unclosed: { errors: [], exitCode: 0, shape: null },
       withoutMeta: { errors: [], exitCode: 0, shape: { metaKeys: [], status: 'active' } },
     })
+  })
+
+  it('닫혀 있지만 문법이 틀린 머리말은 stdout 을 비우고 계약의 실행 실패 종료 코드로 끝낸다', async () => {
+    const file = path.join(fixtureRoot(), '문법오류머리말.md')
+    // 닫는 `---` 는 있지만 콜론이 없는 줄이 있어 `키: 값` 으로 읽을 수 없다.
+    writeFileSync(file, '---\nstatus: active\n콜론 없는 줄\n---\n\n본문\n')
+
+    const run = await runEndpoint('wiki', ['--file', file])
+
+    expect(run.exitCode, run.stderr).toBe(exitCodeFor(requirePublicContract(), 'failure'))
+    expect(run.stdout).toBe('')
+    expect(run.stderr).toContain(file)
+  })
+
+  it('응답 스키마의 status 허용값은 문서 머리말 스키마의 status 허용값과 정확히 같다', () => {
+    const schema = loadWikiResponseSchema()
+    assertSchemaObject(schema)
+    const responseStatuses = readSchemaProperty(
+      readSchemaDefinition(schema, 'wikiDocument'),
+      'status',
+    ).enum
+
+    // 한쪽에만 값이 더해지거나 빠져도 실패하도록 양쪽 목록을 정렬해 그대로 비교한다.
+    expect(Array.isArray(responseStatuses)).toBe(true)
+    expect([...(responseStatuses ?? [])].map(String).toSorted()).toEqual(
+      documentStatuses().toSorted(),
+    )
   })
 
   it('응답 스키마는 null 과 문서 머리말이 허용하는 모든 status 의 3키 응답을 받는다', () => {
