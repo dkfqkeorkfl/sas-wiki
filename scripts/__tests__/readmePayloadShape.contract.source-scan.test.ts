@@ -41,7 +41,7 @@
 //         → `### wiki 반환값` 바로 다음 줄부터 절 끝(`---`) 직전까지.
 //           **최소**: ① active 문서 예시 블록.
 //           ★ 초판은 이 자리에 _"= 살아 있는 `headings[].anchor` 가 있는 곳"_ 이라 적었다. md 컷오버로
-//             wiki 응답에 `headings` 가 없어졌으므로 **그 역할은 아래 네 번째 마커로 옮겨간다**.
+//             wiki 응답에 `headings` 가 없어졌고, 그 역할을 이어받던 본문 마커도 사라졌다.
 // [2] **값·키를 고친다.** ②⑤: summary 예시·표에 `env` 추가, feeds 예시와 스키마 required 집합
 //     일치. schemaVersion 은 이미 소스(`scripts/lib/payloads.ts` 의 `SCHEMA_VERSION`)와 같은 1 이다(D29
 //     리셋 반영 — 더 손댈 것 없다). `producer` 는 wire 계약에 없는 키다(요구 키는 `env` 뿐 —
