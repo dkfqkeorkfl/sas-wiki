@@ -80,14 +80,9 @@ export function checkAnchorExists(
 }
 
 /**
- * 파싱된 문서 → summary 파생물.
+ * summary 데이터(문서·폴더 트리·태그)와 위키링크 진단용 경로 인덱스를 만든다.
+ * disable 문서는 summary 에 스텁으로 실리고 위키링크의 대상으로도 남는다.
  *
- * - `docs`   : summary 레코드. active = 10키 / **disable = 4키 스텁**(id·breadcrumb·title·status)
- * - `tree`   : `[{ path, docs: id[], children }]` — 루트 래퍼 없음. active 만
- * - `tags`   : `Record<tag, docId[]>` — active 만
- * - `pathToDoc` : **disable 포함**(위키링크 데드링크 방지)
- */
-/**
  * 중복 id·path의 정책 감사는 하네스가 소유한다. 기능 경로는 환경별로 보이는 문서를 전달하며
  * 전체 감사를 수행하지 않는다. 하네스의 검사 경로에서는 감사한 제외 목록을 먼저 반영한다.
  * 운영 산출물에 사용할 입력의 유효성은 생성 전에 실행하는 문서 집행 테스트로 확인한다.
@@ -262,7 +257,7 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
 /**
  * 본문 첫 문단 → **평문** 160자.
  *
- * HTML 이 아니다(`<`·`&` 를 이스케이프하지 않는다) — 소비 측이 텍스트 노드로 렌더한다.
+ * `<`·`&` 는 평문 그대로 반환한다.
  * heading 라인은 건너뛴다(vault 문서는 `## 정의` 로 시작한다).
  */
 function deriveExcerpt(body: string) {

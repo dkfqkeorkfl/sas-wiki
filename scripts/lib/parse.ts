@@ -20,14 +20,11 @@ export interface DocumentPath {
   path: string
 }
 
-interface Heading {
+export interface HeadingWithLine {
   anchor: string
   level: number
-  text: string
-}
-
-export interface HeadingWithLine extends Heading {
   line: number
+  text: string
 }
 
 export interface Wikilink {

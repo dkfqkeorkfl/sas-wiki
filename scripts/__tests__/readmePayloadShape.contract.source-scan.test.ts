@@ -1,81 +1,9 @@
 // @vitest-environment node
 //
-// fix(audit) · README 「반환 데이터형」 ↔ wire 계약 결속 — 봉투 키(SP·FP·WP) · 죽은 앵커(AN) ·
-//              매핑표(MP) · 죽은 불변식 참조(IV)
-//
-// ── 문서 예시와 실제 출력의 정합성 ─────────────────────────────────────────────────────────
-// README `## 반환 데이터형` 은 서두에서 _"예시는 이 리포의 예제 vault 를 `--env dev` 로 돌린 **실제
-// 출력**"_ 이라고 **선언한다**. wire 계약과 이 절이 함께
-// 갱신되지 않았다. 실측(`node scripts/summary.ts --env dev` · `node scripts/feeds.ts
-// --env dev` · `node scripts/wiki.ts --env dev --path "company/삼성전자"`):
-//   ① summary 예시 `schemaVersion: 1` → 실제 **3**            (SP2)
-//   ② summary 예시·표가 6키 → 실제 7키(`env` 누락)  (SP1·SP3)
-//   ④ feeds 예시 `schemaVersion: 1` → 실제 **3**              (FP2)
-//   ⑤ feeds 예시와 스키마 required 집합이 어긋난다 (FP1)
-//   ⑥⑦⑧ `docs[]` 의 `anchor`·`anchorText` — **계약에 없는 필드**가 예시·표·산문에 남는지 검사 (FP3·FP4·AN1)
-//   ⑨ 매핑표가 없는 필드 `docs[].anchor` 를 산출물로 적는다   (MP1)
-//   ⑧-b 그 산문이 **함께 제거된 불변식 6번**을 참조한다 — README 자신이 다른 절에서 _"6번이 없는
-//       것은 오타가 아니다"_ 라고 적어놓고 여기선 그 6번을 가리킨다  (IV1)
-// wiki 절(README:490~525)은 실측 7키가 **일치한다** — 드리프트는 summary·feeds 두 절에 있다.
-// 따라서 WP1·WP2 는 `pin`(회귀 방지)이 본분이다.
-//
-// ── 앵커 어휘 ─────────────────────────────────────────────────────────────────────────────
-// feeds `docs[]`(docRef) 스코프의 `anchor`·`anchorText` 는 계약에 없는 필드다. AN1 이 feeds 구간과
-// README 전문에서 그 어휘의 부재를 지킨다. 문서 안쪽을 가리키는 앵커는 위키링크의 몫이다.
-//
-// ── 결속 방향 ─────────────────────────────────────────────────────────────────────────────
-// 기대값은 **코드·스키마에서 유도해 문서와 대조**한다 — 이 가드의 본분이 그것이다. 금지되는 것은
-// *문서에서 유도해 문서와 대조*하는 자기참조다. 상수는 **import 하지 않고 소스 텍스트로 읽는다**
-// (`readme.contract.source-scan.test.ts` 의 소스 읽기와 같은 형태) — import 하면 상수가 틀려도 양쪽이 함께 틀려 가드가 공허해진다.
-//
-// ── README 마커와 예시의 계약 (이 파일은 README 를 고치지 않는다) ────────────────────────
-// [1] **마커 3개를 넣는다.** 열림/닫힘 각 1개. 최소 span 이 계약이다(좁히면 가드가 얇아진다).
-//     · `<!-- contract:summary-payload -->` … `<!-- /contract:summary-payload -->`
-//         → `### summary 반환값` 바로 다음 줄부터 `### feeds 반환값` 직전까지.
-//           **최소**: 봉투 jsonc 예시 + 키 설명표를 **둘 다** 포함해야 한다(SP1·SP3 이 각각 문다).
-//     · `<!-- contract:feeds-payload -->` … `<!-- /contract:feeds-payload -->`
-//         → `### feeds 반환값` 바로 다음 줄부터 `### wiki 반환값` 직전까지.
-//           **최소**: 봉투 예시 + `items[]` 예시 + `docs[]` 표 + 그 아래 산문까지. 산문을 구간 밖으로
-//           빼면 AN1(앵커 어휘 사망)이 산문을 놓친다.
-//     · `<!-- contract:wiki-payload -->` … `<!-- /contract:wiki-payload -->`
-//         → `### wiki 반환값` 바로 다음 줄부터 절 끝(`---`) 직전까지.
-//           **최소**: ① active 문서 예시 블록.
-//           ★ 초판은 이 자리에 _"= 살아 있는 `headings[].anchor` 가 있는 곳"_ 이라 적었다. md 컷오버로
-//             wiki 응답에 `headings` 가 없어졌고, 그 역할을 이어받던 본문 마커도 사라졌다.
-// [2] **값·키를 고친다.** ②⑤: summary 예시·표에 `env` 추가, feeds 예시와 스키마 required 집합
-//     일치. schemaVersion 은 이미 소스(`scripts/lib/payloads.ts` 의 `SCHEMA_VERSION`)와 같은 1 이다(D29
-//     리셋 반영 — 더 손댈 것 없다). `producer` 는 wire 계약에 없는 키다(요구 키는 `env` 뿐 —
-//     SP1 실측).
-// [3] **죽은 앵커를 지운다.** ⑥⑦⑧⑨: feeds 예시 `docs[]` 를 `[{ "id": … }]` 로, `docs[]` 표에서
-//     `anchor`·`anchorText` 두 행 삭제, 그 아래 앵커 3문단(README:476·478·480) 삭제, 매핑표
-//     (README:627)의 `docs[].anchor, docs[].anchorText` 행 삭제.
-// [4] **③ 거짓 서술은 사람이 고친다 — 이 파일은 결속하지 않는다.** README:378 _"계약 버전. 파괴적
-//     교체에만 +1 (필드 추가로는 안 올린다)"_ 은 **거짓**이다: 이 리포는
-//     strict(`additionalProperties:false`) 검증이라 필드 추가도
-//     소비자에겐 파괴적이다. 그런데 이 문장을 정규식으로 박제하면 다음 사람이 문장을 다듬는 순간
-//     **거짓양성**이 된다(산문은 결속하지 않는다). 그러니 결속 대신 여기 설명으로 남긴다.
-//     필드 추가도 strict 소비자에겐 파괴적이라 +1 대상이다.
-//
-// ── 전이기 폴백 (마커가 아직 없다) ──────────────────────────────────────────────────────────
-// 마커 부재는 `*0` 케이스가 **명시적 red** 로 문다. 나머지 케이스는 마커가 없으면 `###` 절 경계로
-// 구간을 잡는다(폴백). 폴백이 없으면 SP1~WP2 가 전부 "마커 없음" 이라는 **같은 이유**로 red 가 되어
-// _"지금 문서의 어느 값이 어긋났는가"_ 라는 이 감사의 진짜 정보가 사라진다. 폴백 구간은 [1] 이
-// 지시한 마커 span 과 **동일**하므로 마커 유무에 따라 판정이 바뀌지 않는다. 마커가 생기면 구간이
-// 권위가 되고 폴백 경로는 죽는다.
-//
-// ── 케이스별 검증 대상 ───────────────────────────────────────────────────────────────────
-//   SP0·FP0·WP0(마커 3종 존재) · SP1(env 존재)
-//          SP2(문서 1 vs 소스 3) · SP3(표 1행 누락) · FP1(feeds required mismatch)
-//          FP2(문서 1 vs 소스 3) · FP3(docs[0] 유령 anchor,anchorText) · FP4(표 유령 2행)
-//          AN1(feeds 구간 anchor 6줄 · 전문 anchorText 4줄) · MP1(매핑표 유령 행)
-//          IV1(README:480 이 없는 불변식 6 참조)
-//   WP1′ — wiki 반환 키 집합을 검사한다.
-//          wiki 반환 키가 7 → **8**(`feed` 가산)이 되므로 옛 7키 pin 은 「승계」가 아니라 「대체」다.
-//          사유는 WP1′ 케이스 위 문단 참조.
-//
-// ── md 원문 응답의 검증 대상 (서버가 렌더를 하지 않고 `md` 원문만 싣는다) ───────────────
-//   WP0′ — 구간 확인 토큰은 `"md"` 다. README 예시에 `"md"` 가 있어야 한다.
-//   WP1″ — CLI 예시의 키가 코드 반환 3키(`md`·`meta`·`status`)와 양방향으로 같다.
+// README 의 summary·feeds 예시와 키 설명표를 스키마와 대조하고, wiki 예시를 CLI 반환 키와 대조한다.
+// summary 마커는 봉투 예시와 키 설명표를, feeds 마커는 봉투·items 예시와 docs[] 표 및 산문을 감싼다.
+// wiki 마커에는 마크다운 원문 필드 `md` 를 담은 CLI 응답 예시가 있어야 한다.
+// 마커가 사라지면 마커 전용 테스트가 실패하고, 다른 테스트는 절 경계로 돌아가 내용 차이도 보고한다.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -166,9 +94,9 @@ interface KeyDifference {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// 결속면(scope) — 마커 우선, 없으면 `###` 절 경계 폴백(파일 헤더 「전이기 폴백」)
+// 결속면(scope) — 마커 우선, 없으면 `###` 절 경계로 확인
 // ────────────────────────────────────────────────────────────────────────────────────────────
-/** 폴백 경계. 헤더 [1] 이 지시하는 마커 span 과 **같은 구간**이다(마커 유무와 무관하게 판정 동일). */
+/** 마커가 없을 때 각 반환값 절을 찾는 제목 경계. */
 const SCOPE_BOUNDS = {
   'feeds-payload': { from: '### feeds 반환값', to: '### wiki 반환값' },
   'summary-payload': { from: '### summary 반환값', to: '### feeds 반환값' },
@@ -301,7 +229,7 @@ function exampleObject(scope: DocScope, marker: string, needle: string) {
   const matched = fencedBlocks(scope).filter((block) => block.includes(needle))
   if (matched.length !== 1) {
     throw new Error(
-      `[${marker}] 결속면(${scope.via})에서 \`${needle}\` 를 담은 예시 블록이 ${String(matched.length)}개다(1개여야 한다). 마커 span 을 확인하라 — 파일 헤더 [1].`,
+      `[${marker}] 결속면(${scope.via})에서 \`${needle}\` 를 담은 예시 블록이 ${String(matched.length)}개다(1개여야 한다). 마커가 예시 블록을 감싸는지 확인하라.`,
     )
   }
   try {
@@ -387,12 +315,10 @@ describe('jsonc 정규화 — 미종결 블록 주석 (normalizeJsonc 계약)', 
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// SP — summary 반환값 ↔ `summary.schema.json` (①②)
+// SP — summary 반환값 ↔ `summary.schema.json`
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('결속 — summary 반환값 (SP)', () => {
   it('SP0: README 에 `contract:summary-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    // 🔴 마커의 존재와 비공허성을 검사한다(헤더 [1]). 이 케이스가 없으면
-    //   폴백이 깨졌을 때 SP1~SP3 이 "빈 구간 vs 빈 집합" 으로 조용히 통과할 길이 열린다.
     const { extractMarkerBlock } = markdownHelpers()
     const block = extractMarkerBlock(readme(), 'summary-payload')
 
@@ -405,12 +331,7 @@ describe('결속 — summary 반환값 (SP)', () => {
   })
 
   it('SP1: 봉투 예시의 top-level 키 == `summary.schema.json` 계약 (양방향)', () => {
-    // 🔴 왜 지금 red 인가: 예시는 6키(schemaVersion·generatedAt·sourceCommit·docs·tree·tags)인데
-    //   실제 출력·스키마는 **7키**다 — 발행 환경(`env`)이 빠졌다.
     const schema = readSchema('summary.schema.json')
-    // 앵커: 스키마 쪽이 비어 있지 않다(빈 required 와의 `[] === []` 통과를 배제).
-    // 🔴 발행자 표지와 상관 토큰을 포함하지 않는 required 집합은 **7종**이다(KY5).
-    // ★ 개수 단독은 *어느* 7키인지 말하지 않는다. **정렬 집합을 함께** 못박는다.
     expect(schema.required).toHaveLength(7)
     expect(readSchemaRequired(schema).toSorted()).toEqual([
       'docs',
@@ -432,26 +353,7 @@ describe('결속 — summary 반환값 (SP)', () => {
     expect(diff, diffMessage(`summary 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
   })
 
-  it('SP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
-    // 🔴 소스와 README 예시가 내부 wire 계약 번호인 **리터럴 1** 과 모두 일치해야 한다.
-    // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다(
-    //   `scripts/__tests__/readme.contract.source-scan.test.ts` PT4 와 같은 3중 대조).
-    const fromSource = schemaVersionFromSource()
-    expect(fromSource).toHaveLength(1) // 앵커: 정규식이 죽어 빈 배열이 된 것을 배제
-    expect(fromSource).toEqual(['1'])
-
-    const scope = docScope('summary-payload')
-    const envelope = exampleObject(scope, 'summary-payload', '"schemaVersion"')
-
-    expect(
-      envelope.schemaVersion,
-      `summary 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`,
-    ).toBe(Number(fromSource[0]))
-  })
-
   it('SP3: 키 설명표의 행 == `summary.schema.json` 계약 (양방향)', () => {
-    // 🔴 왜 지금 red 인가: 표도 예시와 같은 6행이다. 예시만 고치고 표를 두면 **같은 절 안에서
-    //   두 서술이 갈린다** — 그래서 예시(SP1)와 표를 따로 문다.
     const schema = readSchema('summary.schema.json')
     const scope = docScope('summary-payload')
     const documented = sorted(unique(tableKeyRows(scope)))
@@ -466,7 +368,7 @@ describe('결속 — summary 반환값 (SP)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// FP — feeds 반환값 ↔ `feeds.schema.json` (④⑤⑥⑦)
+// FP — feeds 반환값 ↔ `feeds.schema.json`
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('결속 — feeds 반환값 (FP)', () => {
   it('FP0: README 에 `contract:feeds-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
@@ -482,11 +384,6 @@ describe('결속 — feeds 반환값 (FP)', () => {
   })
 
   it('FP1: 봉투 예시의 top-level 키 == `feeds.schema.json` 계약 (양방향)', () => {
-    // 🔴 왜 지금 red 인가: 예시와 스키마 required 집합이 같은 wire 계약으로 함께 움직여야 한다.
-    // ★ `nextCursor` 는 optional 이라 **유령이 아니다** — `keyDiff` 가 required/properties 를 갈라
-    //   보는 이유가 바로 이 키다(정당한 서술을 거짓양성으로 만들지 않는다).
-    // ★ required 는 `env`·`nextCursor` 를 포함한 **6종**이다. 그래서
-    //   `nextCursor` 는 더 이상 optional 이 아니고, 봉투 예시가 그것을 보여주는 것은 **계약**이다.
     const schema = readSchema('feeds.schema.json')
     expect(readSchemaRequired(schema).toSorted()).toEqual([
       'env',
@@ -508,26 +405,7 @@ describe('결속 — feeds 반환값 (FP)', () => {
     expect(diff, diffMessage(`feeds 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
   })
 
-  it('FP2(=CV2): 봉투 예시의 `schemaVersion` == `payloads.ts` 소스 == 리터럴 1 (3중 대조)', () => {
-    // 🔴 SP2 와 같은 계약 번호 1이 feeds 절에도 적용된다.
-    const fromSource = schemaVersionFromSource()
-    expect(fromSource).toHaveLength(1) // 앵커: 정규식이 죽어 빈 배열이 된 것을 배제
-    expect(fromSource).toEqual(['1'])
-
-    const scope = docScope('feeds-payload')
-    const envelope = exampleObject(scope, 'feeds-payload', '"schemaVersion"')
-
-    expect(
-      envelope.schemaVersion,
-      `feeds 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`,
-    ).toBe(Number(fromSource[0]))
-  })
-
   it('FP3: `items[]` 예시의 `docs[0]` 키 == `definitions.docRef` (양방향)', () => {
-    // 🔴 왜 지금 red 인가: 예시가 `{ id, anchor, anchorText }` **3키**다. 스키마 docRef 는
-    //   `required:["id"]` · `properties:{id}` **1키**다 — 앵커는 docRef 계약에 없고
-    //   `scripts/__tests__/build.contract.test.ts` AN1·AN2 가 코드·스키마 쪽을 이미 지킨다. **문서만 남았다.**
-    // ★ 이 케이스는 앵커가 **되살아나도** red 다(ghost 방향) — 부재 단언이 아니라 집합 동등이다.
     const schema = readSchema('feeds.schema.json')
     const docRef = readSchemaDefinition(schema, 'docRef')
     expect(docRef.required).toEqual(['id'])
@@ -543,18 +421,10 @@ describe('결속 — feeds 반환값 (FP)', () => {
 
     const firstDocKeys = Object.keys(readFirst(item.docs))
     const diff = keyDiff(sorted(firstDocKeys), docRef)
-    expect(
-      diff,
-      diffMessage(
-        `feeds items 예시의 docs[0](${scope.via}) — ghost 는 P2 가 제거한 죽은 필드다`,
-        diff,
-      ),
-    ).toEqual(NO_DIFF)
+    expect(diff, diffMessage(`feeds items 예시의 docs[0](${scope.via})`, diff)).toEqual(NO_DIFF)
   })
 
   it('FP4: `docs[]` 설명표의 키 행 == `definitions.docRef` (양방향)', () => {
-    // 🔴 왜 지금 red 인가: 표에 `anchor`·`anchorText` 두 행이 남아 있다(README:473·474).
-    //   예시(FP3)만 고치고 표를 두면 소비자는 표를 보고 없는 필드를 읽는다.
     const docRef = readSchemaDefinition(readSchema('feeds.schema.json'), 'docRef')
     const scope = docScope('feeds-payload')
     const documented = sorted(unique(tableKeyRows(scope)))
@@ -566,15 +436,34 @@ describe('결속 — feeds 반환값 (FP)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// AN — 죽은 앵커 어휘 (⑥⑦⑧). **짝은 WP2′** — 부재 단언만으로는 "다 지우면 통과" 가 된다.
+// 봉투 예시가 소스와 같은 계약 버전을 명시하는지 확인한다.
+it.each([
+  ['SP2', 'summary'],
+  ['FP2', 'feeds'],
+] as const)(
+  '%s(=CV2): %s 봉투 예시의 schemaVersion 은 소스의 계약 버전 1과 같다',
+  (_caseId, endpoint) => {
+    const fromSource = schemaVersionFromSource()
+    expect(fromSource).toHaveLength(1)
+    expect(fromSource).toEqual(['1'])
+
+    const marker = `${endpoint}-payload` as const
+    const scope = docScope(marker)
+    const envelope = exampleObject(scope, marker, '"schemaVersion"')
+
+    expect(
+      envelope.schemaVersion,
+      `${endpoint} 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`,
+    ).toBe(Number(fromSource[0]))
+  },
+)
+
 // ────────────────────────────────────────────────────────────────────────────────────────────
-describe('죽은 앵커 어휘 (AN · 짝 = WP2′)', () => {
+// AN — 피드에서 폐기한 앵커 필드
+// ────────────────────────────────────────────────────────────────────────────────────────────
+describe('피드에서 폐기한 앵커 필드 (AN)', () => {
   it('AN1: feeds 구간에 `anchor` 가 0건이고, README 전문에 `anchorText` 가 0건이다', () => {
-    // 🔴 왜 지금 red 인가: feeds 구간에 앵커 서술이 6줄(README:464·473·474·476·478·480), 전문에
-    //   `anchorText` 가 4줄(README:464·474·478·627) 남아 있다. 이들은 현재 계약에 없는 필드다.
-    // ★ 범위가 비대칭인 이유: `anchor` 는 **wiki `headings[]` 에서 살아 있으므로** 전문 검사를 하면
-    //   현역 기능을 거짓양성으로 잡는다. 그래서 `anchor` 는 **feeds 구간 한정**, `anchorText` 는
-    //   살아 있는 자리가 한 곳도 없으므로 **전문**이다. 이 비대칭이 곧 계약이다.
+    // `anchor` 는 위키링크를 설명할 때도 쓰이므로 feeds 절에서만 검사한다.
     const scope = docScope('feeds-payload')
     // 앵커 ①: 구간이 실재한다 — 절을 통째로 지워 통과하는 길을 막는다.
     expect(scopeText(scope), `feeds 결속면(${scope.via})이 비었거나 봉투 예시가 없다`).toContain(
@@ -591,27 +480,20 @@ describe('죽은 앵커 어휘 (AN · 짝 = WP2′)', () => {
 
     expect(
       anchorInFeeds,
-      lineMessage(
-        'feeds `docs[]` 스코프의 앵커는 P2(D10)가 제거했다 — 예시·표·산문에서 지워라(`headings[].anchor` 는 건드리지 마라)',
-        anchorInFeeds,
-      ),
+      lineMessage('feeds 예시·표·산문에서 `docs[]` 의 옛 앵커 필드 설명을 지워라', anchorInFeeds),
     ).toEqual([])
 
     const anchorTextHits = hitsWithLines(/anchorText/)
     expect(
       anchorTextHits,
-      lineMessage('anchorText 는 살아 있는 자리가 한 곳도 없다 — 전부 지워라', anchorTextHits),
+      lineMessage('README 에서 폐기된 `anchorText` 필드 설명을 지워라', anchorTextHits),
     ).toEqual([])
   })
 })
 
 /**
- * `return { ... }` 블록의 최상위 키 이름 — `key: value`(콜론) 뿐 아니라 shorthand(`key,`/`key\n}`)도
- * 잡는다. 콜론 형태만 보면 리팩터가 `{ breadcrumb, headings, … }` 같은 shorthand 로 바뀌는 순간
- * 키를 덜 세 `projection` 이 줄어든다 — 바로 아래 `toHaveLength(7)` 앵커가 있어 그 경우는 loud 하게
- * 깨지지만(그래서 이 함수가 없어도 조용히 통과하지는 않는다), 그 실패는 **정당한 리팩터를 막는
- * 오탐**이다. spread(`...x`)는 정적으로 개별 키를 셀 수 없으므로 명시 에러로 드러낸다(조용히
- * 무시하지 않는다).
+ * `return { ... }` 블록의 최상위 키를 읽는다. `key: value` 와 축약 표기를 모두 지원한다.
+ * spread(`...x`)를 만나면 최상위 키를 정적으로 알 수 없으므로 실패한다.
  */
 function topLevelReturnKeys(returnBlock: string) {
   if (/^ {4}\.\.\./m.test(returnBlock)) {
@@ -628,21 +510,13 @@ function topLevelReturnKeys(returnBlock: string) {
 // WP — wiki CLI 반환값 ↔ `scripts/wiki.ts` (양방향)
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('결속 — wiki 반환값 (WP · pin)', () => {
-  // ★ WP0′ 축 교체 — 두 번째 단언의 관측 토큰이 `"headings"` → `"md"` 로 바뀐다.
-  //   이 케이스의 본분은 「마커가 있고 구간이 비지 않았다」이고, 두 번째 줄은 **구간이 실제로 응답
-  //   본문 예시를 담는다**(제목만 감싸고 예시를 밖에 두지 않았다)는 얕은 확인이다. md 컷오버로 응답
-  //   본문 키가 `headings`(렌더 산출) → `md`(원문)로 바뀌었으므로 그 확인 토큰도 함께 옮긴다.
-  //   🔴 여기서 토큰을 안 옮기고 `"headings"` 를 남기면, README 가 갱신된 뒤 이 케이스가 「마커
-  //   부재」와 「예시 갱신됨」을 구분하지 못한 채 red 가 되어 red 의 사유가 뒤바뀐다.
   it('WP0′: README 에 `contract:wiki-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    // 마커를 두는 것은 ① AN1(부재)의 짝에 권위 있는 구간을 주고 ② 같은 계열의 재발을 대칭으로 막기
-    //   위해서다. (구간의 **값**은 WP1″ 가 3키로 대조한다 — 축 교체 사유는 그 케이스 위 문단 참조.)
     const { extractMarkerBlock } = markdownHelpers()
     const block = extractMarkerBlock(readme(), 'wiki-payload')
 
     expect(
       block,
-      'README `### wiki 반환값` 절을 `<!-- contract:wiki-payload -->` … `<!-- /contract:wiki-payload -->` 로 감싸라(① active 문서 예시 포함).',
+      'README `### wiki 반환값` 절을 `<!-- contract:wiki-payload -->` … `<!-- /contract:wiki-payload -->` 로 감싸라(active 문서 예시 포함).',
     ).not.toBeNull()
     if (block === null) throw new Error('wiki 예시 구간이 없다')
     expect(block.join('\n'), 'wiki 응답 예시가 본문 원문 키(`"md"`)를 보여줘야 한다').toContain(
@@ -650,10 +524,7 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
     )
   })
 
-  // **승계가 아니라 대체**다. 이전 축은 서버 응답 5키가 README의 5키 예시와 같은지 지켰다.
-  // 이제 이 저장소가 소유하는 계약은 wiki CLI가 내는 3키와 README가 문서화한 CLI 3키의 일치다.
-  // 나머지 `feed`·`path`는 소비자 서버가 얹으므로 이 저장소의 CLI 계약이 아니다.
-  // `topLevelReturnKeys`는 마지막 `return {`를 정적으로 읽으며 spread를 만나면 명시적으로 실패한다.
+  // 소비자 서버는 CLI 응답에 `feed`·`path` 를 추가한다.
   it('WP1″: CLI 예시의 키 == 코드 반환 **3키**(양방향)', () => {
     // ⓐ 코드 축 — `scripts/wiki.ts` 의 **마지막** return 블록(정적 텍스트 스캔).
     const source = readSource('scripts/wiki.ts')
@@ -674,13 +545,11 @@ describe('결속 — wiki 반환값 (WP · pin)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// MP — 커밋 ↔ 피드 매핑표 (⑨). 마커 밖(README:618~627)이라 전문 스캔이다.
+// MP — 커밋 ↔ 피드 매핑표. 반환값 마커 밖의 표를 찾기 위해 README 전문을 읽는다.
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('커밋↔피드 매핑표 (MP)', () => {
   it('MP1: 매핑표가 `docs[].id` 를 산출로 적고, 없는 필드 `docs[].anchor` 는 적지 않는다', () => {
-    // 🔴 왜 지금 red 인가: README:627 이 _"diff hunk ↔ heading 매핑 → `docs[].anchor`,
-    //   `docs[].anchorText`"_ 라는 **존재하지 않는 산출**을 약속한다.
-    // ★ 실재 짝이 먼저다: `docs[].id` 행이 **있어야** 한다 — 표를 통째로 지워 통과하는 길을 막는다.
+    // `docs[].id` 행도 확인해 매핑표 자체가 사라진 경우를 잡는다.
     expect(
       hitsWithLines(/`docs\[\]\.id`/),
       '매핑표에서 `docs[].id` 행이 사라졌다(표를 지워 통과시키지 마라)',
@@ -695,17 +564,11 @@ describe('커밋↔피드 매핑표 (MP)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// IV — 죽은 불변식 번호 참조 (⑧-b)
+// IV — 불변식 번호 상호참조
 // ────────────────────────────────────────────────────────────────────────────────────────────
 describe('불변식 번호 상호참조 (IV)', () => {
   it('IV1: `[불변식](#…) N` 의 N 이 전부 불변식 표에 실재하는 번호다', () => {
-    // 🔴 왜 지금 red 인가: README:480 이 _"([불변식](#불변식-7종) 6)"_ 을 가리키는데 **6번은 없다** —
-    //   앵커 정합 불변식은 현재 계약에 없다. README 자신이 :759 에서 _"6번이 없는
-    //   것은 오타가 아니다"_ 라고 적어놓고 여기선 그 6번을 참조한다.
-    // ★ 링크 자체(`#불변식-7종`)는 `scripts/__tests__/readme.invariant.source-scan.test.ts` AC1 이 이미 문다. 여기서 무는 것은 링크
-    //   **뒤의 번호**다 — 앵커가 멀쩡해도 가리키는 행이 없으면 독자는 빈손으로 표에 도착한다.
-    // ★ 기대 집합은 문서의 `contract:invariants` 표에서 유도한다. 본문의 번호 참조와 표를 대조해
-    //   삭제된 행으로 향하는 참조를 찾는다.
+    // 이 테스트는 링크 뒤 번호를 표와 대조한다. 링크 목적지는 readme.invariant 테스트가 확인한다.
     const { extractMarkerBlock } = markdownHelpers()
     const table: string[] | null = extractMarkerBlock(readme(), 'invariants')
     expect(

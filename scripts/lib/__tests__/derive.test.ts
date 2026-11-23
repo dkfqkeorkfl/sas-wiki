@@ -10,7 +10,7 @@
 // 계약:
 //   deriveForTest(parsedDocs, runGit) → { docs, pathToDoc, resolveTargetPath, tags, tree }
 //     docs   : active = 10키 / disable = **4키 스텁**(id·breadcrumb·title·status)
-// //     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
+//     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
 //     tags   : Record<tag, docId[]> — active 만
 //     pathToDoc: **disable 포함**(위키링크 데드링크 방지)
 //   breadcrumb 은 **문서 슬러그를 포함**한다 — path = breadcrumb.join('/')
@@ -495,9 +495,7 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
     expect(excerpt).toBe('가'.repeat(160))
   })
 
-  it('HTML 이 아니다(`<`·`&` 를 이스케이프하지 않는다)', () => {
-    // 2번째 케이스: html 에서 잘라오는 구현이면 `&lt;` 가 새어나온다.
-    // excerpt 는 텍스트 노드로 렌더된다(dangerouslySetInnerHTML 제거가 목적의 절반).
+  it('excerpt 는 `<`·`&` 를 평문 그대로 보존한다', () => {
     expect(excerptOf('## 정의\n\nA < B & C 관계다.\n')).toBe('A < B & C 관계다.')
   })
 })
