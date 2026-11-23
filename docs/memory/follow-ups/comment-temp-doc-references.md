@@ -22,7 +22,7 @@ decided: 2026-11-20
 | `scripts/__tests__/feeds.flow.test.ts`                                                                       | 「GW12 대체」·「GW16 대체」                                  |
 | `scripts/lib/feedCursor.ts`                                                                                  | `D10`·`D12`·`D23`·`D51`, 「설계 §3-3」·「§8-②」·「§11-3」 등 |
 | `scripts/schema/feeds.schema.json` 의 `description`                                                          | 「설계 §3-3」·`D7`·`D8`·`D20`·`D22`                          |
-| `scripts/__tests__/feedsDocAxis.contract.test.ts`, `packageScripts.build.test.ts`                            | `D` 번호                                                     |
+| `scripts/__tests__/feedsDocAxis.contract.test.ts`, `packageScripts.build.test.ts`                            | 각각 `D15`·`D16`, `D3`                                       |
 | `scripts/__tests__/legacySweep.source-scan.test.ts`, `deadValues.guard.test.ts`, `summary.errors.test.ts` 등 | `(D-B)`·`D48`                                                |
 
 표는 확인된 예시이고 전수 목록이 아니다. 시작할 때 `git grep -n -E '\(D-B\)|\bD[0-9]+\b|§|\bGW[0-9]+|\bCX-[A-Z]|\bB[0-9]+\b'` 같은 검색으로 다시 모은다.

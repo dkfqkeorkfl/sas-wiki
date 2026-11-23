@@ -1,7 +1,7 @@
 ---
 title: docs/memory 색인
 tags: [index]
-updated: 2026-11-22
+updated: 2026-11-23
 ---
 
 # docs/memory 색인
@@ -21,12 +21,12 @@ updated: 2026-11-22
 
 ### follow-ups
 
-- [[comment-temp-doc-references]]: 주석에 남은 임시 문서 식별자와 지금 동작과 어긋난 주석 정리
-- [[deferred-harness-adoptions]]: 들이지 않은 공용 하네스 선택 기능 넷과 다시 볼 조건
-- [[upstream-issue-candidates]]: 올리지 않은 sas-devc 상류 이슈 후보와 다시 볼 조건
-- [[upstream-consumer-migration]]: 상류 개발 서버의 `.mjs` → `.ts` 호출 이전과 `pnpm run` 전환 때 sas-wiki 가 할 일
+- 주석에 남은 임시 문서 식별자 정리 [[comment-temp-doc-references]]
+- 보류한 공용 하네스 검사와 확장을 다시 볼 조건 [[deferred-harness-adoptions]]
+- sas-devc 상류 이슈 후보와 다시 볼 조건 [[upstream-issue-candidates]]
+- 상류 개발 서버의 호출 이전과 스키마 참조 점검, `pnpm run` 전환 조건 [[upstream-consumer-migration]]
 
 ### decisions
 
-- [[contract-option-sync-by-convention]]: CLI 옵션과 공개 계약의 일치는 테스트가 아니라 관례로 지킨다
-- [[doc-feed-history-on-request]]: 문서별 피드 이력은 빌드가 아니라 요청할 때 계산한다
+- CLI 옵션과 공개 계약을 함께 갱신하는 관례 [[contract-option-sync-by-convention]]
+- 문서별 피드 이력을 요청할 때 계산하는 이유 [[doc-feed-history-on-request]]
