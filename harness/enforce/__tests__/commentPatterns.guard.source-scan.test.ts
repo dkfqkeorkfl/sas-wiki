@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { code, tests } from '#eslint-config'
 import {
+  commentSources,
   diagnosticsOf,
   inTrackedWorkspace,
   prepareScanRepository,
@@ -44,7 +45,7 @@ async function checkComments(root: string) {
   assert.ok(patterns.ok, JSON.stringify(patterns))
   const repository = await prepareScanRepository(root)
   const diagnostics: core.Diagnostic[] = []
-  const read = await scanComments(repository, [...code, ...tests], (input) => {
+  const read = await scanComments(repository, commentSources, (input) => {
     diagnostics.push(
       ...diagnosticsOf(core.checkCommentPatterns({ ...input, patterns: patterns.value })),
     )
@@ -87,7 +88,7 @@ describe('주석 금지 패턴', () => {
     ].filter((file): file is string => file !== undefined)
   }, 60_000)
 
-  it('추적 코드의 주석이 공용·프로젝트 금지 패턴을 지킨다', async () => {
+  it('추적 코드·설정·셸 주석이 공용·프로젝트 금지 패턴을 지킨다', async () => {
     const diagnostics = await checkComments(repositoryRoot)
     expect(diagnostics, JSON.stringify(diagnostics)).toEqual([])
   }, 120_000)
@@ -106,12 +107,13 @@ describe('주석 금지 패턴', () => {
     )
     const diagnostics = await checkProbeComments(sources)
     for (const file of files) {
-      for (const { id, message } of cases) {
+      for (const [index, { id, message }] of cases.entries()) {
         expect(diagnostics, `${file}: ${id}`).toContainEqual(
           expect.objectContaining({
             code: 'common-ts/comments/forbidden',
             path: file,
             message,
+            line: index + 1,
           }),
         )
       }
@@ -126,5 +128,24 @@ describe('주석 금지 패턴', () => {
       ]),
     )
     expect(await checkProbeComments(sources)).toEqual([])
+  })
+
+  it('여섯 형식의 금지 표현을 같은 정책으로 보고한다', async () => {
+    const forbidden = 'parse.ts:12 의 분기를 따른다.'
+    const sources = {
+      'eslint.config.ts': `// ${forbidden}\nexport {}\n`,
+      'tsconfig.probe.json': `// ${forbidden}\n{}\n`,
+      '.github/workflows/probe.yml': `# ${forbidden}\nname: probe\n`,
+      '.husky/pre-commit': `# ${forbidden}\ntrue\n`,
+      'styles/probe.css': `/* ${forbidden} */\na {}\n`,
+      'harness/guide.md': `${forbidden}\n`,
+    }
+    const diagnostics = await checkProbeComments(sources)
+    expect(diagnostics).toHaveLength(Object.keys(sources).length)
+    for (const file of Object.keys(sources)) {
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code: 'common-ts/comments/forbidden', path: file, line: 1 }),
+      )
+    }
   })
 })

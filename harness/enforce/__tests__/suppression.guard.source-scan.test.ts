@@ -8,8 +8,9 @@ import { prepareSuppressionGrantCheck } from '@sas/eslint-plugin-common-ts/core'
 import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure'
 import { describe, expect, it } from 'vitest'
 
-import { code, commonPolicyConfig, tests } from '#eslint-config'
+import { commonPolicyConfig } from '#eslint-config'
 import {
+  commentSources,
   diagnosticsOf,
   inTrackedWorkspace,
   prepareScanRepository,
@@ -41,8 +42,8 @@ async function checkSuppressions(root: string) {
     repository,
   )
   assert.ok(prepared.ok, JSON.stringify(prepared))
-  const read = await scanComments(repository, [...code, ...tests], (input) => {
-    prepared.value.observe(input)
+  const read = await scanComments(repository, commentSources, (input) => {
+    if (!input.file.endsWith('.md')) prepared.value.observe(input)
   })
   return [...read, ...diagnosticsOf(prepared.value.finish(read.map(({ path: file }) => file)))]
 }
@@ -57,6 +58,8 @@ function checkProbeSuppressions(files: WorkspaceFiles, items: unknown[] = []) {
 function approvedSource(directive: string): string {
   return `// ${directive} -- [approval:sample] 진단 출력 경계를 확인한다.\nconsole.log(1)\n`
 }
+
+const suppressionProbe = 'eslint-disable-next-line no-console -- 진단 출력이 필요한 이유'
 
 // 이 파일도 검사하므로 표지 문자열을 조각으로 만든다. 접두어로 계열 전체를 잡는다.
 const secretlintMarker = ['secretlint', 'disable'].join('-')
@@ -93,7 +96,7 @@ describe('인라인 억제 승인', () => {
   })
 
   it(
-    '코드의 억제가 모두 승인표와 맞는다',
+    '코드·설정·셸의 억제가 모두 승인표와 맞는다',
     async () => {
       const diagnostics = await checkSuppressions(repositoryRoot)
       expect(diagnostics, formatRepositoryDiagnostics(diagnostics)).toEqual([])
@@ -104,13 +107,37 @@ describe('인라인 억제 승인', () => {
   it.each([
     ['제품 코드', 'scripts/lib/sample.ts'],
     ['테스트 코드', 'scripts/lib/__tests__/sample.test.ts'],
+    ['루트 설정', 'eslint.config.ts'],
+    ['테스트 설정', 'vitest.config.strict.ts'],
+    ['변이 설정', 'stryker.config.ts'],
+    ['미사용 코드 설정', 'knip.config.ts'],
   ])('%s의 승인 없는 억제를 위반으로 본다', async (_label, file) => {
     const diagnostics = await checkProbeSuppressions({
-      [file]: '// eslint-disable-next-line no-console -- 진단 출력이 필요한 이유\nconsole.log(1)\n',
+      [file]: `// ${suppressionProbe}\nconsole.log(1)\n`,
     })
     expect(diagnostics).toEqual([
       expect.objectContaining({ code: 'common-ts/grants/missing', path: file, line: 1 }),
     ])
+  })
+
+  it.each([
+    ['JSONC 설정', 'tsconfig.probe.json', `// ${suppressionProbe}\n{}\n`],
+    ['YAML 설정', '.github/workflows/probe.yml', `# ${suppressionProbe}\nname: probe\n`],
+    ['커밋 훅', '.husky/pre-commit', `# ${suppressionProbe}\ntrue\n`],
+    ['푸시 훅', '.husky/pre-push', `# ${suppressionProbe}\ntrue\n`],
+    ['셸 스크립트', 'tools/probe.sh', `# ${suppressionProbe}\ntrue\n`],
+    ['CSS 파일', 'styles/probe.css', `/* ${suppressionProbe} */\na {}\n`],
+  ])('%s의 승인 없는 억제도 위반으로 본다', async (_label, file, source) => {
+    const diagnostics = await checkProbeSuppressions({ [file]: source })
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ code: 'common-ts/grants/missing', path: file, line: 1 }),
+    ])
+  })
+
+  it('Markdown 본문의 억제 예시는 장부와 대조하지 않는다', async () => {
+    expect(await checkProbeSuppressions({ 'harness/guide.md': `${suppressionProbe}\n` })).toEqual(
+      [],
+    )
   })
 
   it('승인한 지시문은 통과하고 같은 태그로 규칙을 바꾸면 위반으로 본다', async () => {
