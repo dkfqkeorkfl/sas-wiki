@@ -174,7 +174,7 @@ importers:
         version: 10.0.1(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))
       '@sas/eslint-plugin-common-ts':
         specifier: file:harness/common-ts
-        version: file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)
+        version: file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(sh-syntax@0.8.7)(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)
       '@secretlint/secretlint-rule-preset-recommend':
         specifier: 13.1.0
         version: 13.1.0
@@ -241,6 +241,9 @@ importers:
       semver:
         specifier: 7.8.6
         version: 7.8.6
+      sh-syntax:
+        specifier: 0.8.7
+        version: 0.8.7
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -2544,6 +2547,10 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
+  sh-syntax@0.8.7:
+    resolution: {integrity: sha512-zaJUdXFCbDFgtREm3KiqvX3dBlngGY0tumPzHvC5RqX67UuaBLIIZqb16MCbYLGyk5rPYrM+5FlghF+w6WdVUw==}
+    engines: {node: '>=18.0.0'}
+
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
     engines: {node: '>=8'}
@@ -3629,7 +3636,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@sas/eslint-plugin-common-ts@file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)':
+  '@sas/eslint-plugin-common-ts@file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(sh-syntax@0.8.7)(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)':
     dependencies:
       '@csstools/css-tokenizer': 4.0.2
       '@eslint-community/regexpp': 4.12.2
@@ -3644,6 +3651,7 @@ snapshots:
       unrs-resolver: 1.12.2
     optionalDependencies:
       eslint: 10.13.0(jiti@2.7.0)(supports-color@10.2.2)
+      sh-syntax: 0.8.7
       typescript: 6.0.3
       yaml: 2.9.1
     transitivePeerDependencies:
@@ -5208,6 +5216,8 @@ snapshots:
       - supports-color
 
   semver@7.8.6: {}
+
+  sh-syntax@0.8.7: {}
 
   shebang-command@2.0.0:
     dependencies:
