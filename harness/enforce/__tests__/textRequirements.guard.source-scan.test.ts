@@ -99,6 +99,13 @@ const nodeModulesLine = /^node_modules\/(?=\r?$)/mu
 // Secretlint JSON 설정의 모든 `"disabled": 값` 쌍을 잡는다. 한 줄로 쓴 규칙 객체도 포함한다.
 const disabledSwitch = /"disabled"\s*:\s*(?<value>[^,\s}\]]+)/u
 
+// ESLint 설정 파일에 직접 적은 `no-use` 규칙의 값(심각도와 허용 목록)을 잡는다. 여러 줄로 나뉜
+// 중첩 배열도 한 값으로 읽는다. 팩터리 호출이나 스프레드로 조합하면 일치하지 않는다.
+const eslintNoUseKey =
+  /^[ \t]*(?<quote>['"])@eslint-community\/eslint-comments\/no-use\k<quote>\s*:/mu
+const eslintRuleValue = /(?<value>(?:\s*\[(?:[^[\]]|\[[^[\]]*\])*\])?[^,}\r\n]*)/u
+const eslintNoUseSetting = new RegExp(eslintNoUseKey.source + eslintRuleValue.source, 'mu')
+
 type GuardRequests = TextRequirementsInput['requests']
 
 const settingRequests = (ids: Readonly<Record<string, string>>): TextRequirementRequest[] =>
@@ -226,6 +233,7 @@ const requestsBySubject = {
   eslint: (): GuardRequests => ({
     [repositoryFile('eslint.config.ts')]: [
       { id: 'eslint.globalIgnores', regex: /^[ \t]*globalIgnores\(/mu },
+      { id: 'eslint.comments.no-use', regex: eslintNoUseSetting },
     ],
     [repositoryFile(rootManifest)]: [
       ...scriptRequests('eslint', [

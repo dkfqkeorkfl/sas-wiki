@@ -581,10 +581,10 @@
       "setting": [
         "error",
         {
-          "allow": ["eslint-disable-next-line"]
+          "allow": ["eslint-disable-next-line", "eslint-disable", "eslint-enable"]
         }
       ],
-      "content": "억제는 승인표에 등록한 줄 단위 eslint-disable-next-line 만 쓴다. 파일·범위 단위 억제 주석은 막는다."
+      "content": "공용 text-requirements 의 eslint.comments.no-use 요구를 따른다(sas-devc #110). 인라인 규칙 재설정 주석은 막고, 억제 지시문 세 형식만 허용하며 모두 승인표 대조를 받는다."
     },
     {
       "scope": "sas-wiki/native-comments",

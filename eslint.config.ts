@@ -464,7 +464,7 @@ export default defineConfig(
     rules: {
       '@eslint-community/eslint-comments/no-use': [
         'error',
-        { allow: ['eslint-disable-next-line'] },
+        { allow: ['eslint-disable-next-line', 'eslint-disable', 'eslint-enable'] },
       ],
       // 공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켠다. 같은 주석이 두 번 보고되지 않게
       // 공용 범위에서는 프리셋 쪽을 끈다. 범위 밖 파일에는 프리셋 규칙이 그대로 남는다. 공용 조각이
