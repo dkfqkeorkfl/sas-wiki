@@ -28,7 +28,7 @@ evidence and its limits.
 
 | Name                                                                 | Description                                                                             | 🔧  |
 | :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :-- |
-| [directory-name-case](docs/rules/directory-name-case.md)             | Require directory names, test-support placement, and only .test files in **tests**.     |     |
+| [directory-name-case](docs/rules/directory-name-case.md)             | Require directory names, test-support placement, and only .test files in `__tests__`.   |     |
 | [filename-export-match](docs/rules/filename-export-match.md)         | Match filename identity to TypeScript value exports.                                    |     |
 | [filename-role-suffix](docs/rules/filename-role-suffix.md)           | Require explicit filename role suffixes.                                                |     |
 | [no-far-relative-import](docs/rules/no-far-relative-import.md)       | Use aliases for distant relative imports and imports across zones.                      |     |
@@ -150,10 +150,10 @@ filesystems. It does not run unless the consumer calls it, is not part of any
 default configuration or gate, and reports only whether the copy and the tool ran.
 
 The [suppression approval check](docs/checks/suppression-grants.md) validates the
-approval ledger in a consumer-owned enforcement test. Set up the check with
-`prepareSuppressionGrantCheck`. For each successfully collected file selected
-for approval checking, pass the visitor input, including the collector's comment
-ranges and line starts, to `observe`. After traversal, pass the paths of failed
+approval ledger for registered markers in a consumer-owned enforcement test.
+Set up the check with `prepareSuppressionGrantCheck`. For each successfully
+collected file selected for approval checking, pass the visitor input, including
+comment ranges and line starts, to `observe`. After traversal, pass the paths of failed
 files to `finish`. The [comment reader](docs/checks/comments.md) reports those
 paths in its diagnostics.
 
@@ -165,15 +165,16 @@ Approval requirements include test files. Configure native suppression syntax
 and reporting in ESLint and Stylelint.
 
 The [lint effective config check](docs/checks/lint-effective-config.md) compares
-rule values and ignore decisions from the project's ESLint and Stylelint hosts
-with expectations set in its enforcement test.
+actual ESLint and Stylelint rule severities with the expected minimums set in
+the enforcement test. It checks file ignore decisions separately.
 The [text requirements check](docs/checks/text-requirements.md) checks script
 options, failure handling, and configuration keys against the shared policy.
 
 The `/vitest` entry provides
 `createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` for explicit,
-nonoverlapping folder lists. It returns `{ self, enforce, sourceScan }` without loading
-Vitest or lint hosts. See [test selection](docs/configuration.md) for project
+nonoverlapping folder lists. It returns a `ValidationResult<HarnessTestPatterns>`
+without loading Vitest or lint hosts. On success, `value` contains
+`{ self, enforce, sourceScan }`. See [test selection](docs/configuration.md) for project
 composition, supported formats and module-loader limits.
 
 The `/vitest/change-detector` entry provides `changeDetectorTest`, which marks a

@@ -5,7 +5,7 @@ Extract surviving and uncovered mutants for explicitly selected files. This conv
 ## Options
 
 ```sh
-common-ts mutation-targets extract --report logs/mutation/report.json \
+common-ts mutation-targets extract --report logs/mutation/mutation-report.json \
   --target source/widget.ts --target source/service.ts --format json
 ```
 

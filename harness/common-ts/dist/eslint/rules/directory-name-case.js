@@ -5,7 +5,7 @@ const rule = {
     meta: {
         type: 'suggestion',
         docs: {
-            description: 'Require directory names, test-support placement, and only .test files in __tests__.',
+            description: 'Require directory names, test-support placement, and only .test files in `__tests__`.',
             url: documentationUrl('directory-name-case'),
         },
         schema: [

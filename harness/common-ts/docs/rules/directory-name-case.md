@@ -1,6 +1,6 @@
 # directory-name-case
 
-📝 Require directory names, test-support placement, and only .test files in **tests**.
+📝 Require directory names, test-support placement, and only .test files in `__tests__`.
 
 <!-- end auto-generated rule header -->
 

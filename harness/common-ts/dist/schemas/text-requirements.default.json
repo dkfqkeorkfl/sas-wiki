@@ -143,6 +143,14 @@
             "reason": "ESLint 설정에 globalIgnores를 선언한다. 서브모듈은 별도 저장소라 자체 검사를 따로 가지므로, 이 프로젝트의 분석 대상에서 뺀다. Git 서브모듈 폴더(예: sas-devc/)를 globalIgnores에 함께 넣는다."
         },
         {
+            "id": "eslint.comments.no-use",
+            "subject": "eslint",
+            "key": "@eslint-community/eslint-comments/no-use",
+            "level": "required",
+            "valuePattern": "^\\s*\\[\\s*(['\"])error\\1\\s*,\\s*\\{\\s*(?:allow|'allow'|\"allow\")\\s*:\\s*\\[\\s*(['\"])eslint-disable-next-line\\2\\s*,\\s*(['\"])eslint-disable\\3\\s*,\\s*(['\"])eslint-enable\\4\\s*,?\\s*\\]\\s*,?\\s*\\}\\s*,?\\s*\\]\\s*$",
+            "reason": "ESLint 인라인 규칙 재설정을 금지하고 eslint-disable-next-line, eslint-disable, eslint-enable만 허용한다."
+        },
+        {
             "id": "vitest.exclude",
             "subject": "vitest",
             "key": "exclude",

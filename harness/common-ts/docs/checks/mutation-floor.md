@@ -7,7 +7,7 @@ Calculate per-file mutation scores and reject files below a consumer-selected fl
 `runMutationFloorCheck` from `/cli` accepts absolute `repoRoot` and `basePath`, `reportPath`, optional `exceptionsPath`, and required `floor` and `recommended`. Report paths may be relative to `basePath` or absolute inside it. Explicit files must be regular files without symlink traversal. Omitting the exception path supplies an empty ledger; an explicitly missing file is an error.
 
 ```sh
-common-ts mutation-floor check --report logs/mutation/report.json \
+common-ts mutation-floor check --report logs/mutation/mutation-report.json \
   --options '{"floor":65,"recommended":70}' \
   --format json
 ```

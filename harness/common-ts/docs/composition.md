@@ -120,7 +120,7 @@ through that feature's existing tool configuration or CLI/API arguments.
 | B3 one alias owner                          | [aliases](checks/aliases.md)                                                                                                                              | tsconfig paths or package imports owner and declared consuming tools                |
 | B4 product/test-support boundary            | [no-test-utilities-import](rules/no-test-utilities-import.md)                                                                                             | Product file scope                                                                  |
 | C1/C3 suppression approval                  | [grants](checks/suppression-grants.md), [comment reader connection](checks/comments.md#suppression-approval)                                              | IDs, grants, marker extensions, forbidden types and rules, paths                    |
-| Lint effective configuration                | [lint-effective-config](checks/lint-effective-config.md)                                                                                                  | Expected rule values, path classes and lint hosts                                   |
+| Lint effective configuration                | [lint-effective-config](checks/lint-effective-config.md)                                                                                                  | Expected minimum rule severities, path classes and lint hosts                       |
 | C2 independent lint bypass check            | [lint bypass](repository-checks.md#lint-bypass-observations)                                                                                              | Protected rules/prefixes, caller observations and actual ESLint host                |
 | C4 per-file mutation floor                  | [mutation floor](checks/mutation-floor.md)                                                                                                                | Report, floor, recommendation and exception ledger                                  |
 | C5 reviewed rule decisions                  | [rule decisions](repository-checks.md#direct-rule-decisions)                                                                                              | Selective explanations matched to recorded source expressions                       |
@@ -181,11 +181,11 @@ Each condition belongs to exactly one feature, so two checks never judge it diff
 | Condition                                                                                      | Feature                                                      |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Text written in a configuration file or script: required, recommended or forbidden expressions | [text requirements](checks/text-requirements.md)             |
-| Rule value ESLint or Stylelint actually applies to a file, and whether that file is ignored    | [lint-effective-config](checks/lint-effective-config.md)     |
+| ESLint or Stylelint rule severity against its minimum, and file ignore status                  | [lint-effective-config](checks/lint-effective-config.md)     |
 | A caller that turns protected ESLint rules off, observed by running ESLint                     | [lint bypass](repository-checks.md#lint-bypass-observations) |
 | Forbidden expressions and explicit citations in tracked source comments                        | [Source comment checks](checks/comments.md)                  |
 | Local link or wiki citation in tracked Markdown                                                | [Citation API](checks/citations.md)                          |
-| Inline suppression marker in a file passed to the comment reader                               | [suppression grants](checks/suppression-grants.md)           |
+| Registered suppression marker in a file passed to the comment reader                           | [suppression grants](checks/suppression-grants.md)           |
 | Mutation score of an executed Stryker run                                                      | [mutation-floor](checks/mutation-floor.md)                   |
 
 When a new condition could fit two features, choose by what the condition needs: plain text goes to text requirements; a value only the tool can compute, such as inherited configuration, presets or ignore decisions, goes to the tool-based check. Do not add a text rule for a value another feature already judges.
@@ -288,10 +288,10 @@ it('uses only approved inline exceptions', async () => {
 ```
 
 The test runs from the repository root, which the reader treats as the repository.
-Pass `forbiddenTypes` to forbid every suppression of an analyzer and
-`forbiddenRules` to forbid suppressing a named rule. Pass a tracked
-`suppressionMarkers` path relative to the repository root to add fixed marker
-names or pairs to the default registry. Find `suppression-markers.json` and
+Pass `forbiddenTypes` to reject all registered markers of an analyzer in the
+bundled registry and `forbiddenRules` to forbid suppressing a named rule. Pass a
+tracked `suppressionMarkers` path relative to the repository root to add marker
+names or pairs for a bundled analyzer. Find `suppression-markers.json` and
 `suppression-markers.schema.json` under `schemas/` in the source tree and
 `dist/schemas/` in the installed package.
 
@@ -315,22 +315,23 @@ destination, prepare commands, collected folders and tool arguments:
 ```json
 {
   "scripts": {
-    "test": "common-ts copy run --dest /tmp/<name>/test --prepare \"pnpm install --offline --frozen-lockfile\" --prepare-when \"pnpm-lock.yaml\" --collect \"logs/coverage/**\" --map-paths -- vitest run"
+    "test": "common-ts copy run --dest /tmp/example-project/test --prepare \"pnpm install --offline --frozen-lockfile\" --prepare-when \"pnpm-lock.yaml\" --collect \"logs/coverage/**\" --map-paths -- vitest run"
   }
 }
 ```
 
-Give each script its own destination so that, for example, the test and
-mutation runs do not wait for one another's lock. The command is an execution
-helper and takes no part in the checks or their gates. A failing tool makes the
-command exit with `1`. See [copy](checks/copy.md) for the options, the safety rules and
-the constraints, including that Git state must not change in the source while a
-copy runs.
+Replace `example-project` with your project's directory name. Give each script
+its own destination so test and mutation runs do not wait for one another's lock.
+The command is an execution helper and takes no part in the checks or their
+gates. A failing tool makes the command exit with `1`. See [copy](checks/copy.md)
+for the options, the safety rules and the constraints, including that Git state
+must not change in the source while a copy runs.
 
 ## Suppression approvals
 
-In the analyzer's comment syntax, put `[approval:id]` after the directive and
-before any optional explanation. Record the approval rationale in the ledger.
+For a registered suppression marker, put `[approval:id]` after the directive
+and before any optional explanation, using the analyzer's comment syntax.
+Record the approval rationale in the ledger.
 The check matches the ID, file, analyzer and directive, then checks usage count
 and, for paired ranges, physical line count. Duplicate IDs, missing approvals,
 unused approvals and excess use fail.

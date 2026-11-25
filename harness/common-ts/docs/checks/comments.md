@@ -196,12 +196,16 @@ it('checks citations and forbidden expressions in tracked comments', async () =>
 `loadCommentPatterns` loads the bundled `comment-restrictions.json` policy and
 can load project additions. `checkCommentPatterns` takes the visitor input and
 the patterns, and reports each match at the line where it occurs, including
-matches inside multiline comments. For Markdown it checks the body ranges. The
-policy handles numeric line references in file citation tags.
+matches inside multiline comments. For Markdown it checks the body ranges.
+The prepared comment citation checker skips a tag if its citation syntax is
+valid after removing the numeric line reference. Run both checks to enforce
+the numeric line reference policy. `checkCommentPatterns` reports the forbidden
+reference when run with the bundled policy.
 
 Call `prepareCommentRepository()` once per run and pass its successful value to
-both citation preparations and `forEachComment`. If the Git index exceeds the
-default output limit, pass `{ maxBuffer }` in bytes to `prepareCommentRepository`.
+both citation preparations and `forEachComment`. To adjust the Git limits, pass
+`{ maxBuffer, timeoutMs }`. The defaults are 16 MiB for `maxBuffer` (in bytes) and
+10 seconds for `timeoutMs` (in milliseconds).
 Pass the full visitor input to the returned citation checker. It
 reports malformed tags and continues checking the other valid tags in the file.
 Each tag takes one double-quoted value with a path relative to the citing file.
@@ -289,5 +293,5 @@ Invalid globs use `common-ts/config/*` diagnostics, Git failures use
 - This workspace runs source comment checks at the push gate. They provide no
   editor feedback or commit-time detection.
 - Citation and suppression approval checks are available only through the API.
-- Suppression approval covers markers of code quality analyzers. It does not
-  detect markers inserted by people or tools outside the bundled registry.
+- Suppression approval detects markers registered in the bundled registry or a
+  project extension for a bundled analyzer.

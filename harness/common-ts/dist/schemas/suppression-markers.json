@@ -5,8 +5,7 @@
         "markers": [
             "eslint-disable-next-line",
             "eslint-disable-line",
-            ["eslint-disable", "eslint-enable"],
-            "eslint"
+            ["eslint-disable", "eslint-enable"]
         ]
     },
     "stylelint": {

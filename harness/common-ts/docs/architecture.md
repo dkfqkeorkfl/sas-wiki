@@ -23,6 +23,8 @@ Pure checks receive values, return discriminated results, and do not read files,
 launch processes, access the clock, or exit. Collectors own IO and expose errors
 as diagnostics. Importing a collector does not execute git. The effective-config
 collector receives the project's ESLint and Stylelint hosts as inputs.
+Tracked-file listing, CLI Git root discovery, and Git calls from `copy` share
+`runGitProcess`, which invokes Git directly through `execFile` without a shell.
 
 `listTrackedEntries({repoRoot})` preserves index mode, object ID, stage, and path.
 It parses NUL records and the first metadata TAB, preserving tabs and newlines
@@ -127,7 +129,8 @@ that tag. Dedicated mutation measurement excludes source-scan tests. Coverage
 includes both. Synthetic parser and configuration fixtures remain regular self tests.
 
 `createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` selects
-tests by folders and returns `{ self, enforce, sourceScan }`. The two root lists
+tests by folders and returns a `ValidationResult<HarnessTestPatterns>` whose
+successful `value` contains `{ self, enforce, sourceScan }`. The two root lists
 must not overlap, including ancestor/descendant paths. This repository uses
 `selfRoots: ['harness']` and `enforceRoots: ['src/harness']`.
 

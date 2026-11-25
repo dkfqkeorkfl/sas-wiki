@@ -61,19 +61,16 @@ argument-hint: (인자 불필요)
 
 아래 표를 사용자에게 제시하고, 번호 선택을 받아 채택된 항목만 LLM 이 `claude plugin install` 로 설치한다. 미선택 항목은 설치 명령만 출력한다. 다중 선택은 쉼표·범위·`전체`/`없음` 단축어를 허용한다. 0단계에서 이미 설치된 플러그인은 표에 `(설치됨)` 으로 표기하고 재설치하지 않는다.
 
-| 번호 | 플러그인             | 설치 명령                                                            | 기능·사유                                                                                                     |
-| :--: | -------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-|  1   | cc-suite             | `claude plugin install cc-suite@xiaolai`                             | Codex 연동. 공식 OpenAI 플러그인 이슈로 오픈소스 토킷 사용.                                                   |
-|  2   | skill-creator        | `claude plugin install skill-creator@claude-plugins-official`        | 스킬 신규 생성·트리거 튜닝·벤치마크 보조.                                                                     |
-|  3   | claude-md-management | `claude plugin install claude-md-management@claude-plugins-official` | CLAUDE.md 감사·세션 학습 반영.                                                                                |
-|  4   | session-report       | `claude plugin install session-report@claude-plugins-official`       | 세션 종료 시 작업 보고 산출.                                                                                  |
-|  5   | hookify              | `claude plugin install hookify@claude-plugins-official`              | `.claude/hookify.*.local.md` 룰을 PreToolUse·PostToolUse·Stop·UserPromptSubmit 에서 실제로 발동시키는 런타임. |
+| 번호 | 플러그인             | 설치 명령                                                            | 기능·사유                                 |
+| :--: | -------------------- | -------------------------------------------------------------------- | ----------------------------------------- |
+|  1   | skill-creator        | `claude plugin install skill-creator@claude-plugins-official`        | 스킬 신규 생성·트리거 튜닝·벤치마크 보조. |
+|  2   | claude-md-management | `claude plugin install claude-md-management@claude-plugins-official` | CLAUDE.md 감사·세션 학습 반영.            |
 
 - 완료 후, 설치된 플러그인의 자동 업데이트를 원하면 `/plugin` 메뉴의 **marked for update** 토글을 켜도록 사용자에게 안내한다.
 
 ## 2. cc-suite 세팅
 
-1단계에서 cc-suite 가 채택되었으면 다음 순서로 처리한다.
+0단계에서 `cc-suite@xiaolai`가 설치되고 활성화된 것으로 확인되면 다음 순서로 처리한다. 미설치 또는 비활성 상태면 사유를 보고하고 이 단계를 건너뛴다.
 
 1. **CRLF → LF 일괄 변환** — cc-suite 상류 저장소가 `.gitattributes` 부재로 CRLF 체크아웃되어 셸·`.mjs`·`.json` 등 80여 파일이 깨진다. `/cc-suite:init` 호출 전 1회 변환한다.
 

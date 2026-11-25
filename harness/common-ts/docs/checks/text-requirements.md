@@ -43,7 +43,12 @@
   `test:mutation`, `test:harness:mutation` 스크립트를 요구하고 `--floor` 65 이상,
   `--recommended` 75 이상을 권장합니다.
 - **TypeScript**는 `strict: true`, `exclude`, `typecheck` 스크립트를 요구합니다.
-- **ESLint**는 `globalIgnores`와 검사·자동 수정·스테이징 파일용 스크립트를 요구합니다.
+- **ESLint**는 `globalIgnores`, `eslint.comments.no-use`, 검사·자동 수정·스테이징 파일용
+  스크립트를 요구합니다. `eslint.comments.no-use`는 `@eslint-community/eslint-comments/no-use`의
+  `error` 심각도와 허용 목록을 설정 파일에 직접 적은 리터럴로 검사합니다. 팩터리 호출,
+  `import`, 스프레드로 설정을 조합해 해당 파일에 리터럴이 없으면 검사를 통과하지 못합니다.
+  소비 프로젝트의 집행 테스트는 이 `id`의 요청을 ESLint 설정 파일에 연결합니다.
+  활성 규칙에 요청이 없으면 `uncollected` 오류가 발생합니다.
   검사 명령은 경고를 실패로 처리합니다. 검사 전용 스크립트는 `--fix` 단독 표기와
   `--fix=true`처럼 값을 붙인 표기를 모두 금지합니다.
 - **Stylelint**는 `.stylelintignore`와 경고를 실패로 처리하는 일반·스테이징 CSS 검사
@@ -93,9 +98,11 @@ Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구
 | jscpd              | `--ignore` / `-i`, `--ignore-pattern`, `--baseline`, `--update-baseline`, `--fail-on-new-clones`, `--baseline-from-ref`, `--changed`, `--changed-only`, `--exit-code 0` / `--exit-code=0`, `--min-tokens` / `-k`, `--min-lines` / `-l`                                                                                      |
 | Knip               | `--no-exit-code`, 양의 정수를 지정한 `--max-issues` (공백 또는 `=`로 값 구분), `--no-config-hints`, `--no-tag-hints`, `--exclude`, `--include`, `--production` / `-p`, `--fix` / `-f`, `--tags`, `--dependencies`, `--exports`, `--files`, `--cycles`                                                                       |
 
-별도 규칙인 `eslint.scripts.forbiddenRuleSeverity`는 `--rule` 인자에 규칙 하나의
-심각도를 `off`, `warn`, `0`, `1`로 지정하는 표기를 금지합니다.
-`--rule no-console:off`와 `--rule 'eqeqeq: [warn, always]'`가 해당합니다.
+별도 규칙인 `eslint.scripts.forbiddenRuleSeverity`는 ESLint 명령의 `--rule 값`과
+`--rule=값`에서 인자 안의 각 규칙의 심각도를 검사합니다. 기존 설정의 심각도와
+관계없이 `off`, `warn`, `0`, `1`을 지정하면 위반입니다. `--rule no-console:off`,
+`--rule=no-console:warn`, `--rule 'eqeqeq: [warn, always]'`가 해당합니다.
+`--rule 'eqeqeq: error, no-console: warn'`에서는 `no-console`만 위반입니다.
 `error`와 `2`는 허용됩니다. ESLint 정책을 사용하는 프로젝트는 기존 ESLint 스크립트
 정규식을 이 ID에도 연결합니다.
 
@@ -144,8 +151,9 @@ Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행�
 그대로 패턴과 비교합니다.
 
 패키지 스크립트의 ESLint 옵션을 검사할 때는 `valueFormat: "eslint-rule-severity"`를
-지정할 수 있습니다. 검사기는 캡처한 JSON 문자열을 해석해 `--rule` 인자의 설정을
-찾고, 각 규칙의 심각도를 문자열로 바꿔 패턴과 비교합니다.
+지정할 수 있습니다. 검사기는 캡처한 JSON 문자열을 해석해 `--rule 값`과 `--rule=값`의
+설정을 찾습니다. 인자 안의 각 규칙에서 심각도를 읽고, 설정이 배열이면 첫 원소를
+사용합니다. 읽은 심각도를 문자열로 바꿔 패턴과 비교합니다.
 
 ### 공용 항목 대체
 

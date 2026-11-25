@@ -135,14 +135,24 @@ does not enable basename lookup for ordinary citations.
 
 ## Prerequisites and public APIs
 
+`prepareCommentCitationCheck({ headingRoots })` and
+`prepareMarkdownCitationCheck({ headingRoots, basePath? })` from `/core` return
+`Promise<ValidationResult<CheckCommentCitations>>`. Pass the comment reader's
+visitor input to the returned checker. Both preparations accept the successful
+value of `prepareCommentRepository()` as an optional second argument. For
+Markdown, `basePath` selects the wiki vault within the repository and defaults to
+`.` (the repository root).
+
 `collectCitationFacts({repoRoot, basePath, documentation, patterns})` from `/core`
 returns `Promise<ValidationResult<CitationFacts>>`. On success, pass its `value`
 to `checkCitations` from `/core` or `/core/pure`. Report the diagnostics from a
 failed collection or check. Facts preserve raw UTF16
 source spans and repository-relative lexical identities; collected citations
 always carry `historical: false`. The collector also records source line starts
-for diagnostics. Diagnostics put the repository-relative file in `path` and
-the one-based source line in `line` when known. Plain facts supplied without line starts still work and report the file path.
+for diagnostics. A citation diagnostic uses the citing file's repository-relative
+`path` and its one-based `line` when known. A target-file error, such as a read or
+parse failure, uses the target's repository-relative `path` and may omit `line`.
+Plain facts supplied without line starts still work and report the file path.
 Git index membership defines selection;
 conflicts, symlinks, deleted or unreadable inputs, and physical repository
 escapes produce errors rather than partial success. A gitlink (submodule) path

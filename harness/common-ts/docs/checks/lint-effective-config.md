@@ -33,9 +33,21 @@ test('important lint rules stay active on representative files', async () => {
 });
 ```
 
-The severity order is `off < warn < error`. A minimum of `warn` accepts warnings and errors. A rule absent from a resolved configuration counts as `off`. A missing configuration, a host failure, or a severity the collector cannot determine produces an error.
+The severity order is `off < warn < error`. A minimum of `warn` accepts warnings and errors. For either host, a rule missing from the resolved `rules` object counts as `off`. If `rules` itself is missing, ESLint counts the rule as `off`, and Stylelint produces an input error because the severity cannot be determined. A missing configuration, a host failure, or a severity the collector cannot determine produces an error.
 
-ESLint severity comes from the first item of the resolved rule tuple. A Stylelint rule whose main option is `null` is off. For enabled Stylelint rules, the rule's `severity` takes precedence over the file's `defaultSeverity`, which defaults to `error`. A function-valued severity cannot be checked as a fixed level. The check compares severities independently of options such as a naming regex. Run lint to verify the code against those options.
+ESLint severity comes from the first item of the resolved rule tuple. A Stylelint rule whose main option is `null` is off. For enabled Stylelint rules, the rule's `severity` takes precedence over the file's `defaultSeverity`, which defaults to `error`. A function-valued severity cannot be checked as a fixed level.
+
+The collector can read severity from Stylelint rules with a `RegExp` main option, in both `[RegExp]` and `[RegExp, { severity }]` form. For example, the `custom-property-pattern` request above works with this Stylelint configuration.
+
+```js
+export default {
+  rules: {
+    'custom-property-pattern': [/^[a-z][a-z0-9-]*$/u, { severity: 'error' }],
+  },
+};
+```
+
+The request takes only the lint host type, rule ID, and `expectedSeverity`. Run Stylelint to check whether the CSS follows the pattern.
 
 ## Verify that files are linted
 

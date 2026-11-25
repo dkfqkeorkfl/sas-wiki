@@ -34,9 +34,9 @@ and requires `imports.noTestUtils` to be true.
 
 ## Project values
 
-Select product files. `createPathConfig` uses `files.product` and removes declared
-test, test-support, and excluded files. When configuring the native rule directly,
-the caller owns this scope selection.
+Select product files. `createPathConfig` uses `productFiles ?? files` and excludes
+`testFiles`, `testSupportFiles`, and `ignores`. When configuring the native rule
+directly, the caller owns this scope selection.
 
 ## Prerequisites
 

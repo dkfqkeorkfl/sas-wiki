@@ -160,8 +160,27 @@ echo "[post-create] installing Claude Code plugins (claude-mem)"
 claude plugin marketplace add thedotmack/claude-mem
 claude plugin install claude-mem
 
-# cc-suite 등 xiaolai 계열 플러그인은 /sas-setup-project 흐름에서 설치.
-claude plugin marketplace add xiaolai/claude-plugin-marketplace
+install_claude_plugins() {
+  local marketplace_source="$1"
+  shift
+
+  if ! claude plugin marketplace add "$marketplace_source"; then
+    echo "[post-create] WARNING: could not register marketplace ${marketplace_source}" >&2
+  fi
+
+  local plugin
+  for plugin in "$@"; do
+    if ! claude plugin install "$plugin" --scope user; then
+      echo "[post-create] WARNING: could not install Claude Code plugin ${plugin}" >&2
+    fi
+  done
+}
+
+install_claude_plugins xiaolai/claude-plugin-marketplace cc-suite@xiaolai
+install_claude_plugins anthropics/claude-plugins-official \
+  hookify@claude-plugins-official session-report@claude-plugins-official
+install_claude_plugins johnnyvizz/claude-kit savvy-progress@claude-kit
+install_claude_plugins data-goblin/claude-code-filetree filetree@claude-code-filetree
 
 # -----------------------------------------------------------------------------
 # 11) ECC → Codex (~/.codex)

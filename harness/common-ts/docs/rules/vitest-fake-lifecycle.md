@@ -72,10 +72,10 @@ store.save();
 
 ## Project values
 
-The normalized `vitest.mockLifecycle` group requires `restoreMocks`, `unstubEnvs`
-and `unstubGlobals` to be explicitly `true`. The consumer must apply those same
-values to its actual Vitest runner. ESLint configuration alone does not configure
-the runner. `clearMocks` remains a runner choice, separate from restoration.
+Pass an absolute `basePath`, an array of test globs in `files`, and the official
+`vitestPlugin` to `createVitestConfig`. Set `restoreMocks`, `unstubEnvs`, and
+`unstubGlobals` to `true` in the Vitest runner configuration. `clearMocks` remains
+a runner choice, separate from restoration.
 
 The optional `restrictedMethods` map adds restrictions to the official global
 cleanup prohibitions in one place. String values provide messages; `null` keeps

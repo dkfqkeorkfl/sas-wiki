@@ -37,10 +37,9 @@ local aliases are supported. A shadowed local object is not a Vitest import.
 
 ## Project values
 
-`createVitestConfig` selects the complete profile from normalized `vitest`
-configuration and applies it to `files.test` under the supplied absolute
-`basePath`, respecting exclusions. The consumer supplies its official Vitest
-plugin. Standalone use of this rule does not require that plugin.
+Pass an absolute `basePath`, an array of test globs in `files`, and the official
+Vitest plugin as `vitestPlugin` to `createVitestConfig`. Pass exclusions in
+`ignores` if needed. Standalone use of this rule does not require the plugin.
 
 The full profile composes with `createCommentConfig`; the latter remains the
 single owner of title patterns, including a configured `%p` prohibition. This

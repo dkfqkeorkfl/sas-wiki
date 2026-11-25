@@ -85,9 +85,10 @@ tag because it can use only the bundled table.
 
 For runner selection, use
 `createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` from
-`/vitest`. Its `{ self, enforce, sourceScan }` result separates self and
-enforcement tests by nonoverlapping folders; `sourceScan` covers marked tests
-in both lists. Use that selection as a mutation exclusion. See
+`/vitest`. It returns a `ValidationResult<HarnessTestPatterns>`. On success,
+`value` contains `{ self, enforce, sourceScan }`. The first two select tests by
+nonoverlapping folders, and `sourceScan` covers marked tests in both lists.
+Use that selection as a mutation exclusion. See
 [test selection](../configuration.md#test-selection) for the repository wiring.
 
 Using the tagged shared wrappers for repository reads is a **recommendation**,

@@ -63,7 +63,7 @@ syntax and does not branch on file type or analyzer name.
 | Option               | Meaning                                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------------- |
 | `grantFiles`         | Required tracked approval tables, selected by repository-relative globs.                              |
-| `forbiddenTypes`     | Analyzers whose markers are always rejected.                                                          |
+| `forbiddenTypes`     | Analyzers from the bundled registry whose registered markers are always rejected.                     |
 | `forbiddenRules`     | Rule names rejected when they appear as a whole word in a directive.                                  |
 | `suppressionMarkers` | A literal tracked path to a marker extension file. The check fails if the file is missing or invalid. |
 
@@ -80,11 +80,15 @@ and `jscpd` and `comments` for the other analyzers. Find `suppression-markers.js
 and `suppression-markers.schema.json` under `schemas/` in the source tree or
 `dist/schemas/` in the installed package. `suppression-markers.schema.json`
 describes the bundled registry and requires `scope` for each analyzer entry.
+Get user confirmation before using Secretlint suppressions, which fall outside
+the approval ledger.
 
-A project extension can add a marker name or a start and end pair. The separate
-extension validation used by `parseSuppressionRegistryExtension` requires only
-`markers` in each analyzer entry and rejects `scope`. For example, save this as
-`policy/suppression-markers.json` and pass that tracked path as `suppressionMarkers`.
+A project extension can add a marker name or a start and end pair for an
+analyzer in the bundled registry. The check uses both bundled and added markers.
+The separate extension validation used by `parseSuppressionRegistryExtension`
+requires only `markers` in each analyzer entry and rejects `scope`. Save the
+example below as `policy/suppression-markers.json` and pass that tracked path as
+`suppressionMarkers`.
 
 ```json
 {
@@ -110,12 +114,22 @@ Marker diagnostics use `common-ts/suppression-grants/marker` and carry the file 
 one-based line. Table diagnostics use `common-ts/grants/missing`,
 `common-ts/grants/count` and `common-ts/grants/unused`. Input problems use
 `common-ts/suppression-grants/input`, `grant-files`, `grant-file` and `selection`.
-Failures to inspect a file's comments use `common-ts/suppression/comment` and
-`common-ts/suppression/text`. Results are sorted by file and position, so file order and concurrency do not
-change them.
+Visitor input validation reports `common-ts/suppression/comment` for invalid
+comment ranges and `common-ts/suppression/text` for unsupported parser options.
+`forEachComment` reports file read and syntax collection failures in the
+[comment reader diagnostics](comments.md#diagnostics). Pass those file paths to
+`finish(failedFiles)`. Results are sorted by file and position, so file order and
+concurrency do not change them.
 
 Native lint policies continue to enforce requirements such as permitted
-directive forms and minimum description length.
+directive forms and minimum description length. Inline rule resets such as
+`/* eslint ... */` fall outside suppression approval. The consumer's
+`@eslint-community/eslint-comments/no-use` rule forbids them and allows only
+`eslint-disable-next-line`, `eslint-disable`, and `eslint-enable`.
+
+The bundled registry's `eslint` group omits the bare `eslint` marker. ESLint
+treats `// eslint-disable` as an ordinary comment. The approval check still
+examines it to catch suppression attempts that would otherwise have no effect.
 
 ## Collection boundaries
 

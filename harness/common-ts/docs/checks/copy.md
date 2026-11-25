@@ -9,20 +9,20 @@ A source repository on a slow host bind mount makes test and mutation runs slow 
 ## Commands
 
 ```sh
-common-ts copy sync --dest /tmp/<name>/test
-common-ts copy run --dest /tmp/<name>/test \
+common-ts copy sync --dest /tmp/example-project/test
+common-ts copy run --dest /tmp/example-project/test \
   --prepare "pnpm install --offline --frozen-lockfile" --prepare-when "pnpm-lock.yaml" \
   --collect "logs/coverage/**" --map-paths -- vitest run
 ```
 
 `copy sync` creates or updates the copy and names its root. `copy run` does the same, then runs the tool command after `--` in the copy root, optionally preparing the copy first and collecting result files afterwards. The source is the Git repository that contains the current directory. The tool starts without a shell, so quoting and expansion are the caller's responsibility. Each option except the repeatable ones may appear once.
 
-A consumer normally wraps its test script in `copy run`, as in the `package.json` example below.
+Replace `example-project` with your project's directory name in these examples. A consumer normally wraps its test script in `copy run`, as in the `package.json` example below.
 
 ```json
 {
   "scripts": {
-    "test": "common-ts copy run --dest /tmp/<name>/test --prepare \"pnpm install --offline --frozen-lockfile\" --prepare-when \"pnpm-lock.yaml\" --collect \"logs/coverage/**\" --map-paths -- vitest run"
+    "test": "common-ts copy run --dest /tmp/example-project/test --prepare \"pnpm install --offline --frozen-lockfile\" --prepare-when \"pnpm-lock.yaml\" --collect \"logs/coverage/**\" --map-paths -- vitest run"
   }
 }
 ```
@@ -58,7 +58,7 @@ A prepare command runs when the copy is new, when its previous run did not finis
 Git-ignored dependencies such as `node_modules` are omitted from submodules, too. Add a prepare command for a submodule with its own lockfile. The following command prepares both lockfiles.
 
 ```sh
-common-ts copy run --dest /tmp/<name>/test \
+common-ts copy run --dest /tmp/example-project/test \
   --prepare "pnpm install --offline --frozen-lockfile" --prepare-when "pnpm-lock.yaml" \
   --prepare "pnpm --dir vendor/lib install --offline --frozen-lockfile" --prepare-when "vendor/lib/pnpm-lock.yaml" \
   -- vitest run
