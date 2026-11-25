@@ -144,7 +144,6 @@ describe('build 배선 — 참조 무결성(억제≠참조 파괴)', () => {
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
         assertSummaryDoc(entry)
-        expect(entry.id).toBe(doc.id)
       }
   })
 })

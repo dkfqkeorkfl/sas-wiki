@@ -142,7 +142,6 @@ describe('IMSURVIVE1: 억제≠삭제 — 억제 피드가 가리킨 문서는 �
         const entry = summary.docs.find((entry) => entry.id === doc.id)
         expect(entry).toBeDefined()
         assertSummaryDoc(entry)
-        expect(entry.id).toBe(doc.id)
       }
   })
 

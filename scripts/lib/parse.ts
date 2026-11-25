@@ -204,8 +204,7 @@ export function slugifyHeading(text: unknown): string {
 }
 
 function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
-  const previous = usedCount.get(baseSlug)
-  const n = previous === undefined || Number.isNaN(previous) ? 0 : previous
+  const n = usedCount.get(baseSlug) ?? 0
   usedCount.set(baseSlug, n + 1)
   return n === 0 ? baseSlug : `${baseSlug}-${String(n + 1)}`
 }
