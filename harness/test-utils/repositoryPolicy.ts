@@ -8,8 +8,6 @@ import { ESLint } from 'eslint'
 
 import eslintConfig from '#eslint-config'
 
-import type { Linter } from 'eslint'
-
 /** 공용 검사기는 끝에 구분자가 없는 절대 경로를 저장소 루트로 받는다. */
 export const repositoryRoot = path.resolve(fileURLToPath(new URL('../../', import.meta.url)))
 
@@ -115,26 +113,4 @@ export function readRepositoryJson(file: string): unknown {
 /** 실제 ESLint 설정을 그대로 쓰는 host. 공용 검사와 lint 확인이 같은 설정을 본다. */
 export function repositoryLinter(): ESLint {
   return new ESLint({ cwd: repositoryRoot, overrideConfigFile: true, overrideConfig: eslintConfig })
-}
-
-/**
- * 실제 설정에서 규칙 하나만 돌려 주어진 소스를 저장소 안 경로로 lint 한다. 타입 정보가 필요 없는
- * 규칙만 확인하므로 type-aware 파서 초기화는 끈다. 경로는 실제로 없는 파일이어도 된다.
- */
-export async function lintWithRule(
-  ruleId: string,
-  file: string,
-  source: string,
-): Promise<Linter.LintMessage[]> {
-  const linter = new ESLint({
-    cwd: repositoryRoot,
-    overrideConfigFile: true,
-    overrideConfig: [
-      ...eslintConfig,
-      { languageOptions: { parserOptions: { projectService: false, project: false } } },
-    ],
-    ruleFilter: (rule) => rule.ruleId === ruleId,
-  })
-  const results = await linter.lintText(source, { filePath: path.join(repositoryRoot, file) })
-  return results.flatMap(({ messages }) => messages)
 }

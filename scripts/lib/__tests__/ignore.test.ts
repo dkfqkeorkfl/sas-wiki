@@ -3,7 +3,7 @@
 // 단일 choke-point 필터 + hygiene (순수 함수)
 //
 // `scripts/lib/ignore.ts` 로드 실패는 아래 지연 import 로 케이스별로 드러낸다.
-//   정적 import 로 적으면 eslint import-x/no-unresolved 가
+//   정적 import 로 적으면 ESLint 의 import-x/no-unresolved 가
 //   pre-commit(lint-staged)에서 **커밋을 막는다** → 해석을 런타임으로 미룬다.
 //   (전례: scripts/__tests__/exampleVault.build.test.ts · harness/wiki-documents/__tests__/documentInvariants.test.ts — in-process 라 coverage 계측 유지.)
 //

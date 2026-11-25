@@ -72,8 +72,9 @@ describe('feeds 아티팩트 경로 — summary 와 다른 슬롯 (FA1)', () => 
     //   "현재 호출자는 안전/없음" 을 명시해 이 함수 자체는 G 지만, 이 테스트는 호출자를 우회해
     //   함수를 직접 겨냥하므로 방어가 없으면 조용히 통과한다 — 그래서 `feedsArtifactPath` 의 방어가 이
     //   테스트보다 **먼저** 같은 커밋에 있어야 한다(페어4).
-    // @ts-expect-error 열거값 밖의 경로 입력으로 탈출 방어를 확인한다
-    expect(() => feedsArtifactPath('../../../../../../etc/passwd')).toThrow()
+    expect(() => {
+      Reflect.apply(feedsArtifactPath, undefined, ['../../../../../../etc/passwd'])
+    }).toThrow()
   })
 
   it('FA1c: 평범한 env 값은 여전히 정상 경로를 낸다 (회귀 방지 — 과잉 거부가 아니다)', () => {

@@ -11,7 +11,7 @@
 // ── 판정 규칙 ───────────────────────────────────────────────────────────────────────────────
 //   · 범위: 추적(과 무시되지 않은 미추적) 파일 중 `scripts/`, `harness/wiki-documents/`,
 //     `harness/test-utils/`, `.github/`, `.husky/`(`.husky/_` 제외), 루트의 `README.md`·`AGENTS.md`·
-//     `package.json`·`tsconfig.json`·`vitest*.config.ts`·`eslint*.config.ts`. `docs/`·`wiki/`·서브모듈·
+//     `package.json`·`tsconfig.json`·`vitest*.config.ts`·ESLint 설정 파일. `docs/`·`wiki/`·서브모듈·
 //     `harness/common-*` 는 밖이다.
 //   · 대상: 범위 안 파일의 **모든 줄**(주석 포함)과 **파일 경로 자체**에서 옛 확장자 토큰(점 + 확장자 +
 //     단어 경계). 경로 매치는 줄 번호 0 으로 적는다.

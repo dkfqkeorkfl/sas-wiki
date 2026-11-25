@@ -169,7 +169,7 @@ function ruleValues(argv: readonly string[]): string[] {
   return values
 }
 
-// ESLint 게이트는 모두 저장소의 eslint.config.ts 를 찾아 쓴다. 커밋 단계도 push·CI 와 같은 설정이다.
+// ESLint 게이트는 모두 저장소의 루트 설정 파일을 찾아 쓴다. 커밋 단계도 push·CI 와 같은 설정이다.
 // `--inspect-config`·`--stdin` 은 파일을 검사하지 않고 끝난다(나머지 조기 종료 옵션은 공용 정책이 본다).
 const eslintOverrides = (argv: readonly string[]) => [
   ...forbidden(argv, ['-c', '--config'], '저장소 ESLint 설정을 다른 설정으로 바꾼다.'),
@@ -1110,17 +1110,7 @@ function middleFailureCaught(parts: readonly string[], end: number): boolean {
   return false
 }
 
-/** 게이트 스크립트가 받는 인자. 커밋 직전 억제 검사는 훅이 정한 모드와 시각을 넘겨받는다. */
-const forwardedArguments: Readonly<Record<string, string>> = {
-  'suppression:grants': '--mode pre-commit --now "$now"',
-  'suppression:secretlint': '--mode pre-commit --now "$now"',
-}
-
-const callableGates: ReadonlySet<string> = new Set([
-  ...contractNames,
-  ...sharedShapeGates,
-  ...Object.keys(forwardedArguments),
-])
+const callableGates: ReadonlySet<string> = new Set([...contractNames, ...sharedShapeGates])
 
 /** 셸 본문에서 게이트 스크립트를 부르는 pnpm 명령을 뽑는다. `pnpm <스크립트>` 줄임 호출도 포함한다. */
 const gateScriptOf = (command: string) => {
@@ -1189,9 +1179,7 @@ const propagatingSeparators: ReadonlySet<string | undefined> = new Set([
 /** 호출 지점 하나를 본다. 스크립트 정의는 정의 검사와 공용 정책이 본다. */
 function callSiteFindings(site: CallSite): string[] {
   const at = `${site.source}: ${site.text}`
-  const forwarded = forwardedArguments[site.script]
-  const expected =
-    forwarded === undefined ? `pnpm run ${site.script}` : `pnpm run ${site.script} ${forwarded}`
+  const expected = `pnpm run ${site.script}`
   const shape =
     site.text === expected
       ? []
@@ -1284,16 +1272,6 @@ describe('호출 지점의 약화를 잡는다', () => {
 
   it('본문 끝의 AND 목록은 목록의 종료 상태가 본문의 종료 상태가 된다', () => {
     expect(syntheticCallFindings('pnpm run typecheck && pnpm run knip\n')).toEqual([])
-  })
-
-  it('커밋 직전 억제 검사는 훅이 정한 모드와 시각을 넘겨받는다', () => {
-    const hook =
-      'now=$(date -u +%Y-%m-%dT%H:%M:%SZ)\npnpm run suppression:grants --mode pre-commit --now "$now"\n'
-
-    expect(syntheticCallFindings(hook)).toEqual([])
-    expect(syntheticCallFindings('pnpm run suppression:grants --mode full\n')).toEqual([
-      expect.stringMatching(/그대로 부르지 않는다/u),
-    ])
   })
 
   it.each([

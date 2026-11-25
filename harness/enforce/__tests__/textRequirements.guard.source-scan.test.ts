@@ -236,6 +236,7 @@ const requestsBySubject = {
         'lint:staged:check',
       ]),
       forbiddenOptionRequest('eslint', 'eslint'),
+      { id: 'eslint.scripts.forbiddenRuleSeverity', regex: scriptsRunning('eslint') },
     ],
   }),
   knip: (): GuardRequests => ({
@@ -732,6 +733,23 @@ it.each([
   })
 
   expect(findings.errors).toEqual([{ id, status: 'prohibited', file: 'package.json' }])
+})
+
+it.each([
+  ['off', 'prohibited'],
+  ['warn', 'prohibited'],
+  ['0', 'prohibited'],
+  ['1', 'prohibited'],
+  ['error', 'pass'],
+  ['2', 'pass'],
+])('CLI 규칙 심각도 %s를 판정한다', async (severity, status) => {
+  const id = 'eslint.scripts.forbiddenRuleSeverity'
+  const findings = await relocatedFindings('eslint', new Set([id]), {
+    'package.json': fixturePackageJson({ 'lint:extra': `eslint . --rule no-console:${severity}` }),
+  })
+  const expected = [{ id, status, file: 'package.json' }]
+  expect(findings.errors).toEqual(status === 'prohibited' ? expected : [])
+  expect(findings.passed).toEqual(status === 'pass' ? expected : [])
 })
 
 const failureSwallowingIds = new Set(['scripts.failureSwallowing'])

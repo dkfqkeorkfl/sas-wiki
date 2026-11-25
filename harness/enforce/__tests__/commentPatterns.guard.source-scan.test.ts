@@ -1,6 +1,4 @@
-// 주석 금지 패턴(공용 기본 + 프로젝트 추가)이 실제 ESLint 설정을 거쳐 저장소 파일에 걸리는지 확인한다.
-// 패턴 목록을 다시 적지 않는다. 설정이 읽는 패턴마다 그 패턴에 걸려야 하는 대표 주석이 있으면
-// 제품 코드(scripts·harness)와 테스트 파일에서 lint 해 그 패턴의 안내가 보고되는지 본다.
+// 주석 금지 패턴을 실제 코드와 같은 수집기로 읽고 API가 패턴별 안내를 보고하는지 확인한다.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,13 +7,13 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { code, tests } from '#eslint-config'
 import {
-  indexNotice,
-  lintWithRule,
-  repositoryLinter,
-  repositoryRoot,
-} from '#harness/test-utils/repositoryPolicy'
+  diagnosticsOf,
+  inTrackedWorkspace,
+  prepareScanRepository,
+  scanComments,
+} from '#harness/test-utils/commentScan'
+import { indexNotice, repositoryLinter, repositoryRoot } from '#harness/test-utils/repositoryPolicy'
 
-const commentRule = 'common-ts/no-reference-patterns'
 const projectPatternFile = pathToFileURL(
   path.join(repositoryRoot, 'harness/enforce/comment-restrictions.project.json'),
 )
@@ -41,6 +39,23 @@ interface CommentCase {
   comment: string
 }
 
+async function checkComments(root: string) {
+  const patterns = core.loadCommentPatterns({ additionalFile: projectPatternFile })
+  assert.ok(patterns.ok, JSON.stringify(patterns))
+  const repository = await prepareScanRepository(root)
+  const diagnostics: core.Diagnostic[] = []
+  const read = await scanComments(repository, [...code, ...tests], (input) => {
+    diagnostics.push(
+      ...diagnosticsOf(core.checkCommentPatterns({ ...input, patterns: patterns.value })),
+    )
+  })
+  return [...read, ...diagnostics]
+}
+
+function checkProbeComments(sources: Readonly<Record<string, string>>) {
+  return inTrackedWorkspace(sources, checkComments)
+}
+
 describe('주석 금지 패턴', () => {
   let cases: CommentCase[] = []
   let files: string[] = []
@@ -48,6 +63,10 @@ describe('주석 금지 패턴', () => {
   beforeAll(async () => {
     const patterns = core.loadCommentPatterns({ additionalFile: projectPatternFile })
     assert.ok(patterns.ok, JSON.stringify(patterns))
+    assert.ok(
+      patterns.value.every(({ id }) => blockedComments[id] !== undefined),
+      '설정 패턴마다 대표 주석이 있어야 한다.',
+    )
     cases = patterns.value
       .map(({ id, message }) => ({ id, message, comment: blockedComments[id] }))
       .filter((entry): entry is CommentCase => entry.comment !== undefined)
@@ -68,35 +87,44 @@ describe('주석 금지 패턴', () => {
     ].filter((file): file is string => file !== undefined)
   }, 60_000)
 
+  it('추적 코드의 주석이 공용·프로젝트 금지 패턴을 지킨다', async () => {
+    const diagnostics = await checkComments(repositoryRoot)
+    expect(diagnostics, JSON.stringify(diagnostics)).toEqual([])
+  }, 120_000)
+
   it('대표 주석이 있는 설정 패턴과 제품·테스트 파일을 모두 찾는다', () => {
     expect(cases.length).toBeGreaterThan(0)
     expect(files, indexNotice).toHaveLength(3)
   })
 
   it('설정 패턴마다 대표 주석을 그 패턴의 안내로 보고한다', async () => {
+    const sources = Object.fromEntries(
+      files.map((file) => [
+        file,
+        cases.map(({ comment }) => comment).join('\n') + '\nexport const value = 1\n',
+      ]),
+    )
+    const diagnostics = await checkProbeComments(sources)
     for (const file of files) {
-      for (const { id, message, comment } of cases) {
-        const messages = await lintWithRule(
-          commentRule,
-          file,
-          `${comment}\nexport const value = 1\n`,
+      for (const { id, message } of cases) {
+        expect(diagnostics, `${file}: ${id}`).toContainEqual(
+          expect.objectContaining({
+            code: 'common-ts/comments/forbidden',
+            path: file,
+            message,
+          }),
         )
-        expect(
-          messages.some((entry) => entry.ruleId === commentRule && entry.message.includes(message)),
-          `${file} 에서 ${id} 패턴이 보고되지 않았다: ${JSON.stringify(messages)}`,
-        ).toBe(true)
       }
     }
-  }, 60_000)
+  })
 
-  it('배경을 지금 동작으로 적은 주석은 보고하지 않는다', async () => {
-    for (const file of files) {
-      const messages = await lintWithRule(
-        commentRule,
+  it('배경을 지금 동작으로 적은 주석과 문자열 속 예시는 보고하지 않는다', async () => {
+    const sources = Object.fromEntries(
+      files.map((file) => [
         file,
-        `${allowedComment}\nexport const value = 1\n`,
-      )
-      expect(messages, file).toEqual([])
-    }
-  }, 60_000)
+        `${allowedComment}\nexport const examples = ${JSON.stringify(Object.values(blockedComments))}\n`,
+      ]),
+    )
+    expect(await checkProbeComments(sources)).toEqual([])
+  })
 })

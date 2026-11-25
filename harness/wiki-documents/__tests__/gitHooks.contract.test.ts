@@ -5,9 +5,7 @@
 //     검사한다. 작업은
 //     `pnpm run <script>` 만 부른다. lint-staged 가 작업이 고친 추적 파일을 모두 다시 스테이징하므로,
 //     작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
-//     lint-staged 가 고친 최종 스테이징 내용을 두고 억제 승인 검사와 secretlint 억제 금지 검사가 차례로
-//     돈다. 새 승인은 승인 시각부터 정해진 시간 안에만 들어올 수 있으므로 훅이 지금 시각(UTC)을 한 번
-//     계산해 두 검사에 같은 값을 넘긴다. 저장소 전체를 보는 검사라 lint-staged 가 아니라 훅에 직접 둔다.
+//     억제 승인과 secretlint 억제 표지 금지는 push 게이트의 집행 테스트에서 검사한다.
 //   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
 //     knip·dup:report·secretlint·test:strict)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
 //     정적 검사는 모두 test:strict 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
@@ -44,14 +42,6 @@ const commandsOf = (hook: string) =>
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-/** 훅 본문(주석 제외)의 pnpm·node 호출을 적힌 순서대로 뽑는다. 줄 잇기·`&&`·`||`·블록 기호는 뺀다. */
-const invocationsOf = (hook: string) =>
-  (
-    commandsOf(hook)
-      .join('\n')
-      .match(/\b(?:pnpm|node) [^\n\\|&;{}]*/gu) ?? []
-  ).map((call) => call.trim())
-
 /** push 를 막는 정적 검사. 모두 테스트 게이트보다 먼저 돈다. 적은 순서는 단언하지 않는다. */
 const STATIC_GATES = [
   'pnpm run typecheck',
@@ -86,9 +76,8 @@ const pnpmRunCallsOf = (wordLines: readonly (readonly string[])[]) =>
       .filter((script) => script !== undefined)
       .map((script) => `pnpm run ${script}`),
   )
-const PRE_COMMIT_BASE = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
-const SUPPRESSION_CALLS = ['pnpm run suppression:grants', 'pnpm run suppression:secretlint']
-const UTC_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u
+const PRE_COMMIT_CALLS = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
+const REMOVED_SUPPRESSION_SCRIPTS = ['suppression:grants', 'suppression:secretlint']
 
 describe('git 훅 연결', () => {
   it('prepare 가 부르는 설치 도구는 저장소의 개발 의존성이다', () => {
@@ -109,21 +98,20 @@ describe('git 훅 연결', () => {
     expect(run.hookRan, run.output).toBe(true)
   })
 
-  it('두 억제 검사는 pre-commit 모드로 같은 시각 변수를 받고, 그 스크립트가 package.json 에 있다', () => {
-    const calls = invocationsOf('pre-commit').filter((call) =>
-      call.startsWith('pnpm run suppression:'),
-    )
-    const nowArguments = calls.map((call) => /--now\s+"\$(\w+)"/u.exec(call)?.[1])
-
-    expect(calls).toHaveLength(2)
-    for (const call of calls) {
-      expect(call).toMatch(/--mode\s+pre-commit(?:\s|$)/u)
-      const name = call.slice('pnpm run '.length).split(/\s+/u, 1)[0] ?? ''
-      expect(typeof scripts[name], name).toBe('string')
-    }
-    expect(nowArguments[0]).toBeDefined()
-    expect(nowArguments[1]).toBe(nowArguments[0])
-  })
+  it(
+    'pre-commit 과 package.json 에 삭제된 억제 검사 스크립트가 없다',
+    changeDetectorTest({
+      reason:
+        '필수(파급력이 큰 값): 제거된 CLI 검사를 커밋 훅에서 부르면 커밋이 실패한다. 훅 실행 시험의 가짜 pnpm 은 스크립트의 존재를 검증하지 않으므로, 삭제된 두 이름이 훅과 패키지 스크립트에 남지 않았는지 직접 확인한다.',
+    }),
+    () => {
+      const words = wordLinesOf('pre-commit').flat()
+      for (const script of REMOVED_SUPPRESSION_SCRIPTS) {
+        expect(words).not.toContain(script)
+        expect(scripts).not.toHaveProperty(script)
+      }
+    },
+  )
 
   it(
     'pre-push 본문은 필수 게이트만 각각 한 번 pnpm run 으로 부르고 node·stat 는 부르지 않는다',
@@ -393,39 +381,30 @@ function runPreCommit(failCall = '') {
   }
 }
 
-const commandOf = (call: string) => call.split(/\s+/u).slice(0, 3).join(' ')
-const nowOf = (call: string) => /--now\s+(\S+)$/u.exec(call)?.[1]
-
-describe('실제 pre-commit 의 억제 검사 순서와 실패 차단', () => {
-  it('모두 통과하면 네 검사를 차례로 부르고 두 억제 검사에 같은 UTC 시각을 넘긴다', () => {
+describe('실제 pre-commit 의 검사 순서와 실패 차단', () => {
+  it('문서 id 검사와 lint-staged 가 순서대로 모두 통과하면 커밋을 허용한다', () => {
     const run = runPreCommit()
-    const suppression = run.trace.slice(PRE_COMMIT_BASE.length)
-    const [grantsNow, secretlintNow] = suppression.map((call) => nowOf(call))
 
     expect(run.error).toBeUndefined()
     expect(run.status, run.stderr).toBe(0)
-    expect(run.trace.slice(0, PRE_COMMIT_BASE.length)).toEqual(PRE_COMMIT_BASE)
-    expect(suppression.map((call) => commandOf(call))).toEqual(SUPPRESSION_CALLS)
-    for (const call of suppression) expect(call).toMatch(/--mode pre-commit(?:\s|$)/u)
-    expect(grantsNow).toMatch(UTC_SECOND)
-    expect(secretlintNow).toBe(grantsNow)
+    expect(run.trace).toEqual(PRE_COMMIT_CALLS)
   })
 
-  it('억제 승인 검사가 실패하면 금지 검사를 부르지 않고 커밋을 멈춘다', () => {
-    const [grants = ''] = SUPPRESSION_CALLS
-    const run = runPreCommit(grants)
+  it('문서 id 검사가 실패하면 lint-staged 를 부르지 않고 커밋을 멈춘다', () => {
+    const [documentIds = ''] = PRE_COMMIT_CALLS
+    const run = runPreCommit(documentIds)
 
     expect(run.error).toBeUndefined()
-    expect(run.status).not.toBe(0)
-    expect(run.trace.slice(PRE_COMMIT_BASE.length).map((call) => commandOf(call))).toEqual([grants])
+    expect(run.status, run.stderr).toBe(1)
+    expect(run.trace).toEqual([documentIds])
   })
 
-  it('secretlint 억제 금지 검사가 실패하면 커밋을 멈춘다', () => {
-    const secretlint = SUPPRESSION_CALLS.at(-1) ?? ''
-    const run = runPreCommit(secretlint)
+  it('문서 id 검사를 통과해도 lint-staged 가 실패하면 커밋을 멈춘다', () => {
+    const lintStaged = PRE_COMMIT_CALLS.at(-1) ?? ''
+    const run = runPreCommit(lintStaged)
 
     expect(run.error).toBeUndefined()
-    expect(run.status).not.toBe(0)
-    expect(run.trace.map((call) => commandOf(call)).at(-1)).toBe(secretlint)
+    expect(run.status, run.stderr).toBe(1)
+    expect(run.trace).toEqual(PRE_COMMIT_CALLS)
   })
 })

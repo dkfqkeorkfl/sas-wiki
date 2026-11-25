@@ -1,8 +1,8 @@
 // 이 저장소 ESLint 의 실효 설정이 약해지지 않았는지 공용 lint-effective-config 검사로 집행한다.
 //   · 규칙: 제품 코드와 테스트 코드의 대표 파일마다 ESLint 가 실제로 계산한 규칙 값
 //     (calculateConfigForFile)을 이 가드가 따로 적은 기대값과 비교한다. 프리셋 판 올림이나 설정 순서
-//     변경으로 규칙이 꺼지거나 약해지면 실패하고, 같거나 더 엄격하면 통과한다. 옵션까지 비교하는 규칙은
-//     ESLint 가 채우는 기본 옵션까지 기대값에 적는다(공용 문서 lint-effective-config 의 Known limitations).
+//     변경으로 규칙이 꺼지거나 약해지면 실패하고, 같거나 더 엄격하면 통과한다. API는 최소 심각도를
+//     비교하며, 승인 설명과 단언 함수 옵션은 ESLint가 계산한 값으로 따로 확인한다.
 //   · 경로: 이 저장소가 소유한 코드 파일은 모두 ESLint 검사 대상이어야 하고(테스트 파일만 빼도 드러난다),
 //     sas-devc 설치본과 서브모듈은 ESLint 가 실제로 무시해야 한다. 공용 검사는 기대가 「무시」인 경로를
 //     실제로 검사해도 통과시키므로 수집한 관측값을 기대와 직접 비교한다.
@@ -29,6 +29,8 @@ import {
   trackedRepositoryFiles,
 } from '#harness/test-utils/repositoryPolicy'
 
+import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
+
 import type { LintEffectiveConfigCollectionInput } from '@sas/eslint-plugin-common-ts/core'
 import type {
   LintEffectiveConfigSelection,
@@ -36,12 +38,13 @@ import type {
 } from '@sas/eslint-plugin-common-ts/core/pure'
 import type { Linter } from 'eslint'
 
-type Request = LintEffectiveConfigCollectionInput['requests'][number]
+type RuleRequests = NonNullable<LintEffectiveConfigCollectionInput['requests']>
+type PathRequest = NonNullable<LintEffectiveConfigCollectionInput['pathClassRequests']>[number]
+type Requests = Pick<LintEffectiveConfigCollectionInput, 'requests' | 'pathClassRequests'>
 
 // 저장소 전체 소유 파일의 무시 여부를 묻는다. 느린 마운트에서는 수 초가 걸릴 수 있다.
 const COLLECT_TIMEOUT_MS = 60_000
 
-const eslintConfigFile = 'eslint.config.ts'
 const ownedClass = 'owned'
 
 // 제품 코드(테스트·테스트 지원 코드 제외)의 대표 규칙. 프리셋에서 오는 규칙과 이 저장소가 직접 켠 규칙을
@@ -108,10 +111,6 @@ interface Scope {
 
 const absolute = (file: string) => path.join(repositoryRoot, file)
 
-/** `/rules/<id>` JSON Pointer. 규칙 이름의 `/`·`~` 를 이스케이프한다. */
-const rulePointer = (ruleId: string) =>
-  `/rules/${ruleId.replaceAll('~', '~0').replaceAll('/', '~1')}`
-
 const isTestSupport = (file: string) => file.split('/').includes('test-utils')
 
 async function loadScope(): Promise<Scope> {
@@ -135,23 +134,46 @@ function representatives(scope: Scope, kind: 'product' | 'test'): string[] {
   return ownedRoots.flatMap((root) => candidates.find((file) => isUnder(file, root)) ?? [])
 }
 
-function ruleRequests(files: readonly string[], rules: Readonly<Record<string, unknown>>) {
-  return files.flatMap((file) =>
-    Object.entries(rules).map(([ruleId, expectedValue]): Request => ({
-      kind: 'config',
-      type: 'eslint',
-      file: eslintConfigFile,
-      targetFile: absolute(file),
-      setting: rulePointer(ruleId),
-      expectedValue,
-    })),
+function ruleRequests(
+  files: readonly string[],
+  rules: Readonly<Record<string, Linter.RuleEntry>>,
+): RuleRequests {
+  return Object.fromEntries(
+    files.map((file) => [
+      absolute(file),
+      Object.entries(rules).map(([rule, value]) => {
+        const expectedSeverity = Array.isArray(value) ? value[0] : value
+        assert.ok(
+          expectedSeverity === 'error' || expectedSeverity === 'warn' || expectedSeverity === 'off',
+        )
+        return { type: 'eslint' as const, rule, expectedSeverity }
+      }),
+    ]),
   )
 }
 
+/** 옵션을 약하게 바꿔도 심각도는 같을 수 있으므로 실효 옵션을 직접 비교한다. */
+async function checkRuleOptions(
+  files: readonly string[],
+  rules: Readonly<Record<string, Linter.RuleEntry>>,
+) {
+  const linter = repositoryLinter()
+  for (const file of files) {
+    const config: unknown = await linter.calculateConfigForFile(absolute(file))
+    assertObjectRecord(config)
+    assertObjectRecord(config.rules)
+    for (const [rule, entry] of Object.entries(rules)) {
+      if (!Array.isArray(entry)) continue
+      const actual = config.rules[rule]
+      assert.ok(Array.isArray(actual), `${file}: ${rule}`)
+      expect(actual.slice(1), `${file}: ${rule}`).toEqual(entry.slice(1))
+    }
+  }
+}
+
 /** 소유 코드 파일은 하나하나 검사 대상이어야 한다. */
-function ownedRequests(scope: Scope): Request[] {
+function ownedRequests(scope: Scope): PathRequest[] {
   return scope.owned.map((file) => ({
-    kind: 'pathClass',
     types: ['eslint'],
     class: ownedClass,
     paths: [file],
@@ -164,9 +186,8 @@ function ownedRequests(scope: Scope): Request[] {
  * 설치본·서브모듈은 그 아래 첫 추적 파일의 폴더에 둔 가상 TypeScript 파일로 묻는다. 실제 파일은
  * 확장자가 ESLint 범위 밖이면 설정과 관계없이 무시로 나오므로 쓰지 않는다.
  */
-function excludedRequests(scope: Scope): Request[] {
+function excludedRequests(scope: Scope): PathRequest[] {
   return scope.excluded.map((root) => ({
-    kind: 'pathClass',
     types: ['eslint'],
     class: 'excluded',
     paths: [root],
@@ -175,8 +196,8 @@ function excludedRequests(scope: Scope): Request[] {
   }))
 }
 
-async function collect(requests: Request[], eslint: ESLint = repositoryLinter()) {
-  const collected = await collectLintEffectiveConfig({ requests, eslint })
+async function collect(requests: Requests, eslint: ESLint = repositoryLinter()) {
+  const collected = await collectLintEffectiveConfig({ ...requests, eslint })
   assert.ok(collected.ok, JSON.stringify(collected))
   return collected.value.selections
 }
@@ -216,7 +237,10 @@ describe('ESLint 실효 설정', () => {
     products = representatives(scope, 'product')
     testTargets = representatives(scope, 'test')
     ruleCollection = await collectLintEffectiveConfig({
-      requests: [...ruleRequests(products, productRules), ...ruleRequests(testTargets, testRules)],
+      requests: {
+        ...ruleRequests(products, productRules),
+        ...ruleRequests(testTargets, testRules),
+      },
       eslint: repositoryLinter(),
     })
   }, COLLECT_TIMEOUT_MS)
@@ -232,7 +256,9 @@ describe('ESLint 실효 설정', () => {
       reason:
         '필수(파급력이 큰 값): 프리셋 판 올림·설정 순서 변경으로 타입 안전·비동기·테스트 규칙이 꺼지거나 약해지면 lint 는 조용히 통과하고 다른 수단으로 드러나지 않는다. 공용 lint-effective-config 설계대로 실제 계산값을 독립 기대값과 비교하며, 더 엄격한 값은 통과한다.',
     }),
-    () => {
+    async () => {
+      await checkRuleOptions(products, productRules)
+      await checkRuleOptions(testTargets, testRules)
       assert.ok(ruleCollection?.ok, JSON.stringify(ruleCollection))
       const result = checkLintEffectiveConfig({ selections: ruleCollection.value.selections })
 
@@ -244,7 +270,9 @@ describe('ESLint 실효 설정', () => {
     '소유 코드 파일은 모두 검사하고 설치본·서브모듈은 실제로 무시한다',
     async () => {
       const owned = ownedRequests(scope)
-      const selections = await collect([...owned, ...excludedRequests(scope)])
+      const selections = await collect({
+        pathClassRequests: [...owned, ...excludedRequests(scope)],
+      })
       const result = checkLintEffectiveConfig({ selections })
 
       expect(owned.length, indexNotice).toBeGreaterThan(0)
@@ -259,7 +287,7 @@ describe('ESLint 실효 설정', () => {
     '테스트 파일만 빼는 ESLint 설정은 그 파일들이 무시됐다고 실패한다',
     async () => {
       const narrowed = linterWith([...eslintConfig, { ignores: ['**/__tests__/**'] }])
-      const selections = await collect(ownedRequests(scope), narrowed)
+      const selections = await collect({ pathClassRequests: ownedRequests(scope) }, narrowed)
       const result = checkLintEffectiveConfig({ selections })
       assert.ok(!result.ok)
       const ignoredFiles = result.diagnostics.map(({ path: at }) => {
@@ -283,7 +311,7 @@ describe('ESLint 실효 설정', () => {
         ...eslintConfig,
         { files: ['**/*.ts'], rules: { '@typescript-eslint/no-floating-promises': 'off' } },
       ])
-      const selections = await collect(ruleRequests(products, productRules), relaxed)
+      const selections = await collect({ requests: ruleRequests(products, productRules) }, relaxed)
       const result = checkLintEffectiveConfig({ selections })
       assert.ok(!result.ok)
 
@@ -297,7 +325,7 @@ describe('ESLint 실효 설정', () => {
     '설치본 폴더를 전역 무시에서 뺀 설정은 직접 비교에서 드러난다',
     async () => {
       const widened = linterWith(withoutGlobalIgnore('harness/common-ts/'))
-      const selections = await collect(excludedRequests(scope), widened)
+      const selections = await collect({ pathClassRequests: excludedRequests(scope) }, widened)
 
       // 공용 검사는 기대가 「무시」면 실제 결과와 관계없이 통과시킨다.
       expect(checkLintEffectiveConfig({ selections }).ok).toBe(true)

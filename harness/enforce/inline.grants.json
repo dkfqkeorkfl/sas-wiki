@@ -6,13 +6,10 @@
       "kind": "inline",
       "type": "eslint",
       "file": "scripts/lib/__tests__/derive.test.ts",
-      "targets": ["unicorn/prefer-structured-clone"],
+      "directive": "eslint-disable-next-line unicorn/prefer-structured-clone",
       "reason": "JSON 직렬화 경계에서 배송되는 키를 검증한다.",
       "lines": 1,
-      "count": 1,
-      "baseline": {
-        "commit": "7857fd83e596423aa2d0eda7d11731b0cb02553e"
-      }
+      "count": 1
     }
   ]
 }

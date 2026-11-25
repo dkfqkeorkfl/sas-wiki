@@ -1,48 +1,40 @@
-// docs/memory 문서의 링크가 실재하는 파일·제목을 가리키는지 공용 citations 검사로 집행한다.
-// docs/memory 는 같은 내용을 한 파일에만 두고 다른 파일은 링크로 가리키므로, 대상 파일을 옮기거나
-// 제목을 바꾸면 링크가 조용히 끊긴다. 금지 문구 검사는 하지 않고 인용 검사만 한다(patterns 비움).
-// 공용 수집기는 Git 인덱스의 파일만 보므로, 끊긴 링크 사례는 문서를 인덱스에 올린 임시 저장소에서 검사한다.
-import * as cli from '@sas/eslint-plugin-common-ts/cli'
+// 유지 관리 문서의 링크가 실재하는 파일·제목을 가리키는지 인용 API로 집행한다.
+import assert from 'node:assert/strict'
+import { prepareMarkdownCitationCheck } from '@sas/eslint-plugin-common-ts/core'
 import { describe, expect, it } from 'vitest'
 
+import {
+  diagnosticsOf,
+  inTrackedWorkspace,
+  prepareScanRepository,
+  scanComments,
+} from '#harness/test-utils/commentScan'
 import {
   formatRepositoryDiagnostics,
   indexNotice,
   repositoryRoot,
   selectTrackedPaths,
 } from '#harness/test-utils/repositoryPolicy'
-import { inWorkspaceAsync, runGitIn } from '#harness/test-utils/toolWorkspace'
 
 import type { WorkspaceFiles } from '#harness/test-utils/workspaceFiles'
+import type { Diagnostic } from '@sas/eslint-plugin-common-ts/core'
 
 const REPOSITORY_SCAN_TIMEOUT_MS = 120_000
-
 const memoryDocuments = ['docs/memory/**/*.md']
 
-const memoryDocumentation = {
-  documents: memoryDocuments,
-  configComments: [],
-  exclude: [],
-  headingRoots: ['docs/memory'],
-  patternIds: [],
+async function checkMemoryCitations(root: string): Promise<Diagnostic[]> {
+  const repository = await prepareScanRepository(root)
+  const prepared = await prepareMarkdownCitationCheck({ headingRoots: ['docs/memory'] }, repository)
+  assert.ok(prepared.ok, JSON.stringify(prepared))
+  const diagnostics: Diagnostic[] = []
+  const read = await scanComments(repository, memoryDocuments, async (input) => {
+    diagnostics.push(...diagnosticsOf(await prepared.value(input)))
+  })
+  return [...read, ...diagnostics]
 }
 
-function checkMemoryCitations(root: string): Promise<cli.CheckResult> {
-  return cli.runCitationCheck({
-    repoRoot: root,
-    basePath: root,
-    documentation: memoryDocumentation,
-    patterns: [],
-  })
-}
-
-/** 주어진 문서를 인덱스에 올린 임시 저장소에서 저장소와 같은 입력으로 인용 검사를 돈다. */
-function checkProbeMemory(files: WorkspaceFiles): Promise<cli.CheckResult> {
-  return inWorkspaceAsync(files, (root) => {
-    runGitIn(root, ['init', '--quiet'])
-    runGitIn(root, ['add', '--', ...Object.keys(files)])
-    return checkMemoryCitations(root)
-  })
+function checkProbeMemory(files: WorkspaceFiles): Promise<Diagnostic[]> {
+  return inTrackedWorkspace(files, checkMemoryCitations)
 }
 
 const linkedNote = ['# 링크 대상', '', '## 남은 제약', '', '본문.', ''].join('\n')
@@ -51,8 +43,8 @@ function memoryIndex(...links: string[]): string {
   return ['# 색인', '', ...links.map((link) => `- ${link}`), ''].join('\n')
 }
 
-function diagnosticCodes(result: cli.CheckResult): string[] {
-  return result.diagnostics.map(({ code }) => code)
+function diagnosticCodes(diagnostics: readonly Diagnostic[]): string[] {
+  return diagnostics.map(({ code }) => code)
 }
 
 describe('docs/memory 링크', () => {
@@ -63,7 +55,7 @@ describe('docs/memory 링크', () => {
       expect(selected.length, indexNotice).toBeGreaterThan(0)
 
       const result = await checkMemoryCitations(repositoryRoot)
-      expect(result.status, formatRepositoryDiagnostics(result.diagnostics)).toBe('pass')
+      expect(result, formatRepositoryDiagnostics(result)).toEqual([])
     },
     REPOSITORY_SCAN_TIMEOUT_MS,
   )
@@ -78,7 +70,7 @@ describe('docs/memory 링크', () => {
       'docs/memory/follow-ups/note.md': linkedNote,
     })
 
-    expect(result.status, JSON.stringify(result.diagnostics)).toBe('pass')
+    expect(result).toEqual([])
   })
 
   it.each([
@@ -91,7 +83,6 @@ describe('docs/memory 링크', () => {
       'docs/memory/follow-ups/note.md': linkedNote,
     })
 
-    expect(result.status).toBe('violation')
     expect(diagnosticCodes(result)).toEqual([`common-ts/citations/${kind}`])
   })
 })

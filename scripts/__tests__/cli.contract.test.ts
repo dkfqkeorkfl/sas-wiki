@@ -273,15 +273,15 @@ describe('C5 — 순수 함수는 vault 기본값을 흡수하지 않는다(격�
   })
 
   it('summary(undefined, "dev") → throw', () => {
-    // @ts-expect-error 필수 vault를 생략했을 때의 거부 계약을 확인한다
-    expect(() => summary(undefined, 'dev')).toThrow()
+    expect(() => {
+      Reflect.apply(summary, undefined, [undefined, 'dev'])
+    }).toThrow()
   })
 
   // `feeds`는 async이므로 동기 `toThrow()` 대신 `rejects.toThrow()`로 vault 기본값 미흡수를 확인한다.
   it('feeds(undefined, "dev") → reject', async () => {
     expect(typeof feeds).toBe('function')
-    // @ts-expect-error 필수 vault를 생략했을 때의 거부 계약을 확인한다
-    await expect(feeds(undefined, 'dev')).rejects.toThrow()
+    await expect(Reflect.apply(feeds, undefined, [undefined, 'dev'])).rejects.toThrow()
   })
 
   // wiki에는 vault 개념이 없어 `wiki(undefined, "dev", "")` 거부 케이스의 대상 자체가 사라졌다.

@@ -63,9 +63,7 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
   it.each([undefined, null, 20_260_828, '2026-08-27', '2026-09-28', '2026-08-28T11:30:00+09:00'])(
     '경로와 다르거나 날짜 문자열이 아닌 asOf %s를 거부한다',
     (asOf) => {
-      const parsed = doc()
-      // @ts-expect-error 날짜가 아닌 메타 값을 넣어 검사기의 거절을 확인한다
-      parsed.frontmatter.meta.asOf = asOf
+      const parsed = doc('2026-08-28', { meta: { asOf } })
       expect(inspectDocument(file, parsed).some((issue) => issue.code === 'AS_OF')).toBe(true)
     },
   )
