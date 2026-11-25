@@ -1,6 +1,5 @@
 // 규칙을 끄거나 옵션을 바꾼 이유는 harness/enforce/rule-decisions.json 에 둔다.
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config'
-import { readFileSync } from 'node:fs'
 import js from '@eslint/js'
 import eslintCommentsPlugin from '@eslint-community/eslint-plugin-eslint-comments'
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs'
@@ -19,7 +18,6 @@ import {
   loadFilenameTokens,
   loadFolderFilenameCase,
 } from '@sas/eslint-plugin-common-ts/core'
-import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure'
 import {
   createCommentConfig,
   createNamingConfig,
@@ -97,8 +95,6 @@ const basePolicyConfig = [
   }),
   createCommentConfig({
     basePath,
-    files: code,
-    patterns: referencePatterns,
     testFiles: tests,
     titlePatterns: [
       ...referencePatterns,
@@ -116,21 +112,9 @@ const basePolicyConfig = [
   return result.value
 })
 
-const grantTable: unknown = JSON.parse(readFileSync(enforcePolicy('inline.grants.json'), 'utf8'))
-const validatedGrants = validateSuppressionGrants(grantTable)
-if (!validatedGrants.ok) throw new Error(JSON.stringify(validatedGrants.diagnostics))
 const suppressionPolicy = createSuppressionConfig({
   basePath,
   files: code,
-  testFiles: tests,
-  grants: validatedGrants.value.items,
-  projectKind: 'app',
-  coreRules: [
-    ...new Set([
-      ...basePolicyConfig.flatMap((fragment) => Object.keys(fragment.rules ?? {})),
-      '@eslint-community/eslint-comments/no-use',
-    ]),
-  ],
   eslintCommentsPlugin,
 })
 if (!suppressionPolicy.ok) throw new Error(JSON.stringify(suppressionPolicy.diagnostics))

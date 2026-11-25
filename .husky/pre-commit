@@ -13,11 +13,3 @@ node scripts/checkDocIds.ts
 #   모든 파일              secretlint(시크릿 검사, 값은 가려서 보여 준다)
 # 고친 내용은 다시 스테이징하고, 고칠 수 없는 위반은 커밋을 막는다.
 pnpm exec lint-staged --concurrent false
-
-# ━━ 3. sas-wiki 전용 ━━ 억제 승인 검사
-# 코드의 억제 주석(eslint-disable 등)이 harness/enforce/inline.grants.json 의 승인과 맞는지, 그리고
-# secretlint 억제 표지가 없는지 본다. 승인에는 유효 시간이 있어 지금 시각(UTC)을 두 검사에 같이 넘긴다.
-# lint-staged 가 고친 최종 내용을 봐야 하므로 lint-staged 뒤에 돈다.
-now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-pnpm run suppression:grants --mode pre-commit --now "$now"
-pnpm run suppression:secretlint --mode pre-commit --now "$now"

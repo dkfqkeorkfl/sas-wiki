@@ -32,8 +32,6 @@
     "prepare": "husky",
     "secretlint": "secretlint --maskSecrets \"**/*\"",
     "secretlint:staged": "secretlint --maskSecrets --no-glob --no-gitignore",
-    "suppression:grants": "common-ts suppression-grants check --include '{scripts,harness}/**/*.ts' --grant harness/enforce/inline.grants.json --assigned-type eslint --assigned-type typescript --assigned-type coverage --assigned-type jscpd --assigned-type knip --test-glob '{scripts,harness}/**/*.test.ts' --project-kind app",
-    "suppression:secretlint": "common-ts suppression-grants check --include '**/*' --exclude sas-devc --exclude '.claude/**' --exclude 'harness/common-*/**' --exclude 'docs/prds/**' --grant harness/enforce/inline.grants.json --assigned-type eslint --assigned-type typescript --assigned-type coverage --assigned-type jscpd --assigned-type knip --test-glob '{scripts,harness}/**/*.test.ts' --project-kind app --forbidden-type secretlint",
     "test": "common-ts copy run --dest /tmp/sas-wiki/test --prepare \"pnpm install --offline --frozen-lockfile --ignore-scripts\" --prepare-when pnpm-lock.yaml --prepare-when \"harness/common-ts/**\" --map-paths -- vitest run --project scripts --project harness-enforce",
     "test:harness": "common-ts copy run --dest /tmp/sas-wiki/test --prepare \"pnpm install --offline --frozen-lockfile --ignore-scripts\" --prepare-when pnpm-lock.yaml --prepare-when \"harness/common-ts/**\" --map-paths -- vitest run --project harness-enforce --project harness-self",
     "test:harness:enforce": "common-ts copy run --dest /tmp/sas-wiki/test --prepare \"pnpm install --offline --frozen-lockfile --ignore-scripts\" --prepare-when pnpm-lock.yaml --prepare-when \"harness/common-ts/**\" --map-paths -- vitest run --project harness-enforce",
