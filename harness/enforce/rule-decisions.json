@@ -11,19 +11,19 @@
       "scope": "sas-wiki/base",
       "rule": "import-x/default",
       "setting": "off",
-      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다. `.mjs` 사이 import가 늘면 재검토한다."
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
     },
     {
       "scope": "sas-wiki/base",
       "rule": "import-x/export",
       "setting": "off",
-      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다. `.mjs` 사이 import가 늘면 재검토한다."
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
     },
     {
       "scope": "sas-wiki/base",
       "rule": "import-x/namespace",
       "setting": "off",
-      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다. `.mjs` 사이 import가 늘면 재검토한다."
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
     },
     {
       "scope": "sas-wiki/base",
