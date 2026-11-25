@@ -5,42 +5,35 @@ source comments point at still exist. Only explicit notation counts as a
 citation: a Markdown link or wiki link in a document, or a JSDoc-style tag in a source comment.
 Inline code and plain words are never inferred to be citations.
 
-```sh
-common-ts citations check --document 'docs/**/*.md' --heading-root docs --pattern '{"id":"durable-reference","regex":"legacy-anchor","message":"Use a durable reference."}' --format json
-```
-
 ## Configuration
 
-The function receives `repoRoot`, `basePath`, `documentation` and `patterns`.
-The documentation options select Markdown `documents` and/or JS/TS
-`configComments`, `patternIds`, literal `headingRoots` and `exclude`. Select at
-least one source group. Each include must match a tracked source after
-exclusions. Source selectors and heading roots are relative to the explicit
-`basePath`.
+The Markdown collector receives `repoRoot`, `basePath`, `documentation` and
+`patterns`. Each glob in `documents` must match a tracked Markdown file after
+`exclude` is applied. Document selectors and literal `headingRoots` are relative
+to the explicit `basePath`.
 
 ```json
 {
   "documents": ["docs/**/*.md"],
-  "configComments": ["tool.config.ts"],
   "exclude": [],
   "headingRoots": ["docs"],
   "patternIds": ["durable-reference"]
 }
 ```
 
-Pass pattern values directly through `patterns`; this check does not inherit code
-exclusions or lint ignores. CLI flags `--document`, `--config-comment`, `--exclude`,
-`--heading-root` and `--pattern` are repeatable. The CLI derives selected pattern
-IDs from supplied patterns. Its base defaults to cwd or `--base-path`.
-
+Pass the selected pattern objects in `patterns` and their IDs in `patternIds`.
 For a citation-only API check, supply `patterns: []` and `patternIds: []`.
 This skips forbidden-prose matching while retaining fact validation and all file,
 symbol and heading checks.
 
 ## Citation notation
 
-Ordinary Markdown links and source-comment paths are relative to the file that contains the citation. Repository-root
-paths (a leading slash) and name or suffix searches are not supported. A citation
+Ordinary Markdown links can cite paths, Markdown headings or JS/TS symbols.
+Wiki links can cite files or Markdown headings.
+
+Ordinary Markdown links and source-comment paths are relative to the file
+that contains the citation. Repository-root paths (a leading slash) and name or
+suffix searches are not supported. A citation
 exists only when it equals a tracked path or a directory above one exactly;
 there is no suffix, basename or omitted-extension matching, so a missing path is
 never rescued by a similar one elsewhere. Facts passed straight to
@@ -138,35 +131,19 @@ does not enable basename lookup for ordinary citations.
 
 ### Source comments
 
-Three tags cite from a JS/TS comment. The value is wrapped in double quotes and
-a tag carries one citation.
-
-```ts
-// @fileRef "../source/owner.ts"
-// @symbolRef "../source/owner.ts#Owner.member"
-// @headingRef "../docs/guide.md#Setup"
-```
-
-A value without quotes, a `#` in a `@fileRef`, a missing `#` in a `@symbolRef` or
-`@headingRef`, an empty name or title, or a call suffix on a symbol is an
-unsupported citation. The tag text stays visible to the forbidden patterns.
-
-The tags are custom JSDoc tags. A project that lints JSDoc blocks with
-`jsdoc/check-tag-names` must list `fileRef`, `symbolRef` and `headingRef` in that
-rule's `definedTags` option; otherwise the plugin reports them as unknown tags.
+[Source comment checks](comments.md#enforcement-test)
 
 ## Prerequisites and public APIs
 
-`runCitationCheck({repoRoot, basePath, documentation, patterns})` from `/cli` returns the existing
-`CheckResult` with `checkId: 'common-ts/citations'`. The function stays silent,
-does not change files or process exit state, and shares the binary renderer.
-JSON output contains exactly one result followed by a newline.
-
 `collectCitationFacts({repoRoot, basePath, documentation, patterns})` from `/core`
-returns `Promise<ValidationResult<CitationFacts>>`. `checkCitations(facts)` from
-`/core/pure` applies policy to plain facts without IO. Facts preserve raw UTF16
+returns `Promise<ValidationResult<CitationFacts>>`. On success, pass its `value`
+to `checkCitations` from `/core` or `/core/pure`. Report the diagnostics from a
+failed collection or check. Facts preserve raw UTF16
 source spans and repository-relative lexical identities; collected citations
-always carry `historical: false`. Git index membership defines selection;
+always carry `historical: false`. The collector also records source line starts
+for diagnostics. Diagnostics put the repository-relative file in `path` and
+the one-based source line in `line` when known. Plain facts supplied without line starts still work and report the file path.
+Git index membership defines selection;
 conflicts, symlinks, deleted or unreadable inputs, and physical repository
 escapes produce errors rather than partial success. A gitlink (submodule) path
 is an existing target, but a symbol or heading citation into a gitlink cannot be
@@ -174,15 +151,8 @@ read and is reported as an index error at that citation. Collection reports
 every failure it finds across sources and citations instead of stopping at the
 first one.
 
-Markdown-only collection requires no TypeScript, ESLint or Stylelint peer.
-JS/TS comment or symbol analysis loads the optional TypeScript peer lazily and
-uses the memory-only syntax helper. Configurations are never executed.
-
-| Exit | Status      | Meaning                                                                      |
-| ---- | ----------- | ---------------------------------------------------------------------------- |
-| 0    | `pass`      | Complete facts satisfy the configured policy.                                |
-| 1    | `violation` | Forbidden text or an analyzable missing path, name or heading.               |
-| 2    | `error`     | Configuration, syntax, peer, IO, index, containment or unsupported analysis. |
+Markdown path and heading checks require no TypeScript, ESLint or Stylelint host.
+JS/TS symbol lookups load the optional TypeScript peer on demand.
 
 ## Known limitations
 
@@ -204,10 +174,8 @@ missing members of such an owner cannot be decided and produce an unsupported
 error. ECMAScript private names, deep chains, bracket forms and numeric members
 are unsupported. There is no semantic type or inheritance resolution.
 
-Selected comment sources support the JS/TS extensions documented by the
-[declaration check](declarations.md); JSONC, YAML, shell and MDX are unsupported.
-CSS and other tracked regular files can be plain path targets, but do not supply
-JS/TS symbol facts. Analysis failures take precedence over ordinary violations.
+CSS and other tracked regular files are valid path targets. Symbol analysis uses
+JS/TS syntax. Collection reports analysis failures before the pure check runs.
 
 Obsidian `%%` comments are not recognized. Obsidian hides text between `%%`
 markers in reading view, but the citation check reads it as ordinary Markdown,

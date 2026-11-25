@@ -1,13 +1,11 @@
 import path from 'node:path';
 import { validateImports } from '../core/pure/importValidation.js';
 import { validateDirectoryNameOptions, validateFilenameRoleOptions, validateTestFilenameOptions, } from '../core/pure/namingValidation.js';
-import { validateFactoryOptions, validateSuppressionFactoryOptions } from './configValidation.js';
+import { validateCommentFactoryOptions, validateFactoryOptions, validateSuppressionFactoryOptions, } from './configValidation.js';
 import { projectTitlePatterns } from '../core/pure/commentPatterns.js';
-import { validateReferencePatterns } from '../core/pure/commentValidation.js';
 import { compareText } from '../core/pure/validation.js';
 import { folderCaseEntries, } from '../core/pure/folderFilenameCase.js';
 import plugin from './index.js';
-import { validateSuppressionGrants } from '../core/pure/grants.js';
 function basePathError() {
     return {
         ok: false,
@@ -29,6 +27,16 @@ function vitestConfigError(path, message) {
 function vitestEnvironmentGlobals(environments) {
     return environments?.env?.globals;
 }
+const suppressionCommentRules = [
+    'disable-enable-pair',
+    'no-aggregating-enable',
+    'no-duplicate-disable',
+    'no-restricted-disable',
+    'no-unlimited-disable',
+    'no-unused-enable',
+    'no-use',
+    'require-description',
+];
 export function createSuppressionConfig(input) {
     const checked = validateSuppressionFactoryOptions(input);
     if (!checked.ok)
@@ -39,13 +47,9 @@ export function createSuppressionConfig(input) {
     if (options.files.length === 0)
         return { ok: true, value: [] };
     const commentRules = options.eslintCommentsPlugin?.rules;
-    if (!options.eslintCommentsPlugin ||
-        [
-            'no-restricted-disable',
-            'require-description',
-            'no-duplicate-disable',
-            'no-unlimited-disable',
-        ].some((name) => !Object.hasOwn(commentRules ?? {}, name)))
+    if (!commentRules ||
+        !options.eslintCommentsPlugin ||
+        suppressionCommentRules.some((name) => !Object.hasOwn(commentRules, name)))
         return {
             ok: false,
             diagnostics: [
@@ -56,53 +60,25 @@ export function createSuppressionConfig(input) {
                 },
             ],
         };
-    const validated = validateSuppressionGrants({
-        $schema: 'https://json-schema.org/draft-07/schema#',
-        items: options.grants,
-    });
-    if (!validated.ok)
-        return validated;
-    const basePath = options.basePath;
-    const files = [...options.files];
-    const testFiles = [...options.testFiles];
     const namespace = options.eslintCommentsNamespace ?? 'eslint-comments';
-    const coreRules = [
-        ...new Set([
-            ...(options.coreRules ?? []),
-            'common-ts/no-unapproved-suppressions',
-            `${namespace}/no-use`,
-            `${namespace}/no-restricted-disable`,
-            `${namespace}/require-description`,
-            `${namespace}/no-duplicate-disable`,
-            `${namespace}/no-unlimited-disable`,
-            `${namespace}/disable-enable-pair`,
-            `${namespace}/no-aggregating-enable`,
-            `${namespace}/no-unused-enable`,
-            '@typescript-eslint/ban-ts-comment',
-        ]),
+    const protectedRules = [
+        ...suppressionCommentRules.map((name) => `${namespace}/${name}`),
+        '@typescript-eslint/ban-ts-comment',
     ].toSorted((left, right) => left.localeCompare(right));
-    const grants = validated.value.items;
     const common = {
         name: 'common-ts/suppression',
-        basePath,
-        files,
-        ignores: [...options.ignores],
-        plugins: { 'common-ts': plugin, [namespace]: options.eslintCommentsPlugin },
+        basePath: options.basePath,
+        files: options.files,
+        ignores: options.ignores,
+        plugins: { [namespace]: options.eslintCommentsPlugin },
         linterOptions: { reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error' },
         rules: {
-            'common-ts/no-unapproved-suppressions': [
+            [`${namespace}/no-use`]: [
                 'error',
-                {
-                    basePath,
-                    grants,
-                    projectKind: options.projectKind ?? 'app',
-                    testFiles,
-                    customTags: options.customTags ?? [],
-                    coreRules,
-                },
+                { allow: ['eslint-disable-next-line', 'eslint-disable', 'eslint-enable'] },
             ],
             [`${namespace}/no-unlimited-disable`]: 'error',
-            [`${namespace}/no-restricted-disable`]: ['error', ...coreRules],
+            [`${namespace}/no-restricted-disable`]: ['error', ...protectedRules],
             [`${namespace}/require-description`]: ['error', { ignore: ['eslint-enable'] }],
             [`${namespace}/no-duplicate-disable`]: 'error',
             [`${namespace}/disable-enable-pair`]: ['error', { allowWholeFile: false }],
@@ -158,52 +134,43 @@ export function createVitestConfig(input) {
     };
 }
 export function createCommentConfig(input) {
-    const valid = validateFactoryOptions(input, 'comments');
+    const valid = validateCommentFactoryOptions(input);
     if (!valid.ok)
         return valid;
     if (!path.isAbsolute(input.basePath))
         return basePathError();
-    const patterns = validateReferencePatterns(input.patterns);
-    if (!patterns.ok)
-        return patterns;
-    const scope = valid.value;
-    const { basePath } = scope;
-    const fragments = [];
-    if (input.code !== false && scope.files.length > 0)
-        fragments.push({
-            name: 'common-ts/comments/code',
-            basePath,
-            files: [...scope.files],
-            ignores: [...scope.ignores],
-            plugins: { 'common-ts': plugin },
-            rules: { 'common-ts/no-reference-patterns': ['error', { patterns: patterns.value }] },
-        });
-    if (input.titlePatterns) {
-        if (!input.vitestPlugin?.rules?.['valid-title'])
-            return {
-                ok: false,
-                diagnostics: [
-                    {
-                        code: 'common-ts/comments/configuration',
-                        path: '/titlePatterns',
-                        message: 'Title patterns require a supplied Vitest plugin with the valid-title rule.',
-                    },
-                ],
-            };
-        const projected = projectTitlePatterns(input.titlePatterns);
-        if (!projected.ok)
-            return projected;
-        if ((scope.testFiles ?? []).length > 0)
-            fragments.push({
+    if (!input.titlePatterns)
+        return { ok: true, value: [] };
+    if (!input.vitestPlugin?.rules?.['valid-title'])
+        return {
+            ok: false,
+            diagnostics: [
+                {
+                    code: 'common-ts/comments/configuration',
+                    path: '/titlePatterns',
+                    message: 'Title patterns require a supplied Vitest plugin with the valid-title rule.',
+                },
+            ],
+        };
+    const projected = projectTitlePatterns(input.titlePatterns);
+    if (!projected.ok)
+        return projected;
+    const { basePath, testFiles, ignores } = valid.value;
+    if (testFiles.length === 0)
+        return { ok: true, value: [] };
+    return {
+        ok: true,
+        value: [
+            {
                 name: 'common-ts/comments/titles',
                 basePath,
-                files: [...(scope.testFiles ?? [])],
-                ignores: [...scope.ignores],
+                files: testFiles,
+                ignores,
                 plugins: { vitest: input.vitestPlugin },
                 rules: { 'vitest/valid-title': ['error', projected.value] },
-            });
-    }
-    return { ok: true, value: fragments };
+            },
+        ],
+    };
 }
 function normalizeNamingTests(input, folderCases) {
     if (!input.tests || !input.filenameTokens)

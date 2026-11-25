@@ -174,7 +174,7 @@ importers:
         version: 10.0.1(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))
       '@sas/eslint-plugin-common-ts':
         specifier: file:harness/common-ts
-        version: file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+        version: file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)
       '@secretlint/secretlint-rule-preset-recommend':
         specifier: 13.1.0
         version: 13.1.0
@@ -1090,18 +1090,21 @@ packages:
 
   '@sas/eslint-plugin-common-ts@file:harness/common-ts':
     resolution: {directory: harness/common-ts, type: directory}
-    engines: {node: '>=24.15.0'}
+    engines: {node: '>=24.15.0 <25'}
     hasBin: true
     peerDependencies:
       eslint: '>=10.0.0 <11'
-      stylelint: '>=17.0.0 <18'
+      sh-syntax: '>=0.8.7 <0.9'
       typescript: '>=5.9.3 <6.1.0'
+      yaml: '>=2.9.0 <3'
     peerDependenciesMeta:
       eslint:
         optional: true
-      stylelint:
+      sh-syntax:
         optional: true
       typescript:
+        optional: true
+      yaml:
         optional: true
 
   '@sec-ant/readable-stream@0.4.1':
@@ -3626,7 +3629,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@sas/eslint-plugin-common-ts@file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)':
+  '@sas/eslint-plugin-common-ts@file:harness/common-ts(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)(yaml@2.9.1)':
     dependencies:
       '@csstools/css-tokenizer': 4.0.2
       '@eslint-community/regexpp': 4.12.2
@@ -3634,7 +3637,6 @@ snapshots:
       '@eslint/plugin-kit': 0.7.3
       '@typescript-eslint/types': 8.72.1
       ajv: 8.20.0
-      ignore: 7.0.14
       mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-to-string: 4.0.0
       minimatch: 11.0.4
@@ -3643,6 +3645,7 @@ snapshots:
     optionalDependencies:
       eslint: 10.13.0(jiti@2.7.0)(supports-color@10.2.2)
       typescript: 6.0.3
+      yaml: 2.9.1
     transitivePeerDependencies:
       - supports-color
 

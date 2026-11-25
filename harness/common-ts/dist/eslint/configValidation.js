@@ -5,8 +5,8 @@ import { folderCaseEntries, folderCaseDiagnostics, validateFolderCaseEntries, } 
 import { createValidator, jsonPointerPath, schemaDiagnostics, sortDiagnostics, } from '../core/pure/validation.js';
 const scopeProperties = {
     basePath: { type: 'string', minLength: 1 },
-    files: { $ref: '#/definitions/pathPatterns' },
     ignores: { $ref: '#/definitions/pathPatterns' },
+    files: { $ref: '#/definitions/pathPatterns' },
 };
 const hostSchema = { type: 'object' };
 const scopes = {
@@ -17,13 +17,6 @@ const scopes = {
             propertyNames: { minLength: 1, pattern: '^[^\0]+$' },
             additionalProperties: { type: ['string', 'null'] },
         },
-        vitestPlugin: hostSchema,
-    },
-    comments: {
-        patterns: { $ref: '#/definitions/referencePatterns' },
-        titlePatterns: { $ref: '#/definitions/referencePatterns' },
-        code: { type: 'boolean' },
-        testFiles: { $ref: '#/definitions/pathPatterns' },
         vitestPlugin: hostSchema,
     },
     naming: {
@@ -62,33 +55,51 @@ function scopeValidator(kind) {
     return createValidator({
         type: 'object',
         additionalProperties: false,
-        required: [
-            'basePath',
-            'files',
-            ...(kind === 'comments' ? ['patterns'] : []),
-            ...(kind === 'naming' ? ['folderFilenameCase'] : []),
-        ],
-        properties: { ...scopeProperties, ...scopes[kind] },
+        required: ['basePath', 'files', ...(kind === 'naming' ? ['folderFilenameCase'] : [])],
+        properties: {
+            ...scopeProperties,
+            ...scopes[kind],
+        },
         definitions: featureDefinitions,
     });
 }
 const validators = {
     vitest: scopeValidator('vitest'),
-    comments: scopeValidator('comments'),
     naming: scopeValidator('naming'),
     paths: scopeValidator('paths'),
 };
+const hasCommentOptions = createValidator({
+    type: 'object',
+    additionalProperties: false,
+    required: ['basePath'],
+    properties: {
+        basePath: scopeProperties.basePath,
+        ignores: scopeProperties.ignores,
+        titlePatterns: { $ref: '#/definitions/referencePatterns' },
+        testFiles: { $ref: '#/definitions/pathPatterns' },
+        vitestPlugin: hostSchema,
+    },
+    definitions: featureDefinitions,
+});
+export function validateCommentFactoryOptions(input) {
+    if (!hasCommentOptions(input))
+        return {
+            ok: false,
+            diagnostics: schemaDiagnostics(hasCommentOptions.errors, 'common-ts/config/options'),
+        };
+    const diagnostics = [];
+    const ignores = normalizedPatterns(input.ignores, '/ignores', diagnostics);
+    const testFiles = normalizedPatterns(input.testFiles, '/testFiles', diagnostics);
+    return diagnostics.length > 0
+        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
+        : { ok: true, value: { basePath: input.basePath, ignores, testFiles } };
+}
 const hasSuppressionOptions = createValidator({
     type: 'object',
     additionalProperties: false,
-    required: ['basePath', 'files', 'grants'],
+    required: ['basePath', 'files'],
     properties: {
         ...scopeProperties,
-        grants: { type: 'array', items: { type: 'object' } },
-        projectKind: { enum: ['app', 'library'] },
-        testFiles: { $ref: '#/definitions/pathPatterns' },
-        customTags: { type: 'array', items: { type: 'string', minLength: 1 } },
-        coreRules: { type: 'array', items: { type: 'string', minLength: 1 } },
         eslintCommentsNamespace: {
             type: 'string',
             pattern: '^(?:@?[\\w.-]+|@[\\w.-]+/[\\w.-]+)$',
@@ -107,10 +118,9 @@ export function validateSuppressionFactoryOptions(input) {
     const diagnostics = [];
     const files = normalizedPatterns(input.files, '/files', diagnostics);
     const ignores = normalizedPatterns(input.ignores, '/ignores', diagnostics);
-    const testFiles = normalizedPatterns(input.testFiles, '/testFiles', diagnostics);
     return diagnostics.length > 0
         ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value: { ...input, files, ignores, testFiles } };
+        : { ok: true, value: { ...input, files, ignores } };
 }
 function testNameCaseDiagnostics(input) {
     if (input.tests === undefined)

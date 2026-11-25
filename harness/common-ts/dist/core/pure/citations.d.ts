@@ -1,5 +1,5 @@
 import type { ReferencePattern } from './featureTypes.js';
-import type { ValidationResult } from './result.js';
+import type { Diagnostic, ValidationResult } from './result.js';
 export interface CitationSourceFact {
     file: string;
     text: string;
@@ -40,11 +40,18 @@ export interface CitationFacts {
         wikiTitles?: string[];
     }[];
     patterns: ReferencePattern[];
+    sourceLineStarts?: Record<string, number[]>;
 }
+type LocatedCitation = CitationFact & {
+    line: Diagnostic['line'];
+};
+export type CitationTargetFacts = Pick<CitationFacts, 'declarations' | 'headings'>;
 export declare function localTarget(citation: CitationFact): string | undefined;
 export declare function isCitationIdentifier(value: string): boolean;
 export declare function isSupportedCitationSymbol(symbol: string): boolean;
 export declare function hasUnsupportedCitationLanguage(citation: CitationFact, targets: readonly string[]): boolean;
+export declare function prepareCitationLookup(trackedPaths: readonly string[]): (citation: LocatedCitation, facts: CitationTargetFacts) => Diagnostic | undefined;
 export declare function checkCitations(facts: CitationFacts): ValidationResult<{
     checked: number;
 }>;
+export {};

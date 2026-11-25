@@ -26,18 +26,6 @@ export function resolveGitLimits(options) {
         ? { timeoutMs, maxBuffer }
         : undefined;
 }
-/**
- * A named Git failure that must reach the caller unchanged. Collectors that turn read errors
- * into a generic diagnostic rethrow it, so the cause is not hidden behind a vaguer message.
- */
-export class GitCauseError extends Error {
-    kind;
-    constructor(failure, cause) {
-        super(failure.message, { cause });
-        this.name = 'GitCauseError';
-        this.kind = failure.kind;
-    }
-}
 // A missing executable fails while spawning. A missing file reported by the file system, such as
 // a nonexistent repository root, is a different problem and must not be called a missing Git.
 function isSpawnFailure(error) {

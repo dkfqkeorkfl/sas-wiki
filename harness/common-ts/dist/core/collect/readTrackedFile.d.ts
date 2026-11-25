@@ -15,3 +15,7 @@ export interface TrackedFileReader {
     read(file: string): Promise<string>;
 }
 export declare function readTrackedFileFromReader(input: unknown, reader: TrackedFileReader): Promise<ValidationResult<string>>;
+export declare function readVerifiedTrackedFile(files: Pick<CitationFiles, 'root' | 'verify'>, file: string, { read, onReadError, }?: {
+    read?: TrackedFileReader['read'];
+    onReadError?: (error: unknown) => ValidationResult<never>;
+}): Promise<ValidationResult<string>>;

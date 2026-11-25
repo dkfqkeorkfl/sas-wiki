@@ -23,9 +23,6 @@ export const featureDefinitions = {
             documents: {
                 $ref: '#/definitions/pathPatterns',
             },
-            configComments: {
-                $ref: '#/definitions/pathPatterns',
-            },
             exclude: {
                 $ref: '#/definitions/pathPatterns',
             },
@@ -40,7 +37,6 @@ export const featureDefinitions = {
             },
             patternIds: {
                 type: 'array',
-                minItems: 1,
                 uniqueItems: true,
                 items: {
                     type: 'string',

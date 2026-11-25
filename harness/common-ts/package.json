@@ -17,10 +17,6 @@
       "sas-harness-source": "./cli/*.ts",
       "default": "./dist/cli/*.js"
     },
-    "#common-ts/stylelint/*": {
-      "sas-harness-source": "./stylelint/*.ts",
-      "default": "./dist/stylelint/*.js"
-    },
     "#common-ts/schemas/*": {
       "sas-harness-source": "./schemas/*.json",
       "default": "./dist/schemas/*.json"
@@ -58,10 +54,6 @@
     "./core/tracked-files": {
       "types": "./dist/core/tracked-files/index.d.ts",
       "default": "./dist/core/tracked-files/index.js"
-    },
-    "./stylelint": {
-      "types": "./dist/stylelint/index.d.ts",
-      "default": "./dist/stylelint/index.js"
     },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
@@ -102,7 +94,6 @@
     "@eslint/plugin-kit": "^0.7.3",
     "@typescript-eslint/types": "^8.72.1",
     "ajv": "^8.20.0",
-    "ignore": "^7.0.14",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-to-string": "^4.0.0",
     "minimatch": "^11.0.3",
@@ -112,7 +103,6 @@
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@secretlint/secretlint-rule-filter-comments": "13.1.0",
-    "@stryker-mutator/instrumenter": "10.1.1",
     "@types/node": "^24.19.2",
     "@typescript-eslint/parser": "^8.72.1",
     "@vitest/coverage-v8": "5.0.5",
@@ -123,27 +113,32 @@
     "jscpd": "^5.4.2",
     "json-schema-to-typescript": "^16.0.0",
     "knip": "^6.43.0",
-    "postcss": "^8.5.32",
     "prettier": "^3.9.6",
     "secretlint": "^13.1.0",
+    "sh-syntax": "0.8.7",
     "stylelint": "^17.16.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vitest": "5.0.5"
+    "vitest": "5.0.5",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "eslint": ">=10.0.0 <11",
-    "stylelint": ">=17.0.0 <18",
-    "typescript": ">=5.9.3 <6.1.0"
+    "sh-syntax": ">=0.8.7 <0.9",
+    "typescript": ">=5.9.3 <6.1.0",
+    "yaml": ">=2.9.0 <3"
   },
   "peerDependenciesMeta": {
     "eslint": {
       "optional": true
     },
-    "stylelint": {
+    "sh-syntax": {
       "optional": true
     },
     "typescript": {
+      "optional": true
+    },
+    "yaml": {
       "optional": true
     }
   },

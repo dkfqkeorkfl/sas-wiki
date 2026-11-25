@@ -1,14 +1,15 @@
 import { RegExpParser, visitRegExpAST } from '@eslint-community/regexpp';
-import { validateReferencePatterns } from './commentValidation.js';
+import { compileReferencePatterns, validateReferencePatterns, } from './commentValidation.js';
+import { lineAtOffset } from './textLines.js';
 import { compareText, sortDiagnostics } from './validation.js';
 export function matchReferencePatterns(input) {
-    const checked = validateReferencePatterns(input.patterns);
-    if (!checked.ok)
-        return checked;
+    const compiled = compileReferencePatterns(input.patterns);
+    return compiled.ok ? matchCompiledReferencePatterns(input.text, compiled.value) : compiled;
+}
+function matchCompiledReferencePatterns(text, patterns) {
     const matches = [];
-    for (const pattern of checked.value) {
-        const patternMatches = input.text.matchAll(new RegExp(pattern.regex, 'gu'));
-        for (const match of patternMatches) {
+    for (const { pattern, regex } of patterns) {
+        for (let match = regex.exec(text); match; match = regex.exec(text)) {
             if (match[0].length === 0)
                 return {
                     ok: false,
@@ -35,19 +36,28 @@ export function matchReferencePatterns(input) {
             compareText(left.patternId, right.patternId)),
     };
 }
-export function checkCommentPatterns(input) {
-    const checked = validateReferencePatterns(input.patterns);
-    if (!checked.ok)
-        return checked;
+export function checkCommentPatterns(input, locate = (file, offset) => input.lineStarts
+    ? { path: file, line: lineAtOffset(input.lineStarts, offset) }
+    : { path: `${file}:${String(offset)}` }) {
+    const { file, source, comments, patterns } = input;
+    return checkPatternSources({
+        comments: comments.map(({ start, end }) => ({ file, start, text: source.slice(start, end) })),
+        patterns,
+    }, locate);
+}
+export function checkPatternSources(input, locate) {
+    const compiled = compileReferencePatterns(input.patterns);
+    if (!compiled.ok)
+        return compiled;
     const diagnostics = [];
     for (const comment of input.comments) {
-        const result = matchReferencePatterns({ text: comment.text, patterns: checked.value });
+        const result = matchCompiledReferencePatterns(comment.text, compiled.value);
         if (!result.ok)
             return result;
         for (const match of result.value)
             diagnostics.push({
                 code: 'common-ts/comments/forbidden',
-                path: `${comment.file}:${String(comment.start + match.start)}`,
+                ...locate(comment.file, comment.start + match.start),
                 message: match.message,
             });
     }

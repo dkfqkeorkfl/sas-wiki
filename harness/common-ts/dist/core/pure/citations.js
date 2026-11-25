@@ -1,12 +1,14 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
-import { checkCommentPatterns } from './commentPatterns.js';
+import { checkPatternSources } from './commentPatterns.js';
 import { validateCitationFacts } from './citationValidation.js';
+import { lineAtOffset } from './textLines.js';
 import { sortDiagnostics } from './validation.js';
 function citationDiagnostic(citation, kind, message) {
     return {
         code: `common-ts/citations/${kind}`,
-        path: `${citation.file}:${String(citation.start)}`,
+        path: citation.file,
+        ...(citation.line !== undefined && { line: citation.line }),
         message,
     };
 }
@@ -125,25 +127,32 @@ function checkCitation(citation, candidates, facts) {
         return checkHeading(citation, target, facts);
     return undefined;
 }
+export function prepareCitationLookup(trackedPaths) {
+    const candidates = pathCandidates(trackedPaths);
+    const tracked = new Set(trackedPaths);
+    return (citation, facts) => checkCitation(citation, citation.wiki ? tracked : candidates, facts);
+}
 export function checkCitations(facts) {
     const checked = validateCitationFacts(facts);
     if (!checked.ok)
         return checked;
+    const lineStarts = checked.value.sourceLineStarts;
+    function locate(file, offset) {
+        return lineStarts && Object.hasOwn(lineStarts, file)
+            ? { path: file, line: lineAtOffset(lineStarts[file], offset) }
+            : { path: file };
+    }
     const policy = checked.value.patterns.length === 0
         ? { ok: true, value: { checked: 0 } }
-        : checkCommentPatterns({
-            comments: checked.value.sources,
-            patterns: checked.value.patterns,
-        });
+        : checkPatternSources({ comments: checked.value.sources, patterns: checked.value.patterns }, locate);
     if (!policy.ok &&
         policy.diagnostics.some((diagnostic) => diagnostic.code.startsWith('common-ts/comments/configuration')))
         return policy;
     const diagnostics = policy.ok ? [] : [...policy.diagnostics];
-    const candidates = pathCandidates(checked.value.trackedPaths);
-    const tracked = new Set(checked.value.trackedPaths);
+    const lookup = prepareCitationLookup(checked.value.trackedPaths);
     for (const citation of checked.value.citations) {
-        const isWiki = citation.kind !== 'symbol' && citation.wiki;
-        const diagnostic = checkCitation(citation, isWiki ? tracked : candidates, checked.value);
+        const { line } = locate(citation.file, citation.start);
+        const diagnostic = lookup({ ...citation, line }, checked.value);
         if (diagnostic)
             diagnostics.push(diagnostic);
     }

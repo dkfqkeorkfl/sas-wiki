@@ -8,6 +8,11 @@ and enforcement tests.
 Pass feature options in existing tool configurations, CLI arguments or function
 calls. No shared project configuration file or standard project layout is required.
 
+**Input assumptions.** The checks assume well-formed input and are accountable
+for correct results on it. They may report malformed input as a convenience, but
+they do not defend against deliberately crafted or evasive input, and they do not
+slow the general path or add complexity to handle rare edge cases.
+
 Development uses TypeScript. Consumers use the built JavaScript and declarations;
 they do not build the package during installation. See [getting started](docs/getting-started.md)
 and [configuration](docs/configuration.md). The [composition guide](docs/composition.md)
@@ -21,22 +26,20 @@ evidence and its limits.
 
 🔧 Automatically fixable by the [`--fix` CLI option](https://eslint.org/docs/user-guide/command-line-interface#--fix).
 
-| Name                                                                   | Description                                                                             | 🔧  |
-| :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :-- |
-| [directory-name-case](docs/rules/directory-name-case.md)               | Require directory names, test-support placement, and only .test files in **tests**.     |     |
-| [filename-export-match](docs/rules/filename-export-match.md)           | Match filename identity to TypeScript value exports.                                    |     |
-| [filename-role-suffix](docs/rules/filename-role-suffix.md)             | Require explicit filename role suffixes.                                                |     |
-| [no-far-relative-import](docs/rules/no-far-relative-import.md)         | Use aliases for distant relative imports and imports across zones.                      |     |
-| [no-reference-patterns](docs/rules/no-reference-patterns.md)           | Reject injected reference patterns in actual source comments.                           |     |
-| [no-test-utilities-import](docs/rules/no-test-utilities-import.md)     | Prevent product imports of test-utils module segments.                                  |     |
-| [no-unapproved-suppressions](docs/rules/no-unapproved-suppressions.md) | Require a reviewed grant for each supported inline suppression.                         |     |
-| [prefer-package-imports](docs/rules/prefer-package-imports.md)         | Prefer package.json imports over TypeScript paths for internal aliases.                 |     |
-| [relative-near-import](docs/rules/relative-near-import.md)             | Use nearby relative imports when type and runtime resolution preserve the target.       | 🔧  |
-| [spec-filename](docs/rules/spec-filename.md)                           | Require the configured spec filename grammar.                                           |     |
-| [test-filename](docs/rules/test-filename.md)                           | Require the configured test filename grammar.                                           |     |
-| [test-filename-kind](docs/rules/test-filename-kind.md)                 | Report test filename kinds missing from the configured table.                           |     |
-| [vitest-fake-lifecycle](docs/rules/vitest-fake-lifecycle.md)           | Install spies and environment or global stubs only within their restored test lifetime. |     |
-| [vitest-no-hoisted-imports](docs/rules/vitest-no-hoisted-imports.md)   | Keep imports and async factories outside vi.hoisted callbacks.                          |     |
+| Name                                                                 | Description                                                                             | 🔧  |
+| :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :-- |
+| [directory-name-case](docs/rules/directory-name-case.md)             | Require directory names, test-support placement, and only .test files in **tests**.     |     |
+| [filename-export-match](docs/rules/filename-export-match.md)         | Match filename identity to TypeScript value exports.                                    |     |
+| [filename-role-suffix](docs/rules/filename-role-suffix.md)           | Require explicit filename role suffixes.                                                |     |
+| [no-far-relative-import](docs/rules/no-far-relative-import.md)       | Use aliases for distant relative imports and imports across zones.                      |     |
+| [no-test-utilities-import](docs/rules/no-test-utilities-import.md)   | Prevent product imports of test-utils module segments.                                  |     |
+| [prefer-package-imports](docs/rules/prefer-package-imports.md)       | Prefer package.json imports over TypeScript paths for internal aliases.                 |     |
+| [relative-near-import](docs/rules/relative-near-import.md)           | Use nearby relative imports when type and runtime resolution preserve the target.       | 🔧  |
+| [spec-filename](docs/rules/spec-filename.md)                         | Require the configured spec filename grammar.                                           |     |
+| [test-filename](docs/rules/test-filename.md)                         | Require the configured test filename grammar.                                           |     |
+| [test-filename-kind](docs/rules/test-filename-kind.md)               | Report test filename kinds missing from the configured table.                           |     |
+| [vitest-fake-lifecycle](docs/rules/vitest-fake-lifecycle.md)         | Install spies and environment or global stubs only within their restored test lifetime. |     |
+| [vitest-no-hoisted-imports](docs/rules/vitest-no-hoisted-imports.md) | Keep imports and async factories outside vi.hoisted callbacks.                          |     |
 
 <!-- end auto-generated rules list -->
 
@@ -121,26 +124,17 @@ require the consumer's existing typed analysis and proof that execution targets
 remain the same. The [alias check](docs/checks/aliases.md) verifies ownership
 through the CLI or the same function API without executing tool configurations.
 
-The optional [comment policy](docs/rules/no-reference-patterns.md) shares one
-pattern table across source comments, Vitest titles and raw standard CSS comments.
-The `/core/pure` entry exposes matching, comment checks and safe title projection;
-`/core` additionally exposes CSS comment collection. None of these requires a
-TypeScript Program. Host factories validate feature options and normalize values
-passed to rules.
+An enforcement test can share comments from tracked JS/TS, CSS, JSONC, YAML,
+shell and Markdown files across forbidden-expression, citation and suppression
+approval checks. A syntax error reported by the JS/TS parser or CSS tokenizer
+fails collection for that file with `common-ts/comments/syntax`. See collector
+registration and optional peers. [Source comment checks](docs/checks/comments.md)
 
-The [declaration check](docs/checks/declarations.md) applies that pattern table
-to tracked declaration files through `declarations check` or
-`runDeclarationCheck`. `/core` also exposes source and declaration comment
-collectors. These collectors load the optional TypeScript peer only when called
-and use syntax analysis without reading a client project or dependency graph.
+The shared `comment-restrictions.json` policy supplies patterns for comment
+checks and the `vitest/valid-title` lint rule. [Test title configuration](docs/configuration.md#comment-patterns-and-test-titles)
 
-The [documentation citation check](docs/checks/citations.md) verifies that the
-local files, direct lexical symbols and sections cited by explicit notation still
-exist: Markdown links in selected documents and `@fileRef`, `@symbolRef` and
-`@headingRef` tags in JS/TS comments. Nothing else is inferred to be a citation.
-`citations check` and `runCitationCheck` share one result protocol. `/core`
-collects the facts and `/core/pure` checks them; Markdown-only use does not
-require the optional TypeScript or lint hosts.
+The Markdown citation check verifies local references in tracked documents.
+[Documentation citation check](docs/checks/citations.md)
 
 The [Stryker checks](docs/stryker-checks.md) provide file-level mutation floors,
 source-reading test classification, configuration agreement and exact mutation
@@ -155,16 +149,24 @@ source sits on a slow host bind mount (`v9fs`). It runs the tool in place on oth
 filesystems. It does not run unless the consumer calls it, is not part of any
 default configuration or gate, and reports only whether the copy and the tool ran.
 
-The [suppression grant checks](docs/checks/suppression-grants.md) validate ID-linked
-inline approvals and fixed baseline evidence without reading a clock in the pure
-core. The [Git check](docs/checks/suppression-grants-cli.md) verifies introductions
-against actual repository history. Consumers compose the
-[ESLint and Stylelint rules](docs/rules/no-unapproved-suppressions.md) with their
-own native form policies and choose the files, grants, and test scopes.
+The [suppression approval check](docs/checks/suppression-grants.md) validates the
+approval ledger in a consumer-owned enforcement test. Set up the check with
+`prepareSuppressionGrantCheck`. For each successfully collected file selected
+for approval checking, pass the visitor input, including the collector's comment
+ranges and line starts, to `observe`. After traversal, pass the paths of failed
+files to `finish`. The [comment reader](docs/checks/comments.md) reports those
+paths in its diagnostics.
+
+The check reads the default marker registry and accepts project extensions and
+forbidden analyzer or rule lists. The bundled registry and its schema are
+`suppression-markers.json` and `suppression-markers.schema.json`
+under `schemas/` in the source tree and `dist/schemas/` in the installed package.
+Approval requirements include test files. Configure native suppression syntax
+and reporting in ESLint and Stylelint.
 
 The [lint effective config check](docs/checks/lint-effective-config.md) compares
-applied ESLint and Stylelint rule values and ignore decisions with expectations
-set in the project's enforcement test.
+rule values and ignore decisions from the project's ESLint and Stylelint hosts
+with expectations set in its enforcement test.
 The [text requirements check](docs/checks/text-requirements.md) checks script
 options, failure handling, and configuration keys against the shared policy.
 

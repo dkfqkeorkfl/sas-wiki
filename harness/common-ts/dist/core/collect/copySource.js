@@ -1,16 +1,14 @@
-import { execFile } from 'node:child_process';
 import { readdir, readFile, readlink, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { normalizedPatterns, selectPaths } from '../pure/paths.js';
 import { compareText } from '../pure/validation.js';
 import { CopyFailure, copyStats, hasErrorCode } from './copyFilesystem.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
+import { runGitProcess } from './gitProcess.js';
 import { isWithin } from './isWithin.js';
-const executeFile = promisify(execFile);
 const gitlinkMode = '160000';
 async function sourceGit(sourceRoot, arguments_) {
-    const { stdout } = await executeFile('git', ['-C', sourceRoot, ...arguments_], {
+    const { stdout } = await runGitProcess(['-C', sourceRoot, ...arguments_], {
         env: gitExecutionEnvironment(),
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,

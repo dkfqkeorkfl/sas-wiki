@@ -2,30 +2,30 @@ import path from 'node:path';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
 import { isSupportedCitationSymbol, localTarget } from '../pure/citations.js';
+import { indexLineStarts, lineAtOffset } from '../pure/textLines.js';
 import { sortDiagnostics } from '../pure/validation.js';
-function visibleSources(context, excluded) {
-    const sources = [];
+// Keep valid citations available so their targets can be checked after a parse error.
+function parsedCitationText(value, diagnostics) {
+    return diagnostics.length > 0
+        ? { ok: false, value, diagnostics: sortDiagnostics(diagnostics) }
+        : { ok: true, value };
+}
+function visibleRanges(source, excluded) {
+    const ranges = [];
     let cursor = 0;
     for (const span of excluded) {
         if (span.end <= cursor)
             continue;
         if (span.start > cursor)
-            sources.push({
-                file: context.file,
-                start: cursor,
-                end: span.start,
-                text: context.source.slice(cursor, span.start),
-            });
+            ranges.push({ start: cursor, end: span.start });
         cursor = span.end;
     }
-    if (cursor < context.source.length)
-        sources.push({
-            file: context.file,
-            start: cursor,
-            end: context.source.length,
-            text: context.source.slice(cursor),
-        });
-    return sources;
+    if (cursor < source.length)
+        ranges.push({ start: cursor, end: source.length });
+    return ranges;
+}
+export function markdownBodyRanges(source) {
+    return visibleRanges(source, parseMarkdownRanges(source).referenceExcluded);
 }
 function unsupportedCitation(context, start, message) {
     return {
@@ -33,7 +33,8 @@ function unsupportedCitation(context, start, message) {
         diagnostics: [
             {
                 code: 'common-ts/citations/unsupported-citation',
-                path: `${context.file}:${String(start)}`,
+                path: context.file,
+                line: lineAtOffset(context.lineStarts, start),
                 message,
             },
         ],
@@ -154,13 +155,9 @@ function bareDestinationEnd(source, span, isLink) {
     }
     return cursor;
 }
-function markdownDestinationSpan(context, { node, span: { start: nodeStart, end: nodeEnd }, quoteDepth }) {
-    // Child positions end before the link's closing label, including escaped or nested labels.
-    const labelStart = node.type === 'link'
-        ? (node.children.at(-1)?.position?.end.offset ?? nodeStart + 1)
-        : nodeStart + 1;
+function markdownDestinationSpan(context, { node, span: { end: nodeEnd }, labelScanStart, quoteDepth }) {
     const delimiter = node.type === 'link' ? '(' : ':';
-    const labelEnd = markdownLabelEnd(context.source, { start: labelStart, end: nodeEnd }, delimiter);
+    const labelEnd = markdownLabelEnd(context.source, { start: labelScanStart, end: nodeEnd }, delimiter);
     const destinationStart = markdownDestinationStart(context.source, { start: labelEnd, end: nodeEnd }, quoteDepth);
     const isAngled = context.source[destinationStart] === '<';
     const start = isAngled ? destinationStart + 1 : destinationStart;
@@ -313,7 +310,10 @@ const wikiExcludedNodeTypes = new Set([
     'imageReference',
     'definition',
 ]);
-function markdownRanges(tree) {
+function parseMarkdownRanges(source) {
+    // The parser strips an initial BOM before computing source positions.
+    const bomLength = source.startsWith('\u{FEFF}') ? 1 : 0;
+    const tree = fromMarkdown(source);
     const destinations = [];
     const referenceExcluded = [];
     const wikiOnlyExcluded = [];
@@ -324,15 +324,19 @@ function markdownRanges(tree) {
             referenceExcluded.push(span);
         else if (wikiExcludedNodeTypes.has(node.type))
             wikiOnlyExcluded.push(span);
-        if (node.type === 'link' || node.type === 'definition')
-            destinations.push({ node, span, quoteDepth });
+        if (node.type !== 'link' && node.type !== 'definition')
+            return;
+        // The last child's position ends before the closing label, even for escaped or nested labels.
+        const labelEnd = node.type === 'link' ? node.children.at(-1)?.position?.end.offset : undefined;
+        const labelScanStart = labelEnd === undefined ? span.start + 1 : labelEnd + bomLength;
+        destinations.push({ node, span, labelScanStart, quoteDepth });
     }
     function visit(node, quoteDepth = 0, htmlTags) {
         const start = node.position?.start.offset;
         const end = node.position?.end.offset;
         if (start === undefined || end === undefined)
             return;
-        recordRanges(node, { start, end }, quoteDepth, htmlTags);
+        recordRanges(node, { start: start + bomLength, end: end + bomLength }, quoteDepth, htmlTags);
         if (!('children' in node))
             return;
         // Pair inline HTML tags only within the paragraph or heading that contains them.
@@ -368,47 +372,94 @@ function collectMarkdownDestinations(context, destinations) {
     }
     return { citations, diagnostics };
 }
-export function collectMarkdownCitations(context, resolveWiki = (citation) => ({
+export function collectMarkdownCitations(input, resolveWiki = (citation) => ({
     ok: true,
     value: citation,
-})) {
-    const ranges = markdownRanges(fromMarkdown(context.source));
+}), shouldCollectSources = true) {
+    const context = {
+        ...input,
+        lineStarts: input.lineStarts ?? indexLineStarts(input.source, 'markdown'),
+    };
+    const ranges = parseMarkdownRanges(context.source);
     const markdown = collectMarkdownDestinations(context, ranges.destinations);
     const wiki = collectWikiCitations(context, ranges.wikiExcluded, resolveWiki);
     const diagnostics = [...markdown.diagnostics, ...wiki.diagnostics];
     const value = {
-        sources: visibleSources(context, ranges.referenceExcluded),
+        sources: shouldCollectSources
+            ? visibleRanges(context.source, ranges.referenceExcluded).map(({ start, end }) => ({
+                file: context.file,
+                start,
+                end,
+                text: context.source.slice(start, end),
+            }))
+            : [],
         citations: [...markdown.citations, ...wiki.citations].toSorted((left, right) => left.start - right.start),
     };
-    return diagnostics.length > 0
-        ? { ok: false, value, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return parsedCitationText(value, diagnostics);
 }
-function parseCommentTag(context, comment, tag) {
-    const kinds = { fileRef: 'path', symbolRef: 'symbol', headingRef: 'heading' };
-    const start = comment.start + tag.index;
-    const name = tag[1];
-    const value = tag[2];
-    return value === undefined
-        ? unsupportedCitation(context, start, 'Wrap a citation tag value in double quotes.')
-        : parseDestination(context, value, { start, end: start + tag[0].length }, kinds[name]);
+const commentTagKinds = { fileRef: 'path', symbolRef: 'symbol', headingRef: 'heading' };
+function* commentTags(text, isValid) {
+    const tags = /@(fileRef|symbolRef|headingRef)\b(?:[\t ]+"([^"\r\n]*)")?/gu;
+    const trailingTag = /@(fileRef|symbolRef|headingRef)[\t ]+$/u;
+    const restOfValue = /([^"\r\n]*)"/uy;
+    for (let tag = tags.exec(text); tag; tag = tags.exec(text)) {
+        let value = tag[2];
+        const followingTag = trailingTag.exec(value ?? '');
+        if (followingTag) {
+            restOfValue.lastIndex = tags.lastIndex;
+            const rest = restOfValue.exec(text);
+            const start = tags.lastIndex - followingTag[0].length - 1;
+            // Resume at the next tag only if the quote opens a valid value for it.
+            if (rest &&
+                trailingTag.exec(rest[1].trimStart())?.index !== 0 &&
+                isValid({
+                    start,
+                    end: restOfValue.lastIndex,
+                    name: followingTag[1],
+                    value: rest[1],
+                })) {
+                tags.lastIndex = start;
+                value = undefined;
+            }
+        }
+        yield {
+            start: tag.index,
+            end: tags.lastIndex,
+            name: tag[1],
+            value,
+        };
+    }
 }
-export function collectCommentCitations(context, comments) {
+function parseCommentTag(context, comment, { start: offset, end, name, value }, shouldDeferNumericReferences) {
+    const start = comment.start + offset;
+    if (value === undefined)
+        return unsupportedCitation(context, start, 'Wrap a citation tag value in double quotes.');
+    const span = { start, end: comment.start + end };
+    const kind = commentTagKinds[name];
+    if (shouldDeferNumericReferences) {
+        const numericReference = /^([^#]+):\d+(?:[-,]\d+)*((?:#[^\r\n]*)?)$/u.exec(value);
+        if (numericReference &&
+            parseDestination(context, numericReference[1] + numericReference[2], span, kind).ok)
+            return { ok: true, value: undefined };
+    }
+    return parseDestination(context, value, span, kind);
+}
+export function collectCommentCitations(input, comments, { shouldDeferNumericReferences = false } = {}) {
+    const context = { ...input, lineStarts: input.lineStarts ?? indexLineStarts(input.source) };
     const citations = [];
     const diagnostics = [];
     for (const comment of comments) {
-        for (const tag of comment.text.matchAll(/@(fileRef|symbolRef|headingRef)\b(?:[\t ]+"([^"\r\n]*)")?/gu)) {
-            const result = parseCommentTag(context, comment, tag);
-            if (result.ok)
-                citations.push(result.value);
-            else
+        const parseTag = (tag) => parseCommentTag(context, comment, tag, shouldDeferNumericReferences);
+        const tags = commentTags(input.source.slice(comment.start, comment.end), (tag) => parseTag(tag).ok);
+        for (const tag of tags) {
+            const result = parseTag(tag);
+            if (!result.ok)
                 diagnostics.push(...result.diagnostics);
+            else if (result.value)
+                citations.push(result.value);
         }
     }
-    const value = { sources: [...comments], citations };
-    return diagnostics.length > 0
-        ? { ok: false, value, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return { citations, diagnostics };
 }
 /**
  * Derives the anchor GitHub renders for a heading: lowercase, punctuation removed, spaces

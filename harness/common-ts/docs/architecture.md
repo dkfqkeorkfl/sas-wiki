@@ -1,30 +1,28 @@
 # Architecture
 
-The private package `@sas/eslint-plugin-common-ts` contains four modules with one
-namespace, `common-ts`.
+The private package `@sas/eslint-plugin-common-ts` uses the `common-ts` namespace.
 
-| Entry                                       | Responsibility                                                 |
-| ------------------------------------------- | -------------------------------------------------------------- |
-| package root                                | ESLint plugin object and recommended/strict flat configs       |
-| `/eslint/config`                            | Project-value naming and path configuration factories          |
-| `/core/pure`                                | Feature option validation, matching, ledger comparison         |
-| `/core`                                     | Pure exports plus explicit file/git collectors                 |
-| `/core/tracked-files`                       | Tracked file listing and path selection, no other collectors   |
-| `/stylelint`                                | Host-specific plugin array and config fragments                |
-| `/cli`                                      | Check APIs, rendering, arguments, exit-code mapping            |
-| `common-ts` binary                          | Command execution, output, process exit code, `copy` execution |
-| `/schemas/ledger.schema.json`               | Approval ledger JSON schema                                    |
-| `/schemas/mutation-exceptions.schema.json`  | File-level mutation exceptions                                 |
-| `/schemas/source-scan-pending.schema.json`  | Source-scan migration records                                  |
-| `/filename-tokens.json`                     | Shared filename roles, kinds, reserved tokens and restrictions |
-| `/schemas/filename-tokens.schema.json`      | Filename token table JSON schema                               |
-| `/folder-filename-case.json`                | Shared folder filename format defaults                         |
-| `/schemas/folder-filename-case.schema.json` | Folder filename format table JSON schema                       |
+| Entry                                       | Responsibility                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| package root                                | ESLint plugin object and recommended/strict flat configs                   |
+| `/eslint/config`                            | ESLint configuration factories for project policies, including test titles |
+| `/core/pure`                                | Feature option validation, matching, ledger comparison                     |
+| `/core`                                     | Pure exports plus explicit file/git collectors                             |
+| `/core/tracked-files`                       | Tracked file listing and path selection, no other collectors               |
+| `/cli`                                      | Check APIs, rendering, arguments, exit-code mapping                        |
+| `common-ts` binary                          | Command execution, output, process exit code, `copy` execution             |
+| `/schemas/ledger.schema.json`               | Approval ledger JSON schema                                                |
+| `/schemas/mutation-exceptions.schema.json`  | File-level mutation exceptions                                             |
+| `/schemas/source-scan-pending.schema.json`  | Source-scan migration records                                              |
+| `/filename-tokens.json`                     | Shared filename roles, kinds, reserved tokens and restrictions             |
+| `/schemas/filename-tokens.schema.json`      | Filename token table JSON schema                                           |
+| `/folder-filename-case.json`                | Shared folder filename format defaults                                     |
+| `/schemas/folder-filename-case.schema.json` | Folder filename format table JSON schema                                   |
 
 Pure checks receive values, return discriminated results, and do not read files,
 launch processes, access the clock, or exit. Collectors own IO and expose errors
-as diagnostics. Importing a collector does not execute git. Core entry points do
-not import ESLint or stylelint, and both hosts are optional peers.
+as diagnostics. Importing a collector does not execute git. The effective-config
+collector receives the project's ESLint and Stylelint hosts as inputs.
 
 `listTrackedEntries({repoRoot})` preserves index mode, object ID, stage, and path.
 It parses NUL records and the first metadata TAB, preserving tabs and newlines
@@ -62,6 +60,13 @@ groups and nonempty file scopes from direct feature options. ESLint option schem
 use Draft-04, independently of the Draft-07 ledger schema validated by Ajv.
 Each consumer connects features through its existing tool configurations, CLI
 arguments or function calls; no project-wide configuration file is required.
+
+`loadCommentPatterns` merges project patterns with the bundled policy.
+The ESLint configuration projects title patterns into one `vitest/valid-title`
+expression. [Comment patterns and test titles](configuration.md#comment-patterns-and-test-titles)
+
+Consumers run comment policy and citation checks in enforcement tests.
+[Source comment checks](checks/comments.md) and [documentation citations](checks/citations.md)
 
 `loadFilenameTokens` combines the bundled table with an optional or required
 project table and returns sorted `{ names, tests, reserved, restricted }` values.

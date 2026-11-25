@@ -78,22 +78,25 @@ See [pnpm package sources](https://pnpm.io/package-sources) and
 
 ## Choose hosts and analysis
 
-Node must satisfy the package's `engines` range. Current support is Node
-`>=24.15.0 <25`, ESLint 10 and Stylelint 17. Install the host used by a selected adapter.
-TypeScript is an optional peer with a declared range in [`package.json`](../../../package.json); JS/TS
-syntax collection, alias configuration analysis and typed rules need it.
+Node must satisfy the package's `engines` range of `>=24.15.0 <25`. The ESLint
+plugin supports ESLint 10. To check effective Stylelint settings, pass your
+project's Stylelint host to the [collector](checks/lint-effective-config.md).
+Alias configuration analysis and typed rules need the optional `typescript`
+peer (`>=5.9.3 <6.1.0`). Comment collectors load `typescript`, `yaml` or
+`sh-syntax` as needed. See which peer each format uses and how to install it.
+[Source comment checks](checks/comments.md#comment-collectors)
 
 Importing `/core`, `/core/pure`, `/core/tracked-files`, `/cli`, `/vitest` or `/vitest/change-detector` does
-not itself require ESLint, Stylelint or TypeScript. Calling a feature can require a peer. Typed filename
+not itself require ESLint, TypeScript, YAML or shell peers. Calling a feature can require a peer. Typed filename
 export matching and nearby-import fixes additionally require the consumer's
 TypeScript Program; do not treat absence of analysis as a successful check.
 The package does not install a TypeScript loader in consuming applications.
 
-| Consumer example | Consumer values                                                 | Features and hosts                                                                                                      |
-| ---------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Script-only      | `tasks/`, `policy/`, Node package imports                       | Naming/comments, approvals and CLI/API; ESLint and TypeScript when inspecting JS/TS; no Vitest or Stylelint requirement |
-| Web frontend     | `client/`, `checks/`, its own tsconfig aliases                  | Parser/typed prerequisites as needed, naming/imports/approvals, optional CSS comment and Stylelint approval rules       |
-| Web server       | `service/`, `verification/`, Node imports or its tsconfig owner | Naming/imports/approvals, API checks in its existing test runner or thin Node scripts                                   |
+| Consumer example | Consumer values                                                 | Features and hosts                                                                                                            |
+| ---------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Script-only      | `tasks/`, `policy/`, Node package imports                       | Naming rules, comment checks and approvals. Use ESLint for lint rules and the `typescript` peer for JS/TS comment collection. |
+| Web frontend     | `client/`, `checks/`, its own tsconfig aliases                  | Parser/typed prerequisites as needed, naming, imports, source comments and CSS approvals                                      |
+| Web server       | `service/`, `verification/`, Node imports or its tsconfig owner | Naming/imports/approvals, API checks in its existing test runner or thin Node scripts                                         |
 
 These are synthetic composition profiles. They do not prove browser rendering,
 framework integration or a running HTTP service. A consumer using neither Vitest
@@ -116,13 +119,13 @@ through that feature's existing tool configuration or CLI/API arguments.
 | B2 nearby relative imports                  | [relative-near-import](rules/relative-near-import.md)                                                                                                     | Alias owner, zones, runtime resolution and Program                                  |
 | B3 one alias owner                          | [aliases](checks/aliases.md)                                                                                                                              | tsconfig paths or package imports owner and declared consuming tools                |
 | B4 product/test-support boundary            | [no-test-utilities-import](rules/no-test-utilities-import.md)                                                                                             | Product file scope                                                                  |
-| C1/C3 suppression approval                  | [grants](checks/suppression-grants.md), [Git runner](checks/suppression-grants-cli.md)                                                                    | IDs, grants, analyzer assignments, paths, native policy and history mode            |
+| C1/C3 suppression approval                  | [grants](checks/suppression-grants.md), [comment reader connection](checks/comments.md#suppression-approval)                                              | IDs, grants, marker extensions, forbidden types and rules, paths                    |
 | Lint effective configuration                | [lint-effective-config](checks/lint-effective-config.md)                                                                                                  | Expected rule values, path classes and lint hosts                                   |
 | C2 independent lint bypass check            | [lint bypass](repository-checks.md#lint-bypass-observations)                                                                                              | Protected rules/prefixes, caller observations and actual ESLint host                |
 | C4 per-file mutation floor                  | [mutation floor](checks/mutation-floor.md)                                                                                                                | Report, floor, recommendation and exception ledger                                  |
 | C5 reviewed rule decisions                  | [rule decisions](repository-checks.md#direct-rule-decisions)                                                                                              | Selective explanations matched to recorded source expressions                       |
-| D1 comment/title patterns                   | [no-reference-patterns](rules/no-reference-patterns.md), [declarations](checks/declarations.md)                                                           | Patterns and code/test/CSS/declaration selections                                   |
-| D2 local citations                          | [citations](checks/citations.md)                                                                                                                          | Documents, source facts and citation syntax                                         |
+| D1 comment/title patterns                   | [Source comment checks](checks/comments.md), [test title configuration](configuration.md#comment-patterns-and-test-titles)                                | Source paths, collectors, patterns and title scopes                                 |
+| D2 local citations                          | [Documentation citation check](checks/citations.md), [source comment citations](checks/comments.md#enforcement-test)                                      | Markdown documents, source paths, collectors and heading roots                      |
 | E1 self/enforcement selection               | [configuration](configuration.md#test-selection), `/vitest`                                                                                               | Separate self/enforcement folder lists, formats and runner project names            |
 | E2 Vitest hoisted setup/title policy        | [vitest-no-hoisted-imports](rules/vitest-no-hoisted-imports.md), `createCommentConfig`                                                                    | Selected tests and official Vitest plugin/title patterns                            |
 | E3 tracked repository reads                 | `/core`: `listTrackedFiles`, `listTrackedEntries`, `readTrackedFile`; `/core/tracked-files` for the listing functions and `selectPaths` alone             | Repository root and exact tracked file paths                                        |
@@ -175,38 +178,31 @@ native range forms.
 
 Each condition belongs to exactly one feature, so two checks never judge it differently.
 
-| Condition                                                                                      | Feature                                                                             |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Text written in a configuration file or script: required, recommended or forbidden expressions | [text requirements](checks/text-requirements.md)                                    |
-| Rule value ESLint or Stylelint actually applies to a file, and whether that file is ignored    | [lint-effective-config](checks/lint-effective-config.md)                            |
-| A caller that turns protected ESLint rules off, observed by running ESLint                     | [lint bypass](repository-checks.md#lint-bypass-observations)                        |
-| Inline suppression marker in a selected file                                                   | [suppression grants](checks/suppression-grants.md) and `no-unapproved-suppressions` |
-| Mutation score of an executed Stryker run                                                      | [mutation-floor](checks/mutation-floor.md)                                          |
+| Condition                                                                                      | Feature                                                      |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Text written in a configuration file or script: required, recommended or forbidden expressions | [text requirements](checks/text-requirements.md)             |
+| Rule value ESLint or Stylelint actually applies to a file, and whether that file is ignored    | [lint-effective-config](checks/lint-effective-config.md)     |
+| A caller that turns protected ESLint rules off, observed by running ESLint                     | [lint bypass](repository-checks.md#lint-bypass-observations) |
+| Forbidden expressions and explicit citations in tracked source comments                        | [Source comment checks](checks/comments.md)                  |
+| Local link or wiki citation in tracked Markdown                                                | [Citation API](checks/citations.md)                          |
+| Inline suppression marker in a file passed to the comment reader                               | [suppression grants](checks/suppression-grants.md)           |
+| Mutation score of an executed Stryker run                                                      | [mutation-floor](checks/mutation-floor.md)                   |
 
 When a new condition could fit two features, choose by what the condition needs: plain text goes to text requirements; a value only the tool can compute, such as inherited configuration, presets or ignore decisions, goes to the tool-based check. Do not add a text rule for a value another feature already judges.
 
 ## Native lint configuration
 
-For example, a frontend can load its current approval values in its own flat
-configuration. This example enables ordinary ESLint syntax and approval checks;
-typed export matching would need its additional Program configuration.
+A frontend can apply native ESLint comment rules in its flat configuration.
+Typed export matching needs additional Program configuration.
 
 ```js
-import { readFileSync } from 'node:fs';
 import * as parser from '@typescript-eslint/parser';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
-import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure';
 import { createSuppressionConfig } from '@sas/eslint-plugin-common-ts/eslint/config';
 
-const table = validateSuppressionGrants(
-  JSON.parse(readFileSync(new URL('./checks/inline.grants.json', import.meta.url), 'utf8')),
-);
-if (!table.ok) throw new Error(JSON.stringify(table.diagnostics));
 const configured = createSuppressionConfig({
   basePath: import.meta.dirname,
   files: ['client/**/*.{ts,tsx}'],
-  testFiles: ['client/**/__tests__/*.test.{ts,tsx}'],
-  grants: table.value.items,
   eslintCommentsPlugin: eslintComments,
 });
 if (!configured.ok) throw new Error(JSON.stringify(configured.diagnostics));
@@ -217,10 +213,10 @@ export default [
 ];
 ```
 
-The consumer installs the parser, TypeScript, ESLint and supplied professional
-comments plugin. Naming/path/comment factories follow the same explicit scope
-pattern; see [configuration](configuration.md). Retain a single plugin object for
-the `common-ts` namespace across composed fragments.
+The consumer installs the parser, TypeScript, ESLint and the ESLint Comments
+plugin. Supply explicit scopes to the naming, path and title factories. See
+[configuration](configuration.md). Retain a single plugin object for the
+`common-ts` namespace across composed fragments.
 
 When using the official `eslint-comments` recommended preset, apply it before
 the suppression fragments. Give both settings the same plugin namespace and
@@ -240,51 +236,72 @@ if (!configured.ok) throw new Error(JSON.stringify(configured.diagnostics));
 export default [preset, ...configured.value];
 ```
 
-Use that same namespace in project rule overrides and protected rule prefixes.
-The factory uses `eslint-comments` when `eslintCommentsNamespace` is omitted.
+Use the same namespace in project rule overrides. The factory uses
+`eslint-comments` when `eslintCommentsNamespace` is omitted. The workspace's
+suppression approval check protects the configured rules, including the test
+title rule and `@typescript-eslint/ban-ts-comment`.
+Set Stylelint's native disable reporters and any rule-specific `reportDisables`
+options in the consumer's Stylelint configuration.
 
-## CLI or consumer enforcement test
+## Suppression approval in an enforcement test
 
-The script-only consumer can connect the installed binary directly:
-
-```sh
-pnpm exec common-ts suppression-grants check --mode full --snapshot index --include 'tasks/**/*.ts' --grant 'policy/inline.grants.json' --assigned-type eslint --format json
-```
-
-Source files and the approval table must be Git tracked. The same selected
-repository can be checked through `/cli` in a consumer-owned enforcement test:
+In its enforcement test, the consumer connects the approval check to the
+comment reader and uses the visitor to choose which files reach each check.
+The reader reads each file that reaches collection once and validates the
+collector's comment ranges and line starts before passing them to the visitor.
+Any syntax error reported by the JS/TS parser or CSS tokenizer fails collection
+for that file with `common-ts/comments/syntax`.
+When collection fails, the diagnostic uses the tracked file path and includes a
+one-based line number if the collector could locate the error. Pass failed file
+paths to `finish` so their approvals are excluded from the unused approval check.
 
 ```ts
-import { runSuppressionGrantCheck } from '@sas/eslint-plugin-common-ts/cli';
+import {
+  collectSourceComments,
+  forEachComment,
+  prepareCommentRepository,
+  prepareSuppressionGrantCheck,
+} from '@sas/eslint-plugin-common-ts/core';
 import { expect, it } from 'vitest';
 
 it('uses only approved inline exceptions', async () => {
-  const root = process.cwd(); // This consumer runs tests from its repository root.
-  const result = await runSuppressionGrantCheck({
-    repoRoot: root,
-    basePath: root,
-    include: ['service/**/*.ts'],
-    exclude: [],
-    grantFiles: ['verification/inline.grants.json'],
-    assignedTypes: ['eslint'],
-    mode: 'full',
-    snapshot: 'index',
-  });
-  expect(result).toEqual({
-    checkId: 'common-ts/suppression-grants',
-    status: 'pass',
-    diagnostics: [],
-  });
+  const repository = await prepareCommentRepository();
+  if (!repository.ok) throw new Error(JSON.stringify(repository.diagnostics));
+  const prepared = await prepareSuppressionGrantCheck(
+    { grantFiles: ['verification/inline.grants.json'] },
+    repository.value,
+  );
+  if (!prepared.ok) throw new Error(JSON.stringify(prepared.diagnostics));
+  const read = await forEachComment(
+    {
+      include: ['service/**/*.ts'],
+      collectors: [{ match: () => true, collect: collectSourceComments }],
+    },
+    (input) => prepared.value.observe(input),
+    repository.value,
+  );
+  const failedFiles = read.ok ? [] : read.diagnostics.map((item) => item.path);
+  const result = prepared.value.finish(failedFiles);
+  expect(result.ok ? [] : result.diagnostics).toEqual([]);
+  expect(read.ok ? [] : read.diagnostics).toEqual([]);
 });
 ```
 
-This test belongs in the consumer's enforcement folder. Projects without
-Vitest can use the CLI or a Node script and propagate its failure. The package
-does not generate or install this test or its gate. Function runners return a
-result silently; the binary prints one JSON result with `--format json` and uses
-exit `0` for pass, `1` for violation and `2` for incomplete/invalid analysis.
-Do not convert errors into pass, append unconditional success, or swallow an
-analyzer failure in shell/catch wrappers.
+The test runs from the repository root, which the reader treats as the repository.
+Pass `forbiddenTypes` to forbid every suppression of an analyzer and
+`forbiddenRules` to forbid suppressing a named rule. Pass a tracked
+`suppressionMarkers` path relative to the repository root to add fixed marker
+names or pairs to the default registry. Find `suppression-markers.json` and
+`suppression-markers.schema.json` under `schemas/` in the source tree and
+`dist/schemas/` in the installed package.
+
+The `observe` call only records markers, and `finish` matches them after the
+traversal, so the result does not depend on file order or `concurrency`. Add a
+collector and a `match` for each file format the test passes to `observe`. See
+[source comment checks](checks/comments.md) for collectors and for sharing the
+same read with citation and forbidden-expression checks. The package does not
+generate or install this test or its gate. Do not convert errors into pass or
+swallow a reader or analyzer failure in a wrapper.
 
 ## Run tests on a copy
 
@@ -310,36 +327,44 @@ command exit with `1`. See [copy](checks/copy.md) for the options, the safety ru
 the constraints, including that Git state must not change in the source while a
 copy runs.
 
-## Approvals and caches
+## Suppression approvals
 
-Comments reference the current approval ID immediately before the exact reason,
-using the analyzer's existing comment syntax. File, analyzer, targets, reason,
-lines and count must match. Duplicate IDs, missing approvals, unused approvals
-and excess current use fail. Duplicate reasons are allowed.
+In the analyzer's comment syntax, put `[approval:id]` after the directive and
+before any optional explanation. Record the approval rationale in the ledger.
+The check matches the ID, file, analyzer and directive, then checks usage count
+and, for paired ranges, physical line count. Duplicate IDs, missing approvals,
+unused approvals and excess use fail.
 
-Baseline entries prove an existing exception in their own `baseline.commit`.
-Pre-commit and range modes allow the first baseline when all selected parent
-grant tables are empty. Once any selected parent table contains an approval
-item, new or changed contracts use `grant.approvedAt` and `timeoutSeconds`. Full mode
-checks current correspondence; pre-commit or range mode checks introduction
-timing. A valid introduction does not expire later, and an unchanged contract
-allows movement or changed code within its approved file. No source hash or
-lifetime-spent ID is tracked. User approval and protection of the approval file
-remain the existing agent/repository contract. Matching reason text does not
-prove that the reason is appropriate for the code.
+An `inline` item records the directive before the approval suffix. For a
+multiline directive, use the text after comment decoration and the approval
+separator are stripped. [Suppression grants](checks/suppression-grants.md#approval-table)
+shows the exact text to record. Knip tags use the same shape with `type: "knip"`.
 
-Pass validated approval **values** into the ESLint rule options, as above. A
-path alone would hide changes from the cache. For a newly loaded configuration,
-changed values change the effective rule options even if source is unchanged.
-Use `ESLint({ cache: true, cacheLocation: ... }).lintFiles(...)` to check real
-disk-cache behavior; `lintText` is not a cache test. A long-lived caller must
-reload current values and rebuild its configuration after an approval changes.
-Clock and Git-history checks run separately without a lint cache.
+```ts
+// eslint-disable-next-line no-alert -- [approval:ui-12] temporary compatibility
+alert('legacy');
+```
 
-Plugin code updates require cache removal or a full uncached lint, independently
-of approval data changes. ESLint also does not track arbitrary dependencies read
-by cross-file rules. See [ESLint cache](https://eslint.org/docs/latest/use/command-line-interface#--cache)
-and [Node API cache options](https://eslint.org/docs/latest/integrate/nodejs-api#cache-related).
+```json
+{
+  "id": "ui-12",
+  "kind": "inline",
+  "type": "eslint",
+  "file": "src/user.ts",
+  "directive": "eslint-disable-next-line no-alert",
+  "reason": "temporary compatibility",
+  "lines": 1,
+  "count": 1
+}
+```
+
+Approve and store ledger entries through the consuming project's repository policy.
+The check compares current use against the current ledger, so a ledger edit can
+approve an existing matching directive. Remove an approval when its last use is removed.
+
+Run the current-file approval check from one enforcement test. Use
+`forbiddenRules` there to protect the project's rule IDs even when the ledger
+contains a matching approval. Each run reads the current ledger.
 
 ## Three working practices
 

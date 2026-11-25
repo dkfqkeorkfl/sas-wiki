@@ -1,8 +1,6 @@
-import { type SuppressionGrant } from './grants.js';
-import type { SuppressionDecision } from './suppressionMarkers.js';
-export declare function matchSuppressionDecisions(input: {
-    decisions: SuppressionDecision[];
-    grants: SuppressionGrant[];
-    file: string;
-    coreRules: string[];
-}): (string | undefined)[];
+interface SuppressionPolicy {
+    forbiddenTypes?: readonly string[];
+    forbiddenRules?: readonly string[];
+}
+export declare function createSuppressionPolicy(input: SuppressionPolicy): (type: string, directive: string) => string | undefined;
+export {};

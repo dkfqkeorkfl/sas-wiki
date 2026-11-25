@@ -4,18 +4,33 @@ import { selectPaths, validatePatterns, validatePatternsInOrder } from '../pure/
 import { compareText } from '../pure/validation.js';
 import { isWithin } from './isWithin.js';
 import { selectedEntryDiagnostics } from './selection.js';
-export function citationFailure(kind, file, message) {
-    return { ok: false, diagnostics: [{ code: `common-ts/citations/${kind}`, path: file, message }] };
+export function citationFailure(kind, file, message, line) {
+    return {
+        ok: false,
+        diagnostics: [
+            {
+                code: `common-ts/citations/${kind}`,
+                path: file,
+                ...(line !== undefined && { line }),
+                message,
+            },
+        ],
+    };
+}
+function citationReadFailure(file) {
+    return citationFailure('read', file, 'Cannot read a selected tracked source.');
 }
 export class CitationFiles {
     root;
     prefix;
     entries;
+    invalidPathDiagnostics;
     entriesByPath = new Map();
-    constructor(root, prefix, entries) {
+    constructor(root, prefix, entries, invalidPathDiagnostics = new Map()) {
         this.root = root;
         this.prefix = prefix;
         this.entries = entries;
+        this.invalidPathDiagnostics = invalidPathDiagnostics;
         for (const [position, entry] of entries.entries()) {
             const matching = this.entriesByPath.get(entry.path) ?? [];
             matching.push({ entry, position });
@@ -55,18 +70,24 @@ export class CitationFiles {
         const entries = matches
             .map(({ entry }) => entry)
             .filter((entry) => !canIncludeGitlinks || entry.kind !== 'gitlink' || entry.stage !== 0);
-        const indexDiagnostics = selectedEntryDiagnostics(entries, selected);
+        const indexDiagnostics = selectedEntryDiagnostics(entries, selected).map((diagnostic) => ({
+            ...diagnostic,
+            code: 'common-ts/citations/index',
+        }));
+        for (const file of selected) {
+            const invalidPath = this.invalidPathDiagnostics.get(file);
+            if (invalidPath)
+                indexDiagnostics.push(invalidPath);
+        }
         return indexDiagnostics.length > 0
             ? {
                 ok: false,
-                diagnostics: indexDiagnostics.map((diagnostic) => ({
-                    ...diagnostic,
-                    code: 'common-ts/citations/index',
-                })),
+                diagnostics: indexDiagnostics,
             }
             : { ok: true, value: undefined };
     }
-    async verify(file) {
+    // Let callers keep filesystem error details without changing which paths are rejected.
+    async verify(file, onReadError) {
         const indexed = this.inspectIndex([file]);
         if (!indexed.ok)
             return indexed;
@@ -82,8 +103,8 @@ export class CitationFiles {
                 ? { ok: true, value: physical }
                 : citationFailure('outside', file, 'A selected path resolves outside repoRoot.');
         }
-        catch {
-            return citationFailure('read', file, 'Cannot read a selected tracked source.');
+        catch (error) {
+            return onReadError?.(error) ?? citationReadFailure(file);
         }
     }
     async read(file) {
@@ -94,7 +115,7 @@ export class CitationFiles {
             return { ok: true, value: await readFile(verified.value, 'utf8') };
         }
         catch {
-            return citationFailure('read', file, 'Cannot read a selected tracked source.');
+            return citationReadFailure(file);
         }
     }
 }

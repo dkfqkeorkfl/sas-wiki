@@ -1,12 +1,18 @@
 import type { ValidationResult } from './result.js';
+declare const severityRank: {
+    off: number;
+    warn: number;
+    error: number;
+};
+export type LintRuleSeverity = keyof typeof severityRank;
+export declare function isLintRuleSeverity(value: unknown): value is LintRuleSeverity;
 export interface ConfigSettingSelection {
     kind: 'config';
-    type: string;
-    file: string;
+    type: 'eslint' | 'stylelint';
     targetFile: string;
-    setting: string;
-    nativeValue: unknown;
-    expectedValue: unknown;
+    rule: string;
+    actualSeverity: LintRuleSeverity;
+    expectedSeverity: LintRuleSeverity;
 }
 export interface PathClassSettingSelection {
     kind: 'pathClass';
@@ -21,7 +27,7 @@ export type LintEffectiveConfigSelection = ConfigSettingSelection | PathClassSet
 export interface LintEffectiveConfigInput {
     selections: LintEffectiveConfigSelection[];
 }
-export declare function isRulePointer(setting: string): boolean;
 export declare function checkLintEffectiveConfig(input: LintEffectiveConfigInput): ValidationResult<{
     checked: true;
 }>;
+export {};

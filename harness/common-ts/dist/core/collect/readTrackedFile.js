@@ -19,8 +19,14 @@ const hasStructure = createValidator({
 export async function readTrackedFile(input) {
     return readTrackedFileFromReader(input, {
         open: repositoryFiles,
-        read: (file) => readFile(file, 'utf8'),
+        read: readUtf8,
     });
+}
+function readUtf8(file) {
+    return readFile(file, 'utf8');
+}
+function trackedFileFailure(kind, file, message) {
+    return { ok: false, diagnostics: [repositoryDiagnostic('tracked-file', kind, file, message)] };
 }
 export async function readTrackedFileFromReader(input, reader) {
     if (!hasStructure(input))
@@ -29,12 +35,7 @@ export async function readTrackedFileFromReader(input, reader) {
             diagnostics: schemaDiagnostics(hasStructure.errors, 'common-ts/tracked-file/input'),
         };
     if (!isExactRepositoryPath(input.file))
-        return {
-            ok: false,
-            diagnostics: [
-                repositoryDiagnostic('tracked-file', 'input', input.file, 'Use an exact file path relative to repoRoot.'),
-            ],
-        };
+        return trackedFileFailure('input', input.file, 'Use an exact file path relative to repoRoot.');
     const opened = await reader.open({
         repoRoot: input.repoRoot,
         basePath: input.repoRoot,
@@ -44,32 +45,20 @@ export async function readTrackedFileFromReader(input, reader) {
     if (!opened.ok)
         return opened;
     if (opened.value.entries.every((entry) => entry.path !== input.file))
-        return {
-            ok: false,
-            diagnostics: [
-                repositoryDiagnostic('tracked-file', 'untracked', input.file, 'The requested file must be tracked by Git.'),
-            ],
-        };
-    const verified = await opened.value.verify(input.file);
+        return trackedFileFailure('untracked', input.file, 'The requested file must be tracked by Git.');
+    return readVerifiedTrackedFile(opened.value, input.file, { read: (file) => reader.read(file) });
+}
+export async function readVerifiedTrackedFile(files, file, { read = readUtf8, onReadError, } = {}) {
+    const verified = onReadError ? await files.verify(file, onReadError) : await files.verify(file);
     if (!verified.ok)
         return verified;
-    if (verified.value !== path.join(opened.value.root, input.file))
-        return {
-            ok: false,
-            diagnostics: [
-                repositoryDiagnostic('tracked-file', 'symlink', input.file, 'Tracked file paths must not resolve through symbolic links.'),
-            ],
-        };
+    if (verified.value !== path.join(files.root, file))
+        return trackedFileFailure('symlink', file, 'Tracked file paths must not resolve through symbolic links.');
     // Read the path that passed the symlink check; resolving it again could follow a swapped link.
     try {
-        return { ok: true, value: await reader.read(verified.value) };
+        return { ok: true, value: await read(verified.value) };
     }
-    catch {
-        return {
-            ok: false,
-            diagnostics: [
-                repositoryDiagnostic('tracked-file', 'read', input.file, 'Cannot read the tracked file.'),
-            ],
-        };
+    catch (error) {
+        return (onReadError?.(error) ?? trackedFileFailure('read', file, 'Cannot read the tracked file.'));
     }
 }

@@ -1,10 +1,14 @@
-import type { ValidationResult } from '../pure/result.js';
+import type { Diagnostic, ValidationResult } from '../pure/result.js';
 export interface TrackedEntry {
     path: string;
     mode: string;
     objectId: string;
     stage: number;
     kind: 'file' | 'symlink' | 'gitlink';
+}
+interface TrackedIndexSnapshot {
+    entries: TrackedEntry[];
+    invalidPathDiagnostics: ReadonlyMap<string, Diagnostic>;
 }
 /**
  * `timeoutMs` and `maxBuffer` bound the Git calls. Omitted, they keep the defaults of
@@ -18,16 +22,17 @@ export interface TrackedListOptions {
 export interface GitExecutionOptions {
     cwd: string;
     env: Readonly<Record<string, string | undefined>>;
-    encoding: 'utf8';
+    encoding: 'buffer';
     timeout: number;
     maxBuffer: number;
 }
 export interface TrackedGitReader {
     realpath(file: string): Promise<string>;
     git(arguments_: readonly string[], options: GitExecutionOptions): Promise<{
-        stdout: string;
+        stdout: Uint8Array;
     }>;
 }
+export declare function readTrackedIndex(options: TrackedListOptions): Promise<ValidationResult<TrackedIndexSnapshot>>;
 export declare function listTrackedEntriesFromReader(options: TrackedListOptions, reader: TrackedGitReader): Promise<ValidationResult<TrackedEntry[]>>;
 /**
 @sourceScan
@@ -38,3 +43,4 @@ export declare function listTrackedFilesFromReader(options: TrackedListOptions, 
 @sourceScan
 */
 export declare function listTrackedFiles(options: TrackedListOptions): Promise<ValidationResult<string[]>>;
+export {};

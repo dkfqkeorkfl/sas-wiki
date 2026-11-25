@@ -1,7 +1,22 @@
 import schema from '#common-ts/schemas/grants.schema' with { type: 'json' };
-import { compareText, createValidator, isOrderedUnique, isValidRelativePath, schemaDiagnostics, sortDiagnostics, } from './validation.js';
 import { suppressionGrantMessage } from './suppressionMessages.js';
-const hasValidStructure = createValidator(schema);
+import { getDefaultSuppressionRegistry, isRangeSuppressionDirective, } from './suppressionRegistry.js';
+import { compareText, createValidator, isValidRelativePath, schemaDiagnostics, sortDiagnostics, } from './validation.js';
+const grantSchemaReference = './grants.schema.json';
+const hasValidGrantTable = createValidator(schema);
+const grantFields = schema.definitions.item.properties;
+const hasValidObservationFields = createValidator({
+    type: 'object',
+    required: ['type', 'file', 'directive', 'reason', 'lines'],
+    properties: {
+        type: grantFields.type,
+        file: grantFields.file,
+        directive: grantFields.directive,
+        reason: { type: 'string' },
+        lines: grantFields.lines,
+        count: grantFields.count,
+    },
+});
 const diagnostic = (code, path, message) => ({
     code: `common-ts/grants/${code}`,
     path,
@@ -11,6 +26,13 @@ const failure = (diagnostics) => ({
     ok: false,
     diagnostics: sortDiagnostics(diagnostics),
 });
+function prefixDiagnosticPaths(prefix, diagnostics) {
+    return diagnostics.map((entry) => ({ ...entry, path: `${prefix}${entry.path}` }));
+}
+function grantFileDiagnostic(file, itemPath) {
+    if (!isValidRelativePath(file))
+        return diagnostic('path', `${itemPath}/file`, 'Expected an exact relative POSIX path.');
+}
 const nativeObjectSource = Function.prototype.toString.call(Object);
 export function isPlainRecord(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -75,10 +97,7 @@ function objectJsonCost(value, state, depth) {
         const child = measureJsonCost(descriptor.value, state, depth + 1);
         if (child === undefined)
             return undefined;
-        const keyCost = scalarJsonCost(key);
-        if (keyCost === undefined)
-            return undefined;
-        cost = addJsonCost(cost, keyCost - 1 + 1 + child.cost + (index > 0 ? 1 : 0));
+        cost = addJsonCost(cost, jsonStringCost(key) + child.cost + (index > 0 ? 1 : 0));
         height = Math.max(height, child.height + 1);
         if (cost > MAX_EXPANDED_JSON_UNITS)
             return { cost, height };
@@ -154,151 +173,79 @@ function isValidText(value) {
 function isValidApprovalId(value) {
     return value.length > 0 && !/[\s[\]]/u.test(value);
 }
-// Deliberately accepts seconds and an explicit offset, but never normalizes an invalid calendar date.
-export function parseExactGrantTimestamp(value) {
-    if (typeof value !== 'string')
-        return undefined;
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$/u.exec(value);
-    if (!match)
-        return undefined;
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const hour = Number(match[4]);
-    const minute = Number(match[5]);
-    const second = Number(match[6]);
-    const offsetHour = match[8] ? Number(match[9]) : 0;
-    const offsetMinute = match[8] ? Number(match[10]) : 0;
-    const isLeap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-    const days = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if (month < 1 ||
-        month > 12 ||
-        day < 1 ||
-        day > (days[month - 1] ?? 0) ||
-        hour > 23 ||
-        minute > 59 ||
-        second > 59 ||
-        offsetHour > 23 ||
-        offsetMinute > 59)
-        return undefined;
-    const wholeSeconds = match[7] ? value.replace(match[7], '') : value;
-    const epoch = Date.parse(wholeSeconds);
-    const fractionDigits = match.at(7)?.slice(1) ?? '';
-    let fractionEnd = fractionDigits.length;
-    while (fractionEnd > 0 && fractionDigits[fractionEnd - 1] === '0')
-        fractionEnd -= 1;
-    return Number.isNaN(epoch)
-        ? undefined
-        : { epochSecond: epoch / 1000, fraction: fractionDigits.slice(0, fractionEnd) };
-}
-export function compareExactGrantTimestamps(left, right) {
-    if (left.epochSecond !== right.epochSecond)
-        return left.epochSecond < right.epochSecond ? -1 : 1;
-    if (left.fraction === right.fraction)
-        return 0;
-    return left.fraction < right.fraction ? -1 : 1;
-}
-function decimalDuration(value) {
-    const text = String(value);
-    const exponentAt = text.indexOf('e-');
-    if (exponentAt !== -1)
-        return {
-            seconds: 0,
-            fraction: '0'.repeat(Number(text.slice(exponentAt + 2)) - 1) +
-                text.slice(0, exponentAt).replace('.', ''),
-        };
-    const point = text.indexOf('.');
-    return point === -1
-        ? { seconds: value, fraction: '' }
-        : { seconds: Number(text.slice(0, point)), fraction: text.slice(point + 1) };
-}
-export function parseGrantWindow(input) {
-    if (!isPlainRecord(input))
-        return undefined;
-    const start = parseExactGrantTimestamp(input.approvedAt);
-    const timeout = input.timeoutSeconds;
-    if (start === undefined ||
-        typeof timeout !== 'number' ||
-        !Number.isFinite(timeout) ||
-        timeout <= 0 ||
-        timeout > 3600)
-        return undefined;
-    const duration = decimalDuration(timeout);
-    const length = Math.max(start.fraction.length, duration.fraction.length);
-    const digits = Array.from({ length }, () => '0');
-    let carry = 0;
-    for (let index = length - 1; index >= 0; index--) {
-        const sum = Number(start.fraction[index] ?? 0) + Number(duration.fraction[index] ?? 0) + carry;
-        digits[index] = String(sum % 10);
-        carry = Math.floor(sum / 10);
-    }
-    let end = length;
-    while (end > 0 && digits[end - 1] === '0')
-        end -= 1;
+export function grantIdentity(item, registry = getDefaultSuppressionRegistry()) {
+    const { kind, type, file, lines } = item;
+    const directive = item.directive.trim();
     return {
-        start,
-        end: {
-            epochSecond: start.epochSecond + duration.seconds + carry,
-            fraction: digits.slice(0, end).join(''),
-        },
+        kind,
+        type,
+        file,
+        directive,
+        ...(isRangeSuppressionDirective(registry, type, directive) && { lines }),
     };
 }
-export function grantIdentity(item) {
-    const { kind, reason, type, file, targets, lines } = item;
-    return { kind, reason, type, file, targets, lines };
-}
-export function grantIdentityKey(item) {
-    const fields = Object.entries(grantIdentity(item));
+export function grantIdentityKey(item, registry = getDefaultSuppressionRegistry()) {
+    const fields = Object.entries(grantIdentity(item, registry));
     const orderedFields = fields.toSorted(([left], [right]) => compareText(left, right));
     return JSON.stringify(Object.fromEntries(orderedFields));
 }
-export function grantAuthorizationKey(item) {
-    const scope = grantIdentityKey(item);
-    return JSON.stringify(['id' in item ? item.id : item.approvalId, scope]);
+export function trackSuppressionGrantUsage(grants, registry) {
+    const approved = new Map(grants.map((grant) => [
+        grant.id,
+        { identityKey: grantIdentityKey(grant, registry), maximum: grant.count, used: 0 },
+    ]));
+    return {
+        record(item) {
+            const id = item.approvalId;
+            const approval = id === undefined ? undefined : approved.get(id);
+            if (id === undefined ||
+                !approval ||
+                approval.identityKey !== grantIdentityKey(item, registry))
+                return { status: 'missing' };
+            const count = approval.used + (item.count ?? 1);
+            if (!Number.isSafeInteger(count))
+                return { status: 'overflow' };
+            const isFirstExcess = approval.used <= approval.maximum && count > approval.maximum;
+            approval.used = count;
+            return { status: 'recorded', id, isFirstExcess };
+        },
+        count(id) {
+            return approved.get(id)?.used ?? 0;
+        },
+    };
 }
-function shapeDiagnostics(item, path) {
+function grantFieldDiagnostics(item, path) {
     const diagnostics = [];
-    for (const field of ['id', 'reason', 'rechallenge']) {
-        const value = item[field];
-        if (value !== undefined && !isValidText(value))
+    for (const field of ['id', 'reason']) {
+        if (!isValidText(item[field]))
             diagnostics.push(diagnostic('text', `${path}/${field}`, 'Expected nonblank single-line text without outer whitespace.'));
     }
     if (!isValidApprovalId(item.id))
         diagnostics.push(diagnostic('id', `${path}/id`, 'Expected an approval ID token.'));
-    if (!isValidRelativePath(item.file))
-        diagnostics.push(diagnostic('path', `${path}/file`, 'Expected an exact relative POSIX path.'));
-    if (!isOrderedUnique(item.targets))
-        diagnostics.push(diagnostic('order', `${path}/targets`, 'Entries must be sorted and unique.'));
+    const fileDiagnostic = grantFileDiagnostic(item.file, path);
+    if (fileDiagnostic)
+        diagnostics.push(fileDiagnostic);
     return diagnostics;
 }
-function semanticDiagnostics(item, path) {
-    const diagnostics = shapeDiagnostics(item, path);
-    if (!item.grant)
-        return diagnostics;
-    if (parseExactGrantTimestamp(item.grant.approvedAt) === undefined)
-        diagnostics.push(diagnostic('timestamp', path, 'Approval timestamps need valid calendar dates, seconds, and offsets.'));
-    else if (parseGrantWindow(item.grant) === undefined)
-        diagnostics.push(diagnostic('window', path, 'The approval window must be positive and at most 3600 seconds.'));
+function grantItemDiagnostics(items) {
+    const diagnostics = [];
+    const ids = new Set();
+    for (const [index, item] of items.entries()) {
+        const path = `/items/${String(index)}`;
+        diagnostics.push(...grantFieldDiagnostics(item, path));
+        if (ids.has(item.id))
+            diagnostics.push(diagnostic('duplicate', `${path}/id`, 'Grant IDs must be unique.'));
+        ids.add(item.id);
+    }
     return diagnostics;
 }
 export function validateSuppressionGrants(input) {
     const json = validateGrantJsonInput(input);
     if (!json.ok)
         return json;
-    if (!hasValidStructure(input))
-        return failure(schemaDiagnostics(hasValidStructure.errors, 'common-ts/grants').map((entry) => entry.path.endsWith('/grant/timeoutSeconds') &&
-            ['common-ts/grants/exclusiveMinimum', 'common-ts/grants/maximum'].includes(entry.code)
-            ? diagnostic('window', entry.path, 'The approval window must be positive and at most 3600 seconds.')
-            : entry));
-    const diagnostics = [];
-    const ids = new Set();
-    for (const [index, item] of input.items.entries()) {
-        const path = `/items/${String(index)}`;
-        diagnostics.push(...semanticDiagnostics(item, path));
-        if (ids.has(item.id))
-            diagnostics.push(diagnostic('duplicate', `${path}/id`, 'Grant IDs must be unique.'));
-        ids.add(item.id);
-    }
+    if (!hasValidGrantTable(input))
+        return failure(schemaDiagnostics(hasValidGrantTable.errors, 'common-ts/grants'));
+    const diagnostics = grantItemDiagnostics(input.items);
     if (diagnostics.length > 0)
         return failure(diagnostics);
     return {
@@ -316,7 +263,7 @@ export function mergeSuppressionGrantTables(tables) {
     if (!Array.isArray(tables))
         return failure([diagnostic('input', '', 'Expected grant tables.')]);
     const merged = {
-        $schema: './grants.schema.json',
+        $schema: grantSchemaReference,
         items: [],
     };
     const diagnostics = [];
@@ -324,10 +271,7 @@ export function mergeSuppressionGrantTables(tables) {
     for (const [index, table] of tables.entries()) {
         const checked = validateSuppressionGrants(table);
         if (!checked.ok) {
-            diagnostics.push(...checked.diagnostics.map((entry) => ({
-                ...entry,
-                path: `/tables/${String(index)}${entry.path}`,
-            })));
+            diagnostics.push(...prefixDiagnosticPaths(`/tables/${String(index)}`, checked.diagnostics));
             continue;
         }
         mergeCheckedTable(checked.value, index, { merged, diagnostics, ids });
@@ -345,79 +289,53 @@ function mergeCheckedTable(table, index, state) {
         state.merged.items.push(item);
     }
 }
-export function observationDiagnostics(value, path) {
+const observationKeys = new Set([
+    'kind',
+    'reason',
+    'type',
+    'file',
+    'directive',
+    'lines',
+    'count',
+    'approvalId',
+]);
+function observationDiagnostics(value, path) {
     const json = validateGrantJsonInput(value);
     if (!json.ok)
-        return json.diagnostics.map((entry) => ({ ...entry, path: `${path}${entry.path}` }));
+        return prefixDiagnosticPaths(path, json.diagnostics);
     if (!isPlainRecord(value))
         return [diagnostic('observation', path, 'Expected a JSON observation.')];
-    const allowed = new Set([
-        'kind',
-        'reason',
-        'rechallenge',
-        'type',
-        'file',
-        'form',
-        'targets',
-        'lines',
-        'count',
-        'approvalId',
-        'introducedAt',
-    ]);
-    if (Object.keys(value).some((key) => !allowed.has(key)))
+    if (Object.keys(value).some((key) => !observationKeys.has(key)))
         return [diagnostic('observation', path, 'Unknown observation property.')];
     if (value.kind !== 'inline')
         return [diagnostic('observation', path, 'Unknown observation kind.')];
     if (typeof value.approvalId !== 'string' || !isValidApprovalId(value.approvalId))
         return [diagnostic('observation', path, 'Expected an inline approval ID only.')];
-    if (value.form !== undefined && (typeof value.form !== 'string' || !isValidText(value.form)))
-        return [diagnostic('observation', path, 'Expected a valid native form.')];
-    const fields = Object.fromEntries(Object.entries(value).filter(([key]) => !['introducedAt', 'approvalId', 'form'].includes(key)));
-    const candidate = {
-        ...fields,
-        id: 'observation',
-        ...(value.count === undefined && { count: 1 }),
-        baseline: { commit: '0'.repeat(40) },
-    };
-    const checked = validateSuppressionGrants({
-        $schema: './grants.schema.json',
-        items: [candidate],
-    });
-    return checked.ok
-        ? []
-        : checked.diagnostics.map((entry) => ({ ...entry, path: `${path}${entry.path}` }));
+    const itemPath = `${path}/items/0`;
+    if (!hasValidObservationFields(value))
+        return prefixDiagnosticPaths(itemPath, schemaDiagnostics(hasValidObservationFields.errors, 'common-ts/grants'));
+    const fileDiagnostic = grantFileDiagnostic(value.file, itemPath);
+    if (fileDiagnostic)
+        return [fileDiagnostic];
+    const { directive } = value;
+    if (directive !== directive.trim())
+        return [
+            diagnostic('pattern', `${itemPath}/directive`, 'Expected a directive without outer whitespace.'),
+        ];
+    return [];
 }
-function collectAssignedTypes(assignedTypes) {
-    const assigned = new Set();
+function usageDiagnostics(grants, observations, registry) {
+    const usage = trackSuppressionGrantUsage(grants, registry);
     const diagnostics = [];
-    for (const type of assignedTypes) {
-        if (typeof type === 'string' && isValidText(type))
-            assigned.add(type);
-        else
-            diagnostics.push(diagnostic('input', '/assignedTypes', 'Expected analyzer type names.'));
-    }
-    return { assigned, diagnostics };
-}
-function usageDiagnostics(grants, observations) {
-    const approved = new Map();
-    const used = new Map();
-    const diagnostics = [];
-    for (const item of grants)
-        approved.set(grantAuthorizationKey(item), item);
     for (const [index, item] of observations.entries()) {
-        const key = grantAuthorizationKey(item);
-        if (!approved.has(key)) {
+        const use = usage.record(item);
+        if (use.status === 'missing')
             diagnostics.push(diagnostic('missing', `/observations/${String(index)}`, suppressionGrantMessage(item, 'missing')));
-            continue;
-        }
-        const count = (used.get(key) ?? 0) + (item.count ?? 1);
-        if (Number.isSafeInteger(count))
-            used.set(key, count);
-        else
+        else if (use.status === 'overflow')
             diagnostics.push(diagnostic('count', `/observations/${String(index)}`, 'Observed count exceeds the safe integer range.'));
     }
-    for (const [key, item] of approved) {
-        const count = used.get(key) ?? 0;
+    for (const item of grants) {
+        const count = usage.count(item.id);
         if (count === 0)
             diagnostics.push(diagnostic('unused', `/grants/${item.id}`, 'Approval is not used.'));
         else if (count > item.count)
@@ -425,34 +343,26 @@ function usageDiagnostics(grants, observations) {
     }
     return diagnostics;
 }
-export function reconcileSuppressionGrants(input) {
+export function reconcileSuppressionGrants(input, registry = getDefaultSuppressionRegistry()) {
     const json = validateGrantJsonInput(input);
     if (!json.ok)
         return json;
     if (!isPlainRecord(input) ||
         !Array.isArray(input.grants) ||
         !Array.isArray(input.observations) ||
-        !Array.isArray(input.assignedTypes) ||
-        Object.keys(input).some((key) => !['grants', 'observations', 'assignedTypes'].includes(key)))
-        return failure([diagnostic('input', '', 'Expected grants, observations, and assigned types.')]);
+        Object.keys(input).some((key) => !['grants', 'observations'].includes(key)))
+        return failure([diagnostic('input', '', 'Expected grants and observations.')]);
     const checked = validateSuppressionGrants({
-        $schema: './grants.schema.json',
+        $schema: grantSchemaReference,
         items: input.grants,
     });
     if (!checked.ok)
         return failure(checked.diagnostics);
-    const { assigned, diagnostics } = collectAssignedTypes(input.assignedTypes);
+    const diagnostics = [];
     for (const [index, item] of input.observations.entries())
         diagnostics.push(...observationDiagnostics(item, `/observations/${String(index)}`));
     if (diagnostics.length > 0)
         return failure(diagnostics);
-    const grants = checked.value.items;
-    for (const item of grants) {
-        if (!assigned.has(item.type))
-            diagnostics.push(diagnostic('unassigned', `/grants/${item.id}`, 'Grant analyzer has no assigned consumer.'));
-    }
-    if (diagnostics.length > 0)
-        return failure(diagnostics);
-    const usage = usageDiagnostics(grants, input.observations);
+    const usage = usageDiagnostics(checked.value.items, input.observations, registry);
     return usage.length > 0 ? failure(usage) : { ok: true, value: { matched: true } };
 }

@@ -4,7 +4,7 @@ const hasPatternStructure = createValidator({
     $ref: '#/definitions/referencePatterns',
     definitions: featureDefinitions,
 });
-export function validateReferencePatterns(input) {
+export function compileReferencePatterns(input) {
     if (!hasPatternStructure(input))
         return {
             ok: false,
@@ -12,6 +12,7 @@ export function validateReferencePatterns(input) {
         };
     const diagnostics = [];
     const ids = new Set();
+    const compiled = [];
     for (const [index, pattern] of input.entries()) {
         const location = `/${String(index)}`;
         if (!pattern.id.trim() || ids.has(pattern.id))
@@ -28,12 +29,15 @@ export function validateReferencePatterns(input) {
                 message: 'A pattern message must not be blank.',
             });
         try {
-            if (new RegExp(pattern.regex, 'u').test(''))
+            const regex = new RegExp(pattern.regex, 'gu');
+            if (regex.test(''))
                 diagnostics.push({
                     code: 'common-ts/comments/configuration',
                     path: `${location}/regex`,
                     message: `Pattern ${pattern.id} must not match empty text.`,
                 });
+            else
+                compiled.push({ pattern: { ...pattern }, regex });
         }
         catch {
             diagnostics.push({
@@ -47,15 +51,10 @@ export function validateReferencePatterns(input) {
         ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
         : {
             ok: true,
-            value: input
-                .map((pattern) => ({ ...pattern }))
-                .toSorted((left, right) => compareText(left.id, right.id)),
+            value: compiled.toSorted((left, right) => compareText(left.pattern.id, right.pattern.id)),
         };
 }
-export function selectReferencePatterns(patterns, ids) {
-    const selected = new Set(ids);
-    return patterns
-        .filter((pattern) => selected.has(pattern.id))
-        .map((pattern) => ({ ...pattern }))
-        .toSorted((left, right) => compareText(left.id, right.id));
+export function validateReferencePatterns(input) {
+    const compiled = compileReferencePatterns(input);
+    return compiled.ok ? { ok: true, value: compiled.value.map(({ pattern }) => pattern) } : compiled;
 }

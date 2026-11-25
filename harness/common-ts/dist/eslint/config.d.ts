@@ -5,18 +5,12 @@ import type { AliasSourceFacts } from '../core/pure/aliasSources.js';
 import type { ValidationResult } from '../core/pure/result.js';
 import type { FilenameTokens } from '../core/pure/filenameTokens.js';
 import { type FolderFilenameCase } from '../core/pure/folderFilenameCase.js';
-import { type SuppressionGrant } from '../core/pure/grants.js';
 export interface FeatureScope {
     basePath: string;
     files: string[];
     ignores?: string[];
 }
 export interface SuppressionConfigOptions extends FeatureScope {
-    grants: SuppressionGrant[];
-    projectKind?: 'app' | 'library';
-    testFiles?: string[];
-    customTags?: string[];
-    coreRules?: string[];
     eslintCommentsNamespace?: string;
     eslintCommentsPlugin?: ESLint.Plugin;
 }
@@ -27,9 +21,7 @@ export interface VitestConfigOptions extends FeatureScope {
     vitestPlugin?: ESLint.Plugin;
 }
 export declare function createVitestConfig(input: VitestConfigOptions): ValidationResult<Linter.Config[]>;
-export interface CommentConfigOptions extends FeatureScope {
-    patterns: ReferencePattern[];
-    code?: boolean;
+export interface CommentConfigOptions extends Pick<FeatureScope, 'basePath' | 'ignores'> {
     testFiles?: string[];
     titlePatterns?: ReferencePattern[];
     vitestPlugin?: ESLint.Plugin;

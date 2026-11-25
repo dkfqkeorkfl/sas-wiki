@@ -10,6 +10,7 @@ export interface TextRequirementRule {
     key: string;
     level: TextRequirementLevel;
     valuePattern?: string;
+    valueFormat?: 'eslint-rule-severity';
     reason?: string;
     overridable?: boolean;
 }
@@ -39,6 +40,7 @@ export interface TextRequirementEntry {
     severity: TextRequirementSeverity;
     reason?: string;
     valuePattern?: string;
+    valueFormat?: 'eslint-rule-severity';
     file?: string;
     resolvedFile?: string;
     regex?: string;

@@ -1,5 +1,5 @@
 {
     "$schema": "./folder-filename-case.schema.json",
     "./e2e": "kebabCase",
-    "./harness/common-ts/{eslint,stylelint}/rules": "kebabCase"
+    "./harness/common-ts/eslint/rules": "kebabCase"
 }

@@ -1,6 +1,6 @@
-import type { CommentFact } from '../pure/commentPatterns.js';
 import type { ValidationResult } from '../pure/result.js';
+import type { CollectedComments } from './forEachComment.js';
 export declare function collectCssComments(input: {
     file: string;
     source: string;
-}): ValidationResult<CommentFact[]>;
+}): ValidationResult<CollectedComments>;

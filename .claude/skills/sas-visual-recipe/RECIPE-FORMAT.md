@@ -76,6 +76,7 @@ launch: {}              # 선택(비웹만): electron→{ args: [진입스크립
 - frontmatter 필수: `name` · `slug` · `target` · `viewports`. `locales` 지정 시 `localeApply` 동반 필수.
 - `## Recipe`: Target · Surfaces · States · Masking · Slug 서브섹션 필수.
 - `## Rubric`: 6 시각 카테고리(`color`/`typography`/`spacing`/`hierarchy`/`state-feedback`/`layout`) H3 전부 필수(값이 `TODO: 사용자 확인`이어도 헤딩 자체는 있어야 함). `interaction`은 조건부(없어도 무방).
-- 본문에 줄번호 스타일 코드 인용(`:숫자`, `line 숫자`, `L숫자` 등)이 있으면 안 된다 — 코드 인용 규율은 `sas-visual-recipe`의 「근거 인용 규율」 참조.
+- 코드 근거는 recipe 기준의 상대 Markdown 링크로 적는다. CSS 문자열이나 코드 식별자는 링크 바로 뒤에 적는다. 구체적인 형식은 `sas-visual-recipe`의 「근거 인용 규율」을 따른다.
+- 본문에서 `:숫자`, `line 숫자`, `L숫자` 등 줄번호 인용은 금지한다.
 
 이 파일은 `../sas-visual-recipe/scripts/validate-recipe.mjs`가 코드로도 그대로 확인한다(중복이 아니라 같은 규칙의 실행 가능한 버전).

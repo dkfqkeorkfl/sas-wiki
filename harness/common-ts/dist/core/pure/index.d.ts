@@ -7,10 +7,11 @@ export { checkHoistedImport, type HoistedImportFact } from './hoistedImports.js'
 export { checkFakeLifecycle, type FakeContext, type FakeLifecycleFact } from './fakeLifecycle.js';
 export { compareLedger, validateLedger, type JsonValue, type Ledger } from './ledger.js';
 export { inspectSuppressionComments, type SuppressionComment, type SuppressionCommentInput, type SuppressionDecision, } from './suppressionMarkers.js';
-export { validateSuppressionGrants, mergeSuppressionGrantTables, reconcileSuppressionGrants, grantIdentity, grantIdentityKey, type SuppressionGrant, type SuppressionObservation, type SuppressionGrantTable, type SuppressionBaseline, type SuppressionTimedGrant, } from './grants.js';
-export { checkSuppressionGrantWindow, checkSuppressionBaseline } from './grantHistory.js';
-export { checkLintEffectiveConfig, type ConfigSettingSelection, type PathClassSettingSelection, type LintEffectiveConfigSelection, type LintEffectiveConfigInput, } from './lintEffectiveConfig.js';
-export { selectPaths, validatePatterns } from './paths.js';
+export { parseSuppressionRegistryExtension, type SuppressionRegistry, } from './suppressionRegistry.js';
+export { validateSuppressionGrants, mergeSuppressionGrantTables, reconcileSuppressionGrants, grantIdentity, grantIdentityKey, type SuppressionGrant, type SuppressionObservation, type SuppressionGrantTable, } from './grants.js';
+export { checkLintEffectiveConfig, type ConfigSettingSelection, type LintRuleSeverity, type PathClassSettingSelection, type LintEffectiveConfigSelection, type LintEffectiveConfigInput, } from './lintEffectiveConfig.js';
+export { normalizedPatterns, selectPaths, validatePatterns } from './paths.js';
+export { indexLineStarts, lineAtOffset } from './textLines.js';
 export { checkSourceScan, type SourceScanFact, type SourceScanFacts, type SourceScanInput, type SourceScanPending, type SourceScanRule, } from './sourceScan.js';
 export { checkStrykerConfig, type StrykerConfigFacts } from './strykerConfig.js';
 export { checkTestProjectOwnership, type TestProjectOwnershipInput, type TestProjectAssignment, type ExpectedTestOwner, } from './testProjectOwnership.js';

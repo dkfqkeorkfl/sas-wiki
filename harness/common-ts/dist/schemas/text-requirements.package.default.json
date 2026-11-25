@@ -218,6 +218,15 @@
             "reason": "ESLint의 억제·무시·경고 숨김 옵션은 검사 대상이나 보고할 진단을 줄인다. 설정 탐색을 끄거나 대상 불일치 오류를 숨기면 프로젝트 설정 또는 실제 파일에 대한 검사 여부를 확인하기 어렵다. 설정 출력·초기화·정보 조회는 린트 검사를 실행하지 않는다."
         },
         {
+            "id": "eslint.scripts.forbiddenRuleSeverity",
+            "subject": "eslint",
+            "key": "eslint",
+            "level": "forbidden",
+            "valueFormat": "eslint-rule-severity",
+            "valuePattern": "^(?:off|warn|[01])$",
+            "reason": "ESLint 실행 명령에서 --rule로 규칙을 끄거나 경고로 낮추지 않는다."
+        },
+        {
             "id": "stylelint.scripts.forbiddenOptions",
             "subject": "stylelint",
             "key": "stylelint",

@@ -1,19 +1,14 @@
 import { normalizedPatterns } from './paths.js';
 import { compareText, createValidator, sortDiagnostics, schemaDiagnostics } from './validation.js';
 import { featureDefinitions } from './featureSchemas.js';
-// Citation-only checks may select no prose patterns in their documentation options.
 const hasDocumentationStructure = createValidator({
     $ref: '#/definitions/documentation',
-    definitions: {
-        ...featureDefinitions,
-        documentation: {
-            ...featureDefinitions.documentation,
-            properties: {
-                ...featureDefinitions.documentation.properties,
-                patternIds: { ...featureDefinitions.documentation.properties.patternIds, minItems: 0 },
-            },
-        },
-    },
+    definitions: featureDefinitions,
+});
+const hasHeadingRootsStructure = createValidator({
+    type: 'object',
+    required: ['headingRoots'],
+    properties: { headingRoots: featureDefinitions.documentation.properties.headingRoots },
 });
 export function validateDocumentation(input, patterns) {
     if (!hasDocumentationStructure(input))
@@ -30,13 +25,9 @@ export function validateDocumentation(input, patterns) {
 function configDiagnostic(path, message) {
     return { code: 'common-ts/citations/configuration', path, message };
 }
-function normalizeDocumentation(input, patterns, diagnostics) {
-    const documents = normalizedPatterns(input.documents, '/documentation/documents', diagnostics);
-    const configComments = normalizedPatterns(input.configComments, '/documentation/configComments', diagnostics);
-    if (documents.length + configComments.length === 0)
-        diagnostics.push(configDiagnostic('/documentation', 'Select at least one documentation source.'));
+function normalizeHeadingRoots(roots, diagnostics) {
     const headingRoots = new Set();
-    for (const root of input.headingRoots) {
+    for (const root of roots) {
         const canonical = root
             .split('/')
             .filter((segment) => segment && segment !== '.')
@@ -51,15 +42,34 @@ function normalizeDocumentation(input, patterns, diagnostics) {
             diagnostics.push(configDiagnostic('/documentation/headingRoots', 'Heading roots must be unique literal relative directories without traversal.'));
         headingRoots.add(canonical);
     }
+    return [...headingRoots].toSorted(compareText);
+}
+export function validateHeadingRoots(headingRoots) {
+    const input = { headingRoots };
+    if (!hasHeadingRootsStructure(input))
+        return {
+            ok: false,
+            diagnostics: schemaDiagnostics(hasHeadingRootsStructure.errors, 'common-ts/citations/configuration'),
+        };
+    const diagnostics = [];
+    const value = normalizeHeadingRoots(input.headingRoots, diagnostics);
+    return diagnostics.length > 0
+        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
+        : { ok: true, value };
+}
+function normalizeDocumentation(input, patterns, diagnostics) {
+    const documents = normalizedPatterns(input.documents, '/documentation/documents', diagnostics);
+    if (documents.length === 0)
+        diagnostics.push(configDiagnostic('/documentation', 'Select at least one documentation source.'));
+    const headingRoots = normalizeHeadingRoots(input.headingRoots, diagnostics);
     const known = new Set(patterns.map((pattern) => pattern.id));
     for (const id of input.patternIds)
         if (!known.has(id))
             diagnostics.push(configDiagnostic('/documentation/patternIds', `Unknown shared reference pattern ID: ${id}.`));
     return {
         documents,
-        configComments,
         exclude: normalizedPatterns(input.exclude, '/documentation/exclude', diagnostics),
-        headingRoots: [...headingRoots].toSorted(compareText),
+        headingRoots,
         patternIds: [...input.patternIds].toSorted(compareText),
     };
 }
@@ -78,6 +88,10 @@ const hasFactsStructure = createValidator({
     additionalProperties: false,
     required: ['sources', 'citations', 'trackedPaths', 'declarations', 'headings', 'patterns'],
     properties: {
+        sourceLineStarts: {
+            type: 'object',
+            additionalProperties: { type: 'array', minItems: 1, items: offsetSchema },
+        },
         sources: {
             type: 'array',
             items: {
@@ -172,6 +186,13 @@ function validateSourceFiles(input, diagnostics) {
             diagnostics.push(configDiagnostic(source.file, 'Source spans must preserve exact raw UTF16 text.'));
 }
 function validateCitationSpans(input, diagnostics) {
+    const lineIndexes = Object.entries(input.sourceLineStarts ?? {});
+    for (const [file, starts] of lineIndexes) {
+        if (!isCanonicalFile(file) ||
+            starts[0] !== 0 ||
+            starts.some((start, index) => index > 0 && start <= starts[index - 1]))
+            diagnostics.push(configDiagnostic(file, 'Line starts must begin at zero and increase in UTF16 order.'));
+    }
     const citationKeys = new Set();
     for (const citation of input.citations) {
         if (citation.wiki && !citation.file.endsWith('.md')) {

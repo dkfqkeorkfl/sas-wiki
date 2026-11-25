@@ -19,23 +19,6 @@ declare const scopes: {
             type: string;
         };
     };
-    comments: {
-        patterns: {
-            $ref: string;
-        };
-        titlePatterns: {
-            $ref: string;
-        };
-        code: {
-            type: string;
-        };
-        testFiles: {
-            $ref: string;
-        };
-        vitestPlugin: {
-            type: string;
-        };
-    };
     naming: {
         productFiles: {
             $ref: string;
@@ -155,9 +138,13 @@ declare const scopes: {
         };
     };
 };
-export declare function validateSuppressionFactoryOptions(input: unknown): ValidationResult<SuppressionConfigOptions & {
+export declare function validateCommentFactoryOptions(input: unknown): ValidationResult<{
+    basePath: string;
     ignores: string[];
     testFiles: string[];
+}>;
+export declare function validateSuppressionFactoryOptions(input: unknown): ValidationResult<SuppressionConfigOptions & {
+    ignores: string[];
 }>;
 interface NormalizedScope extends FeatureScope {
     ignores: string[];

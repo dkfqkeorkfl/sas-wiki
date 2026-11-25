@@ -29,9 +29,6 @@ export declare const featureDefinitions: {
             documents: {
                 $ref: string;
             };
-            configComments: {
-                $ref: string;
-            };
             exclude: {
                 $ref: string;
             };
@@ -46,7 +43,6 @@ export declare const featureDefinitions: {
             };
             patternIds: {
                 type: string;
-                minItems: number;
                 uniqueItems: boolean;
                 items: {
                     type: string;

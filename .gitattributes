@@ -1,4 +1,4 @@
-# Shared Git attributes installed by sas-devc install.sh. Reinstalling overwrites this file.
+# sas-devc defined
 # Patterns follow .gitignore rules; brace expansion such as *.{a,b} is not supported.
 # https://git-scm.com/docs/gitattributes
 
@@ -26,3 +26,5 @@
 *.gz binary
 *.tgz binary
 *.7z binary
+
+# project defined

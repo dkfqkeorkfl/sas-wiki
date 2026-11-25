@@ -2,7 +2,7 @@
 
 Repository checks compare facts across tracked files. Consumers own their paths, policy options,
 ESLint configuration and independent ledgers. No shared project configuration file is required.
-Existing aliases, declarations and citations commands continue to use their existing arguments.
+Markdown and source comment citations are covered by the [citation API](checks/citations.md).
 
 ## Public entries
 

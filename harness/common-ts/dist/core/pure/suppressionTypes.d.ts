@@ -1,3 +1,5 @@
-export declare const coverageIgnorePrefixes: readonly ["v8", "c8", "istanbul", "node:coverage"];
-export declare const unknownSuppressionPrefixes: readonly ["oxlint-disable", "biome-ignore"];
-export declare function isSupportedInlineSuppressionType(type: string): boolean;
+export declare function findInvalidSuppressionPolicyOption({ forbiddenTypes, forbiddenRules, suppressionMarkers, }: {
+    forbiddenTypes?: unknown;
+    forbiddenRules?: unknown;
+    suppressionMarkers?: unknown;
+}): 'forbiddenTypes' | 'forbiddenRules' | 'suppressionMarkers' | undefined;

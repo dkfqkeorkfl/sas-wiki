@@ -142,7 +142,7 @@ function clip(value) {
 // stderr) is kept as it is. Blank lines give null.
 export function summarizeEvent(line) {
   const raw = String(line ?? '').trim();
-  // eslint-disable-next-line unicorn/no-null -- Existing event-summary consumers use null for an empty line.
+  // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] Existing event-summary consumers use null for an empty line.
   if (!raw) return null;
 
   let event;
@@ -197,7 +197,7 @@ function parseCpuTime(value) {
 // and everything it started. Null when the pid is gone or `ps` is unavailable.
 export function readProcessTree(rootPid) {
   const listing = spawnSync('/bin/ps', ['-eo', 'pid=,ppid=,rss=,time='], { encoding: 'utf8' });
-  // eslint-disable-next-line unicorn/no-null -- The existing public process-sampling API returns null when unavailable.
+  // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] The existing public process-sampling API returns null when unavailable.
   if (listing.status !== 0 || !listing.stdout) return null;
 
   const rows = new Map();
@@ -210,7 +210,7 @@ export function readProcessTree(rootPid) {
       cpuSeconds: parseCpuTime(fields[3]),
     });
   }
-  // eslint-disable-next-line unicorn/no-null -- A missing process is represented by null in the existing public API.
+  // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] A missing process is represented by null in the existing public API.
   if (!rows.has(rootPid)) return null;
 
   const tree = new Set([rootPid]);
@@ -243,7 +243,7 @@ export function createResourceSampler(rootPid) {
   let previous;
   return function sample() {
     const tree = readProcessTree(rootPid);
-    // eslint-disable-next-line unicorn/no-null -- Preserve the public sampler's missing-process result.
+    // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] Preserve the public sampler's missing-process result.
     if (!tree) return null;
 
     const at = Date.now();
@@ -257,7 +257,7 @@ export function createResourceSampler(rootPid) {
     }
     previous = { at, cpuSeconds: tree.cpuSeconds };
     return {
-      // eslint-disable-next-line unicorn/no-null -- The first resource sample has no CPU delta and uses an explicit null.
+      // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] The first resource sample has no CPU delta and uses an explicit null.
       cpuPercent: cpuPercent ?? null,
       rssMB: Math.round(tree.rssKb / 1024),
       processes: tree.processes,
@@ -296,7 +296,7 @@ export async function watchRuntime(argv = process.argv) {
       JSON.stringify({
         verdict,
         pid: arguments_.pid,
-        // eslint-disable-next-line unicorn/no-null -- CLI JSON keeps the established explicit null when no thread is known.
+        // eslint-disable-next-line unicorn/no-null -- [approval:null-public-sampling-api] CLI JSON keeps the established explicit null when no thread is known.
         threadId: state.threadId ?? null,
         outputLines: state.outputLines,
         idleSeconds: Math.round((now - state.lastActivityAt) / 1000),

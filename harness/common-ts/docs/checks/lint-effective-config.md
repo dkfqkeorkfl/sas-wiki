@@ -1,50 +1,73 @@
 # lint-effective-config
 
-Compare the rule values applied by ESLint and Stylelint with the project's expected values. This catches rules weakened when a preset such as `recommended` or `strict` changes between versions. A `pathClass` selection compares the host's actual ignore decision with the expected state.
+This optional check verifies the minimum severity of selected ESLint and Stylelint rules on representative files. Use it when presets or file-specific overrides can weaken an important rule without producing any diagnostics in the current source. Choose a few rules whose severity matters. If one explicit configuration covers your files, ordinary lint may be enough.
 
-## Options
+## Check representative files
 
-```sh
-common-ts lint-effective-config check --options '<JSON>' --format json
+Provide each lint host and group the rule requests by file. The collector resolves relative paths from the current working directory and queries each linter once per resolved file. Use the full rule ID, including the plugin prefix for rules such as `import-x/no-cycle`.
+
+```ts
+import { ESLint } from 'eslint';
+import stylelint from 'stylelint';
+import { collectLintEffectiveConfig } from '@sas/eslint-plugin-common-ts/core';
+import { checkLintEffectiveConfig } from '@sas/eslint-plugin-common-ts/core/pure';
+import { expect, test } from 'vitest';
+
+test('important lint rules stay active on representative files', async () => {
+  const eslint = new ESLint();
+  const collected = await collectLintEffectiveConfig({
+    eslint,
+    stylelint: {
+      resolveConfig: (file) => stylelint.resolveConfig(file),
+      lint: (file) => stylelint.lint({ files: file }),
+    },
+    requests: {
+      './src/Button.tsx': [{ type: 'eslint', rule: 'no-console', expectedSeverity: 'warn' }],
+      './src/index.css': [
+        { type: 'stylelint', rule: 'custom-property-pattern', expectedSeverity: 'error' },
+      ],
+    },
+  });
+  const result = collected.ok ? checkLintEffectiveConfig(collected.value) : collected;
+  expect(result).toEqual({ ok: true, value: { checked: true } });
+});
 ```
 
-`--options` takes inline JSON containing only `selections`. Omit `--base-path` for this command. The CLI calls `runLintEffectiveConfigCheck` from `/cli`, which returns `checkId`, `status`, and `diagnostics`. The CLI exits with 0 for a pass, 1 for `weakened` or `ignored` violations, and 2 for input errors or when it cannot resolve the Git repository root.
+The severity order is `off < warn < error`. A minimum of `warn` accepts warnings and errors. A rule absent from a resolved configuration counts as `off`. A missing configuration, a host failure, or a severity the collector cannot determine produces an error.
 
-`checkLintEffectiveConfig` from `/core/pure` takes `{ selections }` and returns a `ValidationResult` with `{ checked: true }` on success. Any additional top-level key or field on a selection row is an input error.
+ESLint severity comes from the first item of the resolved rule tuple. A Stylelint rule whose main option is `null` is off. For enabled Stylelint rules, the rule's `severity` takes precedence over the file's `defaultSeverity`, which defaults to `error`. A function-valued severity cannot be checked as a fixed level. The check compares severities independently of options such as a naming regex. Run lint to verify the code against those options.
 
-- A selection with `kind: 'config'` supplies `type`, `file`, `targetFile`, a `/rules/<id>` JSON Pointer in `setting`, `nativeValue`, and `expectedValue`.
-- A selection with `kind: 'pathClass'` supplies `types`, `class`, `paths`, `targetFile`, `nativeIgnored`, and `expectedIgnored`.
-- `file` and each entry of `paths` are relative POSIX paths.
-- `targetFile` is the required nonempty path of the file queried. The collector preserves it from the request.
+## Verify that files are linted
 
-The check compares actual values with expected values regardless of whether the actual values come from project configuration, a preset, or a tool default. A weaker rule value yields `weakened`. A path class ignored when the project expects it to be checked yields `ignored`. Equal or stronger behavior passes. The first invalid selection takes precedence over violations.
+Use `pathClassRequests` when a representative file must be covered by a linter. For example, pass `[{ types: ['stylelint'], class: 'source', paths: ['src'], targetFile: '/workspace/src/index.css', expectedIgnored: false }]`. Provide an absolute `targetFile` and one or both lint hosts. When both hosts are requested, their ignore decisions must agree.
 
-`collectLintEffectiveConfig` from `/core` takes explicit `requests` and consumer-supplied `eslint` or `stylelint` hosts. Each `config` request must supply a `/rules/<id>` JSON Pointer in `setting`. The collector obtains rule values with ESLint's `calculateConfigForFile` or Stylelint's `resolveConfig`.
+ESLint uses `isPathIgnored`. Stylelint uses the `ignored` flag from its `lint` result. A normal Stylelint result with no `ignored` flag counts as checked. A missing host, an unavailable ignore decision, or disagreement produces an error.
 
-For a `pathClass` request, `types` is a nonempty list containing `eslint`, `stylelint`, or both, with each listed at most once. The collector queries the hosts in the request's `types` order for the same representative `targetFile`. It returns sorted copies of `types` and `paths` in the selection. ESLint uses `isPathIgnored`, and Stylelint uses the `ignored` flag of its `lint` result. A normal Stylelint lint result without that flag counts as checked. The collector sets `nativeIgnored` only when all queried hosts agree.
+## Check collected results directly
 
-- A missing host yields a `host` error with `The selected native host is required.`
-- An unavailable or non-boolean ignore decision yields an `input` error with `Native ignore result is unavailable.`
-- Disagreement between hosts yields an `input` error with `Native hosts disagree about the selected path.`
+`checkLintEffectiveConfig` from `/core/pure` accepts `{ selections }` and returns a `ValidationResult` with `{ checked: true }` on success. Both function APIs can run outside a Git work tree.
 
-## Project values
+| Selection kind | Fields                                                                      |
+| -------------- | --------------------------------------------------------------------------- |
+| `config`       | `type`, `targetFile`, `rule`, `actualSeverity`, `expectedSeverity`          |
+| `pathClass`    | `types`, `class`, `paths`, `targetFile`, `nativeIgnored`, `expectedIgnored` |
 
-The consumer chooses the target files, settings, path classes, and independent expected values. Express a project exception through the expected rule value or ignore state in the enforcement test.
+Each row supplies `kind` and a nonempty `targetFile`. In a `pathClass` row, `types` and `paths` must be sorted and unique, and `paths` uses relative POSIX patterns. The collector sorts these lists. Additional fields and duplicate selections are input errors.
 
-## Prerequisites
+## CLI
 
-Run the CLI inside a Git work tree. It resolves the repository root before calling the check. The function APIs can run outside a Git work tree: `checkLintEffectiveConfig` takes selections directly, and `collectLintEffectiveConfig` takes requests and lint hosts.
+Run the command inside a Git work tree with inline JSON containing only `selections`.
 
-Provide the relevant lint hosts and an absolute `targetFile` per collection request.
+```sh
+common-ts lint-effective-config check --options '{"selections":[{"kind":"config","type":"stylelint","targetFile":"src/index.css","rule":"custom-property-pattern","actualSeverity":"warn","expectedSeverity":"error"}]}' --format json
+```
 
-## Known limitations
+The CLI compares the supplied selections. To query lint hosts, use the collector. `runLintEffectiveConfigCheck` from `/cli` returns `checkId`, `status`, and `diagnostics`.
 
-Unknown rule effects and duplicate selections are input errors. Duplicate selections are judged per `targetFile` for both selection kinds.
+| Exit code | Result                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `0`       | All selections pass.                                                                      |
+| `1`       | A rule is below the minimum (`weakened`) or a required path class is ignored (`ignored`). |
+| `2`       | The input is invalid or the Git repository root is unavailable.                           |
 
-ESLint fills in default rule options. An expected value with no options, such as `'error'`, `2`, `['error']` or `[2]`, compares severity only. To compare options, supply them as ESLint resolves them, including defaults. If those options differ from the resolved options, only a side that is `off` can be ranked. Any other pair is an input error because a higher severity with different options can still report less.
-
-Stylelint values compare as `[primary, ...options]`, so `true` and `[true]` are equal. `null` or `[null, ...]` is off, and `false` is a primary option, not off. When the options differ, only an off side can be ranked. Any other pair is an input error. In `pathClass` selections passed to the check, `types` and `paths` must be sorted and unique.
-
-## When not to use
-
-Other analyzers and settings outside `/rules/<id>` are input errors. Use [text requirements](text-requirements.md) to check script options and values declared in configuration files.
+The first invalid selection takes precedence over violations. To check declarations in a configuration file or script, use [text requirements](text-requirements.md).

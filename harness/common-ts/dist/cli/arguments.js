@@ -1,12 +1,8 @@
 import { parseArgs } from 'node:util';
 import { parseCopyArguments } from './copyArguments.js';
-import { validateReferencePatterns } from '../core/pure/commentValidation.js';
-import { validateDocumentation } from '../core/pure/citationValidation.js';
 import { createValidator } from '../core/pure/validation.js';
-import { validatePatterns } from '../core/pure/paths.js';
 import { isStrykerCommand, parseStrykerArguments, strykerArgumentOptions, } from './strykerArguments.js';
 import { isRepositoryCommand, parseRepositoryArguments, repositoryArgumentOptions, } from './repositoryArguments.js';
-import { parseSuppressionArguments, suppressionArgumentOptions, } from './suppressionArguments.js';
 import { parseLintEffectiveConfigArguments, } from './lintEffectiveConfigArguments.js';
 const fileSchema = { type: 'string', minLength: 1, pattern: '\\S' };
 export const hasAliasOwner = createValidator({
@@ -31,7 +27,7 @@ function usage() {
             {
                 code: 'common-ts/cli/arguments',
                 path: '',
-                message: 'Use aliases check --source <JSON> --tool <JSON>, declarations check --include <glob> --pattern <JSON>, or citations check --document <glob> --heading-root <dir> --pattern <JSON>. Options accept --base-path <dir> and --format json|text; list options may repeat.',
+                message: 'Use aliases check --source <JSON> --tool <JSON>. Options accept --base-path <dir> and --format json|text; list options may repeat.',
             },
         ],
     };
@@ -45,17 +41,12 @@ function hasOnlyOptions(values, allowed) {
 const argumentOptions = {
     ...repositoryArgumentOptions,
     ...strykerArgumentOptions,
-    ...suppressionArgumentOptions,
     format: { type: 'string', default: 'text' },
     'base-path': { type: 'string' },
     source: { type: 'string' },
     tool: { type: 'string', multiple: true },
     include: { type: 'string', multiple: true },
     exclude: { type: 'string', multiple: true },
-    pattern: { type: 'string', multiple: true },
-    document: { type: 'string', multiple: true },
-    'config-comment': { type: 'string', multiple: true },
-    'heading-root': { type: 'string', multiple: true },
 };
 function readArguments(arguments_) {
     return parseArgs({
@@ -91,48 +82,6 @@ function aliasArguments(common, values) {
         ? { ok: true, value: { ...common, command: 'aliases', source, tools } }
         : usage();
 }
-function declarationArguments(common, values, patterns) {
-    if (!hasOnlyOptions(values, ['include', 'exclude', 'pattern']) || !values.include?.length)
-        return usage();
-    const include = validatePatterns(values.include);
-    if (!include.ok)
-        return include;
-    const exclude = validatePatterns(values.exclude ?? []);
-    if (!exclude.ok)
-        return exclude;
-    return {
-        ok: true,
-        value: {
-            ...common,
-            command: 'declarations',
-            include: include.value,
-            exclude: exclude.value,
-            patterns: patterns,
-        },
-    };
-}
-function citationArguments(common, values, patterns) {
-    if (!hasOnlyOptions(values, ['document', 'config-comment', 'exclude', 'heading-root', 'pattern']))
-        return usage();
-    const documentation = validateDocumentation({
-        documents: values.document ?? [],
-        configComments: values['config-comment'] ?? [],
-        exclude: values.exclude ?? [],
-        headingRoots: values['heading-root'] ?? ['.'],
-        patternIds: patterns.map((pattern) => pattern.id),
-    }, patterns);
-    return documentation.ok
-        ? {
-            ok: true,
-            value: {
-                ...common,
-                command: 'citations',
-                documentation: documentation.value,
-                patterns: patterns,
-            },
-        }
-        : documentation;
-}
 function hasDuplicateScalarOptions({ values, tokens }) {
     const seen = new Set();
     for (const token of tokens) {
@@ -143,6 +92,25 @@ function hasDuplicateScalarOptions({ values, tokens }) {
         seen.add(token.name);
     }
     return false;
+}
+function parseCommandArguments(command, action, common, values) {
+    if (isStrykerCommand(command))
+        return parseStrykerArguments(command, action, common, values);
+    if (action !== 'check')
+        return usage();
+    if (isRepositoryCommand(command))
+        return parseRepositoryArguments(command, common, values);
+    switch (command) {
+        case 'lint-effective-config': {
+            return parseLintEffectiveConfigArguments(common, values);
+        }
+        case 'aliases': {
+            return aliasArguments(common, values);
+        }
+        default: {
+            return usage();
+        }
+    }
 }
 function parseStandardArguments(arguments_) {
     try {
@@ -158,31 +126,7 @@ function parseStandardArguments(arguments_) {
             format: values.format,
             ...(values['base-path'] !== undefined && { basePath: values['base-path'] }),
         };
-        if (isStrykerCommand(positionals[0]))
-            return parseStrykerArguments(positionals[0], positionals[1], common, values);
-        if (positionals[1] !== 'check')
-            return usage();
-        switch (positionals[0]) {
-            case 'suppression-grants': {
-                return parseSuppressionArguments(common, values);
-            }
-            case 'lint-effective-config': {
-                return parseLintEffectiveConfigArguments(common, values);
-            }
-            case 'aliases': {
-                return aliasArguments(common, values);
-            }
-        }
-        if (isRepositoryCommand(positionals[0]))
-            return parseRepositoryArguments(positionals[0], common, values);
-        if (positionals[0] !== 'declarations' && positionals[0] !== 'citations')
-            return usage();
-        const patterns = validateReferencePatterns((values.pattern ?? []).map((value) => json(value)));
-        if (!patterns.ok)
-            return patterns;
-        return positionals[0] === 'declarations'
-            ? declarationArguments(common, values, patterns.value)
-            : citationArguments(common, values, patterns.value);
+        return parseCommandArguments(positionals[0], positionals[1], common, values);
     }
     catch {
         // Argument failures use the same result envelope as check failures.

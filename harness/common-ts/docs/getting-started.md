@@ -40,10 +40,9 @@ import commonTs from '@sas/eslint-plugin-common-ts';
 export default [...commonTs.configs.recommended];
 ```
 
-The ESLint entry supports ESLint 10; the stylelint entry supports stylelint 17.
-Install the relevant host only when using that entry. Core and CLI usage require
-neither host. The general presets register the plugin without assuming project
-values. Compose naming rules with the configuration helper:
+Install ESLint 10 to use the plugin. The general presets register the plugin
+without assuming project values. Use the configuration helper to compose naming
+rules with your project's values.
 
 ```js
 import { createNamingConfig } from '@sas/eslint-plugin-common-ts/eslint/config';

@@ -1,10 +1,10 @@
 import type { SuppressionGrant, SuppressionObservation } from './grants.js';
-import type { SuppressionDecision, SuppressionMarkerReason } from './suppressionMarkers.js';
+import type { SuppressionMarkerReason } from './suppressionMarkers.js';
 export declare const missingSuppressionApprovalMessage: string;
-type SuppressionRejectionReason = SuppressionMarkerReason | 'unsupported-analyzer';
-export declare function suppressionRejection(decision: Pick<SuppressionDecision, 'classification' | 'reason'>): {
+export declare function suppressionRejection(reason?: SuppressionMarkerReason): {
     message: string;
-    reason?: SuppressionRejectionReason;
+    reason?: SuppressionMarkerReason;
 };
-export declare function suppressionGrantMessage(item: SuppressionGrant | SuppressionObservation, problem: 'missing' | 'count', count?: number): string;
+type GrantMessageFields = 'type' | 'file' | 'directive' | 'lines' | 'count';
+export declare function suppressionGrantMessage(item: Pick<SuppressionGrant, GrantMessageFields | 'id'> | Pick<SuppressionObservation, GrantMessageFields | 'approvalId'>, problem: 'missing' | 'count', count?: number): string;
 export {};

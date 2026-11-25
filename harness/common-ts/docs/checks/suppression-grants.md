@@ -1,32 +1,129 @@
 # Suppression grants
 
-The pure core validates approval tables and compares them with observations supplied by a consumer. It does not read files, inspect Git, or create approvals. Import the functions from `@sas/eslint-plugin-common-ts/core/pure` and the Draft-07 schema from `@sas/eslint-plugin-common-ts/schemas/grants.schema.json`.
+The pure core validates approval tables and reconciles them with observations
+supplied by a consumer. Import the functions from
+`@sas/eslint-plugin-common-ts/core/pure` and the schema from
+`@sas/eslint-plugin-common-ts/schemas/grants.schema.json`.
 
 ## Approval table
 
-A table contains `$schema` and `items[]`. Each item approves an inline suppression marker in a selected file (source code or a supported text file such as Markdown) and has a unique `id`, `kind: "inline"`, an exact single-line `reason`, and exactly one approval envelope:
+A table contains `$schema` and `items[]`. Each item has a unique `id`,
+`kind: "inline"`, an analyzer `type`, a relative POSIX `file`, the complete
+`directive` before the comment's approval metadata, a nonblank single-line
+`reason`, nonnegative safe-integer `lines`, and a positive safe-integer `count`.
 
-- `baseline: { "commit": "<fixed Git OID>" }` records an existing exception proven against that commit. It has no approval clock or timeout.
-- `grant: { "approvedAt": "<timestamp>", "timeoutSeconds": <number> }` authorizes an introduction during a positive interval of at most 3600 seconds. The timestamp requires calendar date, time through seconds, and `Z` or a `+HH:mm`/`-HH:mm` UTC offset; an optional decimal fraction follows the seconds. Fractional seconds are compared exactly after UTC offset normalization, including fractions below one millisecond. Leap seconds and offsets with seconds are outside this accepted format. The host supplies time; the pure core never reads a clock.
+An inline observation records the comment's `approvalId` and any explanation
+after the tag. The ledger's `reason` records the reviewer's rationale. The
+observation's explanation can be empty and does not affect matching.
 
-An inline item names one analyzer `type`, a relative POSIX `file`, sorted unique `targets[]`, positive physical `lines`, and a positive safe-integer `count`. Coverage, TypeScript, and jscpd hints may have empty targets because their native markers have no target ID. `rechallenge` is optional approval metadata.
+Matching compares the ID, analyzer, file and complete directive. For a multiline
+comment, collection removes leading `*` characters and the adjacent spaces or tabs
+on continuation lines. It retains the line separators and the rest of the
+directive text, apart from the trailing approval separator and whitespace.
+Matching trims outer whitespace and compares the resulting text exactly.
+For example, with `fixture-review-point` registered, this comment
 
-An inline observation includes `approvalId` from its code comment. Matching requires the same grant ID, type, file, targets, exact human reason, and physical lines. Each ID has its own count limit. The observation's `form` records native syntax for diagnostics and host policy.
+```text
+/* fixture-review-point first
+ *   second  argument -- [approval:fixture] Reviewed example */
+```
 
-`validateSuppressionGrants` checks unknown input and returns entries sorted by ID. `mergeSuppressionGrantTables` rejects duplicate IDs across tables. Different IDs may share a reason, scope, or approval window. `reconcileSuppressionGrants` compares current observations with the approvals for the supplied `assignedTypes`. An approval with `count: 2` requires one or two matching occurrences.
+matches a ledger `directive` written as `"fixture-review-point first\nsecond  argument"`
+in JSON. The two spaces between `second` and `argument` are significant.
 
-`checkSuppressionBaseline` takes `current` and `anchors[]` of `{ commit, observations }`. Each baseline item requires a matching exception scope at its own fixed commit. Historical inline evidence needs an approval ID; an ID-less occurrence is not evidence. The anchor's ID does not bind the current approval. The baseline proves existing scope, while `count` limits current use. The consumer must supply actual evidence for each anchor.
+For a paired range, matching also compares the number of lines
+between the opening and closing markers. A range closed on the next line has zero
+lines. Line counts for single markers are informational.
 
-When the Git check validates introductions in `pre-commit` or `range` mode, new or changed `baseline` contracts are allowed only while the selected parent grant tables have no approval items. Once a parent has an approval item, keep existing baseline contracts unchanged and use a timed `grant` for additions or changes.
+`validateSuppressionGrants` checks unknown input and returns entries sorted by
+ID. `mergeSuppressionGrantTables` rejects duplicate IDs across tables.
+`reconcileSuppressionGrants` takes `grants` and `observations`. An approval with
+`count: 2` requires one or two matching occurrences. A grant approves current
+matching uses until it is changed or removed.
 
-`checkSuppressionGrantWindow` checks introduction of a new or changed approval contract against its timed interval, including both endpoints. An unchanged, normally introduced contract does not expire. Code moves, content changes, and deletion followed by reappearance within the same approved conditions do not consume historical capacity or restart the window. There is no lifetime ID-use registry or binding to source line numbers, nearby code, or code hashes.
-
-All entry functions return `ValidationResult<T>` with diagnostics for invalid input or policy violations. Public input is limited to 16,777,216 expanded JSON units and 256 nesting levels. Cycles, non-JSON values, and nonfinite numbers are rejected. These are input safety limits, separate from approval duration and count policy.
+The entry functions return `ValidationResult<T>`. Input limits allow at most
+16,777,216 expanded JSON units and 256 nesting levels. Input must contain
+finite, acyclic JSON values.
 
 ## Consumer responsibilities
 
-The consumer chooses source and grant files, assigned analyzers, test globs, project kind, fixed baseline commits, and introduction times. It collects all inline observations for the selected scope and enables native analyzer rules alongside the common approval checks. Grant files use the `<name>.grants.json` suffix.
+The consumer selects source and approval files and protects ledger edits.
+Grant tables use the `<name>.grants.json` suffix. The consumer can extend the
+built-in registry with `parseSuppressionRegistryExtension` and use the result in
+text collection and reconciliation.
 
-The Git collector and native lint hosts verify Git OIDs, observation provenance, and native suppression behavior. Reconciliation of an existing snapshot does not reapply time windows to previously committed suppressions. The existing protected-file approval contract governs approval-table changes. The user and reviewer assess whether the exact reason is appropriate for the code.
+## Current-file check
 
-Use [text requirements](text-requirements.md) to check script options and configuration keys, and [lint effective configuration](lint-effective-config.md) to compare applied lint rules and ignore decisions with expectations.
+`prepareSuppressionGrantCheck` from `@sas/eslint-plugin-common-ts/core` returns
+`{ observe, finish }` for a consumer-owned enforcement test. Connect it to the
+comment reader as described in [Source comment checks](comments.md#suppression-approval).
+The check interprets text only. It does not parse tool-specific directive
+syntax and does not branch on file type or analyzer name.
+
+| Option               | Meaning                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `grantFiles`         | Required tracked approval tables, selected by repository-relative globs.                              |
+| `forbiddenTypes`     | Analyzers whose markers are always rejected.                                                          |
+| `forbiddenRules`     | Rule names rejected when they appear as a whole word in a directive.                                  |
+| `suppressionMarkers` | A literal tracked path to a marker extension file. The check fails if the file is missing or invalid. |
+
+| Step    | Behavior                                                                                                                                                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prepare | Reads the approval tables and the optional marker extension once, then returns the check.                                                                   |
+| Observe | Takes the visitor input for one file and records each marker's position, analyzer, directive and line count. It keeps no file text.                         |
+| Finish  | Takes the paths of files that failed to read or collect and matches all records against the tables. A table entry for a failed file is not reported unused. |
+
+A marker in `comments` scope is found only inside the supplied comment ranges.
+A marker in `source` scope is found anywhere in the source. The registry sets
+the scope for each analyzer. The bundled registry uses `source` for `coverage`
+and `jscpd` and `comments` for the other analyzers. Find `suppression-markers.json`
+and `suppression-markers.schema.json` under `schemas/` in the source tree or
+`dist/schemas/` in the installed package. `suppression-markers.schema.json`
+describes the bundled registry and requires `scope` for each analyzer entry.
+
+A project extension can add a marker name or a start and end pair. The separate
+extension validation used by `parseSuppressionRegistryExtension` requires only
+`markers` in each analyzer entry and rejects `scope`. For example, save this as
+`policy/suppression-markers.json` and pass that tracked path as `suppressionMarkers`.
+
+```json
+{
+  "stylelint": {
+    "markers": ["fixture-review-point", ["fixture-review-begin", "fixture-review-end"]]
+  }
+}
+```
+
+The registry rejects names that can match overlapping text
+with another registered name. For `knip`, marker names must start with `@`.
+The bundled and extended registries are read-only snapshots.
+
+Place `[approval:<id>]` after the directive. The check compares the text before
+the tag with the table, treating a trailing `--` or `:` after the registered
+marker as a separator. A marker requires a tag and a table entry with the same
+ID, analyzer, file and directive. The check also reports unused entries, uses
+beyond the approved `count` and unpaired range markers. An opening marker with no
+counterpart reports `unclosed-range`, and a closing marker with no counterpart
+reports an unmatched closing marker.
+
+Marker diagnostics use `common-ts/suppression-grants/marker` and carry the file and
+one-based line. Table diagnostics use `common-ts/grants/missing`,
+`common-ts/grants/count` and `common-ts/grants/unused`. Input problems use
+`common-ts/suppression-grants/input`, `grant-files`, `grant-file` and `selection`.
+Failures to inspect a file's comments use `common-ts/suppression/comment` and
+`common-ts/suppression/text`. Results are sorted by file and position, so file order and concurrency do not
+change them.
+
+Native lint policies continue to enforce requirements such as permitted
+directive forms and minimum description length.
+
+## Collection boundaries
+
+Raw-text matching can find markers in strings and examples, just as some
+analyzers do. Native analyzer policies control the forms and effects of
+directives. The check reports markers in every file the consumer passes to
+`observe`, whatever its format.
+
+The `/core` API also exports `collectSuppressionText`. It takes the visitor
+input and returns the occurrences found in it, so a custom entry point can compose
+them with the pure reconciliation function.

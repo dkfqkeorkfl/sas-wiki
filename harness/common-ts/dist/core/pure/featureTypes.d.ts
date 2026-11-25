@@ -50,14 +50,13 @@ export interface ReferencePattern {
 }
 export interface Documentation {
     documents?: PathPatterns;
-    configComments?: PathPatterns;
     exclude?: PathPatterns;
     /**
      * @minItems 1
      */
     headingRoots: string[];
     /**
-     * @minItems 1
+     * Set to an empty list to check citations without matching prose patterns.
      */
     patternIds: string[];
 }

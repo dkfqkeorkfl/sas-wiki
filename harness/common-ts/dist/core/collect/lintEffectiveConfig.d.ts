@@ -1,20 +1,16 @@
 import type { ValidationResult } from '../pure/result.js';
-import { type LintEffectiveConfigSelection } from '../pure/lintEffectiveConfig.js';
+import { type ConfigSettingSelection, type LintEffectiveConfigSelection, type LintRuleSeverity } from '../pure/lintEffectiveConfig.js';
 import type { RepositoryLintHost } from './repositoryLintHost.js';
 interface StylelintSettingsHost {
     resolveConfig(file: string): Promise<unknown>;
     lint(file: string): Promise<unknown>;
 }
 interface ConfigRequest {
-    kind: 'config';
-    type: 'eslint' | 'stylelint';
-    file: string;
-    targetFile: string;
-    setting: string;
-    expectedValue: unknown;
+    type: ConfigSettingSelection['type'];
+    rule: string;
+    expectedSeverity: LintRuleSeverity;
 }
 interface PathRequest {
-    kind: 'pathClass';
     types: ('eslint' | 'stylelint')[];
     class: string;
     paths: string[];
@@ -22,7 +18,8 @@ interface PathRequest {
     expectedIgnored: boolean;
 }
 export interface LintEffectiveConfigCollectionInput {
-    requests: (ConfigRequest | PathRequest)[];
+    requests?: Record<string, ConfigRequest[]>;
+    pathClassRequests?: PathRequest[];
     eslint?: RepositoryLintHost;
     stylelint?: StylelintSettingsHost;
 }

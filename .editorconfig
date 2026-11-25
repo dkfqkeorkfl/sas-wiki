@@ -1,4 +1,4 @@
-# Shared editor defaults installed by sas-devc install.sh. Reinstalling overwrites this file.
+# sas-devc defined
 # https://spec.editorconfig.org/
 root = true
 
@@ -22,3 +22,5 @@ indent_style = tab
 [*.{bat,cmd,ps1}]
 charset = unset
 end_of_line = crlf
+
+# project defined

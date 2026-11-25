@@ -1,7 +1,7 @@
 # Configuration
 
-Projects select checks and pass options through their existing ESLint, Stylelint
-and Vitest configurations, CLI arguments, or function calls. No shared project
+Projects select checks and pass options through their existing ESLint and Vitest
+configurations, CLI arguments, or function calls. No shared project
 configuration file, loader, folder layout, or framework is required. Each
 project's LLM or maintainer owns installation, enforcement tests and gates.
 See the [composition guide](composition.md) for the complete feature map,
@@ -12,7 +12,7 @@ installation updates and examples with different consumer layouts.
 Native rules accept their documented options in normal ESLint rule entries.
 Optional factories from the `eslint/config` export return a `ValidationResult`
 containing flat config fragments. Each receives an absolute `basePath`, explicit
-`files`, optional `ignores`, and options for that feature. Patterns are relative
+file selectors, optional `ignores`, and options for that feature. Patterns are relative
 to that base. Empty file selections do not create a global rule block.
 
 ```js
@@ -41,7 +41,7 @@ source layout or enable unrelated policies.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `createNamingConfig`  | Required folderFilenameCase; optional filenameTokens, `tests`, `naming`, `productFiles` and supplied `unicornPlugin` |
 | `createPathConfig`    | `imports`, role-specific file lists, `repoRoot` and collected `aliasSource`                                          |
-| `createCommentConfig` | `patterns`, optional `code`, `testFiles`, `titlePatterns` and supplied `vitestPlugin`                                |
+| `createCommentConfig` | `testFiles`, `titlePatterns` and supplied `vitestPlugin`                                                             |
 | `createVitestConfig`  | optional `globals`, `restrictedMethods` and supplied `vitestPlugin`                                                  |
 
 The consumer installs and configures its parser. Filename/export matching and
@@ -129,13 +129,13 @@ ordinary file name; `snakeCase` is incompatible with the `tests` feature.
 The package exports the default table as
 `@sas/eslint-plugin-common-ts/folder-filename-case.json` and its schema as
 `@sas/eslint-plugin-common-ts/schemas/folder-filename-case.schema.json`.
-The optional `$schema` string is metadata. The shared default declares the e2e
-region and the package's own rule folders:
+The optional `$schema` string is metadata. The shared default covers the e2e
+region and the package's ESLint rules folder.
 
 ```json
 {
   "./e2e": "kebabCase",
-  "./harness/common-ts/{eslint,stylelint}/rules": "kebabCase"
+  "./harness/common-ts/eslint/rules": "kebabCase"
 }
 ```
 
@@ -330,15 +330,29 @@ and [`src/harness/folder-filename-case.project.json`](../../../src/harness/folde
 reuses their values for lint and repository checks.
 Consumers choose their own paths and exports.
 
-## Comments and Stylelint
+## Comment patterns and test titles
 
-Pass patterns directly to the feature. Each has an `id`, regex `source`, and
-`message`. Invalid or zero-width matching patterns are errors. Consumers decide
-whether to reuse a value across tools; the package imposes no shared source.
+Pass patterns directly to the feature. Each pattern has `id`, `regex`, and
+`message` fields. Invalid patterns and patterns that can match empty text are
+errors. Consumers can reuse the same patterns across tools.
 
-`createCommentStylelintConfig({patterns})` supplies the standard raw CSS comment
-rule fragment. Code comments, test titles, declaration checks and citation checks
-receive explicit inputs of their own.
+Use `loadCommentPatterns` from `/core` to load the bundled `comment-restrictions.json`.
+To add a project policy, pass a file path or file URL in one of these options.
+
+- `additionalFile` requires the file to exist.
+- `optionalAdditionalFile` uses the bundled policy alone when the file is missing (`ENOENT`).
+
+Both options report invalid JSON, policy validation errors and other read
+failures. Pattern IDs must be unique across the bundled and project policies.
+
+For test titles, pass `titlePatterns`, `testFiles` and the official Vitest
+plugin to `createCommentConfig`. The factory combines multiple patterns into
+one Unicode regular expression for `vitest/valid-title`. When combining them,
+it rejects any numbered or named backreference and any named capture group.
+One pattern can use those constructs as long as it passes pattern validation.
+
+For collector registration and source comment citations, see the enforcement
+test example. [Source comment checks](checks/comments.md#enforcement-test)
 
 ## Test selection
 
@@ -413,9 +427,10 @@ Checks receive explicit feature inputs. Compose the CLI in an enforcement test,
 script, hook or CI job using an argument array rather than shell interpolation.
 No global configuration file or execution of a tool configuration is required.
 
-See [alias ownership](checks/aliases.md), [declaration comments](checks/declarations.md)
-and [documentation citations](checks/citations.md). Function and CLI forms share
-the checker and result model: pass 0, violation 1, invalid or incomplete analysis 2. JSON mode prints one result followed by a newline.
+See [alias ownership](checks/aliases.md) for CLI and function examples. The CLI
+returns 0 on success, 1 for violations and 2 for invalid or incomplete analysis.
+JSON mode prints one result followed by a newline. Use the
+[citation API](checks/citations.md) in enforcement tests.
 
 The [Stryker checks](stryker-checks.md) use the same result model. Supply the
 consumer's mutation report, expected mutation patterns and explicit score

@@ -1,6 +1,8 @@
 import { types } from 'node:util';
 import policySchema from '#common-ts/schemas/text-requirements.schema' with { type: 'json' };
+import { eslintRuleSeverities } from './eslintRuleSeverities.js';
 import { isPlainRecord } from './grants.js';
+import { indexLineStarts, lineAtOffset } from './textLines.js';
 import { createValidator, jsonPointerPath, schemaDiagnostics } from './validation.js';
 const prefix = 'common-ts/text-requirements';
 const hasPolicy = createValidator(policySchema);
@@ -288,27 +290,14 @@ function validateRequestReference(id, location, { ruleSubjects, rules, sharedRep
         disabled.has(subject))
         return textRequirementDiagnostic('request', location, `Subject ${subject} is disabled.`);
 }
-const lineBreak = /\r\n|[\n\r\u{2028}\u{2029}]/gu;
 const locationMarker = /\/\/[ \t]*@text-requirements(?=\s|$)\s*(?<id>\S*)/u;
 const markerTag = '@text-requirements';
 function indexText(text) {
     let starts;
     return {
         text,
-        lineStarts: () => (starts ??= [0, ...text.matchAll(lineBreak).map((match) => match.index + match[0].length)]),
+        lineStarts: () => (starts ??= indexLineStarts(text)),
     };
-}
-function lineAt(starts, offset) {
-    let low = 0;
-    let high = starts.length;
-    while (low < high) {
-        const middle = Math.floor((low + high) / 2);
-        if (starts[middle] <= offset)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    return low;
 }
 function markerCause(id, rule) {
     if (id.length === 0)
@@ -323,7 +312,7 @@ function collectFileMarkers({ text, lineStarts }, file, rules, disabled, errors)
     let tagOffset = text.indexOf(markerTag);
     while (tagOffset !== -1) {
         const starts = lineStarts();
-        const line = lineAt(starts, tagOffset);
+        const line = lineAtOffset(starts, tagOffset);
         const lineEnd = starts[line] ?? text.length;
         const marker = locationMarker.exec(text.slice(starts[line - 1], lineEnd));
         tagOffset = text.indexOf(markerTag, lineEnd);
@@ -367,7 +356,7 @@ function collectMatches({ text, lineStarts }, search, key, markerLine) {
     for (const found of text.matchAll(search)) {
         const [matchedText] = found;
         const starts = lineStarts();
-        const line = lineAt(starts, found.index);
+        const line = lineAtOffset(starts, found.index);
         if (!matchedText.includes(key))
             hasMatchWithoutKey = true;
         const value = found.groups?.value;
@@ -392,6 +381,11 @@ const violationSeverity = {
     recommended: 'warning',
     forbidden: 'error',
 };
+function doesValueMatchPattern(value, pattern, format) {
+    return format === 'eslint-rule-severity'
+        ? eslintRuleSeverities(value).some((severity) => pattern.test(severity))
+        : pattern.test(value);
+}
 function judgeMatches({ rule, pattern }, matches) {
     const severity = violationSeverity[rule.level];
     if (matches.length === 0)
@@ -406,7 +400,9 @@ function judgeMatches({ rule, pattern }, matches) {
             return collectionError('missing-value');
         values.add(value);
     }
-    const hasMatchingValue = values.values().some((value) => pattern.test(value));
+    const hasMatchingValue = values
+        .values()
+        .some((value) => doesValueMatchPattern(value, pattern, rule.valueFormat));
     if (rule.level === 'forbidden')
         return hasMatchingValue ? prohibited : passed;
     return hasMatchingValue ? passed : { status: 'mismatch', severity };

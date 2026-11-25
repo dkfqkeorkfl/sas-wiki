@@ -1,36 +1,21 @@
-import type { Diagnostic, ValidationResult } from './result.js';
-export interface SuppressionBaseline {
-    commit: string;
-}
-export interface SuppressionTimedGrant {
-    approvedAt: string;
-    timeoutSeconds: number;
-}
+import type { ValidationResult } from './result.js';
+import { type SuppressionRegistry } from './suppressionRegistry.js';
 interface InlineScope {
     kind: 'inline';
     reason: string;
-    rechallenge?: string;
     type: string;
     file: string;
-    targets: string[];
+    directive: string;
     lines: number;
-    count?: number;
 }
-type Approval = {
-    baseline: SuppressionBaseline;
-    grant?: never;
-} | {
-    grant: SuppressionTimedGrant;
-    baseline?: never;
-};
+type GrantScope = Omit<InlineScope, 'reason'>;
 export type SuppressionGrant = InlineScope & {
     id: string;
     count: number;
-} & Approval;
+};
 export type SuppressionObservation = InlineScope & {
     approvalId: string;
-    form?: string;
-    introducedAt?: string;
+    count?: number;
 };
 export interface SuppressionGrantTable {
     $schema: string;
@@ -40,30 +25,35 @@ export declare function isPlainRecord(value: unknown): value is Record<string, u
 export declare function validateGrantJsonInput(value: unknown): ValidationResult<{
     valid: true;
 }>;
-export interface ExactGrantTimestamp {
-    epochSecond: number;
-    fraction: string;
-}
-export declare function parseExactGrantTimestamp(value: unknown): ExactGrantTimestamp | undefined;
-export declare function compareExactGrantTimestamps(left: ExactGrantTimestamp, right: ExactGrantTimestamp): -1 | 0 | 1;
-export declare function parseGrantWindow(input: unknown): {
-    start: ExactGrantTimestamp;
-    end: ExactGrantTimestamp;
-} | undefined;
-export declare function grantIdentity(item: SuppressionGrant | SuppressionObservation): {
+export declare function grantIdentity(item: GrantScope, registry?: SuppressionRegistry): {
+    lines?: number | undefined;
     kind: "inline";
-    reason: string;
     type: string;
     file: string;
-    targets: string[];
-    lines: number;
+    directive: string;
 };
-export declare function grantIdentityKey(item: SuppressionGrant | SuppressionObservation): string;
-export declare function grantAuthorizationKey(item: SuppressionGrant | SuppressionObservation): string;
+export declare function grantIdentityKey(item: GrantScope, registry?: SuppressionRegistry): string;
+type CountedObservation = GrantScope & {
+    approvalId?: string;
+    count?: number;
+};
+type GrantUse = {
+    status: 'missing';
+} | {
+    status: 'overflow';
+} | {
+    status: 'recorded';
+    id: string;
+    isFirstExcess: boolean;
+};
+interface SuppressionGrantUsage {
+    record(item: CountedObservation): GrantUse;
+    count(id: string): number;
+}
+export declare function trackSuppressionGrantUsage(grants: readonly SuppressionGrant[], registry: SuppressionRegistry): SuppressionGrantUsage;
 export declare function validateSuppressionGrants(input: unknown): ValidationResult<SuppressionGrantTable>;
 export declare function mergeSuppressionGrantTables(tables: readonly SuppressionGrantTable[]): ValidationResult<SuppressionGrantTable>;
-export declare function observationDiagnostics(value: unknown, path: string): Diagnostic[];
-export declare function reconcileSuppressionGrants(input: unknown): ValidationResult<{
+export declare function reconcileSuppressionGrants(input: unknown, registry?: SuppressionRegistry): ValidationResult<{
     matched: true;
 }>;
 export {};

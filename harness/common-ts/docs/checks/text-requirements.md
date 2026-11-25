@@ -77,7 +77,7 @@ Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구
 
 ### 스크립트 금지 옵션
 
-도구마다 `<tool>.scripts.forbiddenOptions` 규칙을 하나씩 둡니다. 소비 프로젝트는
+도구별 일반 금지 옵션은 `<tool>.scripts.forbiddenOptions`로 검사합니다. 소비 프로젝트는
 스크립트 이름과 관계없이 해당 도구를 실행하는 모든 스크립트를 요청에 포함합니다.
 정책은 `&&`, `||`, `;`로 구분된 명령 구간 중 도구가 실행되는 구간의 옵션만 판정합니다.
 공용 정책은 아래에 명시된 표기를 기준으로 판정합니다.
@@ -92,6 +92,12 @@ Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구
 | Secretlint         | `--output`, `--secretlintignore`, `--secretlintrc`, `--secretlintrcJSON`, `--no-maskSecrets`                                                                                                                                                                                                                                |
 | jscpd              | `--ignore` / `-i`, `--ignore-pattern`, `--baseline`, `--update-baseline`, `--fail-on-new-clones`, `--baseline-from-ref`, `--changed`, `--changed-only`, `--exit-code 0` / `--exit-code=0`, `--min-tokens` / `-k`, `--min-lines` / `-l`                                                                                      |
 | Knip               | `--no-exit-code`, 양의 정수를 지정한 `--max-issues` (공백 또는 `=`로 값 구분), `--no-config-hints`, `--no-tag-hints`, `--exclude`, `--include`, `--production` / `-p`, `--fix` / `-f`, `--tags`, `--dependencies`, `--exports`, `--files`, `--cycles`                                                                       |
+
+별도 규칙인 `eslint.scripts.forbiddenRuleSeverity`는 `--rule` 인자에 규칙 하나의
+심각도를 `off`, `warn`, `0`, `1`로 지정하는 표기를 금지합니다.
+`--rule no-console:off`와 `--rule 'eqeqeq: [warn, always]'`가 해당합니다.
+`error`와 `2`는 허용됩니다. ESLint 정책을 사용하는 프로젝트는 기존 ESLint 스크립트
+정규식을 이 ID에도 연결합니다.
 
 Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행되지 않아도 실패하지 않도록 합니다.
 
@@ -133,16 +139,21 @@ Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행�
 | `recommended` | 일치를 권장합니다.      | 일치한 값이 패턴에 맞기를 권장합니다. | 경고 |
 | `forbidden`   | 모든 일치를 금지합니다. | 패턴에 맞는 값만 금지합니다.          | 오류 |
 
-`valuePattern`은 `u` 플래그를 사용하는 정규식 문자열입니다. 요청의 `regex`에
-`(?<value>...)`를 사용해 비교할 값을 캡처합니다. 값은 파일에 적힌 문자열 그대로
-비교합니다.
+`valuePattern`은 `u` 플래그를 사용하는 정규식 문자열입니다. 요청의 `regex`에서
+`(?<value>...)`로 비교할 값을 캡처합니다. `valueFormat`을 생략하면 캡처한 문자열을
+그대로 패턴과 비교합니다.
+
+패키지 스크립트의 ESLint 옵션을 검사할 때는 `valueFormat: "eslint-rule-severity"`를
+지정할 수 있습니다. 검사기는 캡처한 JSON 문자열을 해석해 `--rule` 인자의 설정을
+찾고, 각 규칙의 심각도를 문자열로 바꿔 패턴과 비교합니다.
 
 ### 공용 항목 대체
 
 공용 정책에서 `overridable: true`를 지정한 규칙은 프로젝트 정책에 같은 `id`로 규칙을
-추가해 대체할 수 있습니다. 대체하면 `subject`, `key`, `level`, `valuePattern`, `reason`을
-모두 프로젝트 규칙에서 가져옵니다. `valuePattern`을 생략하면 값 비교 없이 일치 여부를
-확인합니다. 대체된 규칙의 요청 행과 항목 행에는 `replacesShared: true`가 표시됩니다.
+추가해 대체할 수 있습니다. 대체하면 `subject`, `key`, `level`, `valuePattern`,
+`valueFormat`, `reason`을 모두 프로젝트 규칙에서 가져옵니다. `valuePattern`을
+생략하면 일치 여부만 확인합니다. 대체된 규칙의 요청 행과 항목 행에는
+`replacesShared: true`가 표시됩니다.
 
 `overridable`을 생략하거나 `false`로 설정한 공용 규칙을 프로젝트가 다시 쓰면
 `fixed-rule`을 보고합니다. `overridable`을 넣은 프로젝트 규칙은 값과 관계없이
@@ -223,6 +234,43 @@ it('checks the shared TypeScript rules', async () => {
   expect(summarizeTextRequirements(details).errors).toEqual([]);
 });
 ```
+
+### 잠금 테스트로 사용
+
+변경되면 영향이 크고 동작 테스트로 확인하기 어려운 설정은 `text-requirements`로 고정할 수
+있습니다. 예를 들어 테스트가 Vitest의 목 자동 복구에 의존한다면, 실제 프로젝트 설정의
+`restoreMocks: true`를 확인해 테스트 간 목 상태가 새는 설정 변경을 잡을 수 있습니다.
+고정할 값은 필요한 항목만 고르고, 바뀌면 어떤 문제가 생기는지 이유를 적습니다.
+
+아래 예제의 `vitestPolicyInput`은 프로젝트가 파일별 요청과 사용할 subject를 이미 연결한
+`inspectTextRequirements` 입력입니다. 그 요청 중 `vitest.restoreMocks`의 판정만
+잠급니다. `changeDetectorTest`의 반환값은 `it`의 두 번째 인자로 넘깁니다.
+
+```ts
+import { inspectTextRequirements } from '@sas/eslint-plugin-common-ts/core';
+import { summarizeTextRequirements } from '@sas/eslint-plugin-common-ts/core/pure';
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector';
+import { expect, it } from 'vitest';
+
+it(
+  'keeps Vitest mock restoration enabled',
+  changeDetectorTest({
+    reason: 'Tests rely on automatic restoration. Turning it off can leak mocks across tests.',
+  }),
+  async () => {
+    const id = 'vitest.restoreMocks';
+    const summary = summarizeTextRequirements(await inspectTextRequirements(vitestPolicyInput));
+    expect(
+      summary.errors.filter((finding) => finding.id === undefined || finding.id === id),
+    ).toEqual([]);
+    expect(summary.passed.map((finding) => finding.id)).toContain(id);
+  },
+);
+```
+
+테스트용 설정을 넣고 검사기가 위반을 올바르게 보고하는지 확인하는 테스트는 별도로
+작성합니다. 고정값과 실행 결과를 확인하는 단언이 모두 필요하면 테스트를 나눕니다.
+[잠금 테스트 표시 방법](../configuration.md#marking-pinned-value-tests)
 
 ### 위치 표식
 

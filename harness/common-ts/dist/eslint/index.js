@@ -8,10 +8,8 @@ import testFilenameKind from './rules/test-filename-kind.js';
 import noFarRelativeImport from './rules/no-far-relative-import.js';
 import noTestUtilitiesImport from './rules/no-test-utilities-import.js';
 import relativeNearImport from './rules/relative-near-import.js';
-import noReferencePatterns from './rules/no-reference-patterns.js';
 import vitestNoHoistedImports from './rules/vitest-no-hoisted-imports.js';
 import vitestFakeLifecycle from './rules/vitest-fake-lifecycle.js';
-import noUnapprovedSuppressions from './rules/no-unapproved-suppressions.js';
 import preferPackageImports from './rules/prefer-package-imports.js';
 const metadata = createRequire(import.meta.url)('#common-ts/metadata');
 if (typeof metadata !== 'object' ||
@@ -24,7 +22,6 @@ if (typeof metadata !== 'object' ||
 const plugin = {
     meta: { name: metadata.name, version: metadata.version, namespace: 'common-ts' },
     rules: {
-        'no-reference-patterns': noReferencePatterns,
         'directory-name-case': directoryNameCase,
         'filename-export-match': filenameExportMatch,
         'filename-role-suffix': filenameRoleSuffix,
@@ -36,7 +33,6 @@ const plugin = {
         'relative-near-import': relativeNearImport,
         'vitest-no-hoisted-imports': vitestNoHoistedImports,
         'vitest-fake-lifecycle': vitestFakeLifecycle,
-        'no-unapproved-suppressions': noUnapprovedSuppressions,
         'prefer-package-imports': preferPackageImports,
     },
     configs: { recommended: [], strict: [] },

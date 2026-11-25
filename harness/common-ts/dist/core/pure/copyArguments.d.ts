@@ -81,6 +81,13 @@ export declare function readCopyArguments(arguments_: string[]): {
     } | {
         kind: "option";
         index: number;
+        name: "collect";
+        rawName: string;
+        value: string;
+        inlineValue: boolean;
+    } | {
+        kind: "option";
+        index: number;
         name: "dest";
         rawName: string;
         value: string;
@@ -110,13 +117,6 @@ export declare function readCopyArguments(arguments_: string[]): {
         kind: "option";
         index: number;
         name: "prepare-when";
-        rawName: string;
-        value: string;
-        inlineValue: boolean;
-    } | {
-        kind: "option";
-        index: number;
-        name: "collect";
         rawName: string;
         value: string;
         inlineValue: boolean;

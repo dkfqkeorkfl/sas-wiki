@@ -1,5 +1,21 @@
 import path from 'node:path';
-import { loadCompiler } from './compiler.js';
+import { repositoryDiagnostic } from '../pure/repositoryValidation.js';
+import { loadCompilerPeer } from './compiler.js';
+function createSingleSourceHost(file, sourceFile, source) {
+    // Only the supplied source exists in this host. Syntax analysis never reads a project or libraries.
+    return {
+        getSourceFile: (name) => (name === file ? sourceFile : undefined),
+        getDefaultLibFileName: () => '',
+        writeFile: () => { },
+        getCurrentDirectory: () => '/',
+        getDirectories: () => [],
+        fileExists: (name) => name === file,
+        readFile: (name) => (name === file ? source : undefined),
+        getCanonicalFileName: (name) => name,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => '\n',
+    };
+}
 export function parseSourceSyntax(input) {
     if (!/\.(?:[cm]?[jt]s|[jt]sx)$/u.test(input.file))
         return {
@@ -12,43 +28,16 @@ export function parseSourceSyntax(input) {
                 },
             ],
         };
-    let compiler;
-    try {
-        compiler = loadCompiler('Source comment analysis');
-    }
-    catch {
-        return {
-            ok: false,
-            diagnostics: [
-                {
-                    code: 'common-ts/declarations/peer',
-                    path: input.file,
-                    message: 'Source analysis requires the optional TypeScript peer.',
-                },
-            ],
-        };
-    }
+    const peer = loadCompilerPeer();
+    if (!peer.ok)
+        return peer.forFile(input.file);
+    const compiler = peer.value;
     const file = path.resolve('/', input.file);
     const sourceFile = compiler.createSourceFile(file, input.source, compiler.ScriptTarget.Latest, true);
-    // Only the supplied source exists in this host. Syntax analysis never reads a project or libraries.
-    const host = {
-        getSourceFile: (name) => (name === file ? sourceFile : undefined),
-        getDefaultLibFileName: () => '',
-        writeFile: () => { },
-        getCurrentDirectory: () => '/',
-        getDirectories: () => [],
-        fileExists: (name) => name === file,
-        readFile: (name) => (name === file ? input.source : undefined),
-        getCanonicalFileName: (name) => name,
-        useCaseSensitiveFileNames: () => true,
-        getNewLine: () => '\n',
-    };
-    const program = compiler.createProgram([file], { noLib: true, noResolve: true, types: [], allowJs: true, jsx: compiler.JsxEmit.Preserve }, host);
-    const diagnostics = program.getSyntacticDiagnostics(sourceFile).map((diagnostic) => ({
-        code: 'common-ts/comments/syntax',
-        path: `${input.file}:${String(diagnostic.start)}`,
-        message: compiler.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-    }));
+    const program = compiler.createProgram([file], { noLib: true, noResolve: true, types: [], allowJs: true, jsx: compiler.JsxEmit.Preserve }, createSingleSourceHost(file, sourceFile, input.source));
+    const diagnostics = program
+        .getSyntacticDiagnostics(sourceFile)
+        .map((diagnostic) => repositoryDiagnostic('comments', 'syntax', input.file, compiler.flattenDiagnosticMessageText(diagnostic.messageText, '\n'), sourceFile.getLineAndCharacterOfPosition(diagnostic.start).line + 1));
     return diagnostics.length > 0
         ? { ok: false, diagnostics }
         : { ok: true, value: { compiler, sourceFile, program } };

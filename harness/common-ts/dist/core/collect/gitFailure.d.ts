@@ -16,14 +16,6 @@ export interface GitFailure {
     message: string;
 }
 /**
- * A named Git failure that must reach the caller unchanged. Collectors that turn read errors
- * into a generic diagnostic rethrow it, so the cause is not hidden behind a vaguer message.
- */
-export declare class GitCauseError extends Error {
-    readonly kind: GitFailureKind;
-    constructor(failure: GitFailure, cause: unknown);
-}
-/**
  * Names the Git failures that have a different remedy: output over the buffer limit, a process
  * stopped by the timeout, and a Git executable that cannot be started. Any other failure, such as
  * a nonzero exit, is left to the caller.
