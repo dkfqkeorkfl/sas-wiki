@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import type { RunGit } from '../lib/git.ts'
 import type { FeedDocRef, FeedItem, FeedsPagePayload } from '../lib/payloads.ts'
 
+import { shellSingleQuote } from './shellQuote.ts'
 import { commit, feedCommit, initVault, writeDoc } from './tmpGitVault.ts'
 
 export interface FeedVaultSpec {
@@ -335,7 +336,7 @@ export function makeSlowGitShim(delaySeconds: number): SlowGitShim {
 
   const wrapper = [
     '#!/bin/sh',
-    `SHIM=${JSON.stringify(binDir)}`,
+    `SHIM=${shellSingleQuote(binDir)}`,
     'CLEAN_PATH=$(printf %s "$PATH" | tr ":" "\\n" | grep -v -x -F "$SHIM" | paste -sd: -)',
     'REAL=$(PATH="$CLEAN_PATH" command -v git)',
     `sleep ${String(delaySeconds)}`,

@@ -1,20 +1,19 @@
 // @vitest-environment node
 //
-// feeds 바운디드 keyset git-walk (`gitWalk.ts`)
+// 피드 워크 참조 구현(`scripts/test-utils/walkFeeds.ts` 의 `walkFeeds`)과 수집(`collectFeedItems`)
 //
 // 모듈 로드 실패는 아래 지연 import 와 케이스별 검사로 드러낸다.
 //   정적 import 로 적으면 ESM 링크가
 //   커밋 단계에서 파일을 죽이므로 해석을 런타임으로 미룬다.
 //
-// 계약(**순서가 계약**): walkFeeds(vault, { from, to, count, after }) 파이프라인
-//   ① git rev-list --author-date-order <tip> -- wiki --max-count=count*K 청크
-//   ② parseCommitForFeed 필터(`feed:` 만) → ③ `<sha>:<당시경로>` blob frontmatter UUIDv7 id resolve
-//   (현재 summary id 대조·미스 prune) → ④ applyIgnoreFeeds 억제(SSOT **재사용**) → ⑤ docs[] id dedupe
-//   → ⑥ JS byRecencyThenId 재정렬(**권위** — git 워크순서 ≠ author-date) → ⑦ from/to = author-date 값
-//   경계(inclusive) → ⑧ after=(ts, feedId) strict `<` 연속 → ⑨ count 상한. 미달=continuation.
+// 계약: walkFeeds(vault, { count, env, headState, runGit }) 는 전량 수집(`collectFeedItems`) 결과에
+//   ① `feed:` 커밋만 피드로 남기고, 커밋 시점 경로의 blob frontmatter UUIDv7 id 를 현재 문서 id 로 resolve
+//   (rename 추적 · 삭제 문서 prune) 한 뒤 ② `applyIgnoreFeeds` 억제(SSOT **재사용**) → ③ 최신순
+//   (`byRecencyThenId`) 정렬 → ④ `count` 개수 제한을 적용한다. 페이지 경계·커서는 이 함수의 몫이 아니다 —
+//   프로덕션 조회의 커서 워크(`scripts/lib/feedCursor.ts`)가 맡는다.
 //
-// 정직 범례: GW3(재정렬)·GW4(tie-break)·GW11(after)·GW12(continuation) 는 트리비얼 wrap(상위 N 슬라이스)
-//   후에도 실패해야 한다. GW9/GW10 은 payload 슬라이싱 의미를 검증한다. GW13 은 정상 경로 대조군이다.
+// 이 파일은 수집·resolve·억제 합성(GW1·GW2·GW5~GW8)과 빈 이력·다량 시딩 경계(GW13·GW14)를 확인한다.
+//   커서·count 상한 동작은 이 파일 아래 주석이 가리키는 테스트가 확인한다.
 //
 // 실 git 시딩(tmp-git-vault + feedCommit) — 순수 함수라 mock 대신 결정적 실 실행(순수함수 over-mock 금지).
 import { writeFileSync } from 'node:fs'
@@ -101,18 +100,9 @@ describe('walkFeeds — 모듈·subject 필터 (GW1·GW2)', () => {
   })
 })
 
-// GW3·GW4(JS 재정렬 권위 · tie-break) 제거됨 — 대상은 이 파일이 import 하는 `walkFeeds`
-//   (`scripts/test-utils/walkFeeds.ts`)가 내부에서 자체 재구현한 `pageFeeds`의 `.toSorted(byRecencyThenId)`
-//   였다. 그 재정렬은 이제 어떤 프로덕션 파일도 쓰지 않는다 — 조회 경로는 `scripts/lib/feedCursor.ts`의
-//   `walkCursorPage`로 교체됐고, 그 함수는 git 의 **기본 rev-list 워크 순서**를 정렬 권위로 쓴다
-//   (`--author-date-order`를 의도적으로 붙이지 않는다 — 붙이면 병합 토폴로지에서 페이지 「집합」
-//   자체가 달라진다는 것이 `scripts/lib/feedCursor.ts` 자신의 실측 주석이다). 즉 GW3/GW4 의 주장("JS 재정렬이
-//   권위") 자체가 지금의 프로덕션에는 성립하지 않는다 — 대상을 실 함수로 재배선해도 같은 단언을
-//   유지할 수 없다. 실측(무력화 프로브, 원복 완료): `walkCursorPage` 를 통째로 비워도 이 배치의
-//   git-walk·feed 계열 8파일 79케이스가 전부 green 을 유지했다 — 애초에 이 두 케이스가 무엇을
-//   실패시킬 수 있는 대상도 아니다.
-//   epoch 비교·tie-break 자체(`byRecencyThenId`)의 실제 프로덕션 단위 테스트는 이 배치 안
-//   `scripts/lib/__tests__/feed.test.ts`(byRecencyThenId 직접 호출, F2 케이스)가 이미 갖고 있다.
+// 재정렬 순서와 동률 해소(`byRecencyThenId`)는 `scripts/lib/__tests__/feed.test.ts` 의 F2 가 직접 확인한다.
+//   프로덕션 조회 경로(`scripts/lib/feedCursor.ts` 의 `walkCursorPage`)는 git 기본 rev-list 워크 순서를
+//   정렬 기준으로 쓰므로, 이 파일은 정렬 결과가 아니라 수집·resolve 결과를 확인한다.
 
 describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () => {
   it('GW5: 이동한 문서의 과거 피드가 현재 id 로 resolve 된다(rename 내성 · 소실 0)', () => {
@@ -204,27 +194,10 @@ describe('walkFeeds — 억제 직교(SSOT 재사용) (GW7)', () => {
   })
 })
 
-// GW9·GW10(값 경계·상한) · GW11(after 커서 연속) · GW12(over-walk continuation) 제거됨 — 넷 다
-//   `walkFeeds`의 로컬 `pageFeeds`/`pageItems`가 자체 재구현한 from/to 경계·count 슬라이스·
-//   `{ts,feedId}` 객체 커서·continuation(nextCursor 계산)을 겨눴다. 이 넷은 이 파일이 겨눈 것 중
-//   프로덕션 커플링이 가장 약한 부분이다 — `scripts/lib/gitWalk.ts`(collectFeedItems)나
-//   `scripts/lib/feedCursor.ts`(walkCursorPage) 어느 쪽에도 대응 코드가 없다(전자는 개념 자체가 없고,
-//   후자는 완전히 다른 매커니즘 — 불투명 12-hex 커서·배치 2회·git 워크 순서). 실측(무력화 프로브
-//   1건, 원복 완료): `walkCursorPage` 를 통째로 비워도 이 배치의 git-walk·feed 계열 8파일 79케이스
-//   전부 green 유지.
-//   실 프로덕션 경로에 대한 동등 보장은 이제 다른 파일이 직접 진다:
-//     · count 상한·1↔2페이지 연속(누락·중복 0)·명시 억제 — `scripts/__tests__/feeds.test.ts`
-//       (E-F1·E-F2·E-F3, `feeds()` → `walkCursorPage` 를 직접 호출)
-//     · 커서 3단 검증(형식·해석·startsWith)·배치 argv·spawn 타임아웃 — `scripts/lib/__tests__/feedCursor.test.ts`
-//       (CR1~CR6·WA1~WA3·WA9·WA11)
-//   over-walk continuation(GW12)을 실 프로덕션 경로(`feeds()`)로 재현하려 시도한 결과(병합 커밋
-//   +`count`가 작은 반복 페이징 — `scripts/lib/__tests__/gitWalk.integration.test.ts`의 舊 MG2 참조), 그 경로가
-//   실제로 페이지 도중 `nextCursor: null`(히스토리 끝)을 조기에 신고하며 나머지 항목을 소실하는
-//   현상을 발견했다 — `scripts/lib/feedCursor.ts`(walkCursorPage)의 실제 결함으로 보이나, 그 파일은 이
-//   배치의 편집 대상이 아니라서 여기서 고치지 않는다(별도 처리로 넘긴다). GW9~GW12 를 그 경로로
-//   재배선해 "고쳐서 통과시키는" 것은 이 배치 밖 프로덕션 수정을 전제하므로 하지 않았다 — 대신
-//   대상이 죽어 있다는 사실만 남기고 제거한다(무언가를 검증한다고 주장하며 아무것도 검증하지
-//   않는 상태를 유지하는 것보다 낫다).
+// 페이지 경계·커서 연속·count 상한은 `walkFeeds` 가 아니라 프로덕션 조회 경로가 맡으므로, 다음 테스트가 확인한다.
+//   · count 상한·1↔2페이지 연속(누락·중복 0)·명시 억제 — `scripts/__tests__/feeds.test.ts` (E-F1·E-F2·E-F3)
+//   · 커서 검증·배치 argv·spawn 타임아웃 — `scripts/lib/__tests__/feedCursor.test.ts`
+//     (CR1~CR6·WA1~WA3·WA9·WA11)
 
 describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
   it('GW13: `feed:` 0 → [] · throw 없음 (🟢GFS)', () => {

@@ -15,6 +15,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import { shellSingleQuote } from './shellQuote.ts'
+
 export interface GitCountShim {
   binDir: string
   env: (base?: NodeJS.ProcessEnv) => NodeJS.ProcessEnv
@@ -39,8 +41,8 @@ export function makeGitCountShim(): GitCountShim {
   // argv 는 한 줄 = 한 호출로 기록한다(탭 구분 — 인자에 공백이 있어도 필드가 안 깨진다).
   const wrapper = [
     '#!/bin/sh',
-    `LOG=${JSON.stringify(logPath)}`,
-    `SHIM=${JSON.stringify(binDir)}`,
+    `LOG=${shellSingleQuote(logPath)}`,
+    `SHIM=${shellSingleQuote(binDir)}`,
     'CLEAN_PATH=$(printf %s "$PATH" | tr ":" "\\n" | grep -v -x -F "$SHIM" | paste -sd: -)',
     'REAL=$(PATH="$CLEAN_PATH" command -v git)',
     'LINE=""',

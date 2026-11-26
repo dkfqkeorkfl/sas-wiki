@@ -16,7 +16,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import type { SpawnSyncReturns } from 'node:child_process'
+import type { ChildProcess, SpawnSyncReturns } from 'node:child_process'
 
 interface GeneratorChildSpec {
   args: readonly string[]
@@ -26,6 +26,7 @@ interface GeneratorChildSpec {
 
 export interface GeneratorRaceOptions {
   children: readonly GeneratorChildSpec[]
+  consumerCloseTimeoutMs?: number | undefined
   env: string
   onRound?: ((round: number) => void) | undefined
   rounds?: number | undefined
@@ -78,6 +79,9 @@ const PUBLICATIONS = [
 // 내부 wire 계약 번호는 1 이다. 소비자 자식 템플릿(`${SCHEMA_VERSION}`)이
 //   같은 값을 쓰므로 **한 곳만 고치면 두 자리가 함께 간다**. 기대값은 독립적인 리터럴로 둔다.
 const SCHEMA_VERSION = 1
+
+// 마커를 쓴 뒤 소비자가 스스로 끝나기를 기다리는 상한. 넘기면 강제로 끊는다.
+const DEFAULT_CONSUMER_CLOSE_TIMEOUT_MS = 30_000
 
 /**
  * 소비자 자식 — 생산자들이 갈아끼우는 동안 두 산출물을 **프로덕션 독자**로 반복해 읽는다.
@@ -138,6 +142,7 @@ process.stdout.write(JSON.stringify({ byKind, counts, generationsSeen: generatio
  */
 export async function runGeneratorRace({
   children,
+  consumerCloseTimeoutMs = DEFAULT_CONSUMER_CLOSE_TIMEOUT_MS,
   env,
   onRound,
   rounds = 1,
@@ -181,6 +186,9 @@ export async function runGeneratorRace({
   consumer?.on('error', (error) => {
     consumerSpawnError = error
   })
+  // 종료 대기는 **자식을 만든 직후** 등록한다. 생산자들이 끝나기를 기다린 뒤에 등록하면 그 사이에
+  // 소비자가 먼저 끝나 이미 발생한 `close` 를 놓치고 대기가 끝나지 않는다.
+  const consumerClosed = consumer === null ? null : waitForClose(consumer)
 
   const producers: GeneratorChildObservation[] = []
   try {
@@ -199,8 +207,10 @@ export async function runGeneratorRace({
     } finally {
       writeFileSync(donePath, 'ok')
     }
-    if (consumer !== null)
-      await new Promise<number | null>((resolve) => consumer.on('close', resolve))
+    if (consumer !== null && consumerClosed !== null) {
+      const closed = await settlesWithin(consumerClosed, consumerCloseTimeoutMs)
+      if (!closed) consumer.kill('SIGKILL')
+    }
   } finally {
     // done-marker 기록 뒤(생산 루프·소비자 대기 어느 쪽에서든) 예외가 나도 이 정리는 반드시 돈다 —
     // 바깥 `finally` 라서 안쪽에서 무엇이 던져지든 건너뛰지 않는다(잔재 파일이 다음 실행을 오염시키는 것을 막는다).
@@ -222,6 +232,33 @@ export async function runGeneratorRace({
     consumerSpawnError,
     consumerStderr,
     producers,
+  }
+}
+
+// 자식이 끝나거나(`close`) 시작하지 못하면(`error`) 풀리는 약속. 자식을 만든 직후 불러 이벤트를 놓치지 않는다.
+function waitForClose(child: ChildProcess) {
+  return new Promise<true>((resolve) => {
+    child.once('close', () => {
+      resolve(true)
+    })
+    child.once('error', () => {
+      resolve(true)
+    })
+  })
+}
+
+// `promise` 가 `timeoutMs` 안에 풀리면 true, 넘기면 false. 타이머는 항상 정리한다.
+async function settlesWithin(promise: Promise<true>, timeoutMs: number) {
+  let timer: NodeJS.Timeout | undefined
+  const expired = new Promise<false>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false)
+    }, timeoutMs)
+  })
+  try {
+    return await Promise.race([promise, expired])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -249,6 +286,12 @@ function runChild(scriptPath: string, args: readonly string[], timeoutMs: number
     child.on('close', (exitCode) => {
       clearTimeout(timer)
       resolve({ exitCode, stderr, stdout })
+    })
+    // spawn 자체가 실패하면(실행 파일 오류 등) `close` 가 오지 않을 수 있다 — 종료 코드 없는 관측으로
+    // 남기고 오류 내용을 stderr 에 싣는다(listener 없는 'error' 는 프로세스를 죽인다).
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      resolve({ exitCode: null, stderr: `${stderr}${error.message}`, stdout })
     })
   })
 }

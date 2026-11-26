@@ -132,35 +132,32 @@ describe('seedVault — 결정성', () => {
 })
 
 describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () => {
-  it('--branch main 을 거부한다', () => {
-    // main = 서비스가 소비하는 실데이터 브랜치. 예제 feed 커밋이 main 에 들어가면 빌드가 그것을
-    // **가짜 뉴스로 실서비스에 띄운다**(빌드는 예제인지 구분할 수단이 없다).
-    // 되돌리려면 히스토리 재작성 → 문서 id·실피드 파괴 → 사실상 되돌릴 수 없다.
-    const repo = freshClone('guard-main')
-
-    expect(() => seedVault({ branch: 'main', repo })).toThrow()
-  })
-
-  it('--branch seed 를 거부한다', () => {
-    // seed 는 main 의 **스테이징**이다 — seed 로 들어간 예제는 결국 머지를 타고 서비스에 도달한다.
-    // 서비스 데이터 경로에 있는 브랜치는 전부 거부한다. 예제는 test 에만, test 는 일방통행.
-    const repo = freshClone('guard-seed')
-
-    expect(() => seedVault({ branch: 'seed', repo })).toThrow()
-  })
-
   // 금지 목록(정확 일치)은 오타 변형을 못 막는다 — `--branch` 는 사람이 손으로 치는 유일한
   // 인터페이스라 오타가 곧 사고다. 그래서 허용 목록(`test` | `test-*`)으로 뒤집었다.
-  it.each(['Main', 'MAIN', 'main ', 'Seed', 'develop', 'tests', ''])(
-    'test 계열이 아닌 브랜치(%j)를 거부한다',
+  //
+  // `main` 은 서비스가 소비하는 실데이터 브랜치다. 예제 feed 커밋이 main 에 들어가면 빌드가 그것을
+  //   **가짜 뉴스로 실서비스에 띄운다**(빌드는 예제인지 구분할 수단이 없다). 되돌리려면 히스토리 재작성
+  //   → 문서 id·실피드 파괴 → 사실상 되돌릴 수 없다.
+  // `seed` 는 main 의 **스테이징**이다 — seed 로 들어간 예제는 결국 머지를 타고 서비스에 도달한다.
+  //   서비스 데이터 경로에 있는 브랜치는 전부 거부한다. 예제는 test 에만, test 는 일방통행.
+  //
+  // 거부는 "에러를 던지는 것"이 아니라 **아무것도 만들지 않는 것**이다 — 모든 사례가 쓰기 전에 거절했는지
+  //   (ref·HEAD·워킹트리·문서 루트 불변)까지 확인한다.
+  it.each(['main', 'seed', 'Main', 'MAIN', 'main ', 'Seed', 'develop', 'tests', ''])(
+    'test 계열이 아닌 브랜치(%j)를 거부하고 아무것도 만들지 않는다',
     (branch) => {
       const repo = freshClone(`guard-allow-${branch.trim() || 'empty'}`)
+      const refsBefore = execGit(repo, ['for-each-ref', '--format=%(refname) %(objectname)'])
+      const headBefore = execGit(repo, ['rev-parse', 'HEAD'])
 
       expect(() => seedVault({ branch, repo })).toThrow()
-      // `repo/vault` 는 시더가 **어떤 경우에도** 만들지 않는 경로다(문서 루트는 SEEDED_DOC_ROOT).
-      //   그 경로를 확인하면 거부가 실제로 일어났는지와 무관하게 항상 참이라 공허하다 — 시더가
-      //   실제로 쓰는 문서 루트가 비어 있는지를 물어야 거부가 "아무것도 만들지 않았다"를 증명한다.
+
+      // 시더가 실제로 쓰는 문서 루트(SEEDED_DOC_ROOT)가 비어 있어야 거부가 "아무것도 만들지 않았다"를
+      //   증명한다(시더가 어떤 경우에도 만들지 않는 경로를 확인하면 거부와 무관하게 참이라 공허하다).
       expect(existsSync(path.join(repo, SEEDED_DOC_ROOT))).toBe(false)
+      expect(execGit(repo, ['for-each-ref', '--format=%(refname) %(objectname)'])).toBe(refsBefore)
+      expect(execGit(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
+      expect(execGit(repo, ['status', '--porcelain'])).toBe('')
     },
   )
 
@@ -187,20 +184,6 @@ describe('seedVault — 안전 가드(되돌릴 수 없는 쓰기 차단)', () =
     expect(execGit(fresh, ['for-each-ref', '--format=%(refname)', 'refs/heads/test'])).toBe('')
 
     expect(() => seedVault({ branch: 'test', repo: fresh })).toThrow(/이미 vault 가 있다/u)
-  })
-
-  it('main 거부 시 아무것도 만들지 않는다(부분 시딩 잔재 없음)', () => {
-    // 거부는 "에러를 던지는 것"이 아니라 **아무것도 만들지 않는 것**이다.
-    const repo = freshClone('guard-main-clean')
-    const refsBefore = execGit(repo, ['for-each-ref', '--format=%(refname) %(objectname)'])
-    const headBefore = execGit(repo, ['rev-parse', 'HEAD'])
-
-    expect(() => seedVault({ branch: 'main', repo })).toThrow()
-
-    expect(execGit(repo, ['for-each-ref', '--format=%(refname) %(objectname)'])).toBe(refsBefore)
-    expect(execGit(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
-    expect(execGit(repo, ['status', '--porcelain'])).toBe('')
-    expect(existsSync(path.join(repo, 'vault'))).toBe(false)
   })
 
   it('dirty 워킹트리를 거부한다', () => {

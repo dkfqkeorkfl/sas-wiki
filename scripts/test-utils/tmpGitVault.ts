@@ -173,8 +173,8 @@ export function cleanup(...dirs: readonly (string | null | undefined | false)[])
  * `id` 를 생략하면 id 줄이 없는 문서(id 등록 전 문서)가 된다. type/status/body 는 기본 유효.
  *
  * `wikiRoot` 는 **리터럴 기본값**이다 — `scripts/lib/parseVault.ts` 의 `WIKI_PREFIX` 를 import 하지 않는다
- * (자기참조 공허성 금지). 드리프트 감지는 트립와이어 스펙
- * `scripts/lib/__tests__/git.contract.test.ts` 의 PR5 가 담당한다.
+ * (자기참조 공허성 금지). 드리프트 감지는 `scripts/lib/__tests__/git.contract.test.ts` 의 PR5a 가
+ * 담당한다 — 기본 위치에 만든 문서를 현행 문서 수집이 읽지 못하면 그 테스트가 실패한다.
  *
  * **기본값은 현행 루트(`'wiki'`)** 다.
  * 루트 이관을 다루는 신규 스펙은 새 루트든 옛 루트든 `wikiRoot` 를 항상 명시한다.
