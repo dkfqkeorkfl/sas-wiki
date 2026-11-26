@@ -22,9 +22,11 @@
   "definitions": {
     "summaryDoc": {
       "type": "object",
-      "description": "status 로 갈리는 유니온 — active 10키 | disable 4키 스텁. discriminator 를 선언하면 검증기가 '어느 분기에도 안 걸림'을 에러로 만든다(그러지 않으면 알 수 없는 status 값이 strict 하위 스키마를 통째로 우회한다).",
-      "discriminator": "status",
+      "description": "status 로 갈리는 유니온 — active 10키 | disable 4키 스텁. status 의 enum 이 알 수 없는 값을 거부한다(조건부 분기만 두면 두 if 가 모두 거짓일 때 strict 하위 스키마가 하나도 적용되지 않아 잉여 필드까지 통과한다).",
       "required": ["id", "breadcrumb", "title", "status"],
+      "properties": {
+        "status": { "type": "string", "enum": ["active", "disable"] }
+      },
       "allOf": [
         {
           "if": { "properties": { "status": { "const": "active" } }, "required": ["status"] },

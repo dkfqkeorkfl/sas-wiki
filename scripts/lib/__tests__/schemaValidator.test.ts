@@ -18,6 +18,31 @@ import { describe, expect, it } from 'vitest'
 import { loadSchema, validateItem } from '../schemaValidator.ts'
 import type { JsonSchemaValue } from '../schemaValidator.ts'
 
+describe('validateItem — date-time 형식의 RFC 3339 값 범위', () => {
+  const dateTime = { format: 'date-time', type: 'string' }
+
+  it.each([
+    '2026-07-25T14:30:00Z',
+    '2026-07-25T14:30:00+09:00',
+    '2024-02-29T00:00:00Z',
+    '2016-12-31T23:59:60Z',
+  ])('유효한 date-time %s 은 통과한다', (value) => {
+    expect(validateItem(value, dateTime)).toEqual([])
+  })
+
+  it.each([
+    '2026-02-30T00:00:00Z',
+    '2026-04-31T00:00:00Z',
+    '2026-01-01T24:00:00Z',
+    '2026-07-25',
+    '2026-07-25T14:30:00+24:00',
+    '2026-07-25T14:30:00+09:60',
+    '2026-07-25T14:30:60Z',
+  ])('유효하지 않은 date-time %s 은 거부한다', (value) => {
+    expect(validateItem(value, dateTime).length).toBeGreaterThan(0)
+  })
+})
+
 const wikiFrontmatterSchema = loadSchema(
   fileURLToPath(new URL('../../schema/wiki-frontmatter.schema.json', import.meta.url)),
 )
@@ -241,13 +266,6 @@ describe('validateItem — `if` 조건도 own-property 만 인정한다', () => 
     expect(validateItem({}, schema).length).toBeGreaterThan(0)
     expect(validateItem(inheritedKind(), schema).length).toBeGreaterThan(0)
   })
-
-  it('판별 유니온: 상속 프로퍼티는 어느 분기에도 해당하지 않는다', () => {
-    const schema = { allOf: [{ if: REQUIRED_CONST, then: true }], discriminator: 'kind' }
-
-    expect(validateItem({ kind: 'x' }, schema)).toEqual([])
-    expect(validateItem(inheritedKind(), schema).join('\n')).toContain('판별자 "kind"')
-  })
 })
 
 describe('validateItem — 미지원 type·boolean false 스키마는 fail-open 하지 않는다', () => {
@@ -264,7 +282,7 @@ describe('validateItem — 미지원 type·boolean false 스키마는 fail-open 
   })
 })
 
-describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', () => {
+describe('validateItem — summary 스키마의 status 분기', () => {
   // 회귀: if/then 만 있고 else 가 없으면, 어느 조건에도 안 걸리는 값은 strict 하위 스키마(10키/4키)가
   // **하나도 적용되지 않아** 임의의 잉여 필드까지 조용히 통과했다 — "제거된 필드가 있으면 fail 한다"는
   // 이 검증기의 존재 이유가 바로 그 경우에만 무력화된다.
@@ -290,7 +308,7 @@ describe('validateItem — 판별 유니온의 포괄 실패(discriminator)', ()
     })
 
     expect(errors.length).toBeGreaterThan(0)
-    expect(errors.join('\n')).toMatch(/판별자/u)
+    expect(errors.join('\n')).toMatch(/enum 위반/u)
   })
 
   it('정상 분기(disable 스텁)는 그대로 통과한다', () => {
@@ -458,12 +476,6 @@ describe('validateItem — boolean 조건과 분기를 생략하지 않는다', 
     expect(validateItem({}, { allOf: [{ if: true, then: true, else: false }] })).toEqual([])
     expect(validateItem({}, { allOf: [{}] })).toEqual([])
   })
-
-  it('판별자의 false 조건도 분기 불일치로 보고한다', () => {
-    const errors = validateItem({}, { discriminator: 'kind', allOf: [{ if: false, then: true }] })
-    expect(errors).toHaveLength(1)
-    expect(errors[0]).toContain('어느 분기에도 해당하지 않는다')
-  })
 })
 
 describe('validateItem — 저장소 스키마의 정상·비정상 입력', () => {
@@ -629,11 +641,6 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
     { name: 'if 없는 then', data: {}, wrap: (value) => ({ then: value }), vacuous: true },
     { name: 'if 없는 else', data: {}, wrap: (value) => ({ else: value }), vacuous: true },
     {
-      name: '판별자 조건',
-      data: {},
-      wrap: (value) => ({ discriminator: 'kind', allOf: [{ if: value, then: true }] }),
-    },
-    {
       name: 'if 안의 properties',
       data: { value: 1 },
       wrap: (value) => ({ if: { properties: { value } }, then: false, else: true }),
@@ -708,20 +715,6 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
       })
       expect(referenced).toEqual(direct)
     }
-  })
-
-  it('판별자의 분기 규칙 자체가 참조여도 조건을 검사한다', () => {
-    const direct = validateItem({}, { discriminator: 'kind', allOf: [{ if: false, then: true }] })
-    const referenced = validateItem(
-      {},
-      {
-        $defs: { branch: { if: false, then: true } },
-        discriminator: 'kind',
-        allOf: [{ $ref: '#/$defs/branch' }],
-      },
-    )
-    expect(direct).toHaveLength(1)
-    expect(referenced).toEqual(direct)
   })
 })
 

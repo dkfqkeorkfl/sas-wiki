@@ -21,14 +21,9 @@ export interface JsonSchema {
   if?: JsonSchemaValue | undefined
   then?: JsonSchemaValue | undefined
   else?: JsonSchemaValue | undefined
-  discriminator?: string | undefined
 }
 
 export type JsonSchemaValue = JsonSchema | boolean
-
-interface ConditionalSchema extends JsonSchema {
-  if: JsonSchemaValue
-}
 
 // 저장소가 소유한 정적 스키마 파일만 받는 신뢰 경계다. 최상위 형태만 보고 키워드 값의 구조는
 // 검증하지 않으므로, 외부 입력을 스키마로 쓰려면 이 함수로 읽기 전에 구조를 따로 확인해야 한다.
@@ -212,7 +207,6 @@ function validateAgainstSchema(
   }
   validateAllOf(data, schema, errors, fieldPath, root)
   validateConditional(data, schema, errors, fieldPath, root)
-  validateDiscriminator(data, schema, errors, fieldPath, root)
 }
 
 function validateConst(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
@@ -235,15 +229,58 @@ function validatePattern(data: unknown, schema: JsonSchema, errors: string[], fi
   }
 }
 
+// RFC 3339 §5.6 의 `date-time` = `full-date "T" full-time`. 소수 초는 선택이고, 오프셋은 `Z` 또는
+// `±hh:mm` 이다. 같은 절의 NOTE 에 따라 `T`·`Z` 는 소문자도 허용한다.
+const RFC3339_DATE_TIME =
+  /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})t(?<hour>\d{2}):(?<minute>\d{2}):(?<second>\d{2})(?:\.\d+)?(?:z|(?<sign>[+-])(?<offsetHour>\d{2}):(?<offsetMinute>\d{2}))$/iu
+
+const MINUTES_PER_DAY = 24 * 60
+const LAST_MINUTE_OF_DAY = MINUTES_PER_DAY - 1
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+    return isLeapYear ? 29 : 28
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31
+}
+
+// 윤초(초 = 60)는 UTC 로 환산한 시각이 23:59:60 일 때만 존재할 수 있다(RFC 3339 §5.7).
+function isValidLeapSecond(
+  hour: number,
+  minute: number,
+  offsetSign: number,
+  offsetHour: number,
+  offsetMinute: number,
+): boolean {
+  const localMinutes = hour * 60 + minute
+  const offsetMinutes = offsetSign * (offsetHour * 60 + offsetMinute)
+  const utcMinutes =
+    (((localMinutes - offsetMinutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+  return utcMinutes === LAST_MINUTE_OF_DAY
+}
+
+function isRfc3339DateTime(value: string): boolean {
+  const groups = RFC3339_DATE_TIME.exec(value)?.groups
+  if (!groups) return false
+  const field = (name: string) => Number(groups[name] ?? 0)
+  const [year, month, day] = [field('year'), field('month'), field('day')]
+  const [hour, minute, second] = [field('hour'), field('minute'), field('second')]
+  const [offsetHour, offsetMinute] = [field('offsetHour'), field('offsetMinute')]
+  const isDateValid = month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month)
+  const isTimeValid = hour <= 23 && minute <= 59 && second <= 60
+  const isOffsetValid = offsetHour <= 23 && offsetMinute <= 59
+  if (!isDateValid || !isTimeValid || !isOffsetValid) return false
+  const offsetSign = groups.sign === '-' ? -1 : 1
+  return second < 60 || isValidLeapSecond(hour, minute, offsetSign, offsetHour, offsetMinute)
+}
+
 function validateFormat(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
   // `format` 은 `date-time` **한 값만** 지원한다(범용 포맷 검증기가 아니다 — 다른 format 값은
-  // 무시한다). RFC 3339 §5.6 은 date-time 을 `full-date "T" full-time` 문법으로 정의하는데, 이
-  // 검증기의 `pattern` 은 자릿수·구분자 같은 **형태**만 보고 각 자리의 **값 범위**(월 01-12·시
-  // 00-23 등)는 보지 않는다 — "2026-99-99T00:00:00Z" 처럼 자릿수는 맞지만 의미가 없는 값이 pattern
-  // 만으로는 통과한다(재현됨). `Date.parse` 는 ISO 8601 date-time 문자열의 연·월·일·시·분·초를 실제
-  // 범위로 검사해 그 값을 걸러낸다(윤달 등 월별 최대 일수까지 보정하지는 않는 한계는 있다 — 이
-  // 항목이 재현한 결함 범위 밖이다).
-  if (typeof data === 'string' && schema.format === 'date-time' && Number.isNaN(Date.parse(data))) {
+  // 무시한다). `pattern` 은 자릿수·구분자 같은 **형태**만 보고 각 자리의 값 범위는 보지 않으므로,
+  // RFC 3339 구조와 값 범위(월별 일수·윤년·시분초·오프셋·윤초)를 직접 검사한다. `Date.parse` 는
+  // 구현 정의 동작이라 RFC 3339 의 값 범위(월별 일수·윤초 등)를 보장하지 않으므로 쓰지 않는다.
+  if (typeof data === 'string' && schema.format === 'date-time' && !isRfc3339DateTime(data)) {
     errors.push(`${fieldPath}: format 위반(date-time 아님: "${data}")`)
   }
 }
@@ -390,27 +427,5 @@ function validateConditional(
     } else if (schema.else !== undefined) {
       validateAgainstSchema(data, schema.else, errors, fieldPath, root)
     }
-  }
-}
-
-function validateDiscriminator(
-  data: unknown,
-  schema: JsonSchema,
-  errors: string[],
-  fieldPath: string,
-  root: JsonSchemaValue,
-) {
-  // 판별 유니온의 **포괄 실패**. `if`/`then` 만 있는 스키마에서 어느 조건도 매치하지 않으면 지금까지는
-  // strict 하위 스키마(10키/4키)가 **하나도 적용되지 않아** 임의의 값·잉여 필드가 조용히 통과했다
-  // — "제거된 필드가 있으면 fail 한다"는 이 검증기의 존재 이유가 그 경우에만 무력화된다.
-  // 스키마가 `discriminator` 를 선언하면 "어느 분기에도 안 걸림" 자체를 에러로 만든다.
-  if (!schema.discriminator || !isPlainObject(data)) return
-  const branches = (schema.allOf ?? [])
-    .map((rule) => readSchema(resolveRef(rule, root)))
-    .filter((rule): rule is ConditionalSchema => rule.if !== undefined)
-  if (branches.length > 0 && branches.every((rule) => !matchesCondition(data, rule.if, root))) {
-    errors.push(
-      `${fieldPath}: 판별자 "${schema.discriminator}" 의 값(${JSON.stringify(data[schema.discriminator])})이 어느 분기에도 해당하지 않는다`,
-    )
   }
 }
