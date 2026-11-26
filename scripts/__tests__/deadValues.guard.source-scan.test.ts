@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// 제거한 값의 부재 중 저장소 파일을 직접 읽는 겹 — 모듈 잔재(MD2·MD3)와 텍스트 잔재(DV0~DV6).
+// 제거한 값의 부재 중 저장소 파일을 직접 읽는 겹 — 모듈 잔재(MD2)와 텍스트 잔재(DV0~DV5).
 //
 // 텍스트 겹은 README 등 실행으로 관측할 수 없는 자리의 잔재를 검사한다. 스키마·산출물·모듈 로드 겹은
 // `deadValues.guard.test.ts` 에 있다. 텍스트 스캔만으로는 다른 export 이름으로 복원한 계산 모듈까지
 // 검출할 수 없어 그 파일의 MD1 과 함께 둔다.
 //
 // 자기 파일도 스캔한다. 판정 토큰은 `test-utils/deadValueTokens.ts` 가 런타임에 조립해 소스의 자기 히트를
-// 피한다. 면제 목록은 비어 있어야 하며 DV6 이 이를 확인한다. 주석에도 판정 토큰 리터럴을 적지 않는다.
+// 피하므로 면제 목록이 없다. 주석에도 판정 토큰 리터럴을 적지 않는다.
 // 부재 단언에는 위험이 실제로 존재하는 대조군을 둔다.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -20,9 +20,6 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { DEAD_VALUE_TOKENS } from '../test-utils/deadValueTokens.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
 import { listTracked, scanTracked } from '../test-utils/trackedScan.ts'
-
-/** 삭제되는 계산 모듈이 리포에서 유일하게 쓰던 내장 모듈 지정자(판정 토큰과 같은 이유로 조각이다). */
-const CRYPTO_SPECIFIER = ['node:', 'cry', 'pto'].join('')
 
 /** 센티넬 — **살아 있어야 하는** 토큰이다(읽기가 죽어 전부 빈 문자열인 것을 배제 · DV2). */
 const SENTINEL_TOKEN = 'schemaVersion'
@@ -45,11 +42,6 @@ function tokensInLine(text: string) {
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
-/**
- * 면제 목록은 비어 있어야 한다. 항목이 하나라도 생기면 DV6 이 실패한다.
- */
-const SCAN_EXEMPTIONS: string[] = []
-
 const tmps: string[] = []
 afterAll(() => {
   cleanup(...tmps)
@@ -59,7 +51,7 @@ afterAll(() => {
 // 겹3 MD — 계산 모듈 부재를 추적 목록과 소스 텍스트로 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
+describe('겹3 모듈그래프 — 계산 모듈 부재 (MD2)', () => {
   it('MD2: 그 모듈의 전용 테스트 2파일이 추적 목록에 없다', () => {
     const { files } = listTracked(REPO_ROOT)
 
@@ -74,30 +66,13 @@ describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
     ].filter((rel) => files.includes(rel))
     expect(orphans, '삭제된 모듈의 전용 테스트가 남아 있다').toEqual([])
   })
-
-  it('MD3: `scripts/**/*.ts` 중 그 내장 모듈을 여는 파일이 0개다', () => {
-    const { files } = listTracked(REPO_ROOT)
-    const tsFiles = files.filter((rel) => rel.startsWith('scripts/') && rel.endsWith('.ts'))
-    expect(tsFiles.length, '스캔 대상이 비었다').toBeGreaterThan(0) // 앵커 ①
-
-    // 앵커 ②: 같은 스캐너가 **살아 있는** 내장 모듈은 실제로 여럿 관측한다.
-    const alive = scanTracked({ files: tsFiles, pattern: /node:path/u, repoRoot: REPO_ROOT })
-    expect(alive.hits.length).toBeGreaterThan(1)
-
-    const dead = scanTracked({
-      files: tsFiles,
-      pattern: new RegExp(CRYPTO_SPECIFIER, 'u'),
-      repoRoot: REPO_ROOT,
-    })
-    expect(dead.hits.map((hit) => `${hit.path}:${String(hit.line)}`)).toEqual([])
-  })
 })
 
 // ────────────────────────────────────────────────────────────────────────────
 // 겹4 DV — 텍스트 스캔. 스캐너 생존 앵커를 먼저 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
+describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV5)', () => {
   it('DV0: 스캔 목록이 비어 있지 않다 (pair)', () => {
     // ★ 파훼 ②(`0 === 0` 통과) 방어. gitleaks #1450 _"scanning zero files, which succeeds trivially"_.
     const { files } = listTracked(REPO_ROOT)
@@ -130,7 +105,7 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
 
   it('DV3: 판정 토큰 10종의 히트가 **0** 이다', () => {
     // ☞ DV0~DV2 가 선행 앵커다. 토큰 리터럴은 이 소스에 없다(위 TOKEN_PARTS 가 런타임에 조립한다) —
-    //   그래서 **자기 히트가 구조적으로 불가능**하고 면제가 필요 없다(DV6).
+    //   그래서 **자기 히트가 구조적으로 불가능**하고 면제가 필요 없다.
     //
     // 맨단어는 동시성 용어도 검출하므로 제외한다. 표지 상수는 접두사와 값으로 검사한다.
     // 기대 토큰 집합을 리터럴로 적으면 스캐너가 자기 자신을 검출하므로 여기서는 집합을 재기입하지 않는다.
@@ -179,10 +154,5 @@ describe('겹4 텍스트 — 판정 토큰 0 (DV0~DV6)', () => {
 
     expect(files, '--others 가 실제로 미추적 파일을 담는다').toContain('untracked.txt')
     expect(files, '--exclude-standard 가 .gitignore 를 존중한다').not.toContain('ignored.txt')
-  })
-
-  it('DV6: 면제 목록의 길이가 **0** 이다 (pair)', () => {
-    // 예외는 목록이 아니라 계약이다 — 1 이 되는 순간 red 가 되고, 그 red 는 컨펌 경로로 가라는 신호다.
-    expect(SCAN_EXEMPTIONS).toEqual([])
   })
 })

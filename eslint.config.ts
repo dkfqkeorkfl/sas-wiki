@@ -128,6 +128,27 @@ const nativeTypeScriptOptions = {
   'ts-expect-error': 'allow-with-description',
 }
 
+// 같은 규칙을 여러 설정 블록이 겹쳐 켜면 뒤 블록이 앞 블록의 옵션을 통째로 덮는다. 병합이 필요한 규칙의
+// 항목은 상수로 두고 해당하는 모든 블록이 이 상수를 함께 쓴다.
+const mountDetectionPaths = [
+  {
+    name: 'node:fs',
+    importNames: ['statfs', 'statfsSync'],
+    message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+  },
+  {
+    name: 'node:fs/promises',
+    importNames: ['statfs'],
+    message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+  },
+]
+const removedBuiltinMessage =
+  '삭제한 계산 모듈이 쓰던 내장 모듈이다. 제품 코드와 테스트에서 다시 쓰지 않는다.'
+const removedBuiltinDynamicImport = {
+  selector: "ImportExpression[source.value='node:crypto']",
+  message: removedBuiltinMessage,
+}
+
 export default defineConfig(
   includeIgnoreFile(`${import.meta.dirname}/.gitignore`),
   globalIgnores([
@@ -414,23 +435,7 @@ export default defineConfig(
     // 느린 마운트(WSL 9p 의 v9fs) 판정은 테스트 스크립트를 감싼 common-ts copy run 이 맡는다. 저장소 코드가
     // 따로 판정하면 실행 경로가 둘로 갈린다.
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'node:fs',
-              importNames: ['statfs', 'statfsSync'],
-              message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
-            },
-            {
-              name: 'node:fs/promises',
-              importNames: ['statfs'],
-              message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', { paths: mountDetectionPaths }],
     },
   },
   {
@@ -448,8 +453,30 @@ export default defineConfig(
           selector: "CallExpression[callee.name='deriveGeneratedAt'][arguments.length!=1]",
           message: 'generatedAt 은 문서만 입력으로 받는다. items 를 다시 넘기지 않는다.',
         },
+        removedBuiltinDynamicImport,
       ],
     },
+  },
+  {
+    // 하네스(harness/)는 이 내장 모듈을 쓰므로 scripts/ 로 범위를 좁힌다. 위 두 블록과 규칙이 겹쳐 뒤 블록의
+    // 옵션이 앞 블록을 덮으므로 마운트 판정 항목을 함께 싣는다(선택자는 아래 동적 import 블록과 parseVault 블록이 싣는다).
+    name: 'sas-wiki/removed-builtin-module',
+    files: ['scripts/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...mountDetectionPaths, { name: 'node:crypto', message: removedBuiltinMessage }],
+        },
+      ],
+    },
+  },
+  {
+    name: 'sas-wiki/removed-builtin-module-dynamic',
+    files: ['scripts/**/*.ts'],
+    // parseVault.ts 는 위 generated-at-arity 블록이 같은 선택자를 이미 싣는다.
+    ignores: ['scripts/lib/parseVault.ts'],
+    rules: { 'no-restricted-syntax': ['error', removedBuiltinDynamicImport] },
   },
   { ...prettier, name: 'sas-wiki/prettier', files: ['**/*.{js,mjs,ts}'] },
   {
