@@ -296,31 +296,25 @@ export function walkCursorPage(
 // 고정하고 커서 위치만큼 `--skip` 으로 건너뛰어 재개한다. 모든 페이지의 합집합과 순서가 한 번에 전체를
 // 순회한 결과와 같아진다.
 //
-// 위치는 해시만 출력하는 `rev-list` 1회로 찾는다. 커밋 수천 건 이력에서도 수십 KB 출력이라 가볍고,
-// 이어지는 배치는 기존 `--max-count` 상한을 그대로 유지한다(배치 수 상한·타임아웃 계약 불변). 시작점은
-// 순회 맨 앞 커밋(= 질의 시점의 HEAD) 객체명이라 같은 호출 안의 배치들이 서로 다른 HEAD 를 보지 않는다.
+// 위치는 해시만 출력하는 `rev-list` 1회로 찾는다(상한 없는 워크 — 이력 전체의 객체명만 읽으므로 커밋
+// 수천 건이면 수십 KB 다). 이어지는 배치는 기존 `--max-count` 상한을 그대로 유지한다(배치 수 상한·
+// 타임아웃 계약 불변). 시작점은 순회 맨 앞 커밋(= 질의 시점의 HEAD) 객체명이라 같은 호출 안의 배치들이
+// 서로 다른 HEAD 를 보지 않는다.
+//
+// 한계: 커서가 12자리 해시 하나뿐이라 **처음 순회하던 HEAD 를 기억하지 못한다.** 위치를 매 호출의 현재
+// HEAD 순회에서 다시 찾으므로, 페이지 사이에 커밋이 선형으로 쌓이는 것은 안전하지만 병합이 들어와
+// 오래된 날짜의 커밋이 커서 앞쪽으로 끼어들면 그 커밋은 이어 읽는 쪽에서 건너뛴다. 막으려면 커서에
+// HEAD 정보를 실어야 하는데 이는 공개 계약(12자리 hex 불투명 문자열)을 바꾸므로 하지 않는다.
 //
 // HEAD 에서 도달할 수 없는 커밋(다른 브랜치의 커서 등)이면 위치가 없으므로, 이전 동작대로 커서 커밋의
 // 다음부터 그 커밋의 조상을 순회한다.
 function resolveResumePoint(runGit: RunGitText, cursorCommit: string): ResumePoint {
-  const walk = listHeadWalk(runGit)
+  const walk = revListBatch(runGit, { maxCount: null, skip: 0, start: 'HEAD' })
   const position = walk.indexOf(cursorCommit)
   const head = walk[0]
   return position === -1 || head === undefined
     ? { skip: 1, start: cursorCommit }
     : { skip: position + 1, start: head }
-}
-
-// HEAD 에서 시작하는 git 기본 순회 전체의 객체명 목록(해시만 출력). 빈 저장소는 빈 배열이다.
-function listHeadWalk(runGit: RunGitText) {
-  let raw
-  try {
-    raw = runGit(['rev-list', '--end-of-options', 'HEAD'])
-  } catch (error: unknown) {
-    if (isEmptyHistory(error)) return []
-    throw error
-  }
-  return raw.split('\n').filter((line) => line !== '')
 }
 
 function validateCursorPageCount(count: number | undefined) {
