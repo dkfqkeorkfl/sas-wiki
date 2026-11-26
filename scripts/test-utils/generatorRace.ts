@@ -27,6 +27,7 @@ interface GeneratorChildSpec {
 export interface GeneratorRaceOptions {
   children: readonly GeneratorChildSpec[]
   consumerCloseTimeoutMs?: number | undefined
+  consumerKillTimeoutMs?: number | undefined
   env: string
   onRound?: ((round: number) => void) | undefined
   rounds?: number | undefined
@@ -82,6 +83,10 @@ const SCHEMA_VERSION = 1
 
 // 마커를 쓴 뒤 소비자가 스스로 끝나기를 기다리는 상한. 넘기면 강제로 끊는다.
 const DEFAULT_CONSUMER_CLOSE_TIMEOUT_MS = 30_000
+
+// SIGKILL 을 보낸 뒤 실제 `close` 를 기다리는 상한. SIGKILL 은 무시할 수 없으므로 정상이면 곧 오고,
+// 넘기면 커널·stdio 쪽 이상이라 무한정 기다리지 않고 오류로 끝낸다.
+const DEFAULT_CONSUMER_KILL_TIMEOUT_MS = 5000
 
 /**
  * 소비자 자식 — 생산자들이 갈아끼우는 동안 두 산출물을 **프로덕션 독자**로 반복해 읽는다.
@@ -143,6 +148,7 @@ process.stdout.write(JSON.stringify({ byKind, counts, generationsSeen: generatio
 export async function runGeneratorRace({
   children,
   consumerCloseTimeoutMs = DEFAULT_CONSUMER_CLOSE_TIMEOUT_MS,
+  consumerKillTimeoutMs = DEFAULT_CONSUMER_KILL_TIMEOUT_MS,
   env,
   onRound,
   rounds = 1,
@@ -191,6 +197,7 @@ export async function runGeneratorRace({
   const consumerClosed = consumer === null ? null : waitForClose(consumer)
 
   const producers: GeneratorChildObservation[] = []
+  let consumerForceKilled = false
   try {
     try {
       for (let round = 0; round < rounds; round += 1) {
@@ -209,7 +216,17 @@ export async function runGeneratorRace({
     }
     if (consumer !== null && consumerClosed !== null) {
       const closed = await settlesWithin(consumerClosed, consumerCloseTimeoutMs)
-      if (!closed) consumer.kill('SIGKILL')
+      if (!closed) {
+        // 강제 종료한 뒤에도 실제 `close` 를 기다린다 — 기다리지 않으면 호출자 정리와 자식·stdio 종료가
+        // 경합한다. 상한을 넘기면 마커 정리(아래 finally)는 하되 오류로 알린다.
+        consumerForceKilled = true
+        consumer.kill('SIGKILL')
+        if (!(await settlesWithin(consumerClosed, consumerKillTimeoutMs))) {
+          throw new Error(
+            `소비자 자식에 SIGKILL 을 보냈지만 ${String(consumerKillTimeoutMs)}ms 안에 close 가 오지 않았다`,
+          )
+        }
+      }
     }
   } finally {
     // done-marker 기록 뒤(생산 루프·소비자 대기 어느 쪽에서든) 예외가 나도 이 정리는 반드시 돈다 —
@@ -220,7 +237,12 @@ export async function runGeneratorRace({
     //   1ms 도 못 살 수 있다. 그 사이 소비자가 한 바퀴를 돌고 있으면 마커를 **영영 못 보고** 무한히
     //   돈다 — 잔재 파일을 없애려던 정리가 고아 프로세스를 만드는 형태다. 정상 경로에서는 위에서
     //   이미 close 를 기다렸으므로 `exitCode` 가 채워져 있어 아무 일도 하지 않는다.
-    if (consumer !== null && consumer.exitCode === null && consumer.signalCode === null) {
+    if (
+      consumer !== null &&
+      !consumerForceKilled &&
+      consumer.exitCode === null &&
+      consumer.signalCode === null
+    ) {
       consumer.kill()
     }
     rmSync(donePath, { force: true })

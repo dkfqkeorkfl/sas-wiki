@@ -245,19 +245,46 @@ function daysInMonth(year: number, month: number): number {
   return [4, 6, 9, 11].includes(month) ? 30 : 31
 }
 
-// 윤초(초 = 60)는 UTC 로 환산한 시각이 23:59:60 일 때만 존재할 수 있다(RFC 3339 §5.7).
-function isValidLeapSecond(
-  hour: number,
-  minute: number,
-  offsetSign: number,
-  offsetHour: number,
-  offsetMinute: number,
-): boolean {
-  const localMinutes = hour * 60 + minute
-  const offsetMinutes = offsetSign * (offsetHour * 60 + offsetMinute)
-  const utcMinutes =
-    (((localMinutes - offsetMinutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
-  return utcMinutes === LAST_MINUTE_OF_DAY
+interface CalendarDate {
+  day: number
+  month: number
+  year: number
+}
+
+// 달력 날짜를 하루 단위로 옮긴다(`dayShift` 는 -1·0·1). 월·연 경계는 `daysInMonth` 로 넘긴다.
+function shiftDate({ day, month, year }: CalendarDate, dayShift: number): CalendarDate {
+  const shiftedDay = day + dayShift
+  if (shiftedDay < 1) {
+    const [previousYear, previousMonth] = month === 1 ? [year - 1, 12] : [year, month - 1]
+    return {
+      day: daysInMonth(previousYear, previousMonth),
+      month: previousMonth,
+      year: previousYear,
+    }
+  }
+  if (shiftedDay > daysInMonth(year, month)) {
+    return month === 12 ? { day: 1, month: 1, year: year + 1 } : { day: 1, month: month + 1, year }
+  }
+  return { day: shiftedDay, month, year }
+}
+
+interface LocalDateTime {
+  date: CalendarDate
+  hour: number
+  minute: number
+  offsetMinutes: number
+}
+
+// 윤초(초 = 60)는 UTC 로 환산한 시각이 6월 30일 또는 12월 31일의 23:59:60 일 때만 존재할 수 있다
+// (RFC 3339 §5.7). 로컬 시각을 UTC 로 환산하면 날짜가 하루 앞뒤로 옮겨질 수 있으므로 날짜도 함께 옮긴다.
+// 실제 윤초 이력(어느 해의 6월·12월 말에 있었는가)은 하드코딩하지 않는다.
+function isValidLeapSecond({ date, hour, minute, offsetMinutes }: LocalDateTime): boolean {
+  const utcMinutesTotal = hour * 60 + minute - offsetMinutes
+  const dayShift = Math.floor(utcMinutesTotal / MINUTES_PER_DAY)
+  const utcMinutes = utcMinutesTotal - dayShift * MINUTES_PER_DAY
+  if (utcMinutes !== LAST_MINUTE_OF_DAY) return false
+  const utcDate = shiftDate(date, dayShift)
+  return (utcDate.month === 6 && utcDate.day === 30) || (utcDate.month === 12 && utcDate.day === 31)
 }
 
 function isRfc3339DateTime(value: string): boolean {
@@ -271,8 +298,14 @@ function isRfc3339DateTime(value: string): boolean {
   const isTimeValid = hour <= 23 && minute <= 59 && second <= 60
   const isOffsetValid = offsetHour <= 23 && offsetMinute <= 59
   if (!isDateValid || !isTimeValid || !isOffsetValid) return false
+  if (second < 60) return true
   const offsetSign = groups.sign === '-' ? -1 : 1
-  return second < 60 || isValidLeapSecond(hour, minute, offsetSign, offsetHour, offsetMinute)
+  return isValidLeapSecond({
+    date: { day, month, year },
+    hour,
+    minute,
+    offsetMinutes: offsetSign * (offsetHour * 60 + offsetMinute),
+  })
 }
 
 function validateFormat(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
