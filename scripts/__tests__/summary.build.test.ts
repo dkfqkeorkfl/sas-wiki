@@ -60,7 +60,8 @@ describe('배관 — summary 봉투 스키마 (PL2)', () => {
 
 describe('배관 — 사람용 스크립트 (PL4 · pin)', () => {
   it('PL4: `package.json` 의 `scripts.summary` 가 `node scripts/summary.ts` 그대로다', () => {
-    // CSCRIPT1 의 사람용 CLI 스크립트 계약도 이 문자열을 정확히 고정한다.
+    // 진입 파일 경로와 `node` 직행 형태는 PL12 가 관계로도 검사한다. 여기서는 summary 가 추가 인자 없이
+    // 실행되는 사람용 스크립트임을 현재 값으로 못박는다.
     const packageJson = readJson(path.join(REPO_ROOT, 'package.json'))
     assertObjectRecord(packageJson)
     const scripts = packageJson.scripts

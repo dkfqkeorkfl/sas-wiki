@@ -413,8 +413,8 @@ describe('`--count` 필수·값 검증 (CQ1·CQ2)', () => {
 
 describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
   it('CQ4: `package.json` 의 `feeds` 스크립트가 `--count` 를 싣는다', () => {
-    // CSCRIPT1 의 사람용 CLI 스크립트 계약과 PL12 의 엔트리 경로 계약은 전체 문자열을 고정한다.
-    // 여기서는 count 를 싣는 성질을 검사한다.
+    // PL12 가 `summary`·`feeds`·`wiki` 스크립트의 진입 파일과 `--count` 값의 유효성을 관계로 검사한다.
+    // 여기서는 `feeds` 스크립트와 빌드 스크립트가 `--count` 를 싣는 성질만 본다.
     const manifest: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
     assertObjectRecord(manifest)
     const scripts = manifest.scripts

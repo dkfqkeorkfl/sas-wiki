@@ -54,23 +54,23 @@ function seedVault() {
   return vault
 }
 
-/** 피드 한 쪽을 조회하는 동안 띄운 git 프로세스. 해석 층이 문서를 찾았는지도 함께 확인한다. */
-async function spawnsDuringFeedsPage() {
+/** 피드 한 쪽을 조회한 응답과, 그동안 띄운 git 프로세스. */
+async function pageWithSpawns() {
   const vault = seedVault()
   vi.mocked(execFileSync).mockClear()
 
   const page = await feeds(vault, 'dev', { count: 5 })
 
-  // 앵커: 해석 층이 실제로 문서를 찾아 응답에 실었다(git 을 부르지 않고 통과하는 경로 배제).
-  expect(page.items.map((item) => item.docs)).toEqual([[{ id: ID_DOC }]])
-  const spawns = gitSpawns()
-  expect(spawns.length).toBeGreaterThan(0)
-  return spawns
+  return { page, spawns: gitSpawns() }
 }
 
 describe('feeds 조회의 git 프로세스 시간 상한', () => {
   it('조회가 띄우는 모든 git 프로세스에 시간 상한이 있다', async () => {
-    const spawns = await spawnsDuringFeedsPage()
+    const { page, spawns } = await pageWithSpawns()
+
+    // 앵커: 해석 층이 실제로 문서를 찾아 응답에 실었고 git 을 불렀다(git 을 부르지 않고 통과하는 경로 배제).
+    expect(page.items.map((item) => item.docs)).toEqual([[{ id: ID_DOC }]])
+    expect(spawns.length).toBeGreaterThan(0)
 
     const withoutTimeout = spawns.filter(
       ({ options }) => typeof options.timeout !== 'number' || options.timeout <= 0,
@@ -85,7 +85,7 @@ describe('feeds 조회의 git 프로세스 시간 상한', () => {
         '파급력이 큰 값. 완전 hang 백스톱(GIT_HISTORY_TIMEOUT_MS·SIGKILL)이 빠지거나 SIGTERM 으로 바뀌면 신호를 무시하는 git 이 조회를 영영 붙잡는다. 상한이 600초라 실제 hang 을 일반 테스트 시간 안에 재현할 수 없어 전달 값을 확인한다.',
     }),
     async () => {
-      const spawns = await spawnsDuringFeedsPage()
+      const { spawns } = await pageWithSpawns()
 
       expect(
         spawns.some(

@@ -11,7 +11,7 @@
 //   · PL11 — 리포트에 prune 진단 3키가 있고 `wiki-validation-report.schema.json` 이 선언한다.
 //   · PL10 — 실제 .gitignore 로 cache·logs 산출물이 무시되는지 확인한다.
 //     .cache 나 reports 등 규칙 밖 경로로 옮기면 실패한다.
-//   · PL12 — **pin**. `package.json` 의 CLI 엔트리 경로가 여기에 결속돼 있다.
+//   · PL12 — `package.json` 의 사람용 CLI 스크립트가 실재하는 진입 파일과 필수 인자를 싣는다.
 //
 // 서브모듈 포인터는 테스트가 결정하지 않으므로 gitlink 일치는 자동 단언 대상이 아니다.
 // 경로·스크립트 문자열은 리터럴로 둔다. 워킹트리 오염 부재에는 실제 변경 대조군을,
@@ -24,7 +24,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { prebuildArtifacts } from '../test-utils/prebuildArtifacts.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
-import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
+import { assertObjectRecord, assertString } from '../test-utils/payloadBuilders.ts'
 
 const artifactModule = await import('../lib/artifact.ts')
 
@@ -100,22 +100,39 @@ describe('3 산출물이 워킹트리를 더럽히지 않는다 (PL10 · 실측 
   )
 })
 
-describe('소비자 spawn 경로 결속 (PL12 · 🟢pin)', () => {
-  it('PL12: `package.json` scripts 의 3개 엔트리가 그대로다', () => {
-    // CLI 파일명을 바꾸면 `package.json` 스크립트도 함께 맞춰야 한다.
+/** 명령 문자열에서 옵션 뒤에 오는 값. 옵션이 없거나 값이 없으면 undefined. */
+function optionValueOf(words: readonly string[], option: string) {
+  const index = words.indexOf(option)
+  return index === -1 ? undefined : words[index + 1]
+}
+
+describe('소비자 spawn 경로 결속 (PL12)', () => {
+  it('PL12: `package.json` 의 `summary`·`feeds`·`wiki` 스크립트가 실재하는 진입 파일과 필수 인자를 싣는다', () => {
+    // CLI 파일명을 바꾸면 `package.json` 스크립트도 함께 맞춰야 한다. 명령 문자열 전체를 다시 적지 않고,
+    // 스크립트 이름과 진입 파일의 관계와 필수 인자의 유효성을 본다.
     const packageJson: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
     assertObjectRecord(packageJson)
     const scripts = packageJson.scripts
     assertObjectRecord(scripts)
 
-    expect(scripts.summary).toBe('node scripts/summary.ts')
-    // 필수 count 를 실어 사람용 feeds 스크립트가 인자 누락으로 실패하지 않게 한다.
-    expect(scripts.feeds).toBe('node scripts/feeds.ts --count 40')
-    // wiki 는 `--file` 로 지정한 마크다운 하나를 읽는다. 사람용 스크립트도 그 절대·상대 경로
-    // 인자를 싣고, summary 아티팩트나 환경 인자를 요구하지 않는다.
-    expect(scripts.wiki).toBe('node scripts/wiki.ts --file wiki/KOSPI/삼성전자/삼성전자.md')
-    for (const name of ['summary.ts', 'feeds.ts', 'wiki.ts']) {
-      expect(existsSync(path.join(SCRIPTS_DIR, name))).toBe(true)
+    const words = (name: string) => {
+      const command = scripts[name]
+      assertString(command)
+      return command.split(/\s+/u)
     }
+    for (const name of ['summary', 'feeds', 'wiki']) {
+      const [runtime, entry = ''] = words(name)
+      expect(runtime, `${name} 는 node 로 진입 파일을 직접 실행한다`).toBe('node')
+      expect(entry, `${name} 의 진입 파일`).toBe(`scripts/${name}.ts`)
+      expect(existsSync(path.join(REPO_ROOT, entry)), `${name} 진입 파일이 있다`).toBe(true)
+    }
+
+    // 필수 count 를 실어 사람용 feeds 스크립트가 인자 누락으로 실패하지 않게 한다(1 이상의 정수 표기).
+    const count = optionValueOf(words('feeds'), '--count')
+    expect(count).toMatch(/^[1-9]\d*$/u)
+    // wiki 는 `--file` 로 지정한 마크다운 하나를 읽는다. 사람용 스크립트도 실재하는 파일을 싣는다.
+    const file = optionValueOf(words('wiki'), '--file') ?? ''
+    expect(file, 'wiki 스크립트의 --file 값').not.toBe('')
+    expect(existsSync(path.join(REPO_ROOT, file)), `--file ${file} 가 있다`).toBe(true)
   })
 })

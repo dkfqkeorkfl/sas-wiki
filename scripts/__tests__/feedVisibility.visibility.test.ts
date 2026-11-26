@@ -14,7 +14,7 @@
 //         이 케이스는 그 오분류를 검출한다.
 //   LK2 — 기대 dev **6** / prod **1(신원 고정)**.
 //         오분류하면 prod 가 **6건**이 되어 예제 뉴스 5건이 상용으로 샌다(D-A 의 최후 방어선).
-//   LG1 — 레거시 토큰 가드는 테스트 파일 텍스트를 읽으므로 `feedVisibility.visibility.source-scan.test.ts` 에 있다.
+//   레거시 접두사 부재는 테스트 파일 텍스트를 읽는 `legacySweep.source-scan.test.ts` 가 전역으로 지킨다.
 //
 // **개수만 세지 않는다**: 신원 단언이라야 "1건이긴 한데 엉뚱한 1건" 을 잡는다.
 import path from 'node:path'

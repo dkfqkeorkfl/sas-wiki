@@ -5,28 +5,15 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
-import { loadSchema } from '#scripts/lib/schemaValidator'
+import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import {
   assertError,
   assertObjectArray,
-  assertSchemaObject,
   parseObjectJson,
-  readSchemaProperties,
 } from '#scripts/test-utils/payloadBuilders'
 const REPORT_SCHEMA = fileURLToPath(
   new URL('../../../scripts/schema/wiki-validation-report.schema.json', import.meta.url),
 )
-const REPORT_PROPERTY_KEYS = [
-  'env',
-  'excluded',
-  'generatedAt',
-  'invalidExcludedRefs',
-  'prunedFeeds',
-  'schemaVersion',
-  'sourceCommit',
-  'summary',
-  'unresolvedPaths',
-]
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
 const STRAY_PATH = 'wiki/concept/메모장.md'
@@ -93,11 +80,11 @@ describe('문서 검사 계약 회귀', () => {
       expect(report.unresolvedPaths.length).toBeGreaterThan(0)
       expect(report.invalidExcludedRefs).toContainEqual({ path: STRAY_PATH, sha: strayFeedSha })
 
-      // 스키마가 **같은 커밋에서** 따라왔는가 — `additionalProperties:false` 라 안 따라오면 산출물이
-      //   자기 스키마를 어긴다(AR8 과 같은 형태).
+      // 실제로 기록한 리포트를 스키마가 수용하고, 선언하지 않은 키는 거절한다. 스키마가 strict
+      //   (`additionalProperties:false`)라 리포트와 스키마가 어긋나면 이 대조가 실패한다.
       const schema = loadSchema(REPORT_SCHEMA)
-      assertSchemaObject(schema)
-      expect(Object.keys(readSchemaProperties(schema)).toSorted()).toEqual(REPORT_PROPERTY_KEYS)
+      expect(validateItem(report, schema, '$')).toEqual([])
+      expect(validateItem({ ...report, extraKey: 'evil/forged' }, schema, '$')).not.toEqual([])
     },
   )
 })

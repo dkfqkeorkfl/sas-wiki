@@ -6,7 +6,7 @@
 // 절대 스크립트 경로로 실행해 cwd 와 무관하게 재현한다. CLI 는 runCli 로, 순수 함수는 직접 import 로
 // 격리해 검사한다. 종료 상태뿐 아니라 페이로드의 문서·id·sourceCommit·throw 도 확인해 공허 통과를 막는다.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,7 +20,6 @@ import { summary } from '../lib/summaryEndpoint.ts'
 import {
   assertDocsPayload,
   assertItemsPayload,
-  assertObjectRecord,
   parseDocRecordsJson,
 } from '../test-utils/payloadBuilders.ts'
 
@@ -32,7 +31,6 @@ const REPO_ROOT = path.resolve(HERE, '..', '..') // /…/sas-wiki (기본값이 
 
 const SUMMARY = path.join(SCRIPT_DIR, 'summary.ts')
 const FEEDS = path.join(SCRIPT_DIR, 'feeds.ts')
-const PACKAGE_JSON = path.join(REPO_ROOT, 'package.json')
 
 const ID_A = '0192a000-0000-7000-8000-0000000000aa' // active, prod 가시
 const ID_DRAFT = '0192b000-0000-7000-8000-0000000000bb' // dev/ 폴더 = draft
@@ -308,22 +306,4 @@ describe('C6 — 기본 vault 는 cwd 무관(import.meta.url 파생)', () => {
       expect(tmpPayload.sourceCommit).toBe(parseDocRecordsJson(inRepo.stdout).sourceCommit)
     },
   )
-})
-
-// ── CSCRIPT1: package.json 의 사람용 CLI 스크립트 문자열을 고정한다.
-describe('CSCRIPT1: package.json 사람용 CLI 스크립트', () => {
-  it('scripts.summary/feeds/wiki 는 node 직행 · validate 에 --vault 없음', () => {
-    const pkg: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'))
-    assertObjectRecord(pkg)
-    assertObjectRecord(pkg.scripts)
-
-    expect(pkg.scripts.summary).toBe('node scripts/summary.ts')
-    // `--count` 가 필수이므로 사람용 feeds 스크립트도 정상값을 싣는다.
-    // CQ4 는 count 포함 여부를 검사하고, 여기서는 실제 실행 문자열을 정확히 고정한다.
-    expect(pkg.scripts.feeds).toBe('node scripts/feeds.ts --count 40')
-    // wiki는 `--file` 하나만 받고 그 인자가 필수다. 사람용 스크립트도 파일을 명시해야
-    // `pnpm run wiki`가 exit 2로 죽지 않는다. 필수 인자 성질은 `scripts/__tests__/wiki.options.test.ts` C-2가,
-    // 여기서는 소비자가 실제로 실행하는 package script의 정확 문자열이 계약을 고정한다.
-    expect(pkg.scripts.wiki).toBe('node scripts/wiki.ts --file wiki/KOSPI/삼성전자/삼성전자.md')
-  })
 })

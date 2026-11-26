@@ -1,28 +1,26 @@
 // @vitest-environment node
 //
-// 경로 술어 계약 · 상수 트립와이어 (PR1~PR6)
+// 경로 술어 계약 (PR1~PR6)
 //
-// 이 파일이 무는 것: **"경로 prefix 는 HEAD 상태 개념"** 이라는 이 phase 의 지배 원칙을 코드 표면에
-//   고정한다. 히스토리 계층은 `anyMarkdown`(prefix 없음), 계약 계층은 `underWikiPrefix(prefix)` 다.
+// 이 파일이 무는 것: **"경로 prefix 는 HEAD 상태 개념"** 이라는 원칙을 코드 표면에 고정한다.
+//   히스토리 계층은 `anyMarkdown`(prefix 없음), 계약 계층은 `underWikiPrefix(prefix)` 다.
 //
 // 케이스별 검증 대상:
-//   ① `anyMarkdown` · `underWikiPrefix` 가 `git.ts` 의 함수 export 다.
-//   ② `WIKI_PREFIX` 는 `'wiki/'` 다.
-//   ③ `getCommitDocStatuses` 의 3번째 인자가 아직 **prefix 문자열**이고 `diffMerges` 옵션 개념이 없다.
+//   ① `anyMarkdown` · `underWikiPrefix` 가 `git.ts` 의 함수 export 이고 경로를 올바르게 판정한다(PR1~PR4).
+//   ② 테스트 픽스처의 기본 문서 위치를 현행 문서 수집이 실제로 읽는다(PR5a).
+//   ③ 폐기한 `isWikiDocPath` 는 `git.ts` 가 내보내지 않는다(PR5b).
+//   ④ `getCommitDocStatuses` 의 3번째 인자는 문서 경로 **술어**다. 4번째 인자의 `diffMerges` 옵션은
+//      지정했을 때만 git 인자에 붙는다(PR6).
 //
-// **namespace import 를 쓰는 이유**: 없는 이름을 named import 하면 ESM 링크가 파일을 통째로 죽여
-//   (collection error → "테스트 0건") 케이스별 red 사유가 사라진다. namespace 로 받으면 PR1~PR6 이
-//   **각각** red 가 되어, 어느 계약이 비었는지 실행 결과만 보고 알 수 있다.
+// **namespace import 를 쓰는 이유**: PR5b 가 `Object.keys(gitModule)` 로 export 목록을 직접 확인한다.
 //
-// 자기참조 공허성 금지: 입력 경로는 전부 **리터럴**이다. 구현 상수에서 만들지
-//   않는다. 유일한 예외가 **PR5 트립와이어** — `WIKI_PREFIX` 를 리터럴 `'wiki/'` 와 대조한다.
-//   상수가 바뀌면 여기가 **먼저** red 가 되어 "다른 파일의 리터럴 픽스처도 함께 갱신하라"고 말한다.
-//   한 곳만 묶고 나머지를 전부 리터럴로 두는 것이 드리프트 동반(=자기참조 공허성)을 막는 구조다.
-import { describe, expect, it } from 'vitest'
+// 자기참조 공허성 금지: 입력 경로는 전부 **리터럴**이다. 구현 상수에서 만들지 않는다. PR5a 만 예외로
+//   픽스처 기본 위치와 현행 수집 코드의 **관계**를 실제 파일로 확인한다(`WIKI_PREFIX` 값을 다시 적지 않는다).
+import { afterAll, describe, expect, it } from 'vitest'
 
-import { WIKI_PREFIX } from '../headState.ts'
-// 술어 export 부재를 **케이스별** red 로 만들기 위한 namespace 수입(위 주석 참조).
+import { cleanup, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import * as gitModule from '../git.ts'
+import { collectHeadDocuments } from '../headState.ts'
 
 /** `git show --name-status --format=` 의 실제 출력 형태(위키 문서 1건 + 위키 밖 .md 1건). */
 const SHOW_OUT = ['M\twiki/company/삼성.md', 'A\tREADME.md'].join('\n')
@@ -76,11 +74,21 @@ describe('underWikiPrefix — 계약 계층 술어(현재 prefix) (PR3·PR4)', (
   )
 })
 
-describe('상수·레거시 (PR5 트립와이어)', () => {
-  it('PR5a: WIKI_PREFIX 가 리터럴 `wiki/` 다 (리터럴 픽스처 전체의 드리프트 감지기)', () => {
-    // 이 단언이 실패하면 **상수와 리터럴이 다르다**는
-    // 뜻이다 — 그때는 이 phase 의 리터럴 픽스처(MV·MG·CN·DL·EP·PR)를 함께 갱신해야 한다.
-    expect(WIKI_PREFIX).toBe('wiki/')
+const tmps: string[] = []
+afterAll(() => {
+  cleanup(...tmps)
+})
+
+describe('픽스처 위치·레거시 (PR5)', () => {
+  it('PR5a: 테스트 픽스처가 기본 위치에 만든 문서를 현행 문서 수집이 읽는다', () => {
+    // 리터럴 픽스처가 만든 문서의 위치와 수집 코드가 읽는 위치가 어긋나면 문서가 0건으로 보인다.
+    const vault = initVault()
+    tmps.push(vault)
+    writeDoc(vault, 'company/삼성', { id: '0192a000-0000-7000-8000-0000000000aa' })
+
+    const { parsedDocs } = collectHeadDocuments(vault)
+
+    expect(parsedDocs.map((doc) => doc.relPath)).toEqual(['company/삼성'])
   })
 
   it('PR5b: isWikiDocPath 는 git.ts 가 export 하지 않는다 (레거시 소거 pin · D16)', () => {
@@ -103,7 +111,7 @@ describe('getCommitDocStatuses — 술어 주입 · diffMerges 옵션 (PR6)', ()
       (filePath) => filePath.startsWith('wiki/') && filePath.endsWith('.md'),
     )
 
-    // 술어가 통과시킨 1건만 남는다 — 술어를 무시하고 내부 prefix 로 거르면 0건(현행)이라 red.
+    // 술어가 통과시킨 1건만 남는다 — 술어를 무시하면 위키 밖 .md 까지 남거나 전부 사라진다.
     expect(statuses).toEqual([{ path: 'wiki/company/삼성.md', status: 'M' }])
   })
 

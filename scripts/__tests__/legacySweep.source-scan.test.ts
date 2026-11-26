@@ -126,9 +126,8 @@ function readLines(rel: string) {
 //   E5 의 liveness 는 "그 줄이 아직 있다" 가 아니라 **「실 히스토리에 legacy 접두사 커밋이 여전히
 //   있다」**(LS6)여야 한다 — 전자는 동어반복이고 후자는 예외의 **존재 이유**를 잰다.
 //
-// ★ 기존 LG1(`scripts/__tests__/feedVisibility.visibility.source-scan.test.ts`)의 **술어형 예외**
-//   (`/not\.(toMatch|toContain)|LEGACY_PREFIX_RE/`)는 H2 위반이다 — 경로가 아니라 정규식이라 넓다.
-//   **그 형태를 복제하지 않는다**(§4.1-②).
+// ★ 예외를 줄 단위 정규식 술어로 두면 경로가 아니라 패턴이라 넓어져 H2 를 어긴다.
+//   **그 형태를 쓰지 않는다**(§4.1-②).
 // ────────────────────────────────────────────────────────────────────────────────────────────
 interface ScanException {
   covers: (hit: ScanHit, lines: readonly string[]) => boolean
@@ -171,13 +170,6 @@ const EXCEPTIONS: ScanException[] = [
       lines.some((line) => line.includes('toMatch(/분리/)')),
     path: 'harness/wiki-documents/__tests__/documentInvariantsCommitChanges.commits.test.ts',
     why: '부재 단언은 표적을 이름으로 적을 수밖에 없다(FO8 — 진단 메시지가 없는 컨벤션을 안내하지 않는다).',
-  },
-  {
-    covers: (hit) => hit.text.includes('const LEGACY_PREFIX_RE'),
-    id: 'E4',
-    liveness: (lines) => lines.filter((line) => line.includes("it('LG1:")).length === 2,
-    path: 'scripts/__tests__/feedVisibility.visibility.source-scan.test.ts',
-    why: 'P2 가 세운 **hidden 층 LG1 가드**의 표적 명명. 층이 다르므로 LS 로 흡수하지 않는다(§4.1-②).',
   },
   {
     covers: (hit) => /\bmessage: '/.test(hit.text),

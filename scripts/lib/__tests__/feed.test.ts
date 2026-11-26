@@ -53,7 +53,7 @@ describe('parseCommitForFeed — 신 컨벤션 subject 3종 분기', () => {
   // 발행 컨벤션은 `feed:` 하나이며 다른 접두사는 조용히 무시한다(PS1).
   // **왜 바뀌었나(D6 · D-D)**: 컨벤션이 `feed:` 하나가 된다. 접두사는 더 이상 분기가 아니므로
   //   "`cwiki`/`uwiki` 는 정상이라 조용하다" 가 아니라 **`feed:` 가 아닌 전부가 조용하다**가 계약이다
-  //   (저작/발행 분리 = 정상 워크플로). 입력은 임의 비-`feed:` 접두사다(LG1).
+  //   (저작/발행 분리 = 정상 워크플로). 입력은 임의 비-`feed:` 접두사다(레거시 스윕).
   //   `offConventionCommits` 집계는 D-D 가 제거하므로 여기서 단언하지 않는다 — 그 키의 **부재**는
   //   `scripts/__tests__/feedLifecycle.invariant.test.ts` 의 PS1 이 문다.
   it('`feed:` 가 아닌 subject 는 미발행(null)이며 warning 을 남기지 않는다', () => {

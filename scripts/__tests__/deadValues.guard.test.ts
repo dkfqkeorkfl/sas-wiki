@@ -5,10 +5,11 @@
 // 스키마는 여분 키 거부를, 산출물은 정확한 키 집합을, 모듈그래프는 계산 모듈 부재를 검사한다.
 // 텍스트 겹은 README 등 실행으로 관측할 수 없는 자리의 잔재를 검사한다.
 // 텍스트 스캔만으로는 다른 export 이름으로 복원한 계산 모듈까지 검출할 수 없어 네 겹을 함께 둔다.
-// 저장소 파일을 직접 읽는 검사(겹3 의 MD2·MD3, 겹4 텍스트 DV0~DV6)는
+// 저장소 파일을 직접 읽는 검사(겹3 의 MD2, 겹4 텍스트 DV0~DV5)는
 // `deadValues.guard.source-scan.test.ts` 에 있다. 판정 토큰은 `test-utils/deadValueTokens.ts` 가 조립한다.
 //
-// 기대 키·required·계약 버전은 프로덕션 상수를 import 하지 않고 리터럴로 둔다.
+// 기대 키·정상 봉투·계약 버전은 프로덕션 상수를 import 하지 않고 리터럴로 둔다.
+// 스키마의 required·properties 는 목록을 다시 적어 비교하지 않고 정상 봉투의 수용과 키 누락 거절로 확인한다.
 // 부재 단언에는 위험이 실제로 존재하는 대조군을 둔다. 스키마는 properties 와 required 를 함께 검사한다.
 // 출력 키 개수는 관측 층과 함께 적고, 키 집합도 비교해 개수만 같은 오배선을 잡는다.
 // 모듈 로드 실패는 await import 와 명시 오류로 받아 수집 오류 대신 케이스 실패로 드러낸다.
@@ -33,7 +34,6 @@ import {
   isErrorObject,
   readSchemaDefinition,
   readSchemaProperties,
-  readSchemaRequired,
 } from '../test-utils/payloadBuilders.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -59,18 +59,6 @@ const FEEDS_ARTIFACT_KEYS = [
   'schemaVersion',
   'sourceCommit',
 ]
-/** 리포트 required 는 정확히 9키다. 불필요한 필드를 다시 요구하지 않도록 완전 열거로 비교한다. */
-const REPORT_REQUIRED = [
-  'env',
-  'excluded',
-  'generatedAt',
-  'invalidExcludedRefs',
-  'prunedFeeds',
-  'schemaVersion',
-  'sourceCommit',
-  'summary',
-  'unresolvedPaths',
-]
 /** 계약 버전 — 리터럴 **1**(D29). import 로 바꾸면 구현이 어떤 값이든 통과한다. */
 const SCHEMA_VERSION = 1
 const SOURCE_COMMIT = '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567'
@@ -87,6 +75,24 @@ const WIRE_ENVELOPE = {
   nextCursor: null,
   schemaVersion: SCHEMA_VERSION,
   sourceCommit: SOURCE_COMMIT,
+}
+
+/** 문서 검사 리포트의 정상 봉투. 선택 필드(`regenerated` 등)는 싣지 않는다. */
+const REPORT_ENVELOPE = {
+  env: 'dev',
+  excluded: [],
+  generatedAt: GENERATED_AT,
+  invalidExcludedRefs: [],
+  prunedFeeds: 0,
+  schemaVersion: SCHEMA_VERSION,
+  sourceCommit: SOURCE_COMMIT,
+  summary: { excluded: 0, included: 0, total: 0 },
+  unresolvedPaths: [],
+}
+
+/** 객체에서 키 하나를 뺀 사본. */
+function withoutKey(envelope: Record<string, unknown>, key: string) {
+  return Object.fromEntries(Object.entries(envelope).filter(([name]) => name !== key))
 }
 
 async function loadValidatorModule() {
@@ -282,20 +288,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
           sourceCommit: SOURCE_COMMIT,
         },
       },
-      {
-        name: 'wiki-validation-report.schema.json',
-        payload: {
-          env: 'dev',
-          excluded: [],
-          generatedAt: GENERATED_AT,
-          invalidExcludedRefs: [],
-          prunedFeeds: 0,
-          schemaVersion: SCHEMA_VERSION,
-          sourceCommit: SOURCE_COMMIT,
-          summary: { excluded: 0, included: 0, total: 0 },
-          unresolvedPaths: [],
-        },
-      },
+      { name: 'wiki-validation-report.schema.json', payload: REPORT_ENVELOPE },
     ]
 
     for (const arm of arms) {
@@ -346,16 +339,20 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     expect(readArtifactKeys(built.feeds)).toEqual(FEEDS_ARTIFACT_KEYS)
   })
 
-  it('KY6: `feeds`·`report` 스키마의 `required` 가 완전 열거와 일치한다', () => {
-    // report 는 regenerated 를 required 로 요구하지 않는다. feeds 는 단일 feeds.schema.json 을 검사한다.
-    // nextCursor: null 허용과 키 누락 거부는 LZ5 의 required 계약이 별도로 확인한다.
-    const feeds = readSchema('feeds.schema.json')
-    const report = readSchema('wiki-validation-report.schema.json')
+  it('KY6: 리포트 스키마는 선택 필드 없는 정상 봉투를 받고 봉투의 키가 하나라도 빠지면 거절한다', () => {
+    // feeds 봉투의 키 누락 거부는 LZ5 가 확인한다. 리포트는 `regenerated` 같은 선택 필드를 요구하지 않는다.
+    const validator = expectValidatorSeam()
+    const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'wiki-validation-report.schema.json'))
 
-    expect(feeds.required).toHaveLength(FEEDS_ARTIFACT_KEYS.length)
-    expect(readSchemaRequired(feeds).toSorted()).toEqual(FEEDS_ARTIFACT_KEYS)
-    expect(report.required).toHaveLength(REPORT_REQUIRED.length)
-    expect(readSchemaRequired(report).toSorted()).toEqual(REPORT_REQUIRED)
+    // 앵커: 정상 봉투는 오류 0건이다(전부 거부하는 구현 배제, 새 필수 필드 추가 검출).
+    expect(validator.validateItem(REPORT_ENVELOPE, schema, '$report')).toEqual([])
+
+    for (const key of Object.keys(REPORT_ENVELOPE)) {
+      expect(
+        validator.validateItem(withoutKey(REPORT_ENVELOPE, key), schema, '$report').length,
+        `${key} 누락이 통과했다`,
+      ).toBeGreaterThan(0)
+    }
   })
 })
 
@@ -365,8 +362,8 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
 //   ① wire 실응답(stdout)                 LZ1 — 6키
 //   ② buildFeeds 반환                    KY4(payloads 테스트) — 5키
 //   ③ feeds 아티팩트 파일                KY2 — 6키
-//   ④ feeds.schema.json properties       LZ4 — 6종
-//   ⑤ 같은 파일의 required               LZ5 — 6종
+//   ④ feeds.schema.json properties       LZ4 — 아티팩트 키가 선언돼 있다
+//   ⑤ 같은 파일의 required               LZ5 — 봉투의 키 누락을 거절한다
 //   ⑥ 하네스의 인메모리 검사(수동 회귀)         — 6키
 //   커서 정의                            LZ7
 //
@@ -390,25 +387,31 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
     expect(wireKeys).toEqual(FEEDS_ARTIFACT_KEYS)
   })
 
-  it('LZ4: 층 ④ — `feeds.schema.json` 의 `properties` 가 **정확히 6종**이다', () => {
+  it('LZ4: 층 ④ — 생산자가 쓴 feeds 아티팩트의 모든 키가 `properties` 에 선언돼 있고 스키마가 그 아티팩트를 받는다', () => {
     // required 만 바꾸고 properties 에 선언하지 않으면 additionalProperties: false 가 정상 키도 거부한다.
-    const properties = Object.keys(readSchemaProperties(readSchema('feeds.schema.json'))).toSorted()
+    const validator = expectValidatorSeam()
+    const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
+    const properties = Object.keys(readSchemaProperties(readSchema('feeds.schema.json')))
+    const artifactKeys = readArtifactKeys(built.feeds)
 
-    expect(properties).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
-    expect(properties).toEqual(FEEDS_ARTIFACT_KEYS)
+    // 앵커: 산출물이 실재하고 키가 있다(빈 목록으로 공허하게 통과하는 것을 배제).
+    if (artifactKeys === null) {
+      throw new TypeError(`feeds 아티팩트를 객체로 읽지 못했다: ${built.feeds}`)
+    }
+    expect(artifactKeys.length).toBeGreaterThan(0)
+    for (const key of artifactKeys) expect(properties, key).toContain(key)
+
+    const artifact: unknown = JSON.parse(readFileSync(built.feeds, 'utf8'))
+    expect(validator.validateItem(artifact, schema, '$feeds')).toEqual([])
   })
 
-  it('LZ5: 층 ⑤ — `required` 가 **정확히 6종**이고 `nextCursor: null` 은 통과한다', () => {
+  it('LZ5: 층 ⑤ — 봉투의 키가 하나라도 빠지면 거절하고 `nextCursor: null` 은 통과한다', () => {
     // ★ 근거(C16 · JSON Schema 2020-12 §6.5.3 축자): `required` 는 _"every item in the array is the
     //   **name of a property** in the instance"_ — **이름의 존재만** 본다. 그래서 `{"nextCursor": null}`
     //   은 통과하고 **키 누락은 실패**한다. required 를 5로 두면 _"`nextCursor` 를 아예 안 싣는"_ 변이가
     //   스키마를 그대로 통과해 **D48 등가 불변식이 조용히 무력화**된다(M6).
     const validator = expectValidatorSeam()
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
-    const required = readSchemaRequired(readSchema('feeds.schema.json')).toSorted()
-
-    expect(required).toHaveLength(FEEDS_ARTIFACT_KEYS.length) // 키 개수도 확인한다.
-    expect(required).toEqual(FEEDS_ARTIFACT_KEYS)
 
     // 거동 — 앵커: 정상 봉투(커서 null)는 오류 0건이다.
     expect(validator.validateItem(WIRE_ENVELOPE, schema, '$feeds')).toEqual([])
@@ -416,6 +419,14 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
     const missingCursor: OptionalCursorEnvelope = { ...WIRE_ENVELOPE }
     delete missingCursor.nextCursor
     expect(validator.validateItem(missingCursor, schema, '$feeds').length).toBeGreaterThan(0)
+
+    // 나머지 키도 마찬가지다 — 정상 봉투에서 하나라도 빠지면 거절한다.
+    for (const key of Object.keys(WIRE_ENVELOPE)) {
+      expect(
+        validator.validateItem(withoutKey(WIRE_ENVELOPE, key), schema, '$feeds').length,
+        `${key} 누락이 통과했다`,
+      ).toBeGreaterThan(0)
+    }
   })
 
   it('LZ7: 커서 정의가 **12-hex 문자열**이다 — 옛 `{ts,feedId}` 객체를 거부한다', () => {
@@ -453,7 +464,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
 // 겹3 MD — 계산 모듈 부재를 확인한다.
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1~MD3)', () => {
+describe('겹3 모듈그래프 — 계산 모듈 부재 (MD1)', () => {
   it('MD1: 지운 계산 모듈의 import 가 `ERR_MODULE_NOT_FOUND` 로 reject 된다', async () => {
     // ★ 이 겹이 파훼 ④(**다른 export 이름으로 복원**)를 잡는 유일한 자리다 — 텍스트 겹의 토큰
     //   어느 것도 그 복원을 걸지 못한다(CX8 이 그것을 증명한다).
