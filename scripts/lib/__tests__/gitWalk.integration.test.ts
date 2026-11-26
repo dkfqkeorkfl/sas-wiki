@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// 병합 내성 (MG1·MG3 — MG2 는 아래 사유로 제거됐다)
+// 병합 내성 (MG1·MG2·MG3)
 //
 // 이 파일이 무는 것: 병합 커밋이 있는 히스토리에서 `walkFeeds` 가 문서 연결(docs[])을 통째로
 //   잃는 결함(MG1). 현행 코드로 **직접 관측**됐다(재현: `docs.length === 0` 이면 항목 통째 드랍).
@@ -24,6 +24,7 @@
 // 경로는 전부 리터럴이다(`'vault/wiki'` · `'wiki'`). 구현 상수에서 만들지 않는다.
 import { describe, expect, it } from 'vitest'
 
+import { feeds } from '#scripts/feeds'
 import { cleanup, feedCommit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import type { FeedItem } from '../payloads.ts'
@@ -112,27 +113,56 @@ describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
       cleanup(vault)
     }
   })
+})
 
-  // MG2 제거됨 — 원래 "`count: 1` 커서 페이징이 전량을 돌려준다"를 `walkFeeds`(위 import, 수집 전용
-  //   참조 구현)로 검증했으나, 그 `walkFeeds`가 자체 합성하는 페이지(`from`/`to`/`count`/`after`/
-  //   `nextCursor`)는 **어떤 프로덕션 파일도 import 하지 않는다**(`scripts/test-utils/walkFeeds.ts`
-  //   자신의 파일 머리말이 그렇게 선언한다 — 프로덕션 조회는 `scripts/lib/feedCursor.ts` 의
-  //   `walkCursorPage`로 완전히 대체됐다). 실측 확인(2건, 원복 완료):
-  //     ① `walkCursorPage` 를 통째로 무력화해도 이 파일 3케이스는 전부 green 을 유지했다
-  //        (같은 대상을 물지 않는다는 뜻).
-  //     ② MG2 원본은 "50회 가드 소진 전까지 `nextCursor` 가 null 이 됐는가"를 단언하지 않았다 —
-  //        `nextCursor` 가 영영 null 이 안 되도록 변이해도(=페이지네이션이 끝을 못 찾는 결함이
-  //        있어도) 개수·중복·순서 단언은 그대로 green 이었다(가드 소진을 "정상 종료"와 구분하지
-  //        못한다).
-  //   대체안(진짜 프로덕션 경로 — `scripts/feeds.ts` 의 `feeds()` → `walkCursorPage`)으로 이
-  //   시나리오(병합 커밋 + `count`가 작은 반복 페이징)를 직접 실행해 본 결과, 페이지네이션이
-  //   실제로 **10건 중 7건에서 `nextCursor: null`(히스토리 끝)을 조기 신고**하고 나머지 3건(병합
-  //   이전 main 브랜치 feed)을 소실했다(재현: count=1·2·3·5 전부 동일하게 7에서 멈춤, 반면
-  //   `feeds(vault,'dev',{count:99})` 단발 호출은 10건 전부를 정확히 낸다 — 문제는 배치 간 커서
-  //   연속 특유의 것이다). 이것은 `scripts/lib/feedCursor.ts`(`walkCursorPage`/`revListBatch`)의 실제
-  //   결함으로 보이지만, 그 파일은 이 배치의 편집 대상이 아니다 — 여기서 조용히 우회하거나 단언을
-  //   약화해 덮지 않고, 이 파일에서는 **해당 항목을 삭제**하고 발견 사실만 기록해 별도 처리로
-  //   넘긴다.
+interface PagedTitles {
+  /** 마지막으로 읽은 페이지의 `nextCursor` 가 null 이었는가(= 정상 종료). */
+  ended: boolean
+  titles: readonly string[]
+}
+
+const MAX_PAGES = 50
+
+/**
+ * 커서로 끝까지 이어 읽는다. 페이지는 앞 페이지의 커서에 의존하므로 재귀로 순차 호출한다. 페이지 수에
+ * 상한을 두어 `nextCursor` 가 영영 null 이 안 되는 결함이 무한 루프가 아니라 `ended: false` 로 드러난다.
+ */
+async function readAllPages(
+  vault: string,
+  count: number,
+  after?: string,
+  titlesSoFar: readonly string[] = [],
+  pageNumber = 0,
+): Promise<PagedTitles> {
+  const result = await feeds(vault, 'dev', { after, count })
+  const titles = [...titlesSoFar, ...titlesOf(result.items)]
+  const { nextCursor } = result
+  return nextCursor === null || pageNumber + 1 >= MAX_PAGES
+    ? { ended: nextCursor === null, titles }
+    : readAllPages(vault, count, nextCursor, titles, pageNumber + 1)
+}
+
+describe('feeds — 병합 이력의 커서 페이징 (MG2)', () => {
+  it.each([1, 2, 3, 5])(
+    'MG2: count=%i 로 커서를 이어 읽어도 병합 양쪽 분기의 피드가 전량 나오고 끝에서만 null 이다',
+    async (count) => {
+      // 병합 커밋이 있는 히스토리에서 마지막 커밋을 새 시작점으로 삼아 재개하면 그 커밋의 조상만
+      // 훑어 다른 분기의 피드가 사라지고 `nextCursor: null` 을 조기에 신고한다.
+      const vault = seedMergeVault('feed: 병합 소식')
+      try {
+        const whole = await feeds(vault, 'dev')
+        // 단발 전체 조회가 10건을 내야 아래 비교가 공허해지지 않는다.
+        expect(whole.items).toHaveLength(10)
+
+        const paged = await readAllPages(vault, count)
+
+        expect(paged.ended).toBe(true)
+        expect(paged.titles).toEqual(titlesOf(whole.items))
+      } finally {
+        cleanup(vault)
+      }
+    },
+  )
 })
 
 describe('walkFeeds — 비-feed 병합은 피드가 아니다 (MG3 짝 가드)', () => {

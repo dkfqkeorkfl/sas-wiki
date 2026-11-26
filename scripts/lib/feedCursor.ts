@@ -82,7 +82,14 @@ interface CursorProgress {
 
 interface CursorBatchOptions {
   maxCount: number | null
-  skipStart: boolean
+  /** 순회 맨 앞에서 건너뛸 커밋 수. 0 이면 `--skip` 을 붙이지 않는다. */
+  skip: number
+  start: string
+}
+
+/** 재개 지점 — `start` 에서 시작하는 git 기본 순회의 앞 `skip` 건을 이미 소비했다. */
+interface ResumePoint {
+  skip: number
   start: string
 }
 
@@ -202,10 +209,11 @@ export function resolveCursorCommit(
  * D45 0건 커서.
  *
  * 절차(설계 §3-3 ①~⑤):
- *   ① 시작점 결정 — `after` 가 있으면 **그 커밋 다음부터**(`--skip=1`), 없으면 **HEAD 부터**.
- *      ★ 두 어휘가 다른 것이 계약이다: `--skip=1` 을 시작점에도 걸면 HEAD 커밋 자신이 페이지에서
+ *   ① 시작점 결정 — `after` 가 있으면 **HEAD 순회에서 그 커밋 다음부터**(`--skip=<위치+1>`),
+ *      없으면 **HEAD 부터**(skip 없음).
+ *      ★ 두 어휘가 다른 것이 계약이다: skip 을 시작점에도 걸면 HEAD 커밋 자신이 페이지에서
  *      빠져 **가장 최신 피드가 조용히 사라진다**(§7 무유실 논거가 깨진다).
- *   ② `git rev-list --max-count=<n> [--skip=1] --end-of-options <시작점>` 1회.
+ *   ② `git rev-list --max-count=<n> [--skip=<k>] --end-of-options <시작점>` 1회.
  *   ③④ `resolveItems` 가 `feed:` 필터 + 생존 판정(`judgeFeedSurvival`)을 지고, 여기서 억제
  *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
  *   ⑤ `count` 를 채웠으면 종료. 못 채웠으면 **한 번만 더**(×4) 조회한다.
@@ -248,9 +256,10 @@ export function walkCursorPage(
 
   const collected: ReturnType<FeedItemResolver> = []
   const seen = new Set<string>()
-  let walkFrom = start
   // ① 의 귀결 — 시작점은 포함하고, 이어받은 커서는 건너뛴다.
-  let skipStart = after !== undefined
+  const resume: ResumePoint =
+    after === undefined ? { skip: 0, start } : resolveResumePoint(resolvedRunGit, start)
+  let skip = resume.skip
   let lastWalked: string | null = null
   let historyEnded = false
   // 상한 없는 호출(모듈 층)은 배치 개념이 성립하지 않는다 — 한 번에 끝까지 훑는다.
@@ -259,7 +268,7 @@ export function walkCursorPage(
 
   for (let batch = 0; batch < batchLimit; batch += 1) {
     const maxCount = cursorBatchMaxCount(count, batch)
-    const shas = revListBatch(resolvedRunGit, { maxCount, skipStart, start: walkFrom })
+    const shas = revListBatch(resolvedRunGit, { maxCount, skip, start: resume.start })
     // D13 — 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
     if (maxCount === null || shas.length < maxCount) historyEnded = true
     // 0줄이면 이어갈 시작점이 없다 — 같은 질의를 한 번 더 내는 것일 뿐이다.
@@ -271,12 +280,47 @@ export function walkCursorPage(
     collectCursorItems(resolvedItems, seen, doc, collected)
     if (bounded && collected.length >= count) break
 
-    walkFrom = lastWalked
-    skipStart = true
+    // 다음 배치는 같은 시작점의 같은 순회에서 방금 소비한 만큼 더 건너뛴다. 마지막 커밋을 새 시작점으로
+    //   삼으면 그 커밋의 조상만 훑어 병합의 다른 분기를 잃는다.
+    skip += shas.length
   }
 
   const items = bounded ? collected.slice(0, count) : collected
   return { items, nextCursor: nextCursorFor({ collected, count, historyEnded, items, lastWalked }) }
+}
+
+// 커서 다음부터 재개할 지점을 정한다 — 원래 HEAD 순회(git 기본 순서) 안에서 커서 커밋의 위치를 찾는다.
+//
+// 커서 커밋을 새 시작점으로 삼으면(`rev-list --skip=1 <커서>`) 그 커밋의 조상만 순회하므로, 병합 이력에서
+// HEAD 순회에 남아 있던 다른 분기의 커밋이 페이지 사이에서 사라진다. 그래서 HEAD 순회를 시작점으로
+// 고정하고 커서 위치만큼 `--skip` 으로 건너뛰어 재개한다. 모든 페이지의 합집합과 순서가 한 번에 전체를
+// 순회한 결과와 같아진다.
+//
+// 위치는 해시만 출력하는 `rev-list` 1회로 찾는다. 커밋 수천 건 이력에서도 수십 KB 출력이라 가볍고,
+// 이어지는 배치는 기존 `--max-count` 상한을 그대로 유지한다(배치 수 상한·타임아웃 계약 불변). 시작점은
+// 순회 맨 앞 커밋(= 질의 시점의 HEAD) 객체명이라 같은 호출 안의 배치들이 서로 다른 HEAD 를 보지 않는다.
+//
+// HEAD 에서 도달할 수 없는 커밋(다른 브랜치의 커서 등)이면 위치가 없으므로, 이전 동작대로 커서 커밋의
+// 다음부터 그 커밋의 조상을 순회한다.
+function resolveResumePoint(runGit: RunGitText, cursorCommit: string): ResumePoint {
+  const walk = listHeadWalk(runGit)
+  const position = walk.indexOf(cursorCommit)
+  const head = walk[0]
+  return position === -1 || head === undefined
+    ? { skip: 1, start: cursorCommit }
+    : { skip: position + 1, start: head }
+}
+
+// HEAD 에서 시작하는 git 기본 순회 전체의 객체명 목록(해시만 출력). 빈 저장소는 빈 배열이다.
+function listHeadWalk(runGit: RunGitText) {
+  let raw
+  try {
+    raw = runGit(['rev-list', '--end-of-options', 'HEAD'])
+  } catch (error: unknown) {
+    if (isEmptyHistory(error)) return []
+    throw error
+  }
+  return raw.split('\n').filter((line) => line !== '')
 }
 
 function validateCursorPageCount(count: number | undefined) {
@@ -342,11 +386,11 @@ function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: Cu
  *
  * argv 순서가 계약이다 — 옵션은 전부 `--end-of-options` **앞**, revision 은 **뒤**.
  */
-function revListBatch(runGit: RunGitText, { maxCount, skipStart, start }: CursorBatchOptions) {
+function revListBatch(runGit: RunGitText, { maxCount, skip, start }: CursorBatchOptions) {
   // `maxCount === null` = 상한 없는 1회 워크. `--max-count=0` 은 exit 0 + 0줄이라 「끝」과 구분
   //   불가이므로(M8) **0 을 붙이는 경로는 없다** — 붙이거나 아예 안 붙이거나 둘 뿐이다.
   const args = ['rev-list', ...(maxCount === null ? [] : [`--max-count=${String(maxCount)}`])]
-  if (skipStart) args.push('--skip=1')
+  if (skip > 0) args.push(`--skip=${String(skip)}`)
   args.push('--end-of-options', start)
 
   let raw

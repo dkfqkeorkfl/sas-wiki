@@ -28,7 +28,7 @@ describe('재구현 금지 트립와이어 (FC5 · 소스 형태)', () => {
     const sourceCode = stripCodeComments(source, FEEDS_SOURCE.pathname)
 
     // 앵커: 그 토큰들은 **소유자 쪽 코드에 실제로 있다**(어디에도 없어서 0 인 것을 배제).
-    for (const token of ['applyIgnoreFeeds', 'rev-list', '--skip=1']) {
+    for (const token of ['applyIgnoreFeeds', 'rev-list', '--skip=']) {
       expect(count(ownerCode, token)).toBeGreaterThan(0)
       expect(count(sourceCode, token)).toBe(0)
     }
