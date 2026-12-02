@@ -31,18 +31,27 @@ const isExtension = createValidator({
         ];
     })),
 });
-function registerMarkers(scope, entries, base) {
+function registerMarkers({ scope, markers: entries, approvalSeparator, approvalSeparators = {}, scanInDescriptions, }, base) {
     const markers = new Map(base);
+    function register(name, role, opening) {
+        const separator = Object.hasOwn(approvalSeparators, name)
+            ? approvalSeparators[name]
+            : approvalSeparator;
+        markers.set(name, Object.freeze({ name, role, ...(opening && { opening }), approvalSeparator: separator }));
+    }
     for (const entry of entries) {
         if (typeof entry === 'string')
-            markers.set(entry, Object.freeze({ name: entry, role: 'single' }));
+            register(entry, 'single');
         else {
             const [opening, closing] = entry;
-            markers.set(opening, Object.freeze({ name: opening, role: 'open', opening }));
-            markers.set(closing, Object.freeze({ name: closing, role: 'close', opening }));
+            register(opening, 'open', opening);
+            register(closing, 'close', opening);
         }
     }
-    return Object.freeze(Object.assign(new MapSnapshot(markers), { scope }));
+    for (const name of Object.keys(approvalSeparators))
+        if (!markers.has(name))
+            throw new Error(`Unknown suppression marker override "${name}".`);
+    return Object.freeze(Object.assign(new MapSnapshot(markers), { scope, approvalSeparator, scanInDescriptions }));
 }
 class MapSnapshot {
     #map;
@@ -85,10 +94,7 @@ export function getDefaultSuppressionRegistry() {
     const document = markerData;
     if (!isRegistryDocument(document))
         throw new Error('Invalid bundled suppression marker registry.');
-    bundled.registry = registrySnapshot(analyzers.map((type) => {
-        const { scope, markers } = document[type];
-        return [type, registerMarkers(scope, markers)];
-    }));
+    bundled.registry = registrySnapshot(analyzers.map((type) => [type, registerMarkers(document[type])]));
     return bundled.registry;
 }
 const markerWord = /[\p{L}\p{N}_@-]/u;
@@ -142,7 +148,12 @@ export function parseSuppressionRegistryExtension(value, file) {
     for (const [type, group] of registry) {
         const addition = value[type];
         if (addition)
-            registry.set(type, registerMarkers(group.scope, addition.markers, group));
+            registry.set(type, registerMarkers({
+                ...addition,
+                scope: group.scope,
+                approvalSeparator: groupApprovalSeparator(group),
+                scanInDescriptions: group.scanInDescriptions,
+            }, group));
     }
     return { ok: true, value: registrySnapshot(registry) };
 }
@@ -153,13 +164,23 @@ export function isSuppressionAnalyzer(type) {
     return analyzerNames.has(type);
 }
 const patterns = new WeakMap();
+function groupApprovalSeparator(group) {
+    return group.approvalSeparator === undefined ? '--' : group.approvalSeparator;
+}
 function compileMarkers(registry, scope) {
     const entries = new Map();
     for (const [analyzer, group] of registry) {
         if (scope === 'source' && group.scope !== 'source')
             continue;
         for (const [name, marker] of group)
-            entries.set(name, { analyzer, marker });
+            entries.set(name, {
+                analyzer,
+                marker,
+                approvalSeparator: marker.approvalSeparator === undefined
+                    ? groupApprovalSeparator(group)
+                    : marker.approvalSeparator,
+                scanInDescriptions: group.scope === 'source' || group.scanInDescriptions === true,
+            });
     }
     if (entries.size === 0)
         return;

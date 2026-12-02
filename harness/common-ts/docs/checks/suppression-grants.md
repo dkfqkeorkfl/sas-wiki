@@ -13,7 +13,7 @@ A table contains `$schema` and `items[]`. Each item has a unique `id`,
 `reason`, nonnegative safe-integer `lines`, and a positive safe-integer `count`.
 
 An inline observation records the comment's `approvalId` and any explanation
-after the tag. The ledger's `reason` records the reviewer's rationale. The
+after the first semicolon. The ledger's `reason` records the reviewer's rationale. The
 observation's explanation can be empty and does not affect matching.
 
 Matching compares the ID, analyzer, file and complete directive. For a multiline
@@ -25,7 +25,7 @@ For example, with `fixture-review-point` registered, this comment
 
 ```text
 /* fixture-review-point first
- *   second  argument -- [approval:fixture] Reviewed example */
+ *   second  argument -- fixture; Reviewed example */
 ```
 
 matches a ledger `directive` written as `"fixture-review-point first\nsecond  argument"`
@@ -79,14 +79,15 @@ the scope for each analyzer. The bundled registry uses `source` for `coverage`
 and `jscpd` and `comments` for the other analyzers. Find `suppression-markers.json`
 and `suppression-markers.schema.json` under `schemas/` in the source tree or
 `dist/schemas/` in the installed package. `suppression-markers.schema.json`
-describes the bundled registry and requires `scope` for each analyzer entry.
+describes the bundled registry and requires `scope` and `approvalSeparator` for each analyzer entry.
 Get user confirmation before using Secretlint suppressions, which fall outside
 the approval ledger.
 
 A project extension can add a marker name or a start and end pair for an
 analyzer in the bundled registry. The check uses both bundled and added markers.
 The separate extension validation used by `parseSuppressionRegistryExtension`
-requires only `markers` in each analyzer entry and rejects `scope`. Save the
+accepts only `markers` in each analyzer entry. Added markers inherit the
+analyzer's scope and default approval separator. Save the
 example below as `policy/suppression-markers.json` and pass that tracked path as
 `suppressionMarkers`.
 
@@ -102,10 +103,21 @@ The registry rejects names that can match overlapping text
 with another registered name. For `knip`, marker names must start with `@`.
 The bundled and extended registries are read-only snapshots.
 
-Place `[approval:<id>]` after the directive. The check compares the text before
-the tag with the table, treating a trailing `--` or `:` after the registered
-marker as a separator. A marker requires a tag and a table entry with the same
-ID, analyzer, file and directive. The check also reports unused entries, uses
+Place `id; reason` at the start of the analyzer's description. The bundled
+registry uses two or more hyphens for ESLint, Stylelint, TypeScript, jscpd and most coverage
+markers, `:` for StrykerJS, and a space after a Knip tag. An `approvalSeparators`
+override can select a different separator per marker. A `null` override leaves
+the marker detectable without an inline approval form, as with Node's native
+`node:coverage ignore next`.
+
+The ID uses ASCII letters, digits, underscores and hyphens. The first semicolon
+ends the ID. The remaining text on that line is the explanation, including any
+later semicolons. Old bracketed approval tags have no approval meaning.
+Markers recognized by raw-source scanning or by Knip can still be detected
+inside an explanation. They cannot take a second ID from that explanation.
+The check compares the directive before its description separator with the
+table. A marker requires a table entry with the same ID, analyzer, file and
+directive. The check also reports unused entries, uses
 beyond the approved `count` and unpaired range markers. An opening marker with no
 counterpart reports `unclosed-range`, and a closing marker with no counterpart
 reports an unmatched closing marker.

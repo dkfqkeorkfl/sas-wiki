@@ -91,11 +91,19 @@ nonoverlapping folders, and `sourceScan` covers marked tests in both lists.
 Use that selection as a mutation exclusion. See
 [test selection](../configuration.md#test-selection) for the repository wiring.
 
-Using the tagged shared wrappers for repository reads is a **recommendation**,
-never an enforced restriction. `/core` exports tagged `listTrackedFiles` and
-`listTrackedEntries` for file lists, and `readTrackedFile({ repoRoot, file })` for
-UTF-8 contents. `file` is an exact Git-tracked path relative to `repoRoot`;
-`readTrackedFile` returns a `ValidationResult<string>` and rejects symlinked paths.
+The tagged shared wrappers are recommended for repository reads. `/core` and
+`/core/tracked-files` export `listWorktreeFiles` for existing worktree paths and
+`listTrackedEntries` for Git index entries. The worktree listing includes
+unignored new files by default. Use `includeUntracked: false` to limit candidates
+to the index and `includeSymlinks: true` to include links at listed paths without
+following their targets. Parent directory links are followed when resolving
+candidate paths. A successful worktree listing requires UTF-8 paths and access
+to the directories Git needs to enumerate. See [repository file listing](../architecture.md)
+for ignore rules, conflicts and diagnostics.
+
+`/core` also exports `readTrackedFile({ repoRoot, file })` for UTF-8 contents.
+`file` must be an exact Git-tracked path relative to `repoRoot`. The function
+returns a `ValidationResult<string>` and rejects symlinked paths.
 Plain APIs such as `readdirSync`, `readFileSync`, `glob`, and Git commands are
 allowed in any test, including alongside tagged calls in a `.source-scan` file.
 They do not themselves create a source-scan reason.

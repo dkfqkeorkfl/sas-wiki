@@ -2,6 +2,7 @@
     "$schema": "./suppression-markers.schema.json",
     "eslint": {
         "scope": "comments",
+        "approvalSeparator": "--",
         "markers": [
             "eslint-disable-next-line",
             "eslint-disable-line",
@@ -10,6 +11,7 @@
     },
     "stylelint": {
         "scope": "comments",
+        "approvalSeparator": "--",
         "markers": [
             "stylelint-disable-next-line",
             "stylelint-disable-line",
@@ -18,10 +20,13 @@
     },
     "stryker": {
         "scope": "comments",
+        "approvalSeparator": ":",
         "markers": ["Stryker disable next-line", ["Stryker disable", "Stryker restore"]]
     },
     "coverage": {
         "scope": "source",
+        "approvalSeparator": "--",
+        "approvalSeparators": { "node:coverage ignore next": null },
         "markers": [
             "v8 ignore next",
             "v8 ignore if",
@@ -47,14 +52,18 @@
     },
     "typescript": {
         "scope": "comments",
+        "approvalSeparator": "--",
         "markers": ["@ts-expect-error", "@ts-ignore", "@ts-nocheck"]
     },
     "jscpd": {
         "scope": "source",
+        "approvalSeparator": "--",
         "markers": [["jscpd:ignore-start", "jscpd:ignore-end"]]
     },
     "knip": {
         "scope": "comments",
+        "approvalSeparator": "space",
+        "scanInDescriptions": true,
         "markers": ["@public", "@beta", "@internal", "@alias", "@knip-ignore"]
     }
 }

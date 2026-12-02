@@ -27,7 +27,7 @@ export { prepareCommentCitationCheck } from './collect/prepareCommentCitationChe
 export { prepareMarkdownCitationCheck } from './collect/prepareMarkdownCitationCheck.js';
 export { collectSourceComments } from './collect/sourceComments.js';
 export { forEachComment, type CollectedComments, type CommentCollector, type CommentCollectorRegistration, type CommentVisitor, } from './collect/forEachComment.js';
-export { listTrackedEntries, listTrackedFiles, type TrackedEntry } from './collect/trackedFiles.js';
+export { listTrackedEntries, listWorktreeFiles, type TrackedEntry, type WorktreeListOptions, } from './collect/trackedFiles.js';
 export { collectAliasSource, collectAliasSources, type AliasSourceInput, type AliasCollectionInput, } from './collect/aliasSources.js';
 export { loadCommentPatterns, type CommentPolicyOptions } from './collect/commentPolicy.js';
 export { collectExplicitRules, loadExplicitRulePolicy, type ExplicitRuleInput, } from './collect/explicitRules.js';

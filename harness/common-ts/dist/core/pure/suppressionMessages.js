@@ -1,5 +1,5 @@
 const approvalProcedure = 'First obtain approval from the user or an authorized approver, then register a matching grant for this scope and count.';
-export const missingSuppressionApprovalMessage = 'Missing approval ID. Add [approval:<id>] after the directive. The ID must be nonempty and contain no whitespace or brackets. ' +
+export const missingSuppressionApprovalMessage = 'Missing approval ID. Where the analyzer supports a suppression description, start it with "<id>; <reason>". Use only ASCII letters, digits, underscores, and hyphens in the ID. ' +
     approvalProcedure;
 const forbiddenSuppressionMessage = 'This suppression marker has no matching opening. Remove it or add its matching opening marker.';
 const rejectionMessages = {

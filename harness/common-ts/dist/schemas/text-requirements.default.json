@@ -281,6 +281,47 @@
             "level": "forbidden",
             "valuePattern": "^0$",
             "reason": "jscpd의 exitCode를 0으로 설정하면 중복을 발견해도 성공으로 끝나므로 호출자가 검사 실패를 감지할 수 없다."
+        },
+        {
+            "id": "ci.run.test:ci",
+            "subject": "ci",
+            "key": "test:ci",
+            "level": "required",
+            "reason": "CI 설정에서 test:ci를 부른다. 스크립트를 정의해도 CI가 부르지 않으면 CI에서 검증하지 않는다. 검사는 파일에 적힌 호출만 확인하며, 그 단계가 실제로 실행되는지는 확인하지 않는다."
+        },
+        {
+            "id": "ci.run.test:mutation:ci",
+            "subject": "ci",
+            "key": "test:mutation:ci",
+            "level": "recommended",
+            "reason": "CI에서 뮤테이션 테스트를 실행할 때는 test:mutation:ci를 부른다. 실행 시간이 길면 야간 실행으로 나누거나 생략할 수 있다. 다른 CI 설정 파일에서 부르면 그 파일에 요청을 연결한다."
+        },
+        {
+            "id": "ci.env.VITEST_MAX_WORKERS",
+            "subject": "ci",
+            "key": "VITEST_MAX_WORKERS",
+            "level": "recommended",
+            "valuePattern": "^2$",
+            "overridable": true,
+            "reason": "CPU 2개 실행 환경을 기준으로 한 Vitest 작업자 수다. 작업자 수 설정이 없으면 Vitest는 CPU 2개에서 1개를 쓴다. 일반 테스트 단계의 env에 둔다. 작업 전체의 env에 두면 뮤테이션 단계의 작업자 수에도 영향을 줄 수 있고, test:ci 스크립트에 옵션으로 넣으면 로컬 실행까지 제한된다. CPU 수가 다른 실행 환경은 프로젝트 정책으로 값을 바꾼다."
+        },
+        {
+            "id": "vitest.maxWorkers",
+            "subject": "vitest",
+            "key": "maxWorkers",
+            "level": "forbidden",
+            "valuePattern": "^(?:\\d+|'\\d+'|\"\\d+\")$|(?:\\?\\?|\\|\\|)\\s*(?:\\d+|'\\d+'|\"\\d+\")",
+            "overridable": true,
+            "reason": "작업자 수를 CPU 수와 관계없는 정수로 고정하면 특정 컴퓨터에 맞춘 값이 CPU가 적은 환경에도 적용된다. 설정을 비우거나 비율로 적거나 환경 변수에서만 읽는다. 테스트 파일을 하나씩 실행해야 하면 fileParallelism: false를 쓴다. 특정 정수가 필요한 프로젝트는 프로젝트 정책으로 대체하고 이유를 적는다."
+        },
+        {
+            "id": "stryker.concurrency",
+            "subject": "stryker",
+            "key": "concurrency",
+            "level": "forbidden",
+            "valuePattern": "^(?:\\d+|'\\d+'|\"\\d+\")$|(?:\\?\\?|\\|\\|)\\s*(?:\\d+|'\\d+'|\"\\d+\")",
+            "overridable": true,
+            "reason": "작업자 수를 CPU 수와 관계없는 정수로 고정하면 특정 컴퓨터에 맞춘 값이 CPU가 적은 환경에도 적용된다. 설정을 비우거나 비율로 적는다. 실행마다 바꿔야 하면 설정이 환경 변수를 읽고, 변수가 없을 때는 값을 지정하지 않는다. 특정 정수가 필요한 프로젝트는 프로젝트 정책으로 대체하고 이유를 적는다."
         }
     ]
 }

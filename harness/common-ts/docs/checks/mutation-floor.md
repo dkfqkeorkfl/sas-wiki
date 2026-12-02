@@ -22,7 +22,7 @@ The consumer owns report paths, thresholds and an optional independent exception
 
 An observed exception that reaches the floor must be removed. A file can produce both score-regression and stale-exception diagnostics. Exceptions belonging to another report are allowed to remain when inspecting one report. A null-score exception is neither a regression nor declared recovered. The summary exposes regressing paths in `scoreRegressions`, including in JSON output. Diagnostics are ordered by below-floor, score-regression, then stale-exception, with paths sorted within each group.
 
-The repository command accepts `--scope .|<name> --floor <number> --recommended <number> [--ledger <path>]`. The optional ledger path is relative to the repository root and is passed as `exceptionsPath`; omitting it uses an empty ledger, and an explicitly missing ledger is an error.
+The repository command accepts `--config <file> --floor <number> --recommended <number> [--ledger <path>]`. Pass `--config` the same `.mjs` config file that is passed to `stryker run`, relative to the repository root; the check reads only the JSON report path from it. The optional ledger path is relative to the repository root and is passed as `exceptionsPath`; omitting it uses an empty ledger, and an explicitly missing ledger is an error.
 
 ## Prerequisites
 

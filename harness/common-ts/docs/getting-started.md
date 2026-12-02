@@ -1,6 +1,9 @@
 # Getting started
 
 Develop this package with Node `>=24.15.0 <25` and the repository's Corepack-managed pnpm.
+Tests of the Dev Container Git setup need Git 2.46 or later, or a Git that
+backports the `/*` form of `safe.directory`. This also applies to a CI runner
+that calls `test:ci` or `test:mutation:ci`.
 
 ```sh
 pnpm install
@@ -10,14 +13,13 @@ pnpm run test:harness:strict
 pnpm run test:harness:mutation
 ```
 
-In this repository the batch test and mutation scripts (every `test*` script except
-`test:watch`, which keeps running in the source) go through
-[`common-ts copy run`](checks/copy.md). When the checkout is on a slow `v9fs` bind
-mount, the tool runs in a copy of the current working tree (not a commit) under
-`/tmp/sas-devc/<name>`; otherwise it runs in place. Coverage and mutation reports
-return to `logs/`. The copy is never removed automatically; delete it with
-`rm -rf /tmp/sas-devc/<name>`. See [package quality](quality.md#run-location) for
-the script table.
+Batch test and mutation scripts call
+[`common-ts replica sync`](checks/replica.md). They build the harness in the
+source checkout, then run the tool from its replica under `/tmp/replica/`.
+Coverage and mutation reports stay there. `test:watch` runs in the source, and so
+do `test:ci` and `test:mutation:ci` when called directly. Install dependencies and
+run `pnpm run build:harness` before calling them.
+See [package quality](quality.md#run-location) for the script destinations.
 
 The developer build regenerates schema-derived TS types, formats them, and emits
 ESM JS, declarations, and JSON into `dist/`. Generated types are tracked for review;

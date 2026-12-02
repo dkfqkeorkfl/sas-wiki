@@ -1,7 +1,8 @@
 import { Buffer } from 'node:buffer';
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { compareText } from '../pure/validation.js';
+import { isMissingPathError } from './filesystemErrors.js';
 import { gitExecutionEnvironment } from './gitEnvironment.js';
 import { describeGitFailure, resolveGitLimits, } from './gitFailure.js';
 import { runGitProcess } from './gitProcess.js';
@@ -98,15 +99,16 @@ const limitRemedies = {
     buffer: ' Pass a larger maxBuffer.',
     timeout: ' Pass a larger timeoutMs or check the repository disk.',
 };
-function gitFailureResult(error, limits, cwd) {
+function gitFailureResult(error, limits, cwd, fallbackMessage) {
     const failure = describeGitFailure(error, limits, { cwd: path.resolve(cwd) });
     return failure
         ? gitDiagnostic(`common-ts/git/${failure.kind}`, cwd, failure.message + (limitRemedies[failure.kind] ?? ''))
-        : gitDiagnostic('common-ts/git/execute', cwd, 'Cannot read the Git index. Verify the repository root and Git installation.');
+        : gitDiagnostic('common-ts/git/execute', cwd, fallbackMessage);
 }
 const gitReader = {
     realpath: (file) => realpath(file),
     git: runGitProcess,
+    stats: (file) => lstat(file),
 };
 const indexArguments = ['ls-files', '--cached', '--stage', '--full-name', '-z'];
 function trackedGitOptions(cwd, limits) {
@@ -118,7 +120,7 @@ function trackedGitOptions(cwd, limits) {
         maxBuffer: limits.maxBuffer,
     };
 }
-async function readTrackedIndexFromReader(options, reader) {
+async function withRepositoryGit(options, reader, fallbackMessage, read) {
     const limits = resolveGitLimits(options);
     if (!limits)
         return gitDiagnostic('common-ts/git/options', options.repoRoot, 'timeoutMs and maxBuffer must be positive integers.');
@@ -139,21 +141,29 @@ async function readTrackedIndexFromReader(options, reader) {
                     },
                 ],
             };
-        const index = await reader.git(indexArguments, executionOptions);
-        return parseIndex(index.stdout);
+        return await read(executionOptions);
     }
     catch (error) {
-        return gitFailureResult(error, limits, options.repoRoot);
+        return gitFailureResult(error, limits, options.repoRoot, fallbackMessage);
     }
+}
+async function readIndex(reader, executionOptions) {
+    const index = await reader.git(indexArguments, executionOptions);
+    return parseIndex(index.stdout);
+}
+function readTrackedIndexFromReader(options, reader) {
+    return withRepositoryGit(options, reader, 'Cannot read the Git index. Verify the repository root and Git installation.', (executionOptions) => readIndex(reader, executionOptions));
 }
 export function readTrackedIndex(options) {
     return readTrackedIndexFromReader(options, gitReader);
 }
 export async function listTrackedEntriesFromReader(options, reader) {
-    const result = await readTrackedIndexFromReader(options, reader);
-    if (!result.ok)
-        return result;
-    const { entries, invalidPathDiagnostics } = result.value;
+    return requireDecodableIndexPaths(await readTrackedIndexFromReader(options, reader));
+}
+function requireDecodableIndexPaths(index) {
+    if (!index.ok)
+        return index;
+    const { entries, invalidPathDiagnostics } = index.value;
     return invalidPathDiagnostics.size === 0
         ? { ok: true, value: entries }
         : { ok: false, diagnostics: invalidPathDiagnostics.values().toArray() };
@@ -164,28 +174,64 @@ export async function listTrackedEntriesFromReader(options, reader) {
 export async function listTrackedEntries(options) {
     return listTrackedEntriesFromReader(options, gitReader);
 }
-export async function listTrackedFilesFromReader(options, reader) {
-    const result = await listTrackedEntriesFromReader(options, reader);
-    if (!result.ok)
-        return result;
-    const conflicts = result.value.filter((entry) => entry.stage !== 0);
-    return conflicts.length > 0
-        ? {
-            ok: false,
-            diagnostics: [...new Set(conflicts.map((entry) => entry.path))].map((file) => ({
-                code: 'common-ts/git/conflict',
-                path: file,
-                message: 'Resolve the index conflict before projecting tracked paths.',
-            })),
+async function readWorktreePaths(reader, executionOptions, shouldIncludeUntracked) {
+    const untrackedFlags = shouldIncludeUntracked ? ['--others', '--exclude-standard'] : [];
+    const { stdout, stderr } = await reader.git(['ls-files', '--cached', ...untrackedFlags, '--full-name', '-z'], { ...executionOptions, env: { ...executionOptions.env, LC_ALL: 'C' } });
+    // Git can return a partial list and warn about a directory while exiting successfully.
+    const warnings = new TextDecoder().decode(stderr);
+    return /^warning: could not open directory /mu.test(warnings)
+        ? gitDiagnostic('common-ts/git/worktree', executionOptions.cwd, `Git returned an incomplete worktree file list. ${warnings.trimEnd()}`)
+        : parseWorktreePaths(stdout, executionOptions.cwd);
+}
+function parseWorktreePaths(stdout, repositoryRoot) {
+    let output;
+    try {
+        output = gitPathDecoder.decode(stdout);
+    }
+    catch {
+        return gitDiagnostic('common-ts/git/worktree', repositoryRoot, 'A path in the Git worktree listing is not valid UTF-8.');
+    }
+    return output === '' || output.endsWith('\0')
+        ? { ok: true, value: new Set(output.split('\0').filter(Boolean)) }
+        : gitDiagnostic('common-ts/git/worktree', repositoryRoot, 'Git returned an invalid NUL-delimited list of worktree paths.');
+}
+async function selectWorktreeFiles(files, root, reader, shouldIncludeSymlinks) {
+    const selected = [];
+    for (const file of files) {
+        try {
+            const stats = await reader.stats(path.join(root, file));
+            if (stats && (stats.isFile() || (shouldIncludeSymlinks && stats.isSymbolicLink()))) {
+                selected.push(file);
+            }
         }
-        : {
-            ok: true,
-            value: result.value.filter((entry) => entry.kind === 'file').map((entry) => entry.path),
-        };
+        catch (error) {
+            if (isMissingPathError(error))
+                continue;
+            return {
+                ok: false,
+                diagnostics: [
+                    {
+                        code: 'common-ts/git/worktree',
+                        path: file,
+                        message: 'Cannot determine the file type in the worktree.',
+                    },
+                ],
+            };
+        }
+    }
+    return { ok: true, value: selected.toSorted(compareText) };
 }
 /**
 @sourceScan
 */
-export async function listTrackedFiles(options) {
-    return listTrackedFilesFromReader(options, gitReader);
+export function listWorktreeFiles(options) {
+    return listWorktreeFilesFromReader(options, gitReader);
+}
+export function listWorktreeFilesFromReader(options, reader) {
+    return withRepositoryGit(options, reader, 'Cannot list worktree files. Verify the repository root and Git installation.', async (executionOptions) => {
+        const candidates = await readWorktreePaths(reader, executionOptions, options.includeUntracked !== false);
+        return candidates.ok
+            ? selectWorktreeFiles(candidates.value, executionOptions.cwd, reader, options.includeSymlinks === true)
+            : candidates;
+    });
 }

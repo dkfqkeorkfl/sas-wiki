@@ -16,8 +16,23 @@ versions and development dependencies installed.
 | Shared self tests              | `pnpm run test:harness:self`                                                           | Build and synthetic `harness-self` project                                     |
 | Consumer enforcement           | `pnpm run test:harness:enforce`                                                        | Build and this repository's [`src/harness`](../../../src/harness) checks       |
 | Self coverage measurement      | `pnpm exec vitest run --config vitest.config.strict-harness.ts --project harness-self` | Shared implementation measured through self tests, including source-scan tests |
-| Workspace mutation measurement | `pnpm run test:mutation`                                                               | Root Stryker scope: production files under src and harness                     |
-| Shared mutation measurement    | `pnpm run test:harness:mutation`                                                       | Existing Stryker harness scope and ordinary self tests                         |
+| Workspace mutation measurement | `pnpm run test:mutation:all`                                                           | `src` and `harness` in one Stryker run                                         |
+| Source mutation measurement    | `pnpm run test:mutation`                                                               | `src` only                                                                     |
+| Shared mutation measurement    | `pnpm run test:harness:mutation`                                                       | `harness` only, exercised by ordinary self tests                               |
+| Forced source mutation         | `pnpm run test:mutation:force`                                                         | `src` only, running every mutant again                                         |
+| Forced shared mutation         | `pnpm run test:harness:mutation:force`                                                 | `harness` only, running every mutant again                                     |
+| Strict regression in CI        | `pnpm run test:ci`                                                                     | The `test:strict` selection, run in the checkout                               |
+| Workspace mutation in CI       | `pnpm run test:mutation:ci`                                                            | The `test:mutation:all` selection, run in the checkout                         |
+
+All three Stryker profiles use `mutationTargets` in `stryker.config.mjs`.
+The `src` and `harness` scopes are disjoint and together cover the full target set.
+A file name without a suffix is the `src` profile; `harness` and `all` add a suffix.
+
+| Profile   | Stryker config               | Vitest config                       | Mutated files                           |
+| --------- | ---------------------------- | ----------------------------------- | --------------------------------------- |
+| `src`     | `stryker.config.mjs`         | `vitest.config.mutation.ts`         | Currently two files under `src/tooling` |
+| `harness` | `stryker.config.harness.mjs` | `vitest.config.mutation-harness.ts` | The shared harness                      |
+| `all`     | `stryker.config.all.mjs`     | `vitest.config.mutation-all.ts`     | `src` and `harness` in one run          |
 
 The self coverage command uses existing coverage settings and thresholds and
 selects only the self project. It is a deliberate quality measurement, separate
@@ -25,52 +40,61 @@ from ordinary regression. Keep normal regression free of coverage collection.
 A failing threshold remains a failure; do not lower it to report
 a measurement as passing.
 
-Coverage generates its reports under logs/coverage-harness/. Workspace mutation
-generates mutation-report.json and HTML under logs/mutation/; the dedicated
-shared scope uses logs/mutation-harness/. These are generated
-outputs, not tracked source references. Incremental state, if explicitly requested,
-is separate from the normal report.
+Self coverage writes reports to `logs/coverage-harness/`. Mutation writes
+`mutation-report.json` and `index.html` under `logs/mutation/` for `src`,
+`logs/mutation-harness/` for `harness` and `logs/mutation-all/` for the full run.
+These reports are generated outputs.
+
+All mutation scripts run Stryker with `--incremental`. Each scope keeps
+`stryker-incremental.json`, separate from the normal report, in its report
+directory. Without that file every mutant runs. With it, Stryker reuses the
+earlier results that still meet its reuse conditions. Stryker does not detect
+changes outside the mutated files and test files, such as dependency updates or
+environment variables; run the matching force script after such a change.
+
+The full run has no force script. To measure it again without earlier results,
+delete `logs/mutation-all/stryker-incremental.json` where the run executes, then
+run the same script. For `test:mutation:all` the file is in
+`/tmp/replica/mutation-all`; for `test:mutation:ci` it is in the checkout. In CI,
+also keep an earlier cache from restoring the file.
 
 ## Run location
 
-The producer's eight batch test and mutation scripts run through
-[`common-ts copy run`](checks/copy.md) (`test:watch` keeps running in the source because file watching does not follow a copy), which starts the tool in a copy of the
-working tree on the container's own disk when the source is on a slow `v9fs`
-bind mount. On any other filesystem the tool runs in the source folder, with no
-copy and nothing to collect. Each script first runs `build:harness` in the
-source, and the copy receives the fresh `harness/*/dist` output through `--also`.
+The eleven batch test and mutation scripts call
+[`common-ts replica sync`](checks/replica.md). Each script builds the harness in
+the source, includes `harness/*/dist/**`, then runs
+`pnpm install --offline --frozen-lockfile --ignore-scripts` before the tool in the
+replica. The replica and Stryker sandbox reuse the source's pnpm store through
+`pnpm_config_store_dir`.
 
-| Script                                                              | Copy folder                      | Returned to the source  |
-| ------------------------------------------------------------------- | -------------------------------- | ----------------------- |
-| `test`, `test:harness`, `test:harness:enforce`, `test:harness:self` | `/tmp/sas-devc/test`             | Nothing                 |
-| `test:strict`                                                       | `/tmp/sas-devc/test`             | `logs/coverage`         |
-| `test:harness:strict`                                               | `/tmp/sas-devc/test`             | `logs/coverage-harness` |
-| `test:mutation`                                                     | `/tmp/sas-devc/mutation`         | `logs/mutation`         |
-| `test:harness:mutation`                                             | `/tmp/sas-devc/mutation-harness` | `logs/mutation-harness` |
+| Script                                                              | Replica destination             | Report directory in the replica |
+| ------------------------------------------------------------------- | ------------------------------- | ------------------------------- |
+| `test`, `test:harness`, `test:harness:enforce`, `test:harness:self` | `/tmp/replica/test`             |                                 |
+| `test:strict`                                                       | `/tmp/replica/test`             | `logs/coverage`                 |
+| `test:harness:strict`                                               | `/tmp/replica/test`             | `logs/coverage-harness`         |
+| `test:mutation`, `test:mutation:force`                              | `/tmp/replica/mutation`         | `logs/mutation`                 |
+| `test:harness:mutation`, `test:harness:mutation:force`              | `/tmp/replica/mutation-harness` | `logs/mutation-harness`         |
+| `test:mutation:all`                                                 | `/tmp/replica/mutation-all`     | `logs/mutation-all`             |
 
-What a run checks:
+After Stryker succeeds, the floor check reads the report in the same replica
+using the same configuration. A per-file score below 65 fails the script, and a
+score below the recommended 75 prompts a review. Set `STRYKER_CONCURRENCY` to
+change the worker count, for example `STRYKER_CONCURRENCY=7 pnpm run test:mutation:all`.
 
-- The copy holds the working tree at that moment, not a commit: tracked files
-  with uncommitted edits and untracked files that Git does not ignore. Other
-  ignored files are absent unless a script names them.
-- Dependencies are installed in the copy with `pnpm install --offline` from the
-  source's pnpm store, and only when `pnpm-lock.yaml` changes. The Stryker
-  sandbox inside the copy uses the same store through `pnpm_config_store_dir`
-  (see `stryker.config.mjs`).
-- Coverage and mutation reports return to the source paths above, so tools that
-  read them there keep working. After Stryker succeeds, `test:mutation` and
-  `test:harness:mutation` each check the returned report against a per-file floor
-  of 65 (fails) and recommended score of 75 (warns). Because the floor check is
-  the last command of each script, set the Stryker worker count with an
-  environment variable instead of a trailing flag, for example
-  `STRYKER_CONCURRENCY=7 pnpm run test:mutation`. Absolute paths inside a
-  collected report may name the copy; see the constraints in
-  [copy](checks/copy.md#constraints).
-- The self coverage command in the table above calls `vitest` directly and runs
-  in the source folder, not in a copy.
+`test:strict` calls `test:ci` inside its replica, and `test:mutation:all` calls
+`test:mutation:ci`. CI calls the two `:ci` scripts in its checkout after
+installing dependencies and running `pnpm run build:harness`. `test:watch`, the
+`:ci` scripts and the direct self-coverage command run in the source checkout
+when called directly.
 
-The runner never deletes a copy. Remove one yourself when it is no longer
-needed, for example `rm -rf /tmp/sas-devc/mutation`; the next run rebuilds it.
+`test:ci` runs Vitest twice. The first run measures coverage over the `src` and
+`harness-self` projects with shuffled files and tests. The second runs
+`harness-enforce` with shuffled files and tests and without coverage, after the
+first succeeds. Coverage applies to a whole Vitest run, so this keeps code that
+only enforcement tests execute out of the coverage thresholds.
+`test:harness:strict` runs `harness-self` first with shuffled files and tests
+and measures coverage over `harness`. After that run succeeds, it runs
+`harness-enforce` with shuffled files and tests and without coverage.
 
 ## Evidence record
 
@@ -89,10 +113,9 @@ Record the command, tested revision, file/test counts, measured denominator,
 failures and limitations with each result. Older partial-module coverage or
 mutation scores are not current whole-package measurements. The project has
 existing tool thresholds; no new numerical quality target is inferred from this
-table. Final mutation is scheduled once using the workspace scope, which includes
-the shared package and project-owned tooling, followed by necessary defect fixes
-and revalidation. The dedicated shared command is an alternative scope, not an
-additional whole run required for that evidence record.
+table. For final workspace mutation, run `pnpm run test:mutation:all` once, then
+fix defects and revalidate as needed. Use `test:mutation` and `test:harness:mutation`
+only for focused checks. Running all three scripts checks the harness twice.
 
 The hardcoding review searched production files for original project names,
 workspace paths, source roots, zones and path defaults, then traced CLI context,

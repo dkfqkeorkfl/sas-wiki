@@ -7,10 +7,10 @@ Consumers retain their Stryker and Vitest configurations, thresholds, ledgers an
 - [stryker-config](checks/stryker-config.md): raw testFiles policy and actual mutation/coverage file-set agreement.
 - [mutation-targets](checks/mutation-targets.md): exact target extraction for surviving and uncovered mutants.
 
-The [copy](checks/copy.md) command is not one of these checks. It is an execution helper that the consumer calls explicitly in its own script, for example to run Vitest or Stryker in a copy of the working tree on the container's disk when the source sits on a slow bind mount. It does not start Stryker by itself, take part in the check functions, default configurations or gates, or judge the run. It reports only whether the copy and the tool ran. The consumer still chooses whether, when and with which arguments to run it, and connects the collected report to a check as described below.
+Use [`common-ts replica sync`](checks/replica.md) to run Stryker and its report checks in a synchronized working tree. The run and the check can share one shell command so the check reads the report in the replica after Stryker succeeds.
 
 Each check document owns its options and limitations. Consumers import public pure/core/cli functions or invoke the CLI with feature arguments. No shared project-config file is required.
 
 Connect successful Stryker execution to a mutation-floor invocation using the consumer's existing script or CI stages. Keep normal JsonReporter output separate from incremental state. Choose thresholds in the consumer.
 
-Ordinary checker self tests use synthetic reports and repositories. Real product mutation scores are measured at the consumer's chosen cadence. The shared functions do not start Stryker, generate tests or edit configuration automatically; `copy run` starts only the command the consumer gives it.
+Ordinary checker self tests use synthetic reports and repositories. Real product mutation scores are measured at the consumer's chosen cadence. The shared functions do not start Stryker, generate tests or edit configuration automatically; `replica sync --run` starts the command the consumer supplies.

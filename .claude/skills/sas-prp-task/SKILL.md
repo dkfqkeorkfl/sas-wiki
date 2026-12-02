@@ -56,8 +56,8 @@ REFACTOR 를 한 번 한 뒤, plan 의 누적 변경을 PRD 에 반영하고 pha
    · 진행할 수 없다고 돌아오면 사용자에게 보고하고 멈춘다.
 2. 커밋 — type=test, scope=P{num}. 본문에 RED 가 돌려준 인계 사항을 싣는다.
 3. `sas-tdd-implement --green` 호출(입력: plan.md + 보조 문서(있으면) + RED 테스트 + RED 커밋 본문의 인계 사항 + 현재 코드) → 프로덕션 코드. 다음 작업의 RED(1번)와 병렬로 진행할 때는 「작업 간 병렬」을 따른다.
-4. sas-audit-code --mini --regression none — GREEN 변경 품질 검사. P3 recipe 가 있으면 sas-visual-judge 로 판정한다.
-5. 결함이나 P3 미충족이 있으면 `sas-tdd-implement --green --continue` 로 수정·개선을 맡긴다. 필요하면 plan.md 를 고친다. 결함·미충족이 모두 해소될 때까지 4번부터 반복한다.
+4. sas-audit-code --mini --regression none — GREEN 변경 품질 검사. 시각·상호작용 QA recipe 가 있으면 sas-visual-judge 로 판정한다.
+5. 결함이나 시각·상호작용 QA 미충족이 있으면 `sas-tdd-implement --green --continue` 로 수정·개선을 맡긴다. 필요하면 plan.md 를 고친다. 결함·미충족이 모두 해소될 때까지 4번부터 반복한다.
 6. 커밋 — type=feat, scope=P{num}. plan 을 고쳤으면 사유를 본문에 적는다.
 
 [REFACTOR] (phase 당 한 번. GREEN 이 모두 끝난 뒤)
@@ -174,4 +174,4 @@ PRP-Auto: true
 
 - Skill `sas-tdd-implement` (`.claude/skills/sas-tdd-implement/SKILL.md`).
 - Skill `sas-audit-code` (mini/full과 회귀 실행 선택. 내부에서 `/cc-suite:audit` 호출).
-- Skill `sas-visual-judge` (P3 판정).
+- Skill `sas-visual-judge` (시각·상호작용 QA 판정).

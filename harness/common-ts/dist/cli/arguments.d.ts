@@ -1,4 +1,4 @@
-import { type CopyCliArguments } from './copyArguments.js';
+import { type ReplicaCliArguments } from './replicaArguments.js';
 import type { AliasOwner, AliasTool } from '../core/pure/aliasSources.js';
 import type { ValidationResult } from '../core/pure/result.js';
 import { type StrykerCliArguments } from './strykerArguments.js';
@@ -8,7 +8,7 @@ interface CommonArguments {
     basePath?: string;
     format: 'json' | 'text';
 }
-export type CliArguments = CopyCliArguments | StrykerCliArguments | RepositoryCliArguments | LintEffectiveConfigCliArguments | (CommonArguments & {
+export type CliArguments = ReplicaCliArguments | StrykerCliArguments | RepositoryCliArguments | LintEffectiveConfigCliArguments | (CommonArguments & {
     command: 'aliases';
     source: AliasOwner;
     tools: AliasTool[];

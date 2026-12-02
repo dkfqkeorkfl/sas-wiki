@@ -1,18 +1,18 @@
 ---
 name: sas-visual-judge
-description: 기존 recipe+rubric(`docs/qa/dev/<name>.md`) 대비 시각·UX 사양과 (P2 가 결정적으로 못 잡는) 상호작용·기능 결과 적합성을 Playwright snapshot 루프로 판정하고 verdict 를 `logs/qa/dev/<slug>.judgments.json` 에 기록한다. 대상 런타임은 웹(기본)·Electron·WebView2(Tauri-Windows) — recipe frontmatter `runtime` 으로 드라이버를 자동 분기한다(런타임별 드라이버·가용 제약은 본문 「런타임 · 드라이버」 표 참조). 사용자가 웹/Electron/데스크탑 화면의 시각/디자인/UX 검증·"recipe 돌려줘/시각 테스트해줘/디자인 판정"·다크모드·반응형 시각 확인·다국어(로케일)별 레이아웃 확인·디자인 사양 적합성·P3 시각검증을 언급하거나 요청하면 use proactively("스크린샷" 단어가 없어도). recipe 작성·수정은 `sas-visual-recipe`(보통 `sas-tdd-guide` 가 호출)가 맡고, 이 스킬은 구동·판정만 한다.
+description: 기존 recipe+rubric(`docs/qa/dev/<name>.md`) 대비 시각·UX 사양과 (기능 E2E 테스트가 결정적으로 못 잡는) 상호작용·기능 결과 적합성을 Playwright snapshot 루프로 판정하고 verdict 를 `logs/qa/dev/<slug>.judgments.json` 에 기록한다. 대상 런타임은 웹(기본)·Electron·WebView2(Tauri-Windows) — recipe frontmatter `runtime` 으로 드라이버를 자동 분기한다(런타임별 드라이버·가용 제약은 본문 「런타임 · 드라이버」 표 참조). 사용자가 웹/Electron/데스크탑 화면의 시각/디자인/UX 검증·"recipe 돌려줘/시각 테스트해줘/디자인 판정"·다크모드·반응형 시각 확인·다국어(로케일)별 레이아웃 확인·디자인 사양 적합성·시각검증을 언급하거나 요청하면 use proactively("스크린샷" 단어가 없어도). recipe 작성·수정은 `sas-visual-recipe`(보통 `sas-tdd-guide` 가 호출)가 맡고, 이 스킬은 구동·판정만 한다.
 ---
 
 # sas-visual-judge
 
-시각·UX 사양 + (P2 가 신뢰성 있게 못 잡는) 상호작용·기능 결과 적합성을 **recipe + rubric 대비 LLM(=세션 CC) 판정**으로 검증하는 스킬. 픽셀 diff("변했나")가 아니라 "사양 *의도*에 맞나"를 판정한다(픽셀 베이스라인 `toHaveScreenshot` 아님). 드라이버 = Playwright(런타임별 매핑은 「런타임 · 드라이버」 표), 판정자 = 세션 CC. **기능 판정은 P2(결정적 E2E)가 신뢰성 있게 못 잡는 것에 한정**하며, LLM 판정은 결정적 게이트가 아니라 비결정적 보완이다(열거 가능한 기능 회귀의 권위는 P1/P2). recipe **작성·수정**은 이 스킬의 일이 아니다 — `sas-visual-recipe`(형제 스킬, recipe+rubric 양식의 SSOT)가 만들고 고치며, 이 스킬은 기존 recipe+rubric 을 *구동·판정*한다. 판정 중 recipe 를 고칠 이유를 발견해도 직접 편집하지 않고 핸드오프 노트로 넘긴다.
+시각·UX 사양 + (기능 E2E 테스트가 신뢰성 있게 못 잡는) 상호작용·기능 결과 적합성을 **recipe + rubric 대비 LLM(=세션 CC) 판정**으로 검증하는 스킬. 픽셀 diff("변했나")가 아니라 "사양 *의도*에 맞나"를 판정한다(픽셀 베이스라인 `toHaveScreenshot` 아님). 드라이버 = Playwright(런타임별 매핑은 「런타임 · 드라이버」 표), 판정자 = 세션 CC. **기능 판정은 결정적 기능 E2E 테스트가 신뢰성 있게 못 잡는 것에 한정**하며, LLM 판정은 결정적 게이트가 아니라 비결정적 보완이다(열거 가능한 기능 회귀의 권위는 단위·통합 테스트와 기능 E2E 테스트). recipe **작성·수정**은 이 스킬의 일이 아니다 — `sas-visual-recipe`(형제 스킬, recipe+rubric 양식의 SSOT)가 만들고 고치며, 이 스킬은 기존 recipe+rubric 을 *구동·판정*한다. 판정 중 recipe 를 고칠 이유를 발견해도 직접 편집하지 않고 핸드오프 노트로 넘긴다.
 
 ## 트리거
 
 - 사용자가 시각/디자인/UX 검증·recipe 구동·verdict 산출을 요청할 때.
 - 신규/변경 화면의 디자인 사양 적합성(색·타이포·간격·위계·상태 피드백·반응형)을 확인해야 할 때.
 - `<in>`(기본 `docs/qa/dev/`)에 recipe+rubric 이 있고 그 verdict 가 필요할 때.
-- P2 결정적 E2E 로 신뢰성 있게 못 잡는 상호작용·기능 결과(복잡 드래그 등)의 QA·홀리스틱 회귀 확인이 필요할 때.
+- 결정적 기능 E2E 테스트로 신뢰성 있게 못 잡는 상호작용·기능 결과(복잡 드래그 등)의 QA·홀리스틱 회귀 확인이 필요할 때.
 
 ## 입력
 
@@ -25,7 +25,7 @@ description: 기존 recipe+rubric(`docs/qa/dev/<name>.md`) 대비 시각·UX 사
 
 판정 전에 `node .claude/skills/sas-visual-recipe/scripts/validate-recipe.mjs <recipe 경로> <프로젝트 루트>`를 실행한다. 실패하면 `blocked`(날조 금지) — 무엇을 검사하는지는 `sas-visual-recipe/RECIPE-FORMAT.md`의 「구조 규칙」이 SSOT 이므로 여기서 재기술하지 않는다.
 
-- `### interaction`은 조건부다(P2가 못 잡는 상호작용이 있을 때만; 없어도 검증 스크립트가 요구하지 않는다).
+- `### interaction`은 조건부다(기능 E2E 테스트가 못 잡는 상호작용이 있을 때만; 없어도 검증 스크립트가 요구하지 않는다).
 - 값이 `TODO: 사용자 확인`인 카테고리는(검증 스크립트 통과와 별개로) block이 아니라 해당 디테일만 보류한다(판정 시 `verdict: "deferred"`).
 
 ## 런타임 · 드라이버
@@ -73,7 +73,7 @@ recipe frontmatter `runtime`(생략 시 `web`)으로 드라이버를 분기한�
      6. **상태 트리거** — `browser_click`/`browser_type`/`browser_hover` 로 focus·hover·열림·error 등 도달.
      7. **캡처** — `browser_snapshot`(구조) + `browser_take_screenshot`(viewport 권장; `fullPage` 는 sticky/frosted 합성 아티팩트 주의).
    - rubric 의 6 시각 카테고리(`color`/`typography`/`spacing`/`hierarchy`/`state-feedback`/`layout`) + (있으면) `interaction` 각각을 기대값 대비 판정 → `judgments[]` 항목. rubric 값이 `TODO: 사용자 확인` 인 항목은 판정하지 않고 `verdict: "deferred"`(점수 `null`)로 기록한다 — fail 아님, 사용자 확인 보류.
-   - **P2 로 신뢰성 있게 단언 가능한 기능은 판정하지 않는다.** recipe 에 그런 항목이 들어와 있으면 판정하지 말고 `verdict: "skipped"` + `reason: "P2-scope: 결정적 단언 가능 → P1/P2 소관"` 로 표기하고 핸드오프 노트를 남긴다(rubric 작성자가 `sas-visual-recipe` 로 recipe 를 고쳐 P2 로 내리도록).
+   - **기능 E2E 테스트로 신뢰성 있게 단언 가능한 기능은 판정하지 않는다.** recipe 에 그런 항목이 들어와 있으면 판정하지 말고 `verdict: "skipped"` + `reason: "E2E-scope: 결정적 단언 가능 → 단위·통합 테스트나 기능 E2E 테스트 소관"` 로 표기하고 핸드오프 노트를 남긴다(rubric 작성자가 `sas-visual-recipe` 로 recipe 를 고쳐 기능 E2E 테스트로 내리도록).
 4. **마스킹** — recipe 의 마스킹 영역(실시간 데이터·애니메이션 프레임·계정 텍스트·랜덤 배열)은 **스크린샷을 편집하지 않고**, 해당 셀렉터를 판정 추론에서 제외한다(존재·방향·구조만 확인).
 5. **산출** — `judgments[]` → verdict JSON 을 `<out>/<slug>.judgments.json` 에, 캡처를 `<out>/captures/<slug>/<surface>-<state>[-<locale>][-<theme>]-<viewport>.png` 규약으로 기록(`locale`·`theme` 세그먼트는 해당 축이 비활성이면 생략). 콘솔에 요약 보고.
 
@@ -96,7 +96,7 @@ recipe frontmatter `runtime`(생략 시 `web`)으로 드라이버를 분기한�
       "viewport": 768,
       "category": "color | typography | spacing | hierarchy | state-feedback | layout | interaction",
       "score": 0.0,                          // 0..1 rubric 적합도; 기준선 ≥0.8 pass / <0.8 fail (rubric 가 항목 임계를 명시하면 그것 우선). skipped·deferred 는 null 허용
-      "verdict": "pass" | "fail" | "skipped" | "deferred" | "timeout", // skipped = P2-scope 유입(판정 제외); deferred = rubric 값이 `TODO: 사용자 확인`(판정 보류, fail 아님); timeout = 이 조합의 navigate/settle 이 시간 안에 끝나지 않아 실행 자체가 미완결(recipe 무효를 뜻하는 top-level blocked 와는 다른 원인 — 하나라도 있으면 top-level 을 blocked 로 올림)
+      "verdict": "pass" | "fail" | "skipped" | "deferred" | "timeout", // skipped = E2E-scope 유입(판정 제외); deferred = rubric 값이 `TODO: 사용자 확인`(판정 보류, fail 아님); timeout = 이 조합의 navigate/settle 이 시간 안에 끝나지 않아 실행 자체가 미완결(recipe 무효를 뜻하는 top-level blocked 와는 다른 원인 — 하나라도 있으면 top-level 을 blocked 로 올림)
       "reason": "<rubric 항목 참조한 구체 사유 — 자유 추측 금지>",
       "capture": "<out>/captures/<slug>/<surface>-<state>[-<locale>][-<theme>]-<viewport>.png"
     }
@@ -153,7 +153,7 @@ recipe frontmatter `runtime`(생략 시 `web`)으로 드라이버를 분기한�
 
 판정자가 세션 CC 이므로 API 온도 핀이 아니라 **구조 고정**으로 결정성을 확보한다 — rubric 이 PASS/FAIL 을 정의하며(주관 배제), **rubric 에 없는 새 기준은 날조하지 않는다.** 자유 텍스트 verdict 는 금지하고 `judgments[]` 스키마로만 출력을 강제한다.
 
-카테고리 enum·점수 기준선·verdict 상태값(pass/fail/skipped/deferred/timeout/blocked)·P2-scope 처리는 위 「산출 스키마 (judgments verdict)」·「절차」 절이 SSOT 다 — 여기서 재정의하지 않는다.
+카테고리 enum·점수 기준선·verdict 상태값(pass/fail/skipped/deferred/timeout/blocked)·E2E-scope 처리는 위 「산출 스키마 (judgments verdict)」·「절차」 절이 SSOT 다 — 여기서 재정의하지 않는다.
 
 ## 산출물
 
@@ -165,7 +165,7 @@ recipe frontmatter `runtime`(생략 시 `web`)으로 드라이버를 분기한�
 
 - recipe 의 전 surface × (`locales` 지정 시 각 locale, 미지정 시 1회) × 명시 뷰포트 × (`themes` 지정 시 각 theme, 미지정 시 1회) × 상태 조합에 대해 `judgments[]` 산출(timeout 도 하나의 결과로 기록 — 조합을 누락시키지 않는다).
 - `<out>/<slug>.judgments.json` 기록 + 콘솔 verdict 보고.
-- fail 항목은 rubric 항목을 참조한 구체 사유 동반. rubric 미작성 카테고리는 `blocked`. P2-scope 유입 항목은 `skipped` + 핸드오프 노트. `TODO: 사용자 확인` 항목은 `deferred` 로 기록. navigate/settle 시간 초과 항목은 `timeout` 으로 기록(그 사실 하나로 top-level 이 `blocked` 가 됨).
+- fail 항목은 rubric 항목을 참조한 구체 사유 동반. rubric 미작성 카테고리는 `blocked`. E2E-scope 유입 항목은 `skipped` + 핸드오프 노트. `TODO: 사용자 확인` 항목은 `deferred` 로 기록. navigate/settle 시간 초과 항목은 `timeout` 으로 기록(그 사실 하나로 top-level 이 `blocked` 가 됨).
 
 ## 외부 의존
 

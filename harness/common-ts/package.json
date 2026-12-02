@@ -75,6 +75,7 @@
     "./schemas/folder-filename-case.schema.json": "./dist/schemas/folder-filename-case.schema.json",
     "./explicit-rules.json": "./dist/schemas/explicit-rules.json",
     "./restricted-messages.json": "./dist/schemas/restricted-messages.json",
+    "./tailwind-restrictions.json": "./dist/schemas/tailwind-restrictions.json",
     "./text-requirements.default.json": "./dist/schemas/text-requirements.default.json",
     "./text-requirements.package.default.json": "./dist/schemas/text-requirements.package.default.json",
     "./schemas/text-requirements.schema.json": "./dist/schemas/text-requirements.schema.json"
@@ -110,7 +111,7 @@
     "eslint": "^10.13.0",
     "eslint-doc-generator": "^3.7.1",
     "eslint-plugin-unicorn": "^79.0.0",
-    "jscpd": "^5.4.2",
+    "jscpd": "^5.4.3",
     "json-schema-to-typescript": "^16.0.0",
     "knip": "^6.43.0",
     "prettier": "^3.9.6",

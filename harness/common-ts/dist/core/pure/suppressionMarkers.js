@@ -1,4 +1,4 @@
-import { suppressionDirectives } from './suppressionDirectives.js';
+import { suppressionDirectives, } from './suppressionDirectives.js';
 import { getDefaultSuppressionRegistry, } from './suppressionRegistry.js';
 const inputKeys = new Set(['file', 'source', 'comments', 'lineStarts', 'registry']);
 function unknownSuppressionOption(input) {
@@ -43,17 +43,20 @@ function* commentRegions(comments) {
 function isPreferredDirective(next, previous) {
     if (!previous)
         return true;
-    const nextTag = next.metadataStart ?? Infinity;
-    const previousTag = previous.metadataStart ?? Infinity;
-    return nextTag === previousTag ? next.end > previous.end : nextTag < previousTag;
+    const nextMetadata = next.metadataStart ?? Infinity;
+    const previousMetadata = previous.metadataStart ?? Infinity;
+    return nextMetadata === previousMetadata
+        ? next.end > previous.end
+        : nextMetadata < previousMetadata;
 }
 function overlappingCandidates(region, locate) {
-    const regionDirectives = locate(region.span, region.span);
+    const regionDirectives = locate(region.span, {});
+    const endsByMarker = new Map(regionDirectives.map(({ start, commentEnd }) => [start, commentEnd]));
     const markerByStart = new Map(regionDirectives.map((directive) => [directive.start, directive.marker]));
     const commentCandidates = new Map();
     const commentsWithoutMarkers = [];
     for (const span of region.comments) {
-        const directives = locate(span, span);
+        const directives = locate(span, { endsByMarker });
         if (directives.length === 0)
             commentsWithoutMarkers.push({ span });
         for (const directive of directives) {
@@ -66,7 +69,10 @@ function overlappingCandidates(region, locate) {
     }
     const markerCandidates = regionDirectives.map((directive) => {
         const original = commentCandidates.get(directive.start);
-        // A marker can cross overlapping spans. Only a containing original span can supply its tag.
+        // An overlapping slice can hide the preceding approval and expose a second ID.
+        if (original && directive.inApprovalReason)
+            return { span: original.span, directive };
+        // A marker can cross overlapping spans. Only a containing original span can supply its ID.
         return (original ?? {
             span: region.span,
             directive: {
@@ -88,7 +94,7 @@ function findCandidates(input, comments) {
     function appendSpanCandidates(span, comment) {
         if (span.start >= span.end)
             return;
-        const directives = locate(span, comment);
+        const directives = locate(span, comment && {});
         for (const directive of directives)
             candidates.push({ span: comment ?? directive, directive });
         if (comment && directives.length === 0)
@@ -156,7 +162,11 @@ function occurrence(file, candidate, closing) {
     const lines = closingMarker ? Math.max(0, closingMarker.line - directive.line - 1) : 1;
     return {
         ...location,
-        ...(isSameComment && { start: directive.start, end: directive.end }),
+        ...(isSameComment &&
+            closingMarker && {
+            start: directive.start,
+            end: Math.min(directive.end, closingMarker.start),
+        }),
         ...(closing &&
             closingMarker && {
             closingStart: isSameComment ? closingMarker.start : closing.span.start,

@@ -143,11 +143,11 @@ async function resolveRequests(paths, prepared) {
     const resolved = new Map(await Promise.all(paths.entries().map(async ([file, anchored]) => [file, await resolveFile(anchored)])));
     return prepared.map((request) => ({ ...request, resolvedFile: resolved.get(request.file) }));
 }
-async function inspectRequestFiles(requests, rules, disabled, reads) {
+async function inspectRequestFiles(requests, rules, disabled, ignored, reads) {
     const files = new Set(requests.map(({ resolvedFile }) => resolvedFile).filter((file) => file !== undefined));
     for (const file of files)
         await readOnce(reads, file);
-    return { ok: true, value: judgeTextRequirements(rules, disabled, requests, reads) };
+    return { ok: true, value: judgeTextRequirements(rules, disabled, ignored, requests, reads) };
 }
 export async function inspectTextRequirements(input) {
     if (!isTextRequirementRecord(input))
@@ -168,7 +168,7 @@ export async function inspectTextRequirements(input) {
     if (defaults.diagnostics.length > 0)
         policies.unavailableLayers.add('shared');
     const { rules, references: evidence, diagnostics, } = compileTextRequirementPolicies(policies.documents, policies.unavailableLayers);
-    const references = validateTextRequirementReferences(snapshot, evidence, inputCheck.disabled);
+    const { diagnostics: references, ignored } = validateTextRequirementReferences(snapshot, evidence, inputCheck.disabled);
     const requests = await resolveRequests(requestPaths, inputCheck.prepared);
     const duplicates = validateDuplicateTextRequirementRequests(requests);
     const errors = [
@@ -181,6 +181,6 @@ export async function inspectTextRequirements(input) {
         ...duplicates,
     ];
     return errors.length === 0
-        ? inspectRequestFiles(requests, rules, inputCheck.disabled, reads)
+        ? inspectRequestFiles(requests, rules, inputCheck.disabled, ignored, reads)
         : { ok: false, diagnostics: errors };
 }

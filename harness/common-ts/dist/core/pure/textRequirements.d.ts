@@ -1,7 +1,7 @@
 import type { Diagnostic, ValidationResult } from './result.js';
 export type TextRequirementLevel = 'required' | 'recommended' | 'forbidden';
-export type TextRequirementStatus = 'pass' | 'absent' | 'mismatch' | 'prohibited' | 'uncollected' | 'collection-error' | 'disabled';
-export type TextRequirementSeverity = 'error' | 'warning' | 'none';
+export type TextRequirementStatus = 'pass' | 'absent' | 'mismatch' | 'prohibited' | 'uncollected' | 'unused-ignore' | 'collection-error' | 'disabled';
+export type TextRequirementSeverity = 'error' | 'warning' | 'info' | 'none';
 export type TextRequirementCause = 'read-failure' | 'missing-key' | 'missing-value' | 'multiple-matches' | 'marker-mismatch';
 export type TextRequirementMarkerCause = 'unknown-rule' | 'missing-id' | 'forbidden-rule';
 export interface TextRequirementRule {
@@ -25,6 +25,7 @@ export interface TextRequirementRequest {
 export interface TextRequirementsInput {
     additionalFiles?: readonly string[];
     disabledSubjects?: string[];
+    ignore?: Readonly<Record<string, string>>;
     requests: Readonly<Record<string, readonly TextRequirementRequest[]>>;
 }
 export interface TextRequirementMatch {
@@ -39,6 +40,7 @@ export interface TextRequirementEntry {
     status: TextRequirementStatus;
     severity: TextRequirementSeverity;
     reason?: string;
+    ignoreReason?: string;
     valuePattern?: string;
     valueFormat?: 'eslint-rule-severity';
     file?: string;
@@ -69,10 +71,12 @@ export interface TextRequirementFinding extends Diagnostic {
     key?: string;
     status?: TextRequirementStatus;
     regex?: string;
+    ignoreReason?: string;
 }
 export interface TextRequirementSummary {
     errors: TextRequirementFinding[];
     warnings: TextRequirementFinding[];
+    infos: TextRequirementFinding[];
     passed: TextRequirementFinding[];
 }
 interface CompiledRule {
@@ -122,6 +126,7 @@ export declare function snapshotTextRequirementInput(input: Record<string, unkno
     }[] | undefined;
     additionalFiles: unknown;
     disabledSubjects: unknown;
+    ignore: [string, unknown][] | undefined;
 };
 export declare function validateDuplicateTextRequirementRequests(requests: readonly ResolvedRequest[]): Diagnostic[];
 export declare function validateTextRequirementInput({ disabledSubjects, requests, }: ReturnType<typeof snapshotTextRequirementInput>): {
@@ -129,7 +134,10 @@ export declare function validateTextRequirementInput({ disabledSubjects, request
     disabled: ReadonlySet<string>;
     prepared: PreparedRequest[];
 };
-export declare function validateTextRequirementReferences({ disabledSubjects, requests }: ReturnType<typeof snapshotTextRequirementInput>, evidence: PolicyReferenceEvidence, disabled: ReadonlySet<string>): Diagnostic[];
-export declare function judgeTextRequirements(rules: readonly CompiledRule[], disabled: ReadonlySet<string>, requests: readonly ResolvedRequest[], contents: ReadonlyMap<string, string | undefined>): TextRequirementDetails;
+export declare function validateTextRequirementReferences({ disabledSubjects, requests, ignore }: ReturnType<typeof snapshotTextRequirementInput>, evidence: PolicyReferenceEvidence, disabled: ReadonlySet<string>): {
+    diagnostics: Diagnostic[];
+    ignored: ReadonlyMap<string, string>;
+};
+export declare function judgeTextRequirements(rules: readonly CompiledRule[], disabled: ReadonlySet<string>, ignored: ReadonlyMap<string, string>, requests: readonly ResolvedRequest[], contents: ReadonlyMap<string, string | undefined>): TextRequirementDetails;
 export declare function summarizeTextRequirements(result: TextRequirementResult): TextRequirementSummary;
 export {};

@@ -1,2 +1,2 @@
-export { listTrackedEntries, listTrackedFiles, type TrackedEntry, type TrackedListOptions, } from '../collect/trackedFiles.js';
+export { listTrackedEntries, listWorktreeFiles, type TrackedEntry, type TrackedListOptions, type WorktreeListOptions, } from '../collect/trackedFiles.js';
 export { selectPaths } from '../pure/paths.js';

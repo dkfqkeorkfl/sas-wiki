@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runGitProcess } from '../core/collect/gitProcess.js';
+import { replicaGitExecutionEnvironment, replicaGitOwnershipFailure, } from '../core/collect/replicaSource.js';
 import { repositoryCommands } from './repositoryArguments.js';
 import { executeRepositoryCommand } from './repositoryExecution.js';
 import { strykerCommands } from './strykerArguments.js';
@@ -8,13 +9,13 @@ import { executeStrykerCommand } from './strykerExecution.js';
 import { runLintEffectiveConfigCheck } from './lintEffectiveConfigChecks.js';
 import { exitCodeFor, parseCliArguments, renderCheckResult, runAliasCheck, } from './index.js';
 import { requestedCommand } from './arguments.js';
-import { argumentsBeforeTerminator, copyResultArguments } from './copyArguments.js';
-import { executeCopyCommand, renderCopyResult } from './copyCliExecution.js';
+import { replicaResultArguments } from './replicaArguments.js';
+import { executeReplicaCommand, renderReplicaResult } from './replicaCliExecution.js';
 import { newOutputFile } from './outputFiles.js';
 function failureCheckId(requested) {
     const commandNames = [
         'aliases',
-        'copy',
+        'replica',
         ...repositoryCommands,
         ...strykerCommands,
         'lint-effective-config',
@@ -29,43 +30,45 @@ function fallbackFormat(arguments_) {
 }
 function outputFailure(output) {
     return {
-        checkId: 'common-ts/copy',
+        checkId: 'common-ts/replica',
         status: 'error',
         diagnostics: [
             {
-                code: 'common-ts/copy/output',
+                code: 'common-ts/replica/output',
                 path: output,
-                message: 'Cannot create a new output file inside basePath without symlinks or overwrites.',
+                message: 'Cannot create a new output file inside the current directory without symlinks or overwrites.',
             },
         ],
     };
 }
-function repositoryFailure(checkId, cwd) {
-    return {
-        checkId,
-        status: 'error',
-        diagnostics: [
-            {
-                code: `${checkId}/repository`,
-                path: cwd,
-                message: 'Cannot determine the Git repository root.',
-            },
-        ],
+function repositoryFailure(checkId, cwd, error, isReplica) {
+    const ownershipFailure = isReplica ? replicaGitOwnershipFailure(error) : undefined;
+    const diagnostic = ownershipFailure?.diagnostic ?? {
+        code: `${checkId}/repository`,
+        path: cwd,
+        message: 'Cannot determine the Git repository root.',
     };
+    return { checkId, status: 'error', diagnostics: [diagnostic] };
 }
-async function findRepositoryRoot(cwd) {
-    const { stdout } = await runGitProcess(['rev-parse', '--show-toplevel'], {
-        cwd,
-        encoding: 'utf8',
-        timeout: 10_000,
-        maxBuffer: 1024 * 1024,
-    });
-    return stdout.endsWith('\n') ? stdout.slice(0, -1) : stdout;
+async function findRepositoryRoot(cwd, checkId, isReplica) {
+    try {
+        const { stdout } = await runGitProcess(['rev-parse', '--show-toplevel'], {
+            cwd,
+            ...(isReplica && { env: replicaGitExecutionEnvironment() }),
+            encoding: 'utf8',
+            timeout: 10_000,
+            maxBuffer: 1024 * 1024,
+        });
+        return { repoRoot: stdout.endsWith('\n') ? stdout.slice(0, -1) : stdout };
+    }
+    catch (error) {
+        return { failure: repositoryFailure(checkId, cwd, error, isReplica) };
+    }
 }
 async function executeCommand(command, input) {
     switch (command.command) {
-        case 'copy': {
-            return executeCopyCommand(input.repoRoot, command.options);
+        case 'replica': {
+            return executeReplicaCommand(input.repoRoot, command.options);
         }
         case 'lint-effective-config': {
             return runLintEffectiveConfigCheck(command.options);
@@ -84,20 +87,16 @@ async function executeCommand(command, input) {
         }
     }
 }
-async function execute(parsed, checkId, cwd, copyRouting) {
-    const outputFile = copyRouting?.output;
+async function execute(parsed, checkId, cwd, replicaRouting) {
+    const outputFile = replicaRouting?.output;
     const selection = parsed.ok ? parsed.value : parsed;
     if (outputFile === undefined && !('command' in selection))
         return { result: { checkId, status: 'error', diagnostics: selection.diagnostics } };
-    let repositoryRoot;
-    try {
-        repositoryRoot = await findRepositoryRoot(cwd);
-    }
-    catch {
-        return { result: repositoryFailure(checkId, cwd) };
-    }
-    const basePath = 'basePath' in selection ? selection.basePath : copyRouting?.basePath;
-    const input = { repoRoot: repositoryRoot, basePath: path.resolve(cwd, basePath ?? '.') };
+    const repository = await findRepositoryRoot(cwd, checkId, replicaRouting !== undefined);
+    if ('failure' in repository)
+        return { result: repository.failure };
+    const basePath = 'basePath' in selection ? selection.basePath : undefined;
+    const input = { repoRoot: repository.repoRoot, basePath: path.resolve(cwd, basePath ?? '.') };
     let output;
     if (outputFile !== undefined) {
         try {
@@ -113,28 +112,30 @@ async function execute(parsed, checkId, cwd, copyRouting) {
         : { result: { checkId, status: 'error', diagnostics: selection.diagnostics }, output };
 }
 export async function runCommandLine(arguments_, cwd, streams) {
-    const resultArguments = argumentsBeforeTerminator(arguments_);
     const parsed = parseCliArguments(arguments_);
-    const requested = requestedCommand(resultArguments);
-    const isCopyRequested = requested === 'copy';
-    const copyRouting = isCopyRequested ? copyResultArguments(resultArguments) : undefined;
-    const format = parsed.ok ? parsed.value.format : fallbackFormat(resultArguments);
+    const requested = requestedCommand(arguments_);
+    const isReplicaRequested = requested === 'replica';
+    const replicaRouting = isReplicaRequested ? replicaResultArguments(arguments_) : undefined;
+    const format = parsed.ok ? parsed.value.format : fallbackFormat(arguments_);
     const checkId = parsed.ok ? `common-ts/${parsed.value.command}` : failureCheckId(requested);
-    let { result, output: copyOutput } = await execute(parsed, checkId, cwd, copyRouting);
-    if (copyOutput !== undefined) {
+    let { result, output: replicaOutput } = await execute(parsed, checkId, cwd, replicaRouting);
+    if (replicaOutput !== undefined) {
         try {
-            const output = await newOutputFile(copyOutput, copyOutput.file);
-            await writeFile(output, renderCopyResult(result, format), { encoding: 'utf8', flag: 'wx' });
+            const output = await newOutputFile(replicaOutput, replicaOutput.file);
+            await writeFile(output, renderReplicaResult(result, format), {
+                encoding: 'utf8',
+                flag: 'wx',
+            });
         }
         catch {
-            result = outputFailure(copyOutput.file);
-            copyOutput = undefined;
+            result = outputFailure(replicaOutput.file);
+            replicaOutput = undefined;
         }
     }
-    if (copyOutput === undefined) {
+    if (replicaOutput === undefined) {
         // Keep stdout available for the tool's own output, including machine-readable reports.
-        const stream = isCopyRequested && arguments_[1] === 'run' ? streams.stderr : streams.stdout;
-        stream.write(isCopyRequested ? renderCopyResult(result, format) : renderCheckResult(result, format));
+        const stream = replicaRouting?.hasRun ? streams.stderr : streams.stdout;
+        stream.write(isReplicaRequested ? renderReplicaResult(result, format) : renderCheckResult(result, format));
     }
     return exitCodeFor(result);
 }

@@ -174,6 +174,12 @@ function snapshotRequests(requests) {
         };
     });
 }
+// An omitted map ignores nothing. `undefined` marks a value that is not an object.
+function snapshotIgnore(ignore) {
+    if (ignore === undefined)
+        return [];
+    return isPlainRecord(ignore) ? Object.entries(ignore) : undefined;
+}
 export function snapshotTextRequirementInput(input) {
     const additionalFiles = snapshotArray(input.additionalFiles);
     const disabledSubjects = snapshotArray(input.disabledSubjects);
@@ -181,6 +187,7 @@ export function snapshotTextRequirementInput(input) {
         requests: snapshotRequests(input.requests),
         additionalFiles,
         disabledSubjects,
+        ignore: snapshotIgnore(input.ignore),
     };
 }
 function snapshotArray(value) {
@@ -256,7 +263,7 @@ export function validateTextRequirementInput({ disabledSubjects, requests, }) {
     }
     return { diagnostics, disabled, prepared };
 }
-export function validateTextRequirementReferences({ disabledSubjects, requests }, evidence, disabled) {
+export function validateTextRequirementReferences({ disabledSubjects, requests, ignore }, evidence, disabled) {
     const diagnostics = [];
     const isComplete = evidence.incompleteLayers.size === 0;
     const names = isComplete && Array.isArray(disabledSubjects) ? disabledSubjects : [];
@@ -269,17 +276,38 @@ export function validateTextRequirementReferences({ disabledSubjects, requests }
         for (const { id, location } of items) {
             if (!isNonemptyString(id))
                 continue;
-            const diagnostic = validateRequestReference(id, location, evidence, disabled);
+            const diagnostic = validateRuleReference('request', id, location, evidence, disabled);
             if (diagnostic !== undefined)
                 diagnostics.push(diagnostic);
         }
     }
-    return diagnostics;
+    const ignored = validateIgnore(ignore, evidence, disabled, diagnostics);
+    return { diagnostics, ignored };
 }
-function validateRequestReference(id, location, { ruleSubjects, rules, sharedReplacementPermissions, incompleteLayers }, disabled) {
+function validateIgnore(ignore, evidence, disabled, diagnostics) {
+    const ignored = new Map();
+    if (ignore === undefined) {
+        diagnostics.push(textRequirementDiagnostic('ignore', '/ignore', 'Provide an object of reasons keyed by rule id.'));
+        return ignored;
+    }
+    for (const [id, reason] of ignore) {
+        const location = jsonPointerPath('/ignore', id);
+        if (typeof reason !== 'string' || reason.trim().length === 0) {
+            diagnostics.push(textRequirementDiagnostic('ignore', location, 'Provide a nonempty ignore reason.'));
+            continue;
+        }
+        const diagnostic = validateRuleReference('ignore', id, location, evidence, disabled);
+        if (diagnostic === undefined)
+            ignored.set(id, reason);
+        else
+            diagnostics.push(diagnostic);
+    }
+    return ignored;
+}
+function validateRuleReference(kind, id, location, { ruleSubjects, rules, sharedReplacementPermissions, incompleteLayers }, disabled) {
     const isComplete = incompleteLayers.size === 0;
     if (isComplete && !ruleSubjects.has(id))
-        return textRequirementDiagnostic('request', location, `Unknown rule ${id}.`);
+        return textRequirementDiagnostic(kind, location, `Unknown rule ${id}.`);
     // A fixed shared rule remains authoritative when the project layer is incomplete.
     const canCheckSubject = isComplete ||
         (!incompleteLayers.has('shared') && sharedReplacementPermissions.get(id) === false);
@@ -288,7 +316,7 @@ function validateRequestReference(id, location, { ruleSubjects, rules, sharedRep
         canCheckSubject &&
         subject === ruleSubjects.get(id) &&
         disabled.has(subject))
-        return textRequirementDiagnostic('request', location, `Subject ${subject} is disabled.`);
+        return textRequirementDiagnostic(kind, location, `Subject ${subject} is disabled.`);
 }
 const locationMarker = /\/\/[ \t]*@text-requirements(?=\s|$)\s*(?<id>\S*)/u;
 const markerTag = '@text-requirements';
@@ -431,7 +459,21 @@ function judgeRequest(compiled, request, source) {
         : judgeMatches(compiled, selected);
     return { ...entry, matches: selected, ...outcome };
 }
-export function judgeTextRequirements(rules, disabled, requests, contents) {
+// Judgments of the project's files that an ignore lowers. A collection error means the inspection
+// itself failed, so it stays an error.
+const ignorableStatuses = new Set([
+    'absent',
+    'mismatch',
+    'prohibited',
+    'uncollected',
+]);
+function applyIgnore(rule, entries, ignoreReason, hasMarkerError) {
+    const isUnused = !hasMarkerError && entries.every(({ status }) => status === 'pass');
+    return isUnused
+        ? [...entries, { ...rule, status: 'unused-ignore', severity: 'warning', ignoreReason }]
+        : entries.map((entry) => ignorableStatuses.has(entry.status) ? { ...entry, severity: 'info', ignoreReason } : entry);
+}
+export function judgeTextRequirements(rules, disabled, ignored, requests, contents) {
     const byRule = new Map(rules.map((compiled) => [compiled.rule.id, { compiled, entries: [] }]));
     const { files, markerErrors } = prepareRequestFiles(requests, contents, byRule, disabled);
     for (const request of requests) {
@@ -442,14 +484,18 @@ export function judgeTextRequirements(rules, disabled, requests, contents) {
         const source = resolvedFile === undefined ? undefined : files.get(resolvedFile);
         group.entries.push(judgeRequest(group.compiled, request, source));
     }
+    const markerErrorIds = new Set(markerErrors.map(({ id }) => id));
     const entries = byRule
         .values()
         .flatMap(({ compiled: { rule }, entries }) => {
         if (disabled.has(rule.subject))
             return [{ ...rule, status: 'disabled', severity: 'none' }];
-        return entries.length === 0
-            ? [{ ...rule, status: 'uncollected', severity: 'error' }]
-            : entries;
+        if (entries.length === 0)
+            entries.push({ ...rule, status: 'uncollected', severity: 'error' });
+        const ignoreReason = ignored.get(rule.id);
+        return ignoreReason === undefined
+            ? entries
+            : applyIgnore(rule, entries, ignoreReason, markerErrorIds.has(rule.id));
     })
         .toArray();
     return { entries, markerErrors };
@@ -472,6 +518,7 @@ const statusMessages = {
     absent: 'the requested expression is absent.',
     prohibited: 'the requested expression matched a prohibited occurrence.',
     uncollected: 'no inspection request was supplied.',
+    'unused-ignore': 'all inspection requests passed. Remove the unused ignore.',
 };
 function findingMessage(status, entry) {
     if (status === 'mismatch')
@@ -489,24 +536,27 @@ function findingMessage(status, entry) {
 }
 export function summarizeTextRequirements(result) {
     if (!result.ok)
-        return { errors: result.diagnostics, warnings: [], passed: [] };
+        return { errors: result.diagnostics, warnings: [], infos: [], passed: [] };
     const groups = {
         error: [],
         warning: [],
+        info: [],
         none: [],
     };
     for (const entry of result.value.entries) {
         if (entry.status === 'disabled')
             continue;
-        const { id, subject, key, file, status, severity, regex } = entry;
+        const { id, subject, key, file, status, severity, regex, ignoreReason } = entry;
         const location = file === undefined ? '' : ` in ${file}`;
+        const ignoreMessage = ignoreReason === undefined ? '' : ` Ignore reason: ${ignoreReason}`;
         groups[severity].push({
-            ...textRequirementDiagnostic(status, file ?? '', `${subject} ${key}${location} ${findingMessage(status, entry)}`),
+            ...textRequirementDiagnostic(status, file ?? '', `${subject} ${key}${location} ${findingMessage(status, entry)}${ignoreMessage}`),
             id,
             subject,
             key,
             status,
             ...(regex !== undefined && { regex }),
+            ...(ignoreReason !== undefined && { ignoreReason }),
         });
     }
     for (const { file, line, id, cause, status } of result.value.markerErrors) {
@@ -516,5 +566,10 @@ export function summarizeTextRequirements(result) {
             status,
         });
     }
-    return { errors: groups.error, warnings: groups.warning, passed: groups.none };
+    return {
+        errors: groups.error,
+        warnings: groups.warning,
+        infos: groups.info,
+        passed: groups.none,
+    };
 }

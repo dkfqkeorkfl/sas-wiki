@@ -29,19 +29,22 @@
 
 패키지는 일반 설정용 `@sas/eslint-plugin-common-ts/text-requirements.default.json`과
 `package.json`용 `@sas/eslint-plugin-common-ts/text-requirements.package.default.json`을
-배포합니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
+배포합니다. 패키지 정책에는 44개 항목이 있습니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
 `text-requirements.default.json`을 먼저 읽고, `text-requirements.<kind>.default.json`
 형식의 파일을 `<kind>` 오름차순으로 읽습니다. 기본 규칙은 subject별로 다음 항목을 검사합니다.
 
 - **Vitest**는 테스트 간 복구 설정 `restoreMocks`, `unstubEnvs`, `unstubGlobals`를
   요구합니다. 엄격 실행에는 커버리지 측정과 파일·테스트 순서 섞기를 요구하고, 줄·함수·분기·문장
   커버리지에 각각 80% 이상을 권장합니다. 테스트 탐색의 `exclude`와 `coverage.exclude`,
-  일반·감시·엄격 테스트와 하니스 테스트 스크립트도 요구합니다.
+  일반·감시·엄격·CI(`test:ci`) 테스트와 하니스 테스트 스크립트도 요구합니다.
 - **Stryker**는 전체 테스트를 반복 실행하는 `coverageAnalysis`의 `off`와 `all`을 금지하고,
   테스트별 커버리지에서 동작하는 `ignoreStatic: true`를 권장합니다. `excludedMutations`와
   `ignorers`는 선언 자체를 금지합니다. `ignorePatterns`와
-  `test:mutation`, `test:harness:mutation` 스크립트를 요구하고 `--floor` 65 이상,
-  `--recommended` 75 이상을 권장합니다.
+  `test:mutation`, `test:harness:mutation`, `test:mutation:all`, `test:mutation:ci`,
+  `test:mutation:force`, `test:harness:mutation:force` 스크립트를 요구하고
+  `--floor` 65 이상, `--recommended` 75 이상을 권장합니다. 스크립트 이름의 선언 여부를
+  확인하며, 각 스크립트의 실행 명령은 프로젝트가 정합니다. 증분 실행이나 `--force`
+  옵션을 썼는지는 검사하지 않습니다.
 - **TypeScript**는 `strict: true`, `exclude`, `typecheck` 스크립트를 요구합니다.
 - **ESLint**는 `globalIgnores`, `eslint.comments.no-use`, 검사·자동 수정·스테이징 파일용
   스크립트를 요구합니다. `eslint.comments.no-use`는 `@eslint-community/eslint-comments/no-use`의
@@ -74,17 +77,83 @@
   실행을 요구합니다. `--concurrent false`, `--concurrent=false`, `-p false`, `-pfalse`를
   허용합니다. `-p=false`를 쓰면 lint-staged가 `=false`를 값으로 읽어 직렬 실행 조건을
   충족하지 못합니다. 직렬 실행은 겹치는 glob의 작업이 같은 파일을 동시에 수정하는 일을 막습니다.
+- **CI**는 CI 설정 파일의 `test:ci` 호출을 요구하고, `test:mutation:ci` 호출과
+  `VITEST_MAX_WORKERS` 값 2를 권장합니다. [CI 설정 파일](#ci-설정-파일)
+- **Vitest와 Stryker**의 설정 파일과 스크립트에서는 작업자 수를 정수로 고정하는 표기를
+  금지합니다. Vitest 스크립트에서 `VITEST_MAX_WORKERS`에 비율을 직접 지정하는 표기도
+  금지합니다. [작업자 수 고정 금지](#작업자-수-고정-금지)
 
 제외 규칙은 설정이 선언되어 있는지만 확인합니다. 무시 파일은 `node_modules/` 줄을 찾습니다.
 Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구의 제외 설정에 서브모듈 폴더를
 추가합니다. Vitest의 `exclude`처럼 한 파일에서 같은 키가 여러 번 일치하면 위치 표식으로
 규칙마다 검사할 줄을 지정합니다.
 
+### CI 설정 파일
+
+검사할 CI 설정 파일과 정규식은 프로젝트가 `ci.…` 요청으로 연결합니다. CI가 없는 프로젝트는
+`ci` 규칙을 [`ignore`](#규칙-무시)에 적어 사유를 남기거나, `disabledSubjects`에 `ci`를
+지정합니다. 작업자 수는 일반 테스트 단계의 `env`에 적습니다.
+
+```yaml
+- run: pnpm run test:ci
+  env:
+    VITEST_MAX_WORKERS: 2
+```
+
+작업 전체의 `env`에 두면 뮤테이션 단계의 작업자 수에도 영향을 줄 수 있습니다. `test:ci`
+스크립트에 옵션으로 넣으면 이 스크립트를 부르는 로컬 실행까지 제한됩니다. 값 2는 CPU 2개
+실행 환경이 기준이며, CPU 수가 다른 프로젝트는 `ci.env.VITEST_MAX_WORKERS`를
+[프로젝트 정책에서 대체](#공용-항목-대체)합니다.
+
+검사는 파일에 적힌 글자만 확인합니다. 단계가 실제로 실행되는지와 `env`가 어느 단계에
+적용되는지는 확인하지 않습니다. 주석 처리한 줄이 일치하지 않도록 정규식은 줄 시작부터
+맞추고, 같은 값이 여러 곳에 있으면 한 곳만 일치하게 좁힙니다.
+
+### 작업자 수 고정 금지
+
+CPU 수와 관계없는 정수는 특정 컴퓨터에 맞춘 값이 CPU가 적은 환경에도 적용되게 합니다.
+설정 파일에는 `vitest.maxWorkers`와 `stryker.concurrency`를, 패키지 스크립트에는
+`vitest.scripts.fixedWorkers`와 `stryker.scripts.fixedConcurrency`를 연결합니다.
+
+| 위치            | 위반                                                                                                                                          | 허용                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 설정 파일       | 정수 리터럴과 정수 문자열(`14`, `'14'`, `"14"`), `??` 또는 `\|\|` 뒤의 같은 값                                                                | 설정 없음, 비율 문자열(`"50%"`, `?? '50%'`), 환경 변수만 읽는 값, `fileParallelism: false` |
+| 패키지 스크립트 | `--maxWorkers 14`, `--max-workers=14`, `VITEST_MAX_WORKERS=14 vitest`, `VITEST_MAX_WORKERS=50% vitest`, Stryker의 `--concurrency 14`, `-c 14` | 작업자 옵션의 비율(`--maxWorkers 50%`), 작업자 옵션 없음, `--no-file-parallelism`          |
+
+Vitest는 `VITEST_MAX_WORKERS`를 정수로 읽어 `50%`를 작업자 50개로 처리합니다.
+비율은 `--maxWorkers` 옵션이나 설정 파일에 적습니다.
+
+CI 설정 파일의 `VITEST_MAX_WORKERS`는 이 금지의 대상이 아니며
+[CI 설정 파일](#ci-설정-파일)의 권장 규칙이 판정합니다. 숫자를 다른 변수에 담아 전달하는
+표기와, `export`처럼 도구 실행과 다른 명령 구간에서 지정한 환경 변수는 판정하지 않습니다.
+
+특정 정수가 필요한 프로젝트는 같은 `id`의 규칙을 [프로젝트 정책에서 대체](#공용-항목-대체)합니다.
+대체하면 판정 패턴 전체가 바뀌므로, 다른 값의 검사를 유지하려면 패턴에 함께 적습니다. 아래는
+Vitest 설정에 정수 리터럴 `1`을 예외로 허용하고, 다른 정수 리터럴과 정수 문자열 및
+정수 대체값은 계속 금지합니다. 스크립트 규칙의
+`valuePattern`은 스크립트 전체 문자열에 적용됩니다.
+
+```json
+{
+  "rules": [
+    {
+      "id": "vitest.maxWorkers",
+      "subject": "vitest",
+      "key": "maxWorkers",
+      "level": "forbidden",
+      "valuePattern": "^(?!1$)(?:\\d+|'\\d+'|\"\\d+\")$|(?:\\?\\?|\\|\\|)\\s*(?:\\d+|'\\d+'|\"\\d+\")",
+      "reason": "통합 테스트가 하나의 로컬 포트를 함께 씁니다."
+    }
+  ]
+}
+```
+
 ### 스크립트 금지 옵션
 
 도구별 일반 금지 옵션은 `<tool>.scripts.forbiddenOptions`로 검사합니다. 소비 프로젝트는
 스크립트 이름과 관계없이 해당 도구를 실행하는 모든 스크립트를 요청에 포함합니다.
-정책은 `&&`, `||`, `;`로 구분된 명령 구간 중 도구가 실행되는 구간의 옵션만 판정합니다.
+정책은 `&&`, `||`, `;`로 구분된 명령 구간 중 도구가 실행되는 구간의 옵션을 판정합니다.
+ESLint, Stylelint, Vitest, Stryker는 `replica sync --run`에 넘긴 인용 명령 안에서도 검사합니다.
 공용 정책은 아래에 명시된 표기를 기준으로 판정합니다.
 
 | 도구               | 금지 옵션                                                                                                                                                                                                                                                                                                                   |
@@ -172,6 +241,39 @@ Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행�
 같은 실경로를 가리키는 파일을 반복하면 뒤에 지정한 경로의 배열 위치에 `duplicate-file`을
 보고합니다.
 
+### 규칙 무시
+
+적용하지 않기로 한 규칙은 `ignore`에 규칙 `id`를 키로, 사유를 값으로 적습니다. 그 규칙에서
+오류나 경고가 될 결과를 `info`로 낮추고 사유를 함께 보여 줍니다. 대체를 허용하지 않는
+규칙을 포함해 모든 규칙에 쓸 수 있습니다.
+
+```ts
+await inspectTextRequirements({
+  ignore: {
+    'ci.run.test:ci': '이 저장소에는 CI 워크플로가 없습니다.',
+    'ci.run.test:mutation:ci': '이 저장소에는 CI 워크플로가 없습니다.',
+    'ci.env.VITEST_MAX_WORKERS': '이 저장소에는 CI 워크플로가 없습니다.',
+  },
+  requests: projectRequests,
+});
+```
+
+| 무시한 규칙의 결과                      | 판정                                                               |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| 요청이 없음 (`uncollected`)             | `info`                                                             |
+| `absent`, `mismatch`, `prohibited`      | `info`. 원래 `status`는 유지합니다.                                |
+| 요청이 모두 통과                        | 통과는 그대로 두고, 규칙마다 `unused-ignore` 경고를 한 건 냅니다.  |
+| `collection-error`, 위치 표식·입력 오류 | 오류를 유지합니다. 검사 자체가 깨진 결과는 무시할 대상이 아닙니다. |
+
+`ignore`는 규칙 단위라서 여러 파일에 연결한 규칙은 모든 파일의 위반이 `info`가 됩니다.
+검사기는 요청한 파일만 읽으므로, 검사할 파일이 나중에 생겨도 요청을 연결하지 않으면
+`info`로 남습니다. 무시 사유는 상세 결과와 요약의 `ignoreReason`에 담기며, 규칙의 `reason`은
+그대로입니다.
+
+다른 값으로 검사하려면 [공용 항목을 대체](#공용-항목-대체)합니다. 분류 전체를 끄는
+`disabledSubjects`는 끈 규칙을 요약에 표시하지 않습니다. 끈 분류의 `id`를 `ignore`에 적으면
+오류입니다.
+
 ## 집행 테스트 연결
 
 소비 프로젝트는 `requests`에 파일 경로를 키로 두고, 각 키에 `{ id, regex }` 요청 배열을
@@ -182,6 +284,16 @@ Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행�
 `source`와 플래그가 모두 같으면 뒤의 요청에 `duplicate-request`를 보고하고 판정을 시작하지
 않습니다. 파일은 실경로로 비교하며, 실경로를 확인할 수 없으면 입력한 파일 키로 비교합니다.
 
+공용 정책의 스크립트 규칙을 쓰는 프로젝트는 `package.json`의 `scripts`에 해당 스크립트를
+추가하고, 같은 파일을 검사하는 집행 테스트의 `requests`에 `<subject>.scripts.<스크립트 이름>`
+요청도 연결합니다. 예를 들면 `vitest.scripts.test:ci`, `stryker.scripts.test:mutation:ci`입니다.
+요청이 있는데 스크립트가 빠지면 `absent`, 요청을 연결하지 않으면 `uncollected` 오류가
+발생합니다.
+
+`stryker.floor`와 `stryker.recommended` 요청은 하한 옵션을 직접 적은 스크립트에 연결합니다.
+다른 스크립트를 부르기만 하는 스크립트에는 연결하지 않습니다. 연결하지 않은 스크립트의
+낮은 값은 보고되지 않습니다.
+
 요청 진단은 다음 JSON Pointer를 사용합니다. `<key>`는 RFC 6901에 따라 파일 키의 `~`를
 `~0`으로, `/`를 `~1`로 바꾼 토큰입니다.
 
@@ -189,6 +301,10 @@ Stryker의 `--allowEmpty`는 초기 실행에서 테스트가 하나도 실행�
 - `/requests/<key>`는 빈 파일 키, NUL이 포함된 파일 키, 배열이 아닌 값을 가리킵니다.
 - `/requests/<key>/<index>`는 알 수 없는 `id`, 비활성화된 subject, 중복 요청을 가리킵니다.
 - `/requests/<key>/<index>/id`와 `/requests/<key>/<index>/regex`는 해당 필드의 오류를 가리킵니다.
+
+`ignore`의 진단 코드는 `common-ts/text-requirements/ignore`입니다. `/ignore`는 객체가 아닌
+값을, `/ignore/<id>`는 알 수 없는 `id`, 비활성화된 subject의 `id`, 비어 있거나 문자열이 아닌
+사유를 가리킵니다.
 
 요청의 `RegExp`는 파일 전체에서 일치하는 곳을 모두 찾습니다. 검색에는 복제본을 사용해
 호출자가 전달한 객체와 `lastIndex`를 보존합니다. `y` 플래그가 있는 정규식도 파일
@@ -227,6 +343,7 @@ it('checks the shared TypeScript rules', async () => {
       'secretlint',
       'husky',
       'scripts',
+      'ci',
     ],
     requests: {
       './tsconfig.json': [
@@ -319,7 +436,8 @@ it(
 `markerErrors` 배열에 파일과 줄 번호, `id`, 원인을 담아 보고합니다. 같은 파일을 여러
 요청이 읽어도 각 표식 오류는 한 번 기록합니다. 비활성화한 subject의 표식은 무시합니다.
 
-`summarizeTextRequirements`는 입력 오류와 판정 오류를 `errors`, 권장 위반을
-`warnings`, 통과를 `passed`에 담습니다. 표식 오류도 `errors`에 포함됩니다.
-`disabled` 행은 상세 결과에 표시됩니다.
-집행 테스트는 `errors`가 비어 있는지 확인하고, 경고를 어떻게 보여 줄지 정합니다.
+`summarizeTextRequirements`는 입력 오류와 판정 오류를 `errors`, 권장 위반과 불필요한
+`ignore`를 `warnings`, [무시한 결과](#규칙-무시)를 `infos`, 통과를 `passed`에 담습니다. 표식
+오류도 `errors`에 포함됩니다. `disabled` 행은 상세 결과에만 표시됩니다.
+요약 함수는 결과를 출력하지 않습니다. 집행 테스트는 `errors`가 비어 있는지 확인하고,
+`warnings`와 `infos`를 어떻게 보여 줄지 정합니다.

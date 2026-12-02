@@ -1,17 +1,17 @@
 ---
 name: sas-visual-recipe
-description: P3(LLM 시각·UX QA) recipe+rubric 단일 파일(`docs/qa/dev/<name>.md`) **작성·수정 전담** 스킬. recipe 는 이 스킬로만 만들고 고친다. 기존 recipe 의 rubric 갱신, `TODO` 항목 채우기, 판정자 핸드오프 반영처럼 어떤 이유로든 recipe 파일을 편집해야 하면 직접 편집하지 말고 이 스킬을 부른다. `sas-visual-judge`(구동·판정 전담)의 형제 스킬이며 recipe+rubric 양식(`RECIPE-FORMAT.md`)의 SSOT 다. 호출자(주로 `sas-tdd-guide`)가 무엇을 검증할지(surfaces·states·rubric 기대값) 또는 무엇을 바꿀지를 정해 넘기면 규격에 맞게 쓰고 `scripts/validate-recipe.mjs`로 즉시 검증한다(코드 인용의 유효성까지 확인; 지속 보호용 가드 설치는 호출자 몫). 사용자가 직접 "P3 recipe 써줘/시각 QA 문서 만들어줘/이 recipe 고쳐줘"라고 요청해도 트리거된다.
+description: LLM 시각·UX QA용 recipe+rubric 단일 파일(`docs/qa/dev/<name>.md`) **작성·수정 전담** 스킬. recipe 는 이 스킬로만 만들고 고친다. 기존 recipe 의 rubric 갱신, `TODO` 항목 채우기, 판정자 핸드오프 반영처럼 어떤 이유로든 recipe 파일을 편집해야 하면 직접 편집하지 말고 이 스킬을 부른다. `sas-visual-judge`(구동·판정 전담)의 형제 스킬이며 recipe+rubric 양식(`RECIPE-FORMAT.md`)의 SSOT 다. 호출자(주로 `sas-tdd-guide`)가 무엇을 검증할지(surfaces·states·rubric 기대값) 또는 무엇을 바꿀지를 정해 넘기면 규격에 맞게 쓰고 `scripts/validate-recipe.mjs`로 즉시 검증한다(코드 인용의 유효성까지 확인; 지속 보호용 가드 설치는 호출자 몫). 사용자가 직접 "시각 QA recipe 써줘/시각 QA 문서 만들어줘/이 recipe 고쳐줘"라고 요청해도 트리거된다.
 ---
 
 # sas-visual-recipe
 
-P3 recipe+rubric 단일 파일(`docs/qa/dev/<name>.md`)을 **작성하고 수정한다**. recipe 파일을 만들거나 고치는 유일한 통로가 이 스킬이다. 다른 스킬·에이전트·구현 주체는 recipe 를 직접 편집하지 않고 이 스킬을 부르며, 그래야 수정 뒤에도 검증 스크립트가 자동으로 돌아 규격과 인용 유효성이 유지된다. 구동·판정은 `sas-visual-judge`의 일이며 이 스킬은 하지 않는다(캡처·Playwright 조작·LLM 판정 전부 범위 밖). "무엇을 검증할지"(P1~P4 중 어디에 배치할지, 이 기능에 P3가 필요한지)도 이 스킬의 일이 아니다 — 그건 호출자(주로 `sas-tdd-guide`)가 정해서 넘긴다. 이 스킬은 "정해진 검증 대상을 규격에 맞고 안전하게 문서화하고 유지하는 것"만 책임진다.
+시각·상호작용 QA recipe+rubric 단일 파일(`docs/qa/dev/<name>.md`)을 **작성하고 수정한다**. recipe 파일을 만들거나 고치는 유일한 통로가 이 스킬이다. 다른 스킬·에이전트·구현 주체는 recipe 를 직접 편집하지 않고 이 스킬을 부르며, 그래야 수정 뒤에도 검증 스크립트가 자동으로 돌아 규격과 인용 유효성이 유지된다. 구동·판정은 `sas-visual-judge`의 일이며 이 스킬은 하지 않는다(캡처·Playwright 조작·LLM 판정 전부 범위 밖). "무엇을 검증할지"(어느 검증 영역에 배치할지, 이 기능에 시각·상호작용 QA가 필요한지)도 이 스킬의 일이 아니다 — 그건 호출자(주로 `sas-tdd-guide`)가 정해서 넘긴다. 이 스킬은 "정해진 검증 대상을 규격에 맞고 안전하게 문서화하고 유지하는 것"만 책임진다.
 
 ## 트리거
 
-- 다른 스킬/에이전트(주로 `sas-tdd-guide`)가 P3 recipe+rubric 작성을 요청할 때.
+- 다른 스킬/에이전트(주로 `sas-tdd-guide`)가 시각·상호작용 QA recipe+rubric 작성을 요청할 때.
 - 사용자가 직접 "이 화면 recipe 써줘", "시각 QA 문서 만들어줘"라고 요청할 때 — 이 경우 「입력 계약」의 항목을 사용자에게 직접 물어 채운다.
-- 기존 recipe 를 고쳐야 할 때. rubric 기대값 갱신, GREEN 뒤 `TODO: 사용자 확인` 채우기, `sas-visual-judge` 가 남긴 핸드오프(P2-scope 항목 제외 등) 반영, surface·state 추가가 그 예다. 누가 요청하든 recipe 편집은 이 스킬을 거친다.
+- 기존 recipe 를 고쳐야 할 때. rubric 기대값 갱신, GREEN 뒤 `TODO: 사용자 확인` 채우기, `sas-visual-judge` 가 남긴 핸드오프(E2E-scope 항목 제외 등) 반영, surface·state 추가가 그 예다. 누가 요청하든 recipe 편집은 이 스킬을 거친다.
 
 ## 입력 계약 (호출자 → 스킬)
 
@@ -22,7 +22,7 @@ P3 recipe+rubric 단일 파일(`docs/qa/dev/<name>.md`)을 **작성하고 수정
 - 어떤 라우트/화면(target·surfaces)을 볼 것인가.
 - surface별로 어떤 상태·트리거(states)가 있는가.
 - 6 시각 카테고리별로 무엇을 기대하는가(rubric 기대값). 모르면 `TODO: 사용자 확인`으로 명시(빈 채로 두지 않는다).
-- (해당 시) P2가 못 잡는 상호작용 기대값·다국어/테마 필요 여부·비웹 런타임 구동 방식·판정 제외 영역(masking).
+- (해당 시) 기능 E2E 테스트가 못 잡는 상호작용 기대값·다국어/테마 필요 여부·비웹 런타임 구동 방식·판정 제외 영역(masking).
 - (있으면만) 완성된 코드를 rubric 근거로 쓰고 싶을 때 — 「근거 인용 규율」을 따른다.
 
 이 판단들을 넘기지 못하면(값 자체가 없으면) 추측하지 말고 「산출물」의 BLOCKED 리포트로 멈춘다(단, 사용자가 직접 호출한 경우는 예외로 물어서 채운다).
@@ -111,7 +111,7 @@ PRD·plan.md·handoff 등 저장소 내부 임시 문서를 인용하지 않는�
 ## 품질 체크리스트
 
 - [ ] `.claude/skills/sas-visual-recipe/scripts/validate-recipe.mjs`를 실행해 통과했는가(실패 시 수정 후 재실행, 결과를 상태 노트에 남김)
-- [ ] `interaction`을 P2가 못 잡는 것에 한해서만 추가했는가
+- [ ] `interaction`을 기능 E2E 테스트가 못 잡는 것에 한해서만 추가했는가
 - [ ] 이미 존재하는 코드 근거를 상대 Markdown 링크로 썼는가. 필요한 CSS·코드 값을 링크 바로 뒤에 적었는가. 없거나 무효인 근거를 이름과 기대값 또는 `TODO: 사용자 확인`으로 대체했는가
 - [ ] 코드 인용이 있다면 지속 보호 필요성을 상태 노트에 남겨 호출자에게 넘겼는가
 - [ ] `locales` 사용 시 `localeApply`를 추측 없이 실제 진단으로 채웠는가(불확실하면 축 생략)

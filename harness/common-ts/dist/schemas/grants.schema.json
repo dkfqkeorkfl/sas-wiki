@@ -15,7 +15,7 @@
             "additionalProperties": false,
             "required": ["id", "kind", "reason", "type", "file", "directive", "lines", "count"],
             "properties": {
-                "id": { "type": "string", "pattern": "^[^\\s\\[\\]]+$" },
+                "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
                 "kind": { "enum": ["inline"] },
                 "reason": { "type": "string", "minLength": 1 },
                 "type": { "type": "string", "minLength": 1 },

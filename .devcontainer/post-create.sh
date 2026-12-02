@@ -36,12 +36,15 @@ claude --version
 # -----------------------------------------------------------------------------
 # 2) Git (bind-mounted workspace)
 # -----------------------------------------------------------------------------
-if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '/workspace'; then
-  git config --global --add safe.directory /workspace
-  echo "[post-create] git: added safe.directory /workspace"
-else
-  echo "[post-create] git: safe.directory /workspace already set"
-fi
+# The wildcard trusts every repository below /workspace, including nested checkouts.
+for directory in '/workspace' '/workspace/*'; do
+  if git config --global --get-all safe.directory 2>/dev/null | grep -Fx -- "$directory" >/dev/null; then
+    echo "[post-create] git: safe.directory $directory already set"
+  else
+    git config --global --add safe.directory "$directory"
+    echo "[post-create] git: added safe.directory $directory"
+  fi
+done
 
 # -----------------------------------------------------------------------------
 # 5) Codex CLI

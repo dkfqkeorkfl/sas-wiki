@@ -130,6 +130,11 @@ approval checks. A syntax error reported by the JS/TS parser or CSS tokenizer
 fails collection for that file with `common-ts/comments/syntax`. See collector
 registration and optional peers. [Source comment checks](docs/checks/comments.md)
 
+`@sas/eslint-plugin-common-ts/tailwind-restrictions.json` is data that a consumer
+spreads into `no-restricted-classes` of eslint-plugin-better-tailwindcss to
+require named breakpoints. The harness does not connect it.
+[Tailwind breakpoint restrictions](docs/configs/tailwind-restrictions.md)
+
 The shared `comment-restrictions.json` policy supplies patterns for comment
 checks and the `vitest/valid-title` lint rule. [Test title configuration](docs/configuration.md#comment-patterns-and-test-titles)
 
@@ -142,12 +147,12 @@ target extraction. Consumers retain their native configurations and connect
 report checks after successful mutation execution. Source classification loads
 the optional TypeScript peer; report checks do not require it.
 
-The [copy command](docs/checks/copy.md) is an execution helper, not a check. A
-consumer calls `common-ts copy run` in a script to run its test or mutation tool
-in a synchronized copy of the working tree on the container's disk when the
-source sits on a slow host bind mount (`v9fs`). It runs the tool in place on other
-filesystems. It does not run unless the consumer calls it, is not part of any
-default configuration or gate, and reports only whether the copy and the tool ran.
+Use [`common-ts replica sync`](docs/checks/replica.md) to synchronize the current
+working tree into a directory on the container's disk. A test or mutation script
+can pass `--run` to start its tool there after synchronization. The command
+reports whether synchronization and the requested command succeeded. When the
+checkout is already on a fast disk, as on a typical CI runner, run the tool
+without a replica; see [run tests in a replica](docs/composition.md#run-tests-in-a-replica).
 
 The [suppression approval check](docs/checks/suppression-grants.md) validates the
 approval ledger for registered markers in a consumer-owned enforcement test.
@@ -169,6 +174,10 @@ actual ESLint and Stylelint rule severities with the expected minimums set in
 the enforcement test. It checks file ignore decisions separately.
 The [text requirements check](docs/checks/text-requirements.md) checks script
 options, failure handling, and configuration keys against the shared policy.
+
+[Keeping shared code from being copied](docs/checks/duplicate-boundaries.md)
+shows how a consumer can use jscpd boundary rules to reject copies of installed
+package code. It is guidance; the package does not run this check.
 
 The `/vitest` entry provides
 `createHarnessTestPatterns({ selfRoots, enforceRoots, extensions? })` for explicit,

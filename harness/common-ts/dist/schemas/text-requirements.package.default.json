@@ -24,7 +24,7 @@
             "subject": "vitest",
             "key": "test",
             "level": "required",
-            "reason": "전체 테스트 진입점. 실행 방식은 프로젝트마다 달라 값은 강제하지 않는다."
+            "reason": "전체 테스트 진입점. 대상은 프로덕트 테스트와 집행 테스트다. 하니스 코드를 검증하는 self 테스트는 기본적으로 포함하지 않는다. sas-devc처럼 하니스가 프로덕트인 저장소는 포함한다. 실행 방식은 프로젝트마다 달라 값은 강제하지 않는다."
         },
         {
             "id": "vitest.scripts.test:watch",
@@ -38,7 +38,14 @@
             "subject": "vitest",
             "key": "test:strict",
             "level": "required",
-            "reason": "커버리지 포함 테스트 진입점. 값은 프로젝트가 정한다."
+            "reason": "커버리지 측정과 순서 섞기를 사용하는 테스트 진입점. 대상과 적용 방식은 test:ci와 같다. 값은 프로젝트가 정한다."
+        },
+        {
+            "id": "vitest.scripts.test:ci",
+            "subject": "vitest",
+            "key": "test:ci",
+            "level": "required",
+            "reason": "CI에서 사본 없이 직접 실행하는 테스트 진입점. 대상은 프로덕트 테스트와 집행 테스트다. 프로덕트 테스트에는 커버리지 측정과 순서 섞기를 적용한다. 집행 테스트는 커버리지에 합산하지 않고 순서 섞기만 적용한다. 하니스 코드를 검증하는 self 테스트는 기본적으로 포함하지 않는다. sas-devc처럼 하니스가 프로덕트인 저장소는 포함한다. 값은 프로젝트가 정한다."
         },
         {
             "id": "stryker.scripts.test:mutation",
@@ -48,32 +55,53 @@
             "reason": "뮤테이션 테스트 진입점. 값은 프로젝트가 정한다."
         },
         {
+            "id": "stryker.scripts.test:mutation:all",
+            "subject": "stryker",
+            "key": "test:mutation:all",
+            "level": "required",
+            "reason": "전체(프로젝트 코드와 자체 하니스) 뮤테이션 테스트 진입점. 값은 프로젝트가 정한다."
+        },
+        {
+            "id": "stryker.scripts.test:mutation:ci",
+            "subject": "stryker",
+            "key": "test:mutation:ci",
+            "level": "required",
+            "reason": "CI에서 사본 없이 직접 실행하는 뮤테이션 테스트 진입점. 대상은 프로덕트이며 하니스는 기본적으로 포함하지 않는다. sas-devc처럼 하니스가 프로덕트인 저장소는 포함한다. 값은 프로젝트가 정한다."
+        },
+        {
+            "id": "stryker.scripts.test:mutation:force",
+            "subject": "stryker",
+            "key": "test:mutation:force",
+            "level": "required",
+            "reason": "저장된 증분 결과를 쓰지 않고 다시 실행하는 뮤테이션 테스트 진입점. 값은 프로젝트가 정한다."
+        },
+        {
             "id": "vitest.scripts.test:harness:enforce",
             "subject": "vitest",
             "key": "test:harness:enforce",
             "level": "required",
-            "reason": "공용 하니스 집행 테스트 진입점. 값은 프로젝트가 정한다."
+            "reason": "집행 테스트만 실행하는 진입점. 값은 프로젝트가 정한다."
         },
         {
             "id": "vitest.scripts.test:harness",
             "subject": "vitest",
             "key": "test:harness",
             "level": "required",
-            "reason": "자체 하니스 코드의 집행·self 테스트 진입점. 값은 프로젝트가 정한다."
+            "reason": "자체 하니스를 가진 프로젝트의 테스트 진입점. 대상은 self 테스트와 집행 테스트다. 값은 프로젝트가 정한다."
         },
         {
             "id": "vitest.scripts.test:harness:self",
             "subject": "vitest",
             "key": "test:harness:self",
             "level": "required",
-            "reason": "자체 하니스 self 테스트 진입점. 값은 프로젝트가 정한다."
+            "reason": "자체 하니스의 self 테스트만 실행하는 진입점. 값은 프로젝트가 정한다."
         },
         {
             "id": "vitest.scripts.test:harness:strict",
             "subject": "vitest",
             "key": "test:harness:strict",
             "level": "required",
-            "reason": "자체 하니스 커버리지 테스트 진입점. 값은 프로젝트가 정한다."
+            "reason": "자체 하니스의 엄격 테스트 진입점. 대상은 self 테스트와 집행 테스트다. self 테스트에는 커버리지 측정과 순서 섞기를 적용하며, 커버리지는 하니스 코드를 대상으로 판정한다. 집행 테스트는 커버리지에 합산하지 않고 순서 섞기만 적용한다. 값은 프로젝트가 정한다."
         },
         {
             "id": "stryker.scripts.test:harness:mutation",
@@ -81,6 +109,13 @@
             "key": "test:harness:mutation",
             "level": "required",
             "reason": "자체 하니스 뮤테이션 테스트 진입점. 값은 프로젝트가 정한다."
+        },
+        {
+            "id": "stryker.scripts.test:harness:mutation:force",
+            "subject": "stryker",
+            "key": "test:harness:mutation:force",
+            "level": "required",
+            "reason": "저장된 증분 결과를 쓰지 않고 다시 실행하는 자체 하니스 뮤테이션 테스트 진입점. 값은 프로젝트가 정한다."
         },
         {
             "id": "eslint.scripts.lint",
@@ -214,7 +249,7 @@
             "subject": "eslint",
             "key": "eslint",
             "level": "forbidden",
-            "valuePattern": "(?:^|[\\s/])eslint(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--suppress-all|--suppress-rule|--quiet|--suppressions-location|--pass-on-unpruned-suppressions|--ignore-pattern|--no-config-lookup|--no-error-on-unmatched-pattern|--print-config|--init|--env-info|--help|-h|--version|-v)(?=$|[\\s=;&|])",
+            "valuePattern": "(?:^|[\\s/'\"])eslint(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--suppress-all|--suppress-rule|--quiet|--suppressions-location|--pass-on-unpruned-suppressions|--ignore-pattern|--no-config-lookup|--no-error-on-unmatched-pattern|--print-config|--init|--env-info|--help|-h|--version|-v)(?=$|[\\s=;&|'\"])",
             "reason": "ESLint의 억제·무시·경고 숨김 옵션은 검사 대상이나 보고할 진단을 줄인다. 설정 탐색을 끄거나 대상 불일치 오류를 숨기면 프로젝트 설정 또는 실제 파일에 대한 검사 여부를 확인하기 어렵다. 설정 출력·초기화·정보 조회는 린트 검사를 실행하지 않는다."
         },
         {
@@ -231,7 +266,7 @@
             "subject": "stylelint",
             "key": "stylelint",
             "level": "forbidden",
-            "valuePattern": "(?:^|[\\s/])stylelint(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--suppress|--suppress-location|--ignore-path|-i|--ignore-pattern|--ip|--quiet|-q|--ignore-disables|--id|--disable-default-ignores|--di)(?=$|[\\s=;&|])",
+            "valuePattern": "(?:^|[\\s/'\"])stylelint(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--suppress|--suppress-location|--ignore-path|-i|--ignore-pattern|--ip|--quiet|-q|--ignore-disables|--id|--disable-default-ignores|--di)(?=$|[\\s=;&|'\"])",
             "reason": "Stylelint의 억제·무시·경고 숨김 옵션은 검사 대상이나 보고할 진단을 바꾼다. 억제 지시나 기본 제외 목록의 적용을 바꾸면 프로젝트 설정에 따른 검사 결과를 확인할 수 없다."
         },
         {
@@ -239,7 +274,7 @@
             "subject": "vitest",
             "key": "vitest",
             "level": "forbidden",
-            "valuePattern": "(?:^|[\\s/])vitest(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--(?:allowOnly|allow-only|passWithNoTests|pass-with-no-tests|dangerouslyIgnoreUnhandledErrors|dangerously-ignore-unhandled-errors)|--coverage\\.enabled(?:=|\\s+)false|--no-coverage\\.enabled|--no-coverage|--coverage(?:=|\\s+)false)(?=$|[\\s=;&|])",
+            "valuePattern": "(?:^|[\\s/'\"])vitest(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--(?:allowOnly|allow-only|passWithNoTests|pass-with-no-tests|dangerouslyIgnoreUnhandledErrors|dangerously-ignore-unhandled-errors)|--coverage\\.enabled(?:=|\\s+)false|--no-coverage\\.enabled|--no-coverage|--coverage(?:=|\\s+)false)(?=$|[\\s=;&|'\"])",
             "reason": "Vitest에서 일부 테스트만 선택하거나 테스트가 없어도 통과하도록 허용하면 전체 테스트의 성공을 확인할 수 없다. 처리되지 않은 오류를 무시하거나 커버리지를 끄면 실행 오류나 커버리지 미달을 놓친다."
         },
         {
@@ -247,8 +282,26 @@
             "subject": "stryker",
             "key": "stryker",
             "level": "forbidden",
-            "valuePattern": "(?:^|[\\s/])stryker(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--dryRunOnly|--allowEmpty)(?=$|[\\s=;&|])",
+            "valuePattern": "(?:^|[\\s/'\"])stryker(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--dryRunOnly|--allowEmpty)(?=$|[\\s=;&|'\"])",
             "reason": "Stryker의 --dryRunOnly는 초기 실행에서 멈춰 테스트가 변이를 검출하는지 확인할 수 없다. --allowEmpty는 초기 실행에서 테스트가 하나도 실행되지 않아도 실패하지 않도록 한다."
+        },
+        {
+            "id": "vitest.scripts.fixedWorkers",
+            "subject": "vitest",
+            "key": "vitest",
+            "level": "forbidden",
+            "valuePattern": "(?:^|[\\s/'\"])vitest(?=\\s|$)[^;&|\\r\\n]*?\\s--(?:maxWorkers|max-workers)(?:=|\\s+)\\d+(?=$|[\\s;&|'\"\\\\])|(?:^|[\\s'\"])VITEST_MAX_WORKERS=\\d+(?:(?:\\.\\d+)?%)?\\s+(?:[^\\s;&|]+\\s+)*?(?:[^\\s;&|]*/)?vitest(?=$|[\\s;&|'\"\\\\])",
+            "overridable": true,
+            "reason": "스크립트에 넣은 고정 작업자 수는 그 스크립트를 부르는 모든 실행에 적용되고, CPU가 적은 환경에도 그대로 쓰인다. 실행 환경에 필요한 정수는 CI 설정 파일처럼 스크립트를 부르는 쪽의 VITEST_MAX_WORKERS로 지정한다. Vitest는 이 환경 변수를 정수로 읽어 50%를 작업자 50개로 처리하므로 비율은 --maxWorkers 옵션이나 설정 파일에 적는다. 특정 정수가 필요한 프로젝트는 프로젝트 정책으로 대체하고 이유를 적는다."
+        },
+        {
+            "id": "stryker.scripts.fixedConcurrency",
+            "subject": "stryker",
+            "key": "stryker",
+            "level": "forbidden",
+            "valuePattern": "(?:^|[\\s/'\"])stryker(?=\\s|$)[^;&|\\r\\n]*?\\s(?:--concurrency(?:=|\\s+)|-c(?:=|\\s*))\\d+(?=$|[\\s;&|'\"\\\\])",
+            "overridable": true,
+            "reason": "스크립트에 넣은 고정 작업자 수는 그 스크립트를 부르는 모든 실행에 적용되고, CPU가 적은 환경에도 그대로 쓰인다. 옵션을 비우거나 비율로 적고, 실행마다 바꿔야 하면 Stryker 설정이 읽는 환경 변수로 지정한다. 특정 정수가 필요한 프로젝트는 프로젝트 정책으로 대체하고 이유를 적는다."
         },
         {
             "id": "typescript.scripts.forbiddenOptions",

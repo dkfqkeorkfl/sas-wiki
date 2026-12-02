@@ -8,9 +8,9 @@ The private package `@sas/eslint-plugin-common-ts` uses the `common-ts` namespac
 | `/eslint/config`                            | ESLint configuration factories for project policies, including test titles |
 | `/core/pure`                                | Feature option validation, matching, ledger comparison                     |
 | `/core`                                     | Pure exports plus explicit file/git collectors                             |
-| `/core/tracked-files`                       | Tracked file listing and path selection, no other collectors               |
+| `/core/tracked-files`                       | Worktree and Git index listing, plus path selection                        |
 | `/cli`                                      | Check APIs, rendering, arguments, exit-code mapping                        |
-| `common-ts` binary                          | Command execution, output, process exit code, `copy` execution             |
+| `common-ts` binary                          | Command execution, output, process exit code, `replica sync` execution     |
 | `/schemas/ledger.schema.json`               | Approval ledger JSON schema                                                |
 | `/schemas/mutation-exceptions.schema.json`  | File-level mutation exceptions                                             |
 | `/schemas/source-scan-pending.schema.json`  | Source-scan migration records                                              |
@@ -18,27 +18,48 @@ The private package `@sas/eslint-plugin-common-ts` uses the `common-ts` namespac
 | `/schemas/filename-tokens.schema.json`      | Filename token table JSON schema                                           |
 | `/folder-filename-case.json`                | Shared folder filename format defaults                                     |
 | `/schemas/folder-filename-case.schema.json` | Folder filename format table JSON schema                                   |
+| `/tailwind-restrictions.json`               | Tailwind arbitrary breakpoint restrictions a consumer connects             |
 
 Pure checks receive values, return discriminated results, and do not read files,
 launch processes, access the clock, or exit. Collectors own IO and expose errors
 as diagnostics. Importing a collector does not execute git. The effective-config
 collector receives the project's ESLint and Stylelint hosts as inputs.
-Tracked-file listing, CLI Git root discovery, and Git calls from `copy` share
+Repository file listing, CLI Git root discovery, and Git calls from `replica sync` share
 `runGitProcess`, which invokes Git directly through `execFile` without a shell.
 
 `listTrackedEntries({repoRoot})` preserves index mode, object ID, stage, and path.
 It parses NUL records and the first metadata TAB, preserving tabs and newlines
-inside paths. `listTrackedFiles` rejects unresolved index conflicts and projects
-regular files. Collection uses the index, including staged files before the first
-commit, and does not recursively scan submodules or include untracked files.
+inside paths. The index includes staged files before the first commit and tracked
+paths that have been deleted from the worktree.
 
-Importing `/core` loads every collector. A consumer that only lists tracked files
-takes `listTrackedEntries`, `listTrackedFiles` and `selectPaths` from
-`/core/tracked-files`, which reaches no other collector. Pure modules compile each
-schema on the first validation, so importing an entry does not compile the schemas
-of features it never calls.
+`listWorktreeFiles({repoRoot})` returns sorted, deduplicated paths relative to the
+repository root with `/` separators. After checking the root, it gets tracked
+paths and untracked paths allowed by Git's ignore rules in one `git ls-files`
+call. Tracked files that match an ignore rule remain eligible. The user's global
+Git ignore configuration can change which untracked files appear. When scanning
+for untracked files, Git does not descend into directories it recognizes as
+nested non-bare repositories. Files inside bare repositories can appear. Set
+`includeUntracked: false` to consider index paths only.
 
-Both functions accept the optional limits timeoutMs and maxBuffer for the Git calls.
+The current type on disk determines which candidates are included. The result
+contains existing regular files and skips directories, checked-out submodules
+and missing paths. Set `includeSymlinks: true` to include links at the listed
+path without following their targets. Parent directory links are followed when
+resolving candidate paths. A conflicted path appears at most once.
+
+Worktree paths must be valid UTF-8. An invalid UTF-8 path or a nonempty listing
+without a final NUL returns `common-ts/git/worktree` before any file type checks.
+The same diagnostic reports an incomplete list and identifies the directory if
+Git warns that it could not open one, even when Git exits successfully.
+A filesystem error while checking a candidate's type returns
+`common-ts/git/worktree` with the affected path.
+
+`/core` exports both listing functions and `readTrackedFile`, which accepts only
+an exact tracked file path. For both listing functions and `selectPaths`, use
+`/core/tracked-files` to load the smaller entry. Pure modules compile each
+schema on the first validation.
+
+Both listing functions accept the optional limits `timeoutMs` and `maxBuffer` for each Git call.
 Omitted, they keep the earlier values of 10 seconds and 16 MiB; a value that is not a
 positive integer, a timeout above 2147483647 milliseconds that Node cannot honor, or a
 buffer longer than the longest string Node can build, is rejected before Git runs. A
@@ -46,8 +67,9 @@ failure names its cause instead of one message: common-ts/git/buffer when the ou
 exceeds the buffer, common-ts/git/timeout when Git does not finish in time,
 common-ts/git/missing when the executable cannot be found, and common-ts/git/options for
 an invalid limit. Any other failure, such as a nonexistent root, a directory that is not
-a repository, or an executable without permission to run, keeps the diagnostic
-common-ts/git/execute with its earlier message.
+a repository, or an executable without permission to run, returns
+`common-ts/git/execute`. The message identifies whether the failed operation was
+listing worktree files or reading the Git index.
 
 `compareLedger` compares observed counts and registered counts in both directions.
 It reports missing, unused, duplicate, invalid-count, and count mismatch cases.
@@ -111,16 +133,11 @@ compares selected tracked file sets without executing native tool settings.
 The binary alone handles an explicitly requested extraction output file; APIs
 return data and artifact text without writing them.
 
-The `copy` command is an execution helper that a consumer calls explicitly, not
-a check, and it is reachable only through the binary. It follows the same layers
-as the checks. `core/pure` holds the decisions: option validation and mode
-selection, the destination-to-source path relation, and the synchronization and
-prepare plans. `core/collect` holds the IO: the source listing, destination
-inspection, locking and applying a plan to the copy. `cli` owns the process
-work: argument parsing, preparing the environment, running the prepare and tool
-processes without a shell, collecting results and the result output. It reports
-only whether the copy and the tool ran; it never judges the code. See
-[copy](checks/copy.md).
+The `replica sync` command is an execution helper available through the binary.
+`core/pure` validates options and plans synchronization from the file manifest.
+`core/collect` lists source files, inspects and locks the destination, and applies
+the plan. `cli` parses `--run`, prepares the environment, starts the command
+and reports its result. See [replica sync](checks/replica.md).
 
 Self tests live directly in the tested module's `__tests__` directory and use
 `target[.role][.kind][.source-scan].test.<ext>`. A direct call to a function

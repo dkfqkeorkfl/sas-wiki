@@ -16,21 +16,33 @@
     },
     "definitions": {
         "scope": { "enum": ["comments", "source"] },
+        "approvalSeparator": { "enum": ["--", ":", "space", null] },
+        "approvalSeparators": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/definitions/name" },
+            "additionalProperties": { "$ref": "#/definitions/approvalSeparator" }
+        },
         "registration": {
             "type": "object",
-            "required": ["scope", "markers"],
+            "required": ["scope", "markers", "approvalSeparator"],
             "additionalProperties": false,
             "properties": {
                 "scope": { "$ref": "#/definitions/scope" },
+                "approvalSeparator": { "$ref": "#/definitions/approvalSeparator" },
+                "approvalSeparators": { "$ref": "#/definitions/approvalSeparators" },
+                "scanInDescriptions": { "type": "boolean" },
                 "markers": { "$ref": "#/definitions/markers" }
             }
         },
         "knipRegistration": {
             "type": "object",
-            "required": ["scope", "markers"],
+            "required": ["scope", "markers", "approvalSeparator"],
             "additionalProperties": false,
             "properties": {
                 "scope": { "$ref": "#/definitions/scope" },
+                "approvalSeparator": { "$ref": "#/definitions/approvalSeparator" },
+                "approvalSeparators": { "$ref": "#/definitions/approvalSeparators" },
+                "scanInDescriptions": { "type": "boolean" },
                 "markers": { "$ref": "#/definitions/knipMarkers" }
             }
         },

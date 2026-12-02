@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { parseCopyArguments } from './copyArguments.js';
+import { parseReplicaArguments } from './replicaArguments.js';
 import { createValidator } from '../core/pure/validation.js';
 import { isStrykerCommand, parseStrykerArguments, strykerArgumentOptions, } from './strykerArguments.js';
 import { isRepositoryCommand, parseRepositoryArguments, repositoryArgumentOptions, } from './repositoryArguments.js';
@@ -134,7 +134,7 @@ function parseStandardArguments(arguments_) {
     }
 }
 export function parseCliArguments(arguments_) {
-    return arguments_[0] === 'copy'
-        ? parseCopyArguments(arguments_)
+    return arguments_[0] === 'replica'
+        ? parseReplicaArguments(arguments_)
         : parseStandardArguments(arguments_);
 }

@@ -1,4 +1,5 @@
 import schema from '#common-ts/schemas/grants.schema' with { type: 'json' };
+import { isValidApprovalId } from './suppressionApprovalId.js';
 import { suppressionGrantMessage } from './suppressionMessages.js';
 import { getDefaultSuppressionRegistry, isRangeSuppressionDirective, } from './suppressionRegistry.js';
 import { compareText, createValidator, isValidRelativePath, schemaDiagnostics, sortDiagnostics, } from './validation.js';
@@ -170,9 +171,6 @@ export function validateGrantJsonInput(value) {
 function isValidText(value) {
     return value.length > 0 && value === value.trim() && !/[\r\n\u{2028}\u{2029}]/u.test(value);
 }
-function isValidApprovalId(value) {
-    return value.length > 0 && !/[\s[\]]/u.test(value);
-}
 export function grantIdentity(item, registry = getDefaultSuppressionRegistry()) {
     const { kind, type, file, lines } = item;
     const directive = item.directive.trim();
@@ -216,12 +214,8 @@ export function trackSuppressionGrantUsage(grants, registry) {
 }
 function grantFieldDiagnostics(item, path) {
     const diagnostics = [];
-    for (const field of ['id', 'reason']) {
-        if (!isValidText(item[field]))
-            diagnostics.push(diagnostic('text', `${path}/${field}`, 'Expected nonblank single-line text without outer whitespace.'));
-    }
-    if (!isValidApprovalId(item.id))
-        diagnostics.push(diagnostic('id', `${path}/id`, 'Expected an approval ID token.'));
+    if (!isValidText(item.reason))
+        diagnostics.push(diagnostic('text', `${path}/reason`, 'Expected nonblank single-line text without outer whitespace.'));
     const fileDiagnostic = grantFileDiagnostic(item.file, path);
     if (fileDiagnostic)
         diagnostics.push(fileDiagnostic);

@@ -128,7 +128,7 @@ through that feature's existing tool configuration or CLI/API arguments.
 | D2 local citations                          | [Documentation citation check](checks/citations.md), [source comment citations](checks/comments.md#enforcement-test)                                      | Markdown documents, source paths, collectors and heading roots                      |
 | E1 self/enforcement selection               | [configuration](configuration.md#test-selection), `/vitest`                                                                                               | Separate self/enforcement folder lists, formats and runner project names            |
 | E2 Vitest hoisted setup/title policy        | [vitest-no-hoisted-imports](rules/vitest-no-hoisted-imports.md), `createCommentConfig`                                                                    | Selected tests and official Vitest plugin/title patterns                            |
-| E3 tracked repository reads                 | `/core`: `listTrackedFiles`, `listTrackedEntries`, `readTrackedFile`; `/core/tracked-files` for the listing functions and `selectPaths` alone             | Repository root and exact tracked file paths                                        |
+| E3 repository file reads                    | `/core` for `readTrackedFile`, `/core/tracked-files` for `listWorktreeFiles`, `listTrackedEntries` and `selectPaths`. [Listing options](architecture.md)  | Repository root, listing options and exact tracked file paths                       |
 | Pinned-value test marker                    | [configuration](configuration.md#marking-pinned-value-tests), `/vitest/change-detector`                                                                   | Tests that pin a value and the reason for each                                      |
 | Fake installation lifetime                  | [vitest-fake-lifecycle](rules/vitest-fake-lifecycle.md), `createVitestConfig`                                                                             | Tests, official plugin and matching automatic runner restoration                    |
 | Text requirements                           | [text-requirements](checks/text-requirements.md), `inspectTextRequirements`, `summarizeTextRequirements`                                                  | Requests grouped by file, disabled subjects and optional project policy             |
@@ -136,7 +136,7 @@ through that feature's existing tool configuration or CLI/API arguments.
 | F2 case ID uniqueness                       | [case IDs](repository-checks.md#static-case-id-ownership)                                                                                                 | ID grammar, call roots, selected tests and exact shared-owner ledger                |
 | F4 Stryker agreement                        | [Stryker config](checks/stryker-config.md)                                                                                                                | Actual Stryker values and coverage selections                                       |
 | Mutation strengthening targets              | [mutation targets](checks/mutation-targets.md)                                                                                                            | Report, selected files and optional output path                                     |
-| Test execution on a copy                    | [copy](checks/copy.md)                                                                                                                                    | Destination, prepare commands, collected result folders and tool command            |
+| Test execution on a copy                    | [replica sync](checks/replica.md)                                                                                                                         | Destination, file patterns and command                                              |
 
 Test names use `target[.role][.kind][.source-scan].test.<ext>`, with at most
 one kind. The grammar rule checks shape; the separate kind rule checks the shared
@@ -303,34 +303,63 @@ same read with citation and forbidden-expression checks. The package does not
 generate or install this test or its gate. Do not convert errors into pass or
 swallow a reader or analyzer failure in a wrapper.
 
-## Run tests on a copy
+## Run tests in a replica
 
-When the working tree sits on a slow host bind mount (`v9fs`), a consumer can run
-its test or mutation script through `common-ts copy run`. The command keeps a
-synchronized copy of the working tree under a destination folder on the
-container's disk and starts the tool there; on any other filesystem it runs the
-tool in place. The consumer wraps the existing script and keeps its own
-destination, prepare commands, collected folders and tool arguments:
+Use `common-ts replica sync` to run a test or mutation tool in a synchronized
+copy of the working tree on the container's disk. The command runs `--run` from
+the destination after synchronization. A package script can install dependencies
+before starting its tool.
+
+A replica helps when the working tree sits on slow storage, such as a host folder
+mounted into a container. When the checkout is already on a fast disk, as on a
+typical CI runner, run the tool there without a replica. Keep each tool command
+in a `:ci` script. CI calls that script, and the local script calls it inside the
+replica, so both use the same tool selection.
 
 ```json
 {
   "scripts": {
-    "test": "common-ts copy run --dest /tmp/example-project/test --prepare \"pnpm install --offline --frozen-lockfile\" --prepare-when \"pnpm-lock.yaml\" --collect \"logs/coverage/**\" --map-paths -- vitest run"
+    "test:ci": "vitest run --config vitest.config.strict.ts --project product && vitest run --config vitest.config.ts --project enforce --sequence.shuffle",
+    "test:strict": "common-ts replica sync --dest /tmp/example-project/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run test:ci'\""
   }
 }
 ```
 
-Replace `example-project` with your project's directory name. Give each script
-its own destination so test and mutation runs do not wait for one another's lock.
-The command is an execution helper and takes no part in the checks or their
-gates. A failing tool makes the command exit with `1`. See [copy](checks/copy.md)
-for the options, the safety rules and the constraints, including that Git state
-must not change in the source while a copy runs.
+In this example, `product` and `enforce` are the Vitest projects for product
+tests and enforcement tests, `vitest.config.strict.ts` enables coverage and
+shuffles files and tests, and `vitest.config.ts` leaves coverage disabled. Vitest
+applies coverage to a whole run, not to a single project, so the two sets run
+separately to keep code that only enforcement tests execute out of the coverage
+result. The second command starts after the first one succeeds.
+
+Replace `example-project` with your project's directory name. Inside the replica,
+call the `:ci` script. A replica script that calls itself would synchronize the
+replica onto itself, which fails with `common-ts/replica-destination/overlap`.
+Before calling a `:ci` script, CI installs the dependencies and builds whatever
+the tool needs. Leave watch scripts unwrapped. Arguments appended
+to a replica script are not passed into `--run`. Give concurrent test and mutation
+runs separate destinations. See [replica sync](checks/replica.md) for the options
+and exit codes.
+
+### Incremental mutation runs
+
+With `--incremental`, Stryker reuses earlier results from its incremental file.
+Give each mutation scope its own `--incrementalFile` in a folder Git ignores. A
+replica keeps the ignored files its tools create, so the file is available to the
+next run in the same destination. A CI job reuses results only when it keeps the
+file between runs.
+
+Stryker does not detect changes outside the mutated files and test files, such as
+dependency updates or environment variables. Provide a force script that adds
+`--force` and uses the same destination and incremental file, so that it runs
+every mutant again and updates the file. Write the option in its own script: an
+argument appended to a script that chains commands reaches only the last command.
+See [Stryker incremental mode](https://stryker-mutator.io/docs/stryker-js/incremental/).
 
 ## Suppression approvals
 
-For a registered suppression marker, put `[approval:id]` after the directive
-and before any optional explanation, using the analyzer's comment syntax.
+For a registered suppression marker, put `id; reason` at the start of the
+description allowed by the analyzer's comment syntax.
 Record the approval rationale in the ledger.
 The check matches the ID, file, analyzer and directive, then checks usage count
 and, for paired ranges, physical line count. Duplicate IDs, missing approvals,
@@ -342,7 +371,7 @@ separator are stripped. [Suppression grants](checks/suppression-grants.md#approv
 shows the exact text to record. Knip tags use the same shape with `type: "knip"`.
 
 ```ts
-// eslint-disable-next-line no-alert -- [approval:ui-12] temporary compatibility
+// eslint-disable-next-line no-alert -- ui-12; temporary compatibility
 alert('legacy');
 ```
 

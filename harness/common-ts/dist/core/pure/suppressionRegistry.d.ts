@@ -1,13 +1,17 @@
 import type { ValidationResult } from './result.js';
 export type SuppressionAnalyzer = Exclude<keyof typeof import('#common-ts/schemas/suppression-markers'), '$schema'>;
 type Scope = 'comments' | 'source';
+export type ApprovalSeparator = '--' | ':' | 'space' | null;
 export interface SuppressionMarker {
     readonly name: string;
     readonly role: 'single' | 'open' | 'close';
     readonly opening?: string;
+    readonly approvalSeparator?: ApprovalSeparator;
 }
 type MarkerGroup = ReadonlyMap<string, SuppressionMarker> & {
     readonly scope: Scope;
+    readonly approvalSeparator?: ApprovalSeparator;
+    readonly scanInDescriptions?: boolean;
 };
 export type SuppressionRegistry = ReadonlyMap<SuppressionAnalyzer, MarkerGroup>;
 export declare function getDefaultSuppressionRegistry(): SuppressionRegistry;
@@ -18,7 +22,11 @@ export interface RegisteredMarker {
     analyzer: SuppressionAnalyzer;
     marker: SuppressionMarker;
 }
-interface LocatedMarker extends RegisteredMarker {
+interface RegisteredSyntax extends RegisteredMarker {
+    approvalSeparator: ApprovalSeparator;
+    scanInDescriptions: boolean;
+}
+export interface LocatedMarker extends RegisteredSyntax {
     offset: number;
     length: number;
 }
