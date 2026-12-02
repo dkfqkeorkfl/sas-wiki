@@ -398,15 +398,15 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
   })
 
   it(
-    '엄격 실행은 집행 테스트까지 한 번의 계측 실행으로 돌린다',
+    '엄격 실행은 계측 대상을 먼저 돌리고 집행 테스트는 기본 설정에서 순서만 섞는다',
     changeDetectorTest({
       reason:
-        '필수(파급력이 큰 값): 집행 테스트는 실제 위키 문서 전체를 scripts/lib 에 통과시키는 통합 시험이라 제품 커버리지의 상당 부분을 만든다. 계측 실행에서 빠지면 분기·함수·줄 하한 아래로 떨어져 test:strict 가 실패한다. 실제 계측을 확인하려면 저장소 전체 테스트를 커버리지와 함께 돌려야 해 일반 테스트 시간 안에 들지 않는다.',
+        '필수(계측 범위 보호): 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작 검증을 뜻하지 않는다. 제품 또는 하네스 self 만 먼저 계측하고 집행 테스트를 별도 실행해야 하한이 해당 범위의 검증을 나타낸다. 일반 수집 시험은 계측과 실행 순서를 확인하지 못한다.',
     }),
     async () => {
       for (const name of strictScripts) {
         const sets = commandArgumentSets(name)
-        expect(sets, name).toHaveLength(1)
+        expect(sets, name).toHaveLength(2)
         const projects = optionValues(sets[0] ?? [], '--project')
         const config = await vitestTestOptions(name)
         assertObjectArray(config.projects)
@@ -414,7 +414,20 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
           assertObjectRecord(project)
           return project.name
         })
-        expect(projects.length > 0 ? projects : configured, name).toContain('harness-enforce')
+        const selected = projects.length > 0 ? projects : configured
+        expect(selected, name).toEqual([name === 'test:strict' ? 'scripts' : 'harness-self'])
+        expect(selected, name).not.toContain('harness-enforce')
+        expect(sets[1], name).toEqual([
+          '--config',
+          path.join(repoRoot, 'vitest.config.ts'),
+          '--project',
+          'harness-enforce',
+          '--sequence.shuffle',
+        ])
+        const base = await loadDefaultExport('vitest.config.ts')
+        assertObjectRecord(base.test)
+        assertObjectRecord(base.test.coverage)
+        expect(base.test.coverage.enabled, name).not.toBe(true)
       }
     },
   )
@@ -424,13 +437,14 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
       scriptToolStages('test:ci', packageScripts()).map(({ words }) => words),
     )
     expect(scriptToolStages('test:ci', packageScripts()).every(({ copied }) => !copied)).toBe(true)
-    expect(
-      scriptToolStages('test:mutation:all', packageScripts()).map(({ words }) => words),
-    ).toEqual(scriptToolStages('test:mutation:ci', packageScripts()).map(({ words }) => words))
+    expect(scriptToolStages('test:mutation', packageScripts()).map(({ words }) => words)).toEqual(
+      scriptToolStages('test:mutation:ci', packageScripts()).map(({ words }) => words),
+    )
   })
 
   it.each([
     ['vitest run --project first', ['--project', 'first']],
+    ['pnpm exec vitest run --project first', ['--project', 'first']],
     [
       'vitest run --config vitest.other.config.ts',
       ['--config', path.join(repoRoot, 'vitest.other.config.ts')],
@@ -443,13 +457,49 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     'node scripts/testSandbox.ts vitest run',
     'vitest run && echo leaked',
     'vitest run || true',
-    'pnpm exec vitest run',
     'common-ts replica sync --dest /tmp/x',
     `common-ts replica sync --dest /tmp/x --run "vitest run"`,
     `common-ts replica sync --dest /tmp/x --run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && vitest run || true'"`,
   ])('commandArgs 는 실패 전달이나 실행 경계를 어긴 %s 를 거부한다', (command) => {
     expect(() => commandArgs('probe', { probe: command })).toThrow(/직접 Vitest run 명령/u)
   })
+
+  it(
+    'CI 진입점은 제품 테스트와 제품 뮤테이션 두 개만 둔다',
+    changeDetectorTest({
+      reason:
+        '권장(상류 스크립트 구조 유지): CI 직접 실행은 두 진입점만 두고 나머지 사본은 도구를 인라인으로 실행한다. 별칭이 늘어도 동작 시험은 통과하므로 별도로 구조를 고정한다.',
+    }),
+    () => {
+      const scripts = packageScripts()
+      expect(
+        Object.keys(scripts)
+          .filter((name) => name.endsWith(':ci'))
+          .toSorted(),
+      ).toEqual(['test:ci', 'test:mutation:ci'])
+      for (const name of [
+        ...copiedTestScripts,
+        ...mutationScripts,
+        'test:mutation:force',
+        'test:harness:mutation:force',
+      ]) {
+        const stages = commandStages(String(scripts[name]))
+        expect(
+          stages.every(({ copied }) => copied),
+          name,
+        ).toBe(true)
+        const aliases = stages.filter(({ words }) => words[0] === 'pnpm' && words[1] === 'run')
+        const expectedAliases: Record<string, string[]> = {
+          'test:strict': ['test:ci'],
+          'test:mutation': ['test:mutation:ci'],
+        }
+        expect(
+          aliases.map(({ words }) => words[2]),
+          name,
+        ).toEqual(expectedAliases[name] ?? [])
+      }
+    },
+  )
 
   it('스크립트 순환과 실패 뒤 성공으로 바꾸는 연결을 거부한다', () => {
     expect(() => commandArgs('a', { a: 'pnpm run b', b: 'pnpm run a' })).toThrow()

@@ -1,14 +1,14 @@
 import { defineConfig } from 'vitest/config'
 
 import base from './vitest.config.strict.ts'
-import { harnessEnforceProject, harnessSelfProject } from './vitest.config.ts'
+import { harnessSelfProject } from './vitest.config.ts'
 
 // 커버리지는 루트 설정이므로 프로젝트와 측정 대상을 함께 바꾼다.
 export default defineConfig({
   ...base,
   test: {
     ...base.test,
-    projects: [harnessEnforceProject, harnessSelfProject],
+    projects: [harnessSelfProject],
     coverage: {
       ...base.test?.coverage,
       include: ['harness/**/*.ts'],

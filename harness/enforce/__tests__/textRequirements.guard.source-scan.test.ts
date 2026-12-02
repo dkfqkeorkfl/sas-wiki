@@ -5,6 +5,7 @@
 //   · 이 저장소는 Stylelint 를 쓰지 않으므로 그 subject 는 끈다.
 //   · 뮤테이션 점수 두 규칙은 공용 CLI 의 `--options` JSON 형태에 맞춰 프로젝트 정책
 //     (harness/enforce/text-requirements.project.json)이 대체한다. 값 조건은 공용 규칙과 같다.
+//   · jscpd 의 공용 단일 명령 규칙에는 첫 명령을 넘긴다. 두 설정의 연결 전체는 gateScripts 가 강제한다.
 //   · 오류는 테스트 실패이고, 권장 위반(경고)은 출력만 한다.
 //   · 공용 검사가 보지 않는 별칭 실행·사본 실행기의 실패 전달·도구의 실제 동작·훅과 CI 의 호출 지점은
 //     gateScripts 가드가 본다.
@@ -47,9 +48,12 @@ const settingKey = (key: string) =>
 
 // 스크립트 하나의 JSON 원문(이스케이프 포함)을 잡는다. 뒤돌아보기가 일치를 서식화한 `scripts` 객체
 // 안으로 한정하므로 같은 이름의 의존성은 잡지 않는다.
-const packageScript = (key: string) =>
+const packageScript = (key: string, firstCommand = false) =>
   new RegExp(
-    String.raw`(?<=^[ \t]*"scripts"[ \t]*:[ \t]*\{(?:\r?\n[ \t]{4}[^\r\n]*)*\r?\n)[ \t]*"${key}"[ \t]*:[ \t]*"(?<value>(?:[^"\\\r\n]|\\.)*)"`,
+    String.raw`(?<=^[ \t]*"scripts"[ \t]*:[ \t]*\{(?:\r?\n[ \t]{4}[^\r\n]*)*\r?\n)[ \t]*"${key}"[ \t]*:[ \t]*"` +
+      (firstCommand
+        ? String.raw`(?<value>[^"&\r\n]+)(?= && |")`
+        : String.raw`(?<value>(?:[^"\\\r\n]|\\.)*)"`),
     'mu',
   )
 
@@ -78,7 +82,7 @@ const anyDeclaration = (key: string) =>
 // `\"` 로 이스케이프돼 있다.
 const mutationScore = (script: string, name: string) =>
   new RegExp(
-    String.raw`^[ \t]*"${script}"[ \t]*:[ \t]*"(?:[^"\\\r\n]|\\.)*?[ \t]--options[ \t]+'[^'\r\n]*?\\"${name}\\"[ \t]*:[ \t]*(?<value>[^,}\s\\'"]+)`,
+    String.raw`^[ \t]*"${script}"[ \t]*:[ \t]*"(?:[^"\\\r\n]|\\.)*?[ \t]--options[^\r\n]*?\\+"${name}\\+"[ \t]*:[ \t]*(?<value>[^,}\s\\'"]+)`,
     'mu',
   )
 
@@ -153,11 +157,11 @@ const failureSwallowing = (regex: RegExp): TextRequirementRequest => ({
 })
 
 const mutationScripts = [
-  'test:mutation:product:ci',
-  'test:harness:mutation:ci',
   'test:mutation:ci',
-  'test:mutation:product:force:ci',
-  'test:harness:mutation:force:ci',
+  'test:mutation:force',
+  'test:harness:mutation',
+  'test:harness:mutation:force',
+  'test:mutation:all',
 ]
 
 // 이 저장소가 쓰는 공용 subject 와 그 규칙을 수집하는 요청. 요청은 읽을 파일 아래에 적는다.
@@ -313,21 +317,27 @@ const requestsBySubject = {
     }),
   }),
   jscpd: (): GuardRequests => ({
-    [repositoryFile('.jscpd.json')]: [
-      ...declarationRequests({ 'jscpd.ignore': 'ignore' }),
-      ...settingRequests({
-        'jscpd.minTokens': 'minTokens',
-        'jscpd.minLines': 'minLines',
-        'jscpd.exitCode': 'exitCode',
-      }),
-      ...forbiddenDeclarationRequests({
-        'jscpd.baseline': 'baseline',
-        'jscpd.failOnNewClones': 'failOnNewClones',
-        'jscpd.baselineFromRef': 'baselineFromRef',
-      }),
-    ],
+    ...Object.fromEntries(
+      ['.jscpd.json', '.jscpd.boundaries.json'].map((file) => [
+        repositoryFile(file),
+        [
+          ...declarationRequests({ 'jscpd.ignore': 'ignore' }),
+          ...settingRequests({
+            'jscpd.minTokens': 'minTokens',
+            'jscpd.minLines': 'minLines',
+            'jscpd.exitCode': 'exitCode',
+          }),
+          ...forbiddenDeclarationRequests({
+            'jscpd.baseline': 'baseline',
+            'jscpd.failOnNewClones': 'failOnNewClones',
+            'jscpd.baselineFromRef': 'baselineFromRef',
+          }),
+        ],
+      ]),
+    ),
     [repositoryFile(rootManifest)]: [
-      ...scriptRequests('jscpd', ['dup:report']),
+      // 공용 고정 규칙은 첫 중복 검사만 본다. gateScripts 가 두 명령 모두와 && 연결을 검사한다.
+      { id: 'jscpd.scripts.dup:report', regex: packageScript('dup:report', true) },
       forbiddenOptionRequest('jscpd', 'jscpd'),
     ],
   }),
@@ -593,6 +603,15 @@ it('프로젝트 정책이 대체한 공용 규칙은 공용 규칙과 같은 �
       valuePattern: original.valuePattern,
     })
   }
+})
+
+it('중복 검사의 공용 단일 명령 요청에는 첫 설정을 빠짐없이 넘긴다', () => {
+  const command = 'jscpd --config .jscpd.json && jscpd --config .jscpd.boundaries.json'
+  const manifest = fixturePackageJson({ 'dup:report': command })
+  expect(capturedValues(packageScript('dup:report', true), manifest)).toEqual([
+    'jscpd --config .jscpd.json',
+  ])
+  expect(capturedValues(scriptsRunning('jscpd'), manifest)).toEqual([command])
 })
 
 const mutationExclusionIds = new Set(['stryker.excludedMutations', 'stryker.ignorers'])
@@ -869,27 +888,43 @@ it.each([
   ['knip', 'knip.rules', 'knip.config.ts', "export default { rules: { exports: 'off' } }\n"],
   ['knip', 'knip.include', 'knip.config.ts', "export default {\n  include: ['files'],\n}\n"],
   ['knip', 'knip.exclude', 'knip.config.ts', "export default {\n  'exclude': ['types'],\n}\n"],
-  ['jscpd', 'jscpd.baseline', '.jscpd.json', '{\n  "baseline": ".jscpd-baseline.json"\n}\n'],
-  ['jscpd', 'jscpd.failOnNewClones', '.jscpd.json', '{\n  "failOnNewClones": 0\n}\n'],
-  ['jscpd', 'jscpd.baselineFromRef', '.jscpd.json', '{ "baselineFromRef": "origin/main" }\n'],
-  ['jscpd', 'jscpd.exitCode', '.jscpd.json', '{\n  "exitCode": 0,\n  "minTokens": 50\n}\n'],
 ] as const)('%s 설정에서 %s 키를 금지한다', async (subject, id, file, text) => {
   const findings = await relocatedFindings(subject, new Set([id]), { [file]: text })
 
   expect(findings.errors).toEqual([{ id, status: 'prohibited', file }])
 })
 
+it.each(['.jscpd.json', '.jscpd.boundaries.json'])(
+  '%s 의 기준선과 성공 종료 코드로 검사를 약화할 수 없다',
+  async (file) => {
+    for (const [id, text] of [
+      ['jscpd.baseline', '{\n  "baseline": ".jscpd-baseline.json"\n}\n'],
+      ['jscpd.failOnNewClones', '{\n  "failOnNewClones": 0\n}\n'],
+      ['jscpd.baselineFromRef', '{ "baselineFromRef": "origin/main" }\n'],
+      ['jscpd.exitCode', '{\n  "exitCode": 0,\n  "minTokens": 50\n}\n'],
+    ]) {
+      assert.ok(id !== undefined && text !== undefined)
+      const findings = await relocatedFindings('jscpd', new Set([id]), {
+        '.jscpd.json': '{}\n',
+        '.jscpd.boundaries.json': '{}\n',
+        [file]: text,
+      })
+      expect(findings.errors).toEqual([{ id, status: 'prohibited', file }])
+    }
+  },
+)
+
 const mutationScoreIds = new Set(['stryker.floor', 'stryker.recommended'])
 
-// Stryker 를 증분으로 돌린 뒤 하한 검사에 점수를 `--options` JSON 으로 넘기는 뮤테이션 :ci 스크립트.
+// Stryker 를 증분으로 돌린 뒤 하한 검사에 점수를 `--options` JSON 으로 넘기는 뮤테이션 스크립트.
 const mutationScript = (floor: number, recommended: number) =>
   `stryker run stryker.config.ts --incremental --incrementalFile logs/mutation/stryker-incremental.json && common-ts mutation-floor check --report r.json --options '${JSON.stringify({ floor, recommended })}'`
 
 // 뮤테이션 스크립트마다 자기 범위의 하한 검사에 자기 점수를 넘기므로, 두 스크립트를 모두 판정하고
 // 어느 한쪽의 낮은 점수만 검토를 요청한다.
 it.each([
-  ['test:mutation:product:ci', 'test:harness:mutation:ci'],
-  ['test:harness:mutation:ci', 'test:mutation:product:ci'],
+  ['test:mutation:ci', 'test:harness:mutation'],
+  ['test:harness:mutation', 'test:mutation:ci'],
 ])('%s 의 낮은 점수는 검토를 요청하고 %s 의 점수는 통과한다', async (low, kept) => {
   const normalScripts = Object.fromEntries(
     mutationScripts.map((name) => [name, mutationScript(65, 75)]),

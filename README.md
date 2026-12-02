@@ -856,7 +856,8 @@ pnpm run test:harness:mutation   # 하네스 뮤테이션·파일별 하한 → 
 pnpm run test:mutation:all       # 제품 + 하네스 → logs/mutation-all(수동)
 pnpm run test:mutation:force     # 제품 증분 결과를 재사용하지 않고 다시 실행
 pnpm run test:harness:mutation:force # 하네스 증분 결과를 재사용하지 않고 다시 실행
-pnpm run test:ci                 # test:strict 와 같은 대상을 사본 없이 제자리에서 실행(CI 용)
+pnpm run test:ci                 # 제품 계측 → 집행 비계측, 사본 없이 제자리에서 실행(CI 용)
+pnpm run test:mutation:ci        # 제품 뮤테이션·파일별 하한을 제자리에서 실행
 pnpm run typecheck               # typecheck:node 별칭(tsc 타입 검사)
 pnpm run typecheck:node
 pnpm format                     # prettier --write .
@@ -864,7 +865,7 @@ pnpm format:check
 pnpm run secretlint             # 작업 트리 전체 시크릿 검사(CI 와 같음)
 pnpm run lint:strict            # 전체 ESLint + 순환 import 검사(pre-push·CI 와 같음)
 pnpm run knip                   # 미사용 파일·export·의존성 검사(pre-push·CI 게이트)
-pnpm run dup:report             # 코드 중복 검사 → logs/jscpd(pre-push 게이트)
+pnpm run dup:report             # 코드 중복·설치본 복사 경계 → logs/jscpd·logs/jscpd-boundaries
 pnpm run jscpd                  # dup:report 별칭(CI 게이트)
 ```
 
@@ -874,13 +875,13 @@ pnpm run jscpd                  # dup:report 별칭(CI 게이트)
 
 테스트가 Git 이력을 읽으므로 Stryker 샌드박스에 `.git` 을 포함한다. Stryker 의 `ignorePatterns` 가 `sas-devc` 를 빼므로 서브모듈 매니페스트를 읽는 `sasDevcManifest.guard` 는 하네스 뮤테이션에서 제외한다. 소스를 직접 읽는 `*.source-scan.test.ts` 도 변환된 모듈을 보지 못해 뮤테이션에서 제외한다. 훅·CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
 
-`test:harness:strict` 는 집행·자체 회귀를 돌리며 하네스 제품 코드의 커버리지를 `logs/coverage-harness` 에 쓴다. 설치본·테스트·지원 코드·선언 파일은 측정에서 뺀다. 제품 커버리지 하한은 상속하지 않고, 하네스 하한(문장 96·분기 90·함수 98·줄 97)을 따로 둔다.
+`test:harness:strict` 는 자체 회귀를 먼저 계측하고 집행 테스트는 기본 설정에서 커버리지 없이 순서만 섞어 따로 돌린다. 하네스 제품 코드의 커버리지를 `logs/coverage-harness` 에 쓴다. 설치본·테스트·지원 코드·선언 파일은 측정에서 뺀다. 제품 커버리지 하한은 상속하지 않고, 하네스 하한(문장 96·분기 90·함수 98·줄 97)을 따로 둔다.
 
 `lint:strict` 는 `lint` 에 순환 import 규칙(`import-x/no-cycle`)을 켠 전체 검사다. 이 규칙은 import 그래프를 따라가 비용이 커서 `eslint.config.ts` 에서는 꺼 두고 게이트에서만 `--rule` 로 켠다. `knip` 은 미사용 파일·export·의존성과 설정·태그 힌트도 실패로 센다.
 
-**jscpd** — `dup:report`(`jscpd` 별칭)는 `.jscpd.json` 의 범위(`scripts`·`harness` 의 코드, 테스트·선언 파일·sas-devc 와 공용 설치 폴더 제외)에서 50토큰·5줄 이상 같은 코드(공용 정책의 권장 최소값)를 찾는다. 중복이 한 건이라도 있으면 `threshold: 0` 으로 실패하고, 분석할 파일이 없어도 실패한다(`failOnEmpty`). 중복을 허용하는 기준선은 두지 않는다(공용 정책이 `baseline`·`failOnNewClones` 를 금지한다). 중복이 잡히면 공용 도우미로 모으거나 구조를 바꿔 없앤다.
+**jscpd** — `dup:report`(`jscpd` 별칭)는 `.jscpd.json` 의 범위(`scripts`·`harness` 의 코드, 테스트·선언 파일·sas-devc 와 공용 설치 폴더 제외)에서 50토큰·5줄 이상 같은 코드(공용 정책의 권장 최소값)를 찾는다. 중복이 한 건이라도 있으면 `threshold: 0` 으로 실패하고, 분석할 파일이 없어도 실패한다(`failOnEmpty`). 중복을 허용하는 기준선은 두지 않는다(공용 정책이 `baseline`·`failOnNewClones` 를 금지한다). 중복이 잡히면 공용 도우미로 모으거나 구조를 바꿔 없앤다. 이어 `.jscpd.boundaries.json` 으로 설치본 `harness/common-ts/dist` 와 소유 소스(`scripts`·`harness/enforce`·`harness/wiki-documents`·`harness/test-utils`) 사이의 복사를 검사한다. 보호 경로는 제외하지 않고 선언 파일만 제외하며, JavaScript 와 TypeScript 를 교차 비교한다. `installed-common-ts` 경계 위반은 종료 코드 1 로 실패하고 보고서를 `logs/jscpd-boundaries` 에 쓴다. 의미 기반 검색은 모델 유무에 따른 결과 차이를 피하도록 끈다. 가드는 실제 설정의 각 보호 경로·소유 영역에 합성 복사를 심고 양쪽 파일 보고와 실패를 확인하며, 설정된 실제 폴더에 코드가 있는지도 확인한다.
 
-**느린 마운트의 테스트 사본** — 배치 테스트·뮤테이션은 공용 `common-ts replica sync` 로 작업 트리를 컨테이너 디스크의 사본에 동기화한 뒤 실행한다(동작 계약: `harness/common-ts/docs/checks/replica.md`). 마운트 종류와 관계없이 항상 사본을 쓴다. 도구 명령은 `:ci` 스크립트에 두고, 사본의 `--run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run <이름>:ci'"` 에서 호출한다. `test:strict` 는 `test:ci`, `test:mutation:all` 은 `test:mutation:ci` 를 부른다. `test:watch` 와 `:ci` 스크립트는 제자리에서 돈다.
+**느린 마운트의 테스트 사본** — 배치 테스트·뮤테이션은 공용 `common-ts replica sync` 로 작업 트리를 컨테이너 디스크의 사본에 동기화한 뒤 실행한다(동작 계약: `harness/common-ts/docs/checks/replica.md`). 마운트 종류와 관계없이 항상 사본을 쓴다. `test:ci` 와 `test:mutation:ci` 두 진입점만 제자리 실행용으로 두며, 사본의 `test:strict` 와 `test:mutation` 이 각각 호출한다. 나머지 사본 스크립트는 `--run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec <도구> …'"` 로 도구를 인라인 실행한다. `test:mutation:ci` 는 제품 범위만 실행하고, `test:mutation:all` 은 별도 사본에서 `stryker.config.all.ts` 를 직접 실행한다. `test:watch` 와 `:ci` 스크립트는 제자리에서 돈다.
 
 - Vitest 배치 명령은 `/tmp/sas-wiki/test` 를 공유한다. 제품 뮤테이션은 `/tmp/sas-wiki/mutation`, 하네스는 `/tmp/sas-wiki/mutation-harness`, 전체는 `/tmp/sas-wiki/mutation-all` 을 쓴다. `--dest` 자체가 사본 루트이며, 다음 실행은 바뀐 파일만 동기화한다. 한 목적지는 원본 하나 전용이다.
 - 추적 파일의 미커밋 변경, Git 이 무시하지 않는 미추적 파일, `.git`, 초기화된 서브모듈의 작업 트리와 Git 메타데이터를 복사한다. 지운 추적 파일은 사본에서도 지운다. `node_modules` 같은 무시 대상은 복사하지 않고, 매 실행 사본에서 오프라인 설치한다. 사본의 무시된 보고서·증분 파일·설치 의존성은 다음 실행에도 남는다. 이 저장소는 설치본에 커밋된 파일을 사용하므로 빌드 산출물 `--include` 는 필요 없다.
@@ -930,8 +931,8 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 **공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), 공용 기본 + 프로젝트 추가 파일 `restricted-messages.project.json` 의 금지 메시지 안내와 그 정책이 저장소 ESLint 의 활성 제약 규칙을 모두 덮는지(`restrictedMessages`), `docs/memory` 링크와 코드·설정·셸 주석의 인용이 실재하는 파일·제목·심볼을 가리키는지(`citations`), explicit-rules(`explicitRules`), 억제 승인 전체 검사·secretlint 표지 금지(`suppression`), 주석 금지 패턴(`commentPatterns`), 주석 수집 범위(`commentScan`: 형식별 수집기가 저장소 작업 트리 파일을 빠짐없이 읽는지), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`), 설정·스크립트·훅 텍스트의 공용 요구 조건(`textRequirements`), 게이트 스크립트의 실행 계약과 호출 배선(`gateScripts`), ESLint 실효 규칙 값과 검사 범위(`lintEffectiveConfig`), Stryker 뮤테이션 대상과 일반 커버리지의 관계(`strykerConfig`), Knip·jscpd·Secretlint 가 실제로 검출하는 범위(`knipSettings`·`jscpdSettings`·`secretlintSettings`), Prettier·tsc 의 검사 범위(`prettierTscScope`), 강제 추가된 무시 대상(`trackedIgnores`). 공용 check 의 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 주석 검사(`suppression`·`citations`·`commentPatterns`·`commentScan`)의 범위 정본은 이 export 가 아니라 `harness/test-utils/commentScan.ts` 의 수집 범위다. 공용 수집기는 Git 이 무시하지 않는 미추적 파일도 검사하며, 작업 트리에서 지운 추적 파일과 서브모듈·디렉터리는 제외한다. `citations` 는 찾은 진단을 모두 보고한다.
 
-- `textRequirements` — sas-devc 공용 텍스트 요구 조건 정책(`text-requirements` 기본·패키지 정책)을 이 저장소의 package.json 분석기 스크립트 전부, 두 Git 훅, CI 워크플로·Vitest·Stryker·tsconfig·ESLint·Knip·jscpd·Prettier·Secretlint 설정과 ignore 파일에 연결해 판정한다. 필수 스크립트 모양, 도구별 금지 옵션, `|| true`, 설정의 필수·금지 키를 공용 정책이 정하고, 오류는 실패·권장 위반은 경고 출력이다. Stylelint 는 쓰지 않아 끈다. 뮤테이션 점수 두 규칙은 공용 CLI 의 `--options` JSON 형태에 맞춰 `harness/enforce/text-requirements.project.json` 이 같은 값 조건으로 대체한다. 공용 규칙이 늘면 요청을 더하기 전까지 실패한다.
-- `gateScripts` — 공용 정책이 보지 않는 게이트 스크립트의 실행 계약을 본다. 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지, 테스트·뮤테이션이 사본 실행기 안에서 `run` 으로 도는지, 뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 단계·셸 문법(`|| :`·`|| exit 0`·`;`·선행 `exit 0`)이 없는지, tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch), ESLint 설정 교체·`--fix-dry-run`·CLI `--rule` 덮어쓰기·스테이징 자체 대상, Secretlint `--maskSecrets` 명시, 커버리지 게이트가 고른 설정의 `coverage.enabled` 와 CLI 커버리지 옵션 금지를 본다. 작은 임시 프로젝트에서 사본 실행기의 인자·실패 전달, 하한 검사 연결, 실제 ESLint 인자의 경고·순환 import 실패, 실제 tsc 인자의 무출력·암묵적 any 거부를 실행해 확인한다. 훅·CI·lint-staged 의 호출은 `pnpm run <스크립트>` 그대로여야 하고바로 뒤가 `&&`·`||`·줄바꿈이어야 하며, AND 목록 중간 게이트의 실패는 감싼 블록 뒤 `|| { … exit 1 }` 가 받아야 한다.
+- `textRequirements` — sas-devc 공용 텍스트 요구 조건 정책(`text-requirements` 기본·패키지 정책)을 이 저장소의 package.json 분석기 스크립트 전부, 두 Git 훅, CI 워크플로·Vitest·Stryker·tsconfig·ESLint·Knip·jscpd·Prettier·Secretlint 설정과 ignore 파일에 연결해 판정한다. 필수 스크립트 모양, 도구별 금지 옵션, `|| true`, 설정의 필수·금지 키를 공용 정책이 정하고, 오류는 실패·권장 위반은 경고 출력이다. Stylelint 는 쓰지 않아 끈다. jscpd 의 공용 단일 명령 규칙에는 첫 중복 검사 명령을 넘기고, 두 설정의 연결 전체는 `gateScripts` 가 강제한다. 뮤테이션 점수 두 규칙은 공용 CLI 의 `--options` JSON 형태에 맞춰 `harness/enforce/text-requirements.project.json` 이 같은 값 조건으로 대체한다. 공용 규칙이 늘면 요청을 더하기 전까지 실패한다.
+- `gateScripts` — 공용 정책이 보지 않는 게이트 스크립트의 실행 계약을 본다. 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지, 테스트·뮤테이션이 사본 실행기 안에서 `run` 으로 도는지, 뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 단계·셸 문법(`|| :`·`|| exit 0`·`;`·선행 `exit 0`)이 없는지, tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch), ESLint 설정 교체·`--fix-dry-run`·CLI `--rule` 덮어쓰기·스테이징 자체 대상, Secretlint `--maskSecrets` 명시, 두 단계 커버리지 게이트의 첫 설정 계측 활성, 둘째 기본 설정의 집행 전용·순서 섞기와 두 단계 모두의 CLI 커버리지 옵션 금지를 본다. 작은 임시 프로젝트에서 사본 실행기의 인자·실패 전달, 하한 검사 연결, 실제 ESLint 인자의 경고·순환 import 실패, 실제 tsc 인자의 무출력·암묵적 any 거부를 실행해 확인한다. 훅·CI·lint-staged 의 호출은 `pnpm run <스크립트>` 그대로여야 하고바로 뒤가 `&&`·`||`·줄바꿈이어야 하며, AND 목록 중간 게이트의 실패는 감싼 블록 뒤 `|| { … exit 1 }` 가 받아야 한다.
 - `lintEffectiveConfig` — 공용 `lint-effective-config` 검사로 ESLint 가 실제로 계산한 규칙 값(제품·테스트 코드의 대표 파일마다 프리셋 규칙과 직접 켠 규칙 몇 개)이 가드에 따로 적은 기대값보다 약하지 않은지 본다. 옵션까지 보는 규칙은 ESLint 가 채운 기본 옵션까지 기대값에 적는다. 소유 코드 파일은 모두 ESLint 검사 대상이어야 하고(테스트 파일만 빼도 실패한다), sas-devc 설치본과 서브모듈은 실제로 무시해야 한다. 공용 검사는 「무시」 기대를 실제 검사해도 통과시키므로 관측값을 직접 비교한다.
 - `strykerConfig` — 공용 `stryker-config` 검사로 제품(`stryker.config.ts`↔`vitest.config.strict.ts`)·하네스(`stryker.config.harness.ts`↔`vitest.config.strict-harness.ts`)·전체(`stryker.config.all.ts`↔`vitest.config.mutation-all.ts`) 뮤테이션 대상이 모두 같은 범위의 일반 커버리지에 드는지, 원본 설정이 `testFiles` 를 선언하지 않았는지 본다. 짝을 바꾼 음성 대조군도 둔다.
 - `knipSettings`·`jscpdSettings`·`secretlintSettings` — 임시 작업공간에 실제 설정과 카나리를 두고 도구가 실제로 검출하는지 본다. Knip 은 문제 유형마다(미사용 파일·export·타입·의존성·미선언·바이너리·해석 불가) 보고하는지와 소유 코드 파일 자리마다 심은 미선언 의존성을 모두 보고하는지(`project` 로 소유 폴더를 빼면 실패), 보고를 줄이는 억제가 `.secretlintrc.json` 의 규칙 id 로만 쓰이는 패키지 하나의 `ignoreDependencies` 뿐인지 본다. jscpd 는 작은 중복 검출, 무중복 성공, 소유 코드 파일 자리마다 심은 중복 검출(검사 경로·패턴·ignore 축소 시 실패), 빈 분석 범위 실패를 본다. Secretlint 는 합성 토큰 검출, 추천 preset 을 그대로 쓰는지(규칙 항목의 allows·allowMessageIds·options·severity·preset 안 rules 금지), 추적 파일 자리마다 심은 토큰 중 서브모듈 안의 것만 빠지는지(`*.json` 같은 부분 제외는 실패) 본다. 설정 선언 자체(Knip 의 `rules`·`include`·`exclude`, jscpd 의 `baseline`·`failOnNewClones`·`baselineFromRef`·`exitCode: 0` 과 `ignore`·최소 크기, Secretlint 의 `disabled: true`)는 `textRequirements` 가 판정한다.
@@ -952,7 +953,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
 4. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
 5. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
-6. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. 커버리지와 순서 섞기는 제품 테스트와 집행 테스트에 함께 적용한다. 집행 테스트는 실제 위키 문서 전체를 `scripts/lib` 에 통과시키는 통합 시험이라 제품 커버리지에 든다(제품 테스트만으로는 분기·함수·줄 하한을 채우지 못한다). CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
+6. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
 7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
 8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
 9. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.

@@ -138,7 +138,12 @@ export function commandStages(command: string): ScriptStage[] {
   if (groups.some((group) => group.length === 0)) throw new Error('빈 명령 단계다.')
   return groups.flatMap((group, index): ScriptStage[] => {
     if (group.slice(0, 3).join(' ') !== 'common-ts replica sync')
-      return [{ words: group, copied: false }]
+      return [
+        {
+          words: group[0] === 'pnpm' && group[1] === 'exec' ? group.slice(2) : group,
+          copied: false,
+        },
+      ]
     // 원래 따옴표를 유지해야 --run 안의 연결을 바깥 연결로 오인하지 않는다.
     const encoded = group.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ')
     const replica = replicaCommand(encoded)

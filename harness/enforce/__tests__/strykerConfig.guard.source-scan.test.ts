@@ -11,9 +11,15 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runStrykerConfigCheck } from '@sas/eslint-plugin-common-ts/cli'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { repositoryRoot, selectWorktreePaths } from '#harness/test-utils/repositoryPolicy'
+import {
+  readRepositoryJson,
+  repositoryRoot,
+  selectWorktreePaths,
+} from '#harness/test-utils/repositoryPolicy'
+import { scriptToolStages } from '#harness/test-utils/vitestProbe'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
 import type { CheckResult } from '@sas/eslint-plugin-common-ts/cli'
@@ -25,15 +31,27 @@ interface MutationPair {
   label: string
   stryker: string
   vitest: string
+  scripts: string[]
 }
 
 const pairs: readonly MutationPair[] = [
-  { label: '전체', stryker: 'stryker.config.all.ts', vitest: 'vitest.config.mutation-all.ts' },
-  { label: '제품', stryker: 'stryker.config.ts', vitest: 'vitest.config.strict.ts' },
+  {
+    label: '전체',
+    stryker: 'stryker.config.all.ts',
+    vitest: 'vitest.config.mutation-all.ts',
+    scripts: ['test:mutation:all'],
+  },
+  {
+    label: '제품',
+    stryker: 'stryker.config.ts',
+    vitest: 'vitest.config.strict.ts',
+    scripts: ['test:mutation', 'test:mutation:force', 'test:mutation:ci'],
+  },
   {
     label: '하네스',
     stryker: 'stryker.config.harness.ts',
     vitest: 'vitest.config.strict-harness.ts',
+    scripts: ['test:harness:mutation', 'test:harness:mutation:force'],
   },
 ]
 
@@ -98,7 +116,7 @@ async function strykerCheck(strykerFile: string, vitestFile: string): Promise<Ch
   })
 }
 
-describe.each(pairs)('$label Stryker 설정', ({ stryker, vitest }) => {
+describe.each(pairs)('$label Stryker 설정', ({ stryker, vitest, scripts }) => {
   let selected: string[] = []
   let result: CheckResult | undefined
 
@@ -113,6 +131,26 @@ describe.each(pairs)('$label Stryker 설정', ({ stryker, vitest }) => {
     expect(selected.length).toBeGreaterThan(0)
     expect(result).toMatchObject({ status: 'pass', diagnostics: [] })
   })
+
+  it(
+    '진입 스크립트가 해당 범위의 설정만 실행한다',
+    changeDetectorTest({
+      reason:
+        '필수(뮤테이션 범위 보호): CI 제품 진입점에 자체 하네스까지 포함하면 공용 정책의 제품 범위와 달라진다. 각 진입점의 실제 설정 연결을 고정해야 설정 자체의 커버리지 검사만 통과한 범위 교체를 잡는다.',
+    }),
+    () => {
+      const manifest = readRepositoryJson('package.json')
+      assertObjectRecord(manifest)
+      assertObjectRecord(manifest.scripts)
+      for (const name of scripts) {
+        const stages = scriptToolStages(name, manifest.scripts)
+        expect(
+          stages.filter(({ words }) => words[0] === 'stryker').map(({ words }) => words[2]),
+          name,
+        ).toEqual([stryker])
+      }
+    },
+  )
 })
 
 describe('짝이 어긋난 설정', () => {

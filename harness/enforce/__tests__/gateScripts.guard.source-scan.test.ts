@@ -71,10 +71,10 @@ function parseScript(text: string): Parsed {
 }
 
 /** 스크립트 하나가 도구에 넘기는 인자. 단계 하나에서 그 도구를 실행해야 한다. */
-function toolArguments(table: ScriptTable, name: string, tool: string): string[] {
-  const text = table[name]
+function toolArguments(name: string, tool: string): string[] {
+  const text = scripts[name]
   assert.ok(text !== undefined, `package.json 에 ${name} 스크립트가 없다.`)
-  const parsed = definitionStages(table, name)
+  const parsed = definitionStages(scripts, name)
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.problem)
   const runs = parsed.stages.filter(({ words }) => words[0] === tool)
   assert.ok(runs.length > 0, `${name} 는 ${tool} 를 실행해야 한다.`)
@@ -226,7 +226,7 @@ const strykerRun = (argv: readonly string[]) => {
 // ── 게이트 스크립트의 계약 ───────────────────────────────────────────────────
 
 interface ToolContract {
-  tool: 'tsc' | 'eslint' | 'secretlint' | 'vitest' | 'stryker'
+  tool: 'tsc' | 'eslint' | 'secretlint' | 'vitest' | 'stryker' | 'jscpd'
   argv: (argv: readonly string[]) => string[]
   /** 사본 실행기 안에서 돌아야 하는지. */
   copied?: true
@@ -290,6 +290,8 @@ const gateContracts: Readonly<Record<string, GateContract>> = {
   'secretlint:staged': { tool: 'secretlint', argv: maskSecrets },
   // jscpd 는 dup:report 를 부르는 이름이다. pre-push 는 dup:report 를, CI 는 jscpd 를 부른다.
   jscpd: { alias: 'dup:report' },
+  // 두 jscpd 명령은 정확한 문자열 비교(duplicateStageFindings)가 판정하므로 인자 검사는 따로 없다.
+  'dup:report': { tool: 'jscpd', argv: () => [] },
   test: { tool: 'vitest', argv: runCommand, copied: true },
   'test:harness': { tool: 'vitest', argv: runCommand, copied: true },
   'test:harness:enforce': { tool: 'vitest', argv: runCommand, copied: true },
@@ -309,9 +311,9 @@ const contractNames = Object.keys(gateContracts)
 
 /**
  * 훅·CI 가 부르지만 정의는 공용 정책의 정확한 모양(knip.scripts.knip `^knip$`,
- * jscpd.scripts.dup:report, prettier.scripts.*)이 고정하는 게이트.
+ * prettier.scripts.*)이 고정하는 게이트.
  */
-const sharedShapeGates = ['knip', 'dup:report', 'format:check', 'format:staged']
+const sharedShapeGates = ['knip', 'format:check', 'format:staged']
 
 /** 하한 검사 단계는 이 모양만 받는다. 보고서와 점수 JSON 밖의 인자는 판정을 바꿀 수 있다. */
 function floorStageFindings(words: readonly string[]): string[] {
@@ -333,9 +335,31 @@ function floorStageFindings(words: readonly string[]): string[] {
       ]
 }
 
+/** 집행 단계는 계측을 켜지 않은 기본 설정만 사용하고 도구의 실패를 그대로 전한다. */
+function enforcementStageFindings(stage: Stage, run: Stage, contract: ToolContract): string[] {
+  return [
+    ...(stage.copied === run.copied ? [] : ['두 Vitest 단계는 같은 실행 위치에서 돌아야 한다.']),
+    ...(stage.words.join(' ') ===
+    'vitest run --config vitest.config.ts --project harness-enforce --sequence.shuffle'
+      ? []
+      : ['둘째 단계는 기본 설정에서 harness-enforce 만 커버리지 없이 순서를 섞어 실행해야 한다.']),
+    ...contract.argv(stage.words.slice(1)),
+  ]
+}
+
+/** 두 중복 검사 모두 정확한 설정을 쓰며 첫 실패에서 멈춘다. */
+function duplicateStageFindings(stages: readonly Stage[]): string[] {
+  const expected = ['jscpd --config .jscpd.json', 'jscpd --config .jscpd.boundaries.json']
+  return stages.length === expected.length &&
+    stages.every((stage, index) => !stage.copied && stage.words.join(' ') === expected[index])
+    ? []
+    : ['중복 검사는 기본 설정과 boundaries 설정을 && 로 차례로 실행해야 한다.']
+}
+
 /** 도구 게이트의 단계 구성과 인자 위반. */
 function stageFindings(contract: ToolContract, stages: readonly Stage[]): string[] {
-  const expectedStages = contract.floor === true ? 2 : 1
+  if (contract.tool === 'jscpd') return duplicateStageFindings(stages)
+  const expectedStages = contract.floor === true || contract.coverage === true ? 2 : 1
   if (stages.length !== expectedStages) {
     return [`${String(expectedStages)}단계여야 한다(검사 전후에 다른 단계를 두지 않는다).`]
   }
@@ -348,7 +372,9 @@ function stageFindings(contract: ToolContract, stages: readonly Stage[]): string
     findings.push('사본 실행기(common-ts replica sync --run …) 안에서 돌지 않는다.')
   }
   if (contract.copied !== true && run.copied) findings.push('사본 실행기로 감싸지 않는다.')
-  if (floor !== undefined) {
+  if (floor !== undefined && contract.coverage === true) {
+    findings.push(...enforcementStageFindings(floor, run, contract))
+  } else if (floor !== undefined) {
     if (floor.copied !== run.copied)
       findings.push('하한 검사는 Stryker 와 같은 실행 위치에서 돈다.')
     findings.push(...floorStageFindings(floor.words))
@@ -389,10 +415,7 @@ function definitionFindings(table: ScriptTable, name: string): string[] {
     return [`${name}: ${call} 하나만 실행해야 한다.`]
   }
   const target = gateContracts[contract.alias]
-  // 공용 정책이 정의를 고정하는 게이트(dup:report)는 있는지만 본다.
-  if (target === undefined) {
-    return table[contract.alias] === undefined ? [`${contract.alias}: 게이트 스크립트가 없다.`] : []
-  }
+  if (target === undefined) return [`${contract.alias}: 계약이 없는 게이트다.`]
   return 'alias' in target
     ? [`${name}: 별칭이 다른 별칭을 부른다.`]
     : toolDefinitionFindings(table, contract.alias, target)
@@ -427,15 +450,27 @@ async function configEnablesCoverage(file: string): Promise<boolean> {
  * 옵션은 켜는 것이든 끄는 것이든 받지 않는다(끄는 표기는 공용 정책도 막는다).
  */
 async function coverageFindings(table: ScriptTable, name: string): Promise<string[]> {
-  const argv = toolArguments(table, name, 'vitest')
-  if (argv.some((token) => /^--(?:no-)?coverage(?:[.=]|$)/u.test(token))) {
-    return [`${name}: 설정이 계측을 소유하므로 coverage 관련 CLI 옵션을 받지 않는다.`]
+  const parsed = definitionStages(table, name)
+  if (!parsed.ok) return [parsed.problem]
+  const findings = parsed.stages.length === 2 ? [] : [`${name}: 계측과 집행의 두 단계가 필요하다.`]
+  for (const [index, stage] of parsed.stages.entries()) {
+    const argv = stage.words.slice(1)
+    if (argv.some((token) => /^--(?:no-)?coverage(?:[.=]|$)/u.test(token))) {
+      findings.push(`${name}: 설정이 계측을 소유하므로 coverage 관련 CLI 옵션을 받지 않는다.`)
+    }
+    const config = vitestConfigArgument(argv)
+    if (config === undefined) {
+      findings.push(`${name}: 계측을 켠 --config 설정이 없다.`)
+    } else if (index === 0 && !(await configEnablesCoverage(config))) {
+      findings.push(`${name}: ${config} 가 coverage.enabled 를 켜지 않는다.`)
+    } else if (
+      index > 0 &&
+      (config !== 'vitest.config.ts' || (await configEnablesCoverage(config)))
+    ) {
+      findings.push(`${name}: 집행 단계는 커버리지가 꺼진 기본 설정이어야 한다.`)
+    }
   }
-  const config = vitestConfigArgument(argv)
-  if (config === undefined) return [`${name}: 계측을 켠 --config 설정이 없다.`]
-  return (await configEnablesCoverage(config))
-    ? []
-    : [`${name}: ${config} 가 coverage.enabled 를 켜지 않는다.`]
+  return findings
 }
 
 const coverageGates = contractNames.filter((name) => {
@@ -485,10 +520,24 @@ const replicaRun = (command: string) => {
   const shell = `sh -c '${chain.replaceAll("'", "'\\''")}'`
   return `common-ts replica sync --dest /tmp/sas-wiki/test --run "${shell.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
+const enforcementRun =
+  'vitest run --config vitest.config.ts --project harness-enforce --sequence.shuffle'
 const mutationRun = (extra = '') => replicaRun(`stryker run stryker.config.ts ${extra}`.trim())
 const floorCheck = `common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '{"floor":65,"recommended":75}'`
 
 describe('게이트 스크립트 정의의 약화를 잡는다', () => {
+  it.each([
+    'jscpd --config .jscpd.json',
+    'jscpd --config .jscpd.boundaries.json',
+    'jscpd --config .jscpd.boundaries.json && jscpd --config .jscpd.json',
+    'jscpd --config .jscpd.json; jscpd --config .jscpd.boundaries.json',
+    'jscpd --config .jscpd.json && jscpd --config .jscpd.boundaries.json --exit-code 0',
+  ])('중복 검사 연결의 누락·순서 변경·실패 우회 %s 를 거부한다', (command) => {
+    const table = withScript('dup:report', command)
+    expect(definitionFindings(table, 'dup:report').length).toBeGreaterThan(0)
+    expect(definitionFindings(table, 'jscpd').length).toBeGreaterThan(0)
+  })
+
   // 공용 정책이 정확한 표기를 맡는 약화(`--quiet`·`--skipLibCheck`·`--update-baseline`·`|| true` 등)는
   // textRequirements 가드와 공용 정책 자체 테스트가 본다.
   it.each<[string, string, RegExp]>([
@@ -620,10 +669,29 @@ describe('게이트 스크립트 정의의 약화를 잡는다', () => {
     ['lint:fix', 'eslint . --fix --max-warnings=0 --no-inline-config'],
     ['lint:staged', 'eslint --fix --max-warnings 0 --no-warn-ignored'],
     ['lint:strict', 'eslint . --max-warnings=0 --rule import-x/no-cycle:error'],
-    ['test:strict', replicaRun(`vitest run --config vitest.config.strict.ts --project scripts`)],
+    [
+      'test:strict',
+      replicaRun(
+        `vitest run --config vitest.config.strict.ts --project scripts && vitest run --config vitest.config.ts --project harness-enforce --sequence.shuffle`,
+      ),
+    ],
     ['test:mutation', replicaRun(`stryker run stryker.config.ts && ${floorCheck}`)],
   ])('%s 의 `%s` 는 계약을 지킨다', (name, text) => {
     expect(definitionFindings(withScript(name, text), name)).toEqual([])
+  })
+
+  it.each([
+    '',
+    ' && vitest run --project harness-enforce --sequence.shuffle',
+    ' && vitest run --config vitest.config.strict.ts --project harness-enforce --sequence.shuffle',
+    ' && vitest run --config vitest.config.ts --project harness-enforce',
+    ' && vitest run --config vitest.config.ts --project scripts --sequence.shuffle',
+    ` && ${enforcementRun} --no-coverage`,
+    ` && ${enforcementRun} --coverage.enabled=false`,
+    ` && ${enforcementRun} --help`,
+  ])('엄격 실행의 집행 단계가 누락되거나 약해진 %s 를 거부한다', (tail) => {
+    const command = `vitest run --config vitest.config.strict.ts --project scripts${tail}`
+    expect(definitionFindings(withScript('test:ci', command), 'test:ci').length).toBeGreaterThan(0)
   })
 
   it.each<[string, string, string, string]>([
@@ -664,10 +732,14 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[string, (directory: string) => string]>([
-    ['test:strict', (directory) => replicaRun(`vitest run -c ${directory}/enabled.mjs`)],
+    [
+      'test:strict',
+      (directory) => replicaRun(`vitest run -c ${directory}/enabled.mjs && ${enforcementRun}`),
+    ],
     [
       'test:harness:strict',
-      (directory) => replicaRun(`vitest run --config=${directory}/enabled.mjs`),
+      (directory) =>
+        replicaRun(`vitest run --config=${directory}/enabled.mjs && ${enforcementRun}`),
     ],
   ])('%s 가 계측을 켠 설정을 고르면 통과한다', async (name, text) => {
     const table = withScript(name, text(configDirectory))
@@ -676,15 +748,20 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[string, (directory: string) => string, RegExp]>([
-    ['test:strict', () => replicaRun(`vitest run --project scripts`), /--config 설정이 없다/u],
     [
       'test:strict',
-      (directory) => replicaRun(`vitest run --config ${directory}/disabled.mjs`),
+      () => replicaRun(`vitest run --project scripts && ${enforcementRun}`),
+      /--config 설정이 없다/u,
+    ],
+    [
+      'test:strict',
+      (directory) =>
+        replicaRun(`vitest run --config ${directory}/disabled.mjs && ${enforcementRun}`),
       /coverage\.enabled 를 켜지 않는다/u,
     ],
     [
       'test:harness:strict',
-      (directory) => replicaRun(`vitest run -c ${directory}/bare.mjs`),
+      (directory) => replicaRun(`vitest run -c ${directory}/bare.mjs && ${enforcementRun}`),
       /coverage\.enabled 를 켜지 않는다/u,
     ],
     // 계측을 켜는 표기도 설정을 덮어쓰므로 받지 않는다(끄는 표기는 공용 정책이 본다).
@@ -694,9 +771,15 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
         '--coverage=true',
         '--coverage.enabled=true',
         '--coverage.include=scripts',
+        '--coverage=false',
+        '--coverage false',
+        '--coverage.enabled=false',
+        '--no-coverage',
+        '--no-coverage.enabled',
       ].map((option): [string, (directory: string) => string, RegExp] => [
         name,
-        (directory) => replicaRun(`vitest run --config ${directory}/enabled.mjs ${option}`),
+        (directory) =>
+          replicaRun(`vitest run --config ${directory}/enabled.mjs ${option} && ${enforcementRun}`),
         /설정이 계측을 소유하므로/u,
       ]),
     ),
@@ -704,6 +787,21 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
     const table = withScript(name, text(configDirectory))
 
     expect(await coverageFindings(table, name)).toContainEqual(expect.stringMatching(problem))
+  })
+
+  it.each(coverageGates)('%s 의 집행 단계에서도 CLI 커버리지 변경을 거부한다', async (name) => {
+    for (const option of [
+      '--no-coverage',
+      '--coverage false',
+      '--coverage.enabled=false',
+      '--coverage',
+    ]) {
+      const command = `vitest run --config ${configDirectory}/enabled.mjs && ${enforcementRun} ${option}`
+      const table = withScript(name, name === 'test:ci' ? command : replicaRun(command))
+      expect(await coverageFindings(table, name)).toContainEqual(
+        expect.stringMatching(/설정이 계측을 소유하므로/u),
+      )
+    }
   })
 })
 
@@ -744,6 +842,7 @@ function withFixture(run: (fixture: Fixture) => void): void {
         `const args = process.argv.slice(2)\n` +
         // 사본 안에서 먼저 도는 의존성 설치는 대역에서 아무것도 하지 않고 성공한다.
         `if (args[0] === 'install') process.exitCode = 0\n` +
+        `if (args[0] === 'exec') process.exitCode = spawnSync(args[1], args.slice(2), { stdio: 'inherit' }).status ?? 1\n` +
         `if (args[0] === 'run') { const pkg = JSON.parse(readFileSync('package.json', 'utf8')); process.exitCode = spawnSync('sh', ['-c', pkg.scripts[args[1]]], { stdio: 'inherit' }).status ?? 1 }\n`,
       { mode: 0o755 },
     )
@@ -964,7 +1063,7 @@ describe('실제 게이트 스크립트의 동작', () => {
           ? fixture.root
           : path.join(`${fixture.root}-replicas`, scope)
         expect(recordedInvocation(executionRoot, 'stryker').argv).toEqual(
-          toolArguments(scripts, name, 'stryker'),
+          toolArguments(name, 'stryker'),
         )
 
         const survived = runScript(fixture, text, {
@@ -991,7 +1090,7 @@ describe('실제 게이트 스크립트의 동작', () => {
     (name) => {
       withFixture(({ root }) => {
         writeEslintFixture(root)
-        const argv = [...toolArguments(scripts, name, 'eslint'), '--format', 'json']
+        const argv = [...toolArguments(name, 'eslint'), '--format', 'json']
         const control = runTool(root, 'eslint', 'eslint', argv)
         expect(control.status, control.stdout + control.stderr).toBe(0)
         for (const file of ['scripts/clean.js', 'harness/clean.js']) {
@@ -1017,7 +1116,7 @@ describe('실제 게이트 스크립트의 동작', () => {
         'scripts/a.js': "import { b } from './b.js'\nexport function a() { return b() }\n",
         'scripts/b.js': 'export function b() { return 1 }\n',
       })
-      const argv = [...toolArguments(scripts, 'lint:strict', 'eslint'), '--format', 'json']
+      const argv = [...toolArguments('lint:strict', 'eslint'), '--format', 'json']
       const control = runTool(root, 'eslint', 'eslint', argv)
       expect(control.status, control.stdout + control.stderr).toBe(0)
       writeFixtureFiles(root, {
@@ -1039,7 +1138,7 @@ describe('실제 게이트 스크립트의 동작', () => {
     { timeout: 3 * toolTimeout },
     () => {
       withFixture(({ root }) => {
-        const argv = toolArguments(scripts, 'typecheck:node', 'tsc')
+        const argv = toolArguments('typecheck:node', 'tsc')
         const projectIndex = argv.findIndex((token) => token === '-p' || token === '--project')
         assert.ok(projectIndex !== -1 && argv[projectIndex + 1] !== undefined)
         const project = path.resolve(repositoryRoot, argv[projectIndex + 1] ?? '')

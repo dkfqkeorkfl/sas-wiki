@@ -4,11 +4,12 @@
 //     빼면 실패한다. 테스트와 선언 파일은 같은 준비 코드를 일부러 되풀이하거나 생성물이라 빼도 된다.
 //   · 설정 선언(ignore 선언·최소 크기 권장값, baseline·failOnNewClones·baselineFromRef·exitCode 0 금지)은
 //     공용 텍스트 요구 조건(textRequirements 가드)이 판정한다. 이 가드는 도구가 그 범위를 실제로 보는지를 본다.
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { selectPaths } from '@sas/eslint-plugin-common-ts/core/pure'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
@@ -23,10 +24,15 @@ import {
 import {
   indexNotice,
   readRepositoryJson,
+  repositoryRoot,
   selectOwnedPaths,
 } from '#harness/test-utils/repositoryPolicy'
-import { TOOL_TIMEOUT_MS } from '#harness/test-utils/toolWorkspace'
-import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
+import { stringList, TOOL_TIMEOUT_MS } from '#harness/test-utils/toolWorkspace'
+import {
+  assertObjectArray,
+  assertObjectRecord,
+  assertString,
+} from '#scripts/test-utils/payloadBuilders'
 
 import type { ToolConfig } from '#harness/test-utils/toolWorkspace'
 
@@ -122,4 +128,137 @@ describe('jscpd 카나리', () => {
       rmSync(outside, { recursive: true, force: true })
     }
   })
+})
+
+const boundaryConfig = readRepositoryJson('.jscpd.boundaries.json')
+assertObjectRecord(boundaryConfig)
+assertObjectArray(boundaryConfig.boundaries)
+const boundaryRules = boundaryConfig.boundaries
+const ownedBoundaryRoots = [
+  'scripts',
+  'harness/enforce',
+  'harness/wiki-documents',
+  'harness/test-utils',
+]
+const boundaryCases = boundaryRules.flatMap((rule) =>
+  stringList(rule.code).flatMap((code) =>
+    stringList(rule.notIn).map((notIn) => ({ name: rule.name, code, notIn })),
+  ),
+)
+
+/** 경계의 디렉터리 glob 아래에 충돌하지 않는 합성 파일을 둔다. */
+function boundaryCanaryFile(pattern: string, name: string): string {
+  expect(pattern.endsWith('/**'), pattern).toBe(true)
+  return `${pattern.slice(0, -3)}/${name}`
+}
+
+/** 디렉터리 아래에 선언 파일이 아닌 JavaScript·TypeScript 구현 파일이 있는지. */
+function hasImplementationFile(directory: string): boolean {
+  return readdirSync(path.join(repositoryRoot, directory), {
+    recursive: true,
+    withFileTypes: true,
+  }).some(
+    (file) =>
+      file.isFile() && /\.(?:m?js|m?ts)$/u.test(file.name) && !/\.d\.m?ts$/u.test(file.name),
+  )
+}
+
+/** 소유 영역의 첫 단계 하위 폴더 가운데 구현 파일이 있는 폴더. */
+function ownedSubdirectories(root: string): string[] {
+  return readdirSync(path.join(repositoryRoot, root), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `${root}/${entry.name}`)
+    .filter((directory) => hasImplementationFile(directory))
+}
+
+describe('설치본 복사 경계 카나리', () => {
+  it(
+    '설치본과 소유 소스 네 영역을 모두 경계 검사에 연결한다',
+    changeDetectorTest({
+      reason:
+        '필수(게이트 무력화 방지): 경계 영역을 없애면 동적 카나리도 함께 사라져 복사를 놓친다. 설치본과 모든 소유 영역의 연결을 고정해야 각 영역의 실제 검출 시험이 빠지지 않는다.',
+    }),
+    () => {
+      expect(boundaryConfig.path).toEqual(['harness/common-ts/dist', ...ownedBoundaryRoots])
+      expect(boundaryRules).toEqual([
+        {
+          name: 'installed-common-ts',
+          code: ['harness/common-ts/dist/**'],
+          notIn: ownedBoundaryRoots.map((root) => `${root}/**`),
+          disable: ['semantic'],
+        },
+      ])
+    },
+  )
+
+  it('설정한 검사 폴더마다 실제 구현 파일이 있다', () => {
+    const directories = stringList(boundaryConfig.path)
+    expect(directories.length).toBeGreaterThan(0)
+    for (const directory of directories) {
+      expect(hasImplementationFile(directory), directory).toBe(true)
+    }
+  })
+
+  it.each(boundaryCases)(
+    '$code 의 JavaScript 를 $notIn 의 TypeScript 로 복사하면 실패하고 양쪽 파일을 보고한다',
+    ({ name, code, notIn }) => {
+      const original = boundaryCanaryFile(code, 'boundaryOriginal.js')
+      const copied = boundaryCanaryFile(notIn, 'boundaryCopied.ts')
+      const source = distinctSource()
+      const run = runJscpd(boundaryConfig, { [original]: source, [copied]: source })
+      expect(run.status, JSON.stringify(run.report)).toBe(1)
+      assertObjectArray(run.report.boundaries)
+      const boundary = run.report.boundaries.find((rule) => rule.name === name)
+      assertObjectRecord(boundary)
+      assertObjectArray(boundary.violations)
+      const reportedPairs = boundary.violations.map((violation) => {
+        assertObjectRecord(violation.protected)
+        assertObjectRecord(violation.copy)
+        assertString(violation.protected.name)
+        assertString(violation.copy.name)
+        return [path.basename(violation.protected.name), path.basename(violation.copy.name)]
+      })
+      expect(reportedPairs, JSON.stringify(boundary)).toContainEqual([
+        path.basename(original),
+        path.basename(copied),
+      ])
+    },
+    TOOL_TIMEOUT_MS,
+  )
+
+  // 영역 바로 아래만 심으면 설정이 하위 폴더(scripts/lib 등)를 검사에서 빼도 알아채지 못한다.
+  it.each(ownedBoundaryRoots.filter((root) => ownedSubdirectories(root).length > 0))(
+    '%s 아래 실제 하위 폴더에 복사해도 경계 검사가 실패하고 폴더마다 보고한다',
+    (root) => {
+      const rule = boundaryCases.find(({ notIn }) => notIn === `${root}/**`)
+      if (rule === undefined) throw new Error(`${root} 를 소유 영역으로 둔 경계 규칙이 없다.`)
+      const original = boundaryCanaryFile(rule.code, 'boundaryOriginal.js')
+      const copies = ownedSubdirectories(root).map(
+        (directory, index) => `${directory}/boundaryCopied${String(index)}.ts`,
+      )
+      const source = distinctSource()
+      const run = runJscpd(boundaryConfig, {
+        [original]: source,
+        ...Object.fromEntries(copies.map((copy) => [copy, source])),
+      })
+      expect(run.status, JSON.stringify(run.report)).toBe(1)
+      assertObjectArray(run.report.boundaries)
+      const boundary = run.report.boundaries.find((candidate) => candidate.name === rule.name)
+      assertObjectRecord(boundary)
+      assertObjectArray(boundary.violations)
+      const reported = boundary.violations.map((violation) => {
+        assertObjectRecord(violation.protected)
+        assertObjectRecord(violation.copy)
+        assertString(violation.protected.name)
+        assertString(violation.copy.name)
+        return `${path.basename(violation.protected.name)} ${path.basename(violation.copy.name)}`
+      })
+      for (const copy of copies) {
+        expect(reported, JSON.stringify(boundary)).toContain(
+          `${path.basename(original)} ${path.basename(copy)}`,
+        )
+      }
+    },
+    TOOL_TIMEOUT_MS,
+  )
 })

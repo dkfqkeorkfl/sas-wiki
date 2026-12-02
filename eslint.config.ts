@@ -134,12 +134,14 @@ const mountDetectionPaths = [
   {
     name: 'node:fs',
     importNames: ['statfs', 'statfsSync'],
-    message: '테스트 사본 동기화는 common-ts replica sync 를 사용한다.',
+    message:
+      '테스트 사본 동기화는 common-ts replica sync 를 사용하고 사본 안에서 pnpm exec 로 도구를 실행한다.',
   },
   {
     name: 'node:fs/promises',
     importNames: ['statfs'],
-    message: '테스트 사본 동기화는 common-ts replica sync 를 사용한다.',
+    message:
+      '테스트 사본 동기화는 common-ts replica sync 를 사용하고 사본 안에서 pnpm exec 로 도구를 실행한다.',
   },
 ]
 const removedBuiltinMessage =
