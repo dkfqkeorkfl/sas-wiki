@@ -2,8 +2,8 @@
 // 집행한다(sas-devc 의 같은 이름 가드를 옮겼다).
 //   · 제품 뮤테이션(stryker.config.ts)은 제품 커버리지(vitest.config.strict.ts)와, 하네스 뮤테이션
 //     (stryker.config.harness.ts)은 하네스 커버리지(vitest.config.strict-harness.ts)와 짝이다.
-//   · 대상이 커버리지 밖에 있으면 커버리지 하한이 보지 않는 코드의 점수만 재게 된다. 공용 검사는 Git
-//     인덱스의 추적 파일로 두 선택을 계산하고, 원본 설정이 testFiles 를 선언해도 위반으로 본다.
+//   · 대상이 커버리지 밖에 있으면 커버리지 하한이 보지 않는 코드의 점수만 재게 된다. 공용 검사는 현재
+//     작업 트리 파일로 두 선택을 계산하고, 원본 설정이 testFiles 를 선언해도 위반으로 본다.
 //   · Stryker 가 기본값을 채우기 전의 원본 설정 값(mutate, 선언했을 때의 testFiles)과 실제로 불러온
 //     Vitest 설정의 coverage include·exclude 를 넘긴다.
 //   · 뮤테이션 스크립트가 고르는 설정·하한 검사 인자·보고서 회수는 수동 회귀(testSelection 계약)가 본다.
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url'
 import { runStrykerConfigCheck } from '@sas/eslint-plugin-common-ts/cli'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { repositoryRoot, selectTrackedPaths } from '#harness/test-utils/repositoryPolicy'
+import { repositoryRoot, selectWorktreePaths } from '#harness/test-utils/repositoryPolicy'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
 import type { CheckResult } from '@sas/eslint-plugin-common-ts/cli'
@@ -28,6 +28,7 @@ interface MutationPair {
 }
 
 const pairs: readonly MutationPair[] = [
+  { label: '전체', stryker: 'stryker.config.all.ts', vitest: 'vitest.config.mutation-all.ts' },
   { label: '제품', stryker: 'stryker.config.ts', vitest: 'vitest.config.strict.ts' },
   {
     label: '하네스',
@@ -79,9 +80,9 @@ async function coverage(file: string): Promise<CoverageSelection> {
 /** Stryker 의 mutate 가 고르는 추적 파일. 느낌표로 시작하는 패턴은 제외다. */
 async function mutationTargets(raw: RawStryker): Promise<string[]> {
   const include = raw.mutate.filter((pattern) => !pattern.startsWith('!'))
-  const selected = await selectTrackedPaths(include)
+  const selected = await selectWorktreePaths(include)
   const excluded = new Set(
-    await selectTrackedPaths(
+    await selectWorktreePaths(
       raw.mutate.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1)),
     ),
   )
@@ -121,6 +122,20 @@ describe('짝이 어긋난 설정', () => {
       const result = await strykerCheck('stryker.config.ts', 'vitest.config.strict-harness.ts')
 
       expect(result.status, JSON.stringify(result.diagnostics)).toBe('violation')
+    },
+    COLLECT_TIMEOUT_MS,
+  )
+})
+
+describe('뮤테이션 대상의 분할', () => {
+  it(
+    '제품과 하네스는 겹치지 않고 전체는 두 범위의 합집합이다',
+    async () => {
+      const product = await mutationTargets(await rawStryker('stryker.config.ts'))
+      const harness = await mutationTargets(await rawStryker('stryker.config.harness.ts'))
+      const all = await mutationTargets(await rawStryker('stryker.config.all.ts'))
+      expect(product.filter((file) => harness.includes(file))).toEqual([])
+      expect(all.toSorted()).toEqual([...product, ...harness].toSorted())
     },
     COLLECT_TIMEOUT_MS,
   )

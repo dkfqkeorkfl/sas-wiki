@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listTrackedFiles, selectPaths } from '@sas/eslint-plugin-common-ts/core'
+import { listWorktreeFiles, selectPaths } from '@sas/eslint-plugin-common-ts/core'
 import { ESLint } from 'eslint'
 
 import eslintConfig from '#eslint-config'
@@ -64,44 +64,44 @@ export function plantDirectory(root: string, tracked: readonly string[]): string
 }
 
 /**
- * 공용 수집기는 Git 인덱스에 있는 파일만 고른다. 아직 추가하지 않은 새 파일은 로컬에서 통과해도
- * 커밋·CI 에서 처음 검사되므로 실패 메시지마다 이 안내를 붙인다.
+ * 공용 수집기는 현재 작업 트리의 파일을 고른다. Git 이 무시하지 않는 미추적 파일도 포함하며,
+ * 작업 트리에서 지운 추적 파일과 서브모듈·디렉터리는 제외한다.
  */
-export const indexNotice = '공용 검사는 Git 인덱스의 파일만 본다. 새 파일은 git add 뒤 검사된다.'
+export const indexNotice = '공용 검사는 작업 트리 기준이며 Git 이 무시하지 않는 미추적 파일도 본다.'
 
 export function formatRepositoryDiagnostics(diagnostics: unknown): string {
   return `${JSON.stringify(diagnostics)}\n${indexNotice}`
 }
 
 /**
- * 공용 검사기와 같은 방식으로 Git 인덱스에서 검사 범위에 해당하는 경로를 고른다.
+ * 공용 검사기와 같은 방식으로 작업 트리에서 검사 범위에 해당하는 경로를 고른다.
  *
  * @sourceScan
  */
-export async function selectTrackedPaths(include: readonly string[]): Promise<string[]> {
-  const tracked = await listTrackedFiles({ repoRoot: repositoryRoot })
+export async function selectWorktreePaths(include: readonly string[]): Promise<string[]> {
+  const tracked = await listWorktreeFiles({ repoRoot: repositoryRoot })
   assert.ok(tracked.ok, JSON.stringify(tracked))
   return selectPaths({ paths: tracked.value, include })
 }
 
 /**
- * 검사 범위 패턴에 드는 추적 파일 중 설치본·서브모듈 밖에 있는 이 저장소 소유 파일.
+ * 검사 범위 패턴에 드는 작업 트리 파일 중 설치본·서브모듈 밖에 있는 이 저장소 소유 파일.
  *
  * @sourceScan
  */
 export async function selectOwnedPaths(include: readonly string[]): Promise<string[]> {
   const foreign = foreignPaths()
-  const selected = await selectTrackedPaths(include)
+  const selected = await selectWorktreePaths(include)
   return selected.filter((file) => foreign.every((root) => !isUnder(file, root))).toSorted()
 }
 
 /**
- * Git 인덱스의 추적 파일 전체. 서브모듈(gitlink)은 담지 않는다.
+ * 작업 트리 파일 전체. 미추적 파일도 담고 서브모듈(gitlink)은 담지 않는다.
  *
  * @sourceScan
  */
-export async function trackedRepositoryFiles(): Promise<string[]> {
-  const tracked = await listTrackedFiles({ repoRoot: repositoryRoot })
+export async function worktreeRepositoryFiles(): Promise<string[]> {
+  const tracked = await listWorktreeFiles({ repoRoot: repositoryRoot })
   assert.ok(tracked.ok, JSON.stringify(tracked))
   return tracked.value
 }

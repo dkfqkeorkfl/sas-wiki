@@ -22,7 +22,7 @@ import {
   plantDirectory,
   repositoryRoot,
   selectOwnedPaths,
-  trackedRepositoryFiles,
+  worktreeRepositoryFiles,
   tsconfigFile,
 } from '#harness/test-utils/repositoryPolicy'
 import { inWorkspaceAsync } from '#harness/test-utils/toolWorkspace'
@@ -92,7 +92,7 @@ describe('Prettier·tsc 범위', () => {
 
   beforeAll(async () => {
     scope = {
-      tracked: await trackedRepositoryFiles(),
+      tracked: await worktreeRepositoryFiles(),
       owned: await selectOwnedPaths(code),
       foreign: foreignPaths(),
     }

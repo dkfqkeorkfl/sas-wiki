@@ -12,7 +12,7 @@ import {
   indexNotice,
   readRepositoryJson,
   repositoryRoot,
-  selectTrackedPaths,
+  selectWorktreePaths,
 } from '#harness/test-utils/repositoryPolicy'
 import { isPlainObject } from '#scripts/lib/schemaValidator'
 
@@ -85,7 +85,7 @@ describe('승인 파일과 공용 스키마의 짝', () => {
 
   beforeAll(async () => {
     stems = sharedSchemaStems()
-    const selected = await selectTrackedPaths(approvalFiles)
+    const selected = await selectWorktreePaths(approvalFiles)
     checked = selected
       .map((file) => {
         const content = readRepositoryJson(file)

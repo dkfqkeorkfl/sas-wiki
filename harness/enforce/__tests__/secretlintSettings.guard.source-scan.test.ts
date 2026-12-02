@@ -17,7 +17,7 @@ import {
   indexNotice,
   readRepositoryJson,
   repositoryRoot,
-  trackedRepositoryFiles,
+  worktreeRepositoryFiles,
 } from '#harness/test-utils/repositoryPolicy'
 import {
   secretlintCatchesToken,
@@ -80,7 +80,7 @@ describe('Secretlint 카나리', () => {
     assertObjectRecord(value)
     rc = value
     ignoreText = readFileSync(path.join(repositoryRoot, secretlintIgnoreFile), 'utf8')
-    const tracked = await trackedRepositoryFiles()
+    const tracked = await worktreeRepositoryFiles()
     ownedTargets = tracked.filter((file) => !reservedFiles.has(file))
     ownedDir = path.posix.dirname(tracked.find((file) => file.startsWith('scripts/')) ?? '')
   })

@@ -72,7 +72,7 @@ describe('주석 금지 패턴', () => {
       .map(({ id, message }) => ({ id, message, comment: blockedComments[id] }))
       .filter((entry): entry is CommentCase => entry.comment !== undefined)
 
-    const tracked = await core.listTrackedFiles({ repoRoot: repositoryRoot })
+    const tracked = await core.listWorktreeFiles({ repoRoot: repositoryRoot })
     assert.ok(tracked.ok, JSON.stringify(tracked))
     const linter = repositoryLinter()
     const selected = core.selectPaths({ paths: tracked.value, include: code })

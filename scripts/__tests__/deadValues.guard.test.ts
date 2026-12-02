@@ -20,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { listTrackedFiles } from '@sas/eslint-plugin-common-ts/core'
+import { listWorktreeFiles } from '@sas/eslint-plugin-common-ts/core'
 
 import { readArtifactKeys } from '../test-utils/artifactKeys.ts'
 import { cleanup } from '../test-utils/tmpGitVault.ts'
@@ -217,7 +217,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
     }
 
     // ★ 앵커: 스키마 디렉토리가 비어 있지 않고, 3종이 **디스크에 실재한다**(부재 단언의 실재 축).
-    const tracked = await listTrackedFiles({ repoRoot: REPO_ROOT })
+    const tracked = await listWorktreeFiles({ repoRoot: REPO_ROOT })
     if (!tracked.ok) throw new Error(JSON.stringify(tracked.diagnostics))
     const onDisk = tracked.value
       .filter(

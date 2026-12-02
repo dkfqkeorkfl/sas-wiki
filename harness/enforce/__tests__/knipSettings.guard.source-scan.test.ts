@@ -24,7 +24,7 @@ import {
   readRepositoryJson,
   repositoryRoot,
   selectOwnedPaths,
-  trackedRepositoryFiles,
+  worktreeRepositoryFiles,
 } from '#harness/test-utils/repositoryPolicy'
 import { secretlintConfigFile } from '#harness/test-utils/secretlintCanary'
 import { TOOL_TIMEOUT_MS, stringList } from '#harness/test-utils/toolWorkspace'
@@ -115,7 +115,7 @@ describe('Knip 카나리', () => {
     const owned = await selectOwnedPaths(ownedScriptPatterns)
     targets = [...owned, scriptCanary].filter((file) => !knipConfigName.test(file))
     const ownedDir = path.posix.dirname(owned.find((file) => file.startsWith('scripts/')) ?? '')
-    layout = { stubs: knipEntryStubs(config, await trackedRepositoryFiles()), dir: ownedDir }
+    layout = { stubs: knipEntryStubs(config, await worktreeRepositoryFiles()), dir: ownedDir }
   })
 
   it(

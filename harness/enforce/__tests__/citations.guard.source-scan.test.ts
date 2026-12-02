@@ -17,7 +17,7 @@ import {
   formatRepositoryDiagnostics,
   indexNotice,
   repositoryRoot,
-  selectTrackedPaths,
+  selectWorktreePaths,
 } from '#harness/test-utils/repositoryPolicy'
 
 import type { WorkspaceFiles } from '#harness/test-utils/workspaceFiles'
@@ -107,7 +107,7 @@ describe('docs/memory 링크', () => {
   it(
     '추적 문서의 링크가 모두 실재하는 파일·제목을 가리킨다',
     async () => {
-      const selected = await selectTrackedPaths(memoryDocuments)
+      const selected = await selectWorktreePaths(memoryDocuments)
       expect(selected.length, indexNotice).toBeGreaterThan(0)
 
       const result = await checkMemoryCitations(repositoryRoot)

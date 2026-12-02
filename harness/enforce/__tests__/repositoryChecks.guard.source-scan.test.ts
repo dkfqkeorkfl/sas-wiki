@@ -15,7 +15,7 @@ import {
   readRepositoryJson,
   repositoryLinter,
   repositoryRoot,
-  selectTrackedPaths,
+  selectWorktreePaths,
 } from '#harness/test-utils/repositoryPolicy'
 import { assertObjectArray, assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
@@ -68,8 +68,8 @@ describe('테스트 대상 소유', () => {
   let result: cli.TestTargetResult | undefined
 
   beforeAll(async () => {
-    selectedTests = await selectTrackedPaths(tests)
-    selectedSources = await selectTrackedPaths(code)
+    selectedTests = await selectWorktreePaths(tests)
+    selectedSources = await selectWorktreePaths(code)
     result = await cli.runTestTargetCheck({
       repoRoot: repositoryRoot,
       basePath: repositoryRoot,

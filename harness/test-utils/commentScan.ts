@@ -62,7 +62,7 @@ const collectors = [
 ] satisfies CommentCollectorRegistration[]
 
 /**
- * 주석 API가 현재 작업 폴더에서 읽은 인덱스를 재사용한다. 준비가 끝나면 작업 폴더를 되돌린다.
+ * 주석 API가 현재 작업 폴더에서 읽은 작업 트리 파일 목록을 재사용한다. 준비가 끝나면 작업 폴더를 되돌린다.
  * @sourceScan
  */
 export async function prepareScanRepository(root = repositoryRoot): Promise<CommentRepository> {
