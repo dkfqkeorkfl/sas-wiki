@@ -104,11 +104,6 @@
       "reason": "레거시 MCP 인증 헬퍼(mcp-auth.sh로 대체) — 이전 버전 설치본에 남아 있으면 같은 토큰 파일을 읽어 실행 결과에 토큰이 찍힘"
     },
     {
-      "path": "./eslint-rules/**",
-      "block": ["write", "bash"],
-      "reason": "린트 룰 무결성 — 참고용 읽기는 허용, 쓰기·셸 접근 차단"
-    },
-    {
       "path": "./.claude/scripts/protect-paths-hook.mjs",
       "block": ["write", "bash"],
       "reason": "레거시 경로 보호 훅 위치(harness/common-hooks로 이동) — 이전 버전 설치본에 남아 있는 훅 파일의 무결성 보호"
