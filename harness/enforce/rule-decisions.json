@@ -619,8 +619,8 @@
     {
       "scope": "sas-wiki/native-typescript-product",
       "rule": "@typescript-eslint/ban-ts-comment",
-      "setting": "[\n        'error',\n        {\n          ...nativeTypeScriptOptions,\n          'ts-expect-error': {\n            descriptionFormat: String.raw`^\\s*(?::\\s*)?\\[approval:[^\\s\\[\\]]+\\][ \\t]+(?=\\S.{9,}$)\\S(?:.*\\S)?$`,\n          },\n        },\n      ]",
-      "content": "제품 코드의 @ts-expect-error 는 승인 표지 [approval:ID] 와 10자 이상 설명이 있어야 한다. ts-ignore·ts-nocheck 는 금지한다."
+      "setting": "[\n        'error',\n        {\n          ...nativeTypeScriptOptions,\n          'ts-expect-error': {\n            descriptionFormat: String.raw`^\\s*(?::\\s*)?--[ \\t]+[A-Za-z0-9_-]+;[ \\t]+(?=\\S.{9,}$)\\S(?:.*\\S)?$`,\n          },\n        },\n      ]",
+      "content": "제품 코드의 @ts-expect-error 는 설명 구분자와 승인 표지 -- ID; 및 10자 이상 설명이 있어야 한다. ts-ignore·ts-nocheck 는 금지한다."
     },
     {
       "scope": "sas-wiki/native-typescript-tests",

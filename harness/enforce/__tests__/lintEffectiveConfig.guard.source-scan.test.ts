@@ -26,7 +26,7 @@ import {
   repositoryLinter,
   repositoryRoot,
   selectOwnedPaths,
-  trackedRepositoryFiles,
+  worktreeRepositoryFiles,
 } from '#harness/test-utils/repositoryPolicy'
 
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
@@ -58,7 +58,7 @@ const productRules: Readonly<Record<string, Linter.RuleEntry>> = {
   '@typescript-eslint/no-floating-promises': 'error',
   '@typescript-eslint/no-unsafe-type-assertion': 'error',
   'unicorn/no-barrel-files': 'error',
-  // 제품 코드의 ts-expect-error 는 승인 표지([approval:<id>])를 단 설명이 있어야 쓴다.
+  // 제품 코드의 ts-expect-error 는 승인 표지(id; 사유)를 단 설명이 있어야 쓴다.
   '@typescript-eslint/ban-ts-comment': [
     'error',
     {
@@ -67,7 +67,7 @@ const productRules: Readonly<Record<string, Linter.RuleEntry>> = {
       'ts-nocheck': true,
       'ts-check': false,
       'ts-expect-error': {
-        descriptionFormat: String.raw`^\s*(?::\s*)?\[approval:[^\s\[\]]+\][ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
+        descriptionFormat: String.raw`^\s*(?::\s*)?--[ \t]+[A-Za-z0-9_-]+;[ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
       },
     },
   ],
@@ -117,7 +117,7 @@ async function loadScope(): Promise<Scope> {
   const testFiles = await selectOwnedPaths(tests)
   const owned = [...new Set([...(await selectOwnedPaths(code)), ...testFiles])].toSorted()
   return {
-    tracked: await trackedRepositoryFiles(),
+    tracked: await worktreeRepositoryFiles(),
     owned,
     testFiles: new Set(testFiles),
     excluded: foreignPaths(),
@@ -244,6 +244,25 @@ describe('ESLint 실효 설정', () => {
       eslint: repositoryLinter(),
     })
   }, COLLECT_TIMEOUT_MS)
+
+  it.each([
+    ['-- sample; 타입 오류를 재현하는 입력을 검증한다.', true],
+    ['sample; 타입 오류를 재현하는 입력을 검증한다.', false],
+    ['-- sample; 짧음', false],
+  ])('제품 TypeScript 억제 설명 %s 의 승인 형식을 판정한다', async (description, valid) => {
+    const file = products[0]
+    assert.ok(file)
+    const results = await repositoryLinter().lintText(
+      `// @ts-expect-error ${description}\nexport const probe: string = 1\n`,
+      { filePath: absolute(file) },
+    )
+    const messages = results.flatMap(({ messages }) => messages)
+    expect(messages.filter(({ fatal }) => fatal)).toEqual([])
+    const violations = messages.filter(
+      ({ ruleId }) => ruleId === '@typescript-eslint/ban-ts-comment',
+    )
+    expect(violations.length === 0).toBe(valid)
+  })
 
   it('소유 코드 루트마다 제품·테스트 대표 파일이 있다', () => {
     expect(products, indexNotice).toHaveLength(ownedRoots.length)

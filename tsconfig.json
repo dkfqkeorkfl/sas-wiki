@@ -33,8 +33,10 @@
     "vitest.config.strict-harness.ts",
     "vitest.config.mutation.ts",
     "vitest.config.mutation-harness.ts",
+    "vitest.config.mutation-all.ts",
     "stryker.config.ts",
     "stryker.config.harness.ts",
+    "stryker.config.all.ts",
     "eslint.config.ts",
     "knip.config.ts"
   ],

@@ -2,7 +2,7 @@
 // 집행한다. 스크립트 텍스트의 공통 규칙(필수 스크립트 모양·금지 옵션·`|| true`)은 textRequirements 가드가
 // 공용 정책으로 본다. 이 가드는 공용 정책이 보지 않는 이 저장소의 계약만 맡는다.
 //   · 스크립트 정의: 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지,
-//     테스트·뮤테이션 스크립트가 사본 실행기(`common-ts copy run … --`) 안에서 `run` 하위 명령으로 도는지,
+//     테스트·뮤테이션 스크립트가 사본 실행기(`common-ts replica sync --run …`) 안에서 `run` 하위 명령으로 도는지,
 //     뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 셸
 //     문법·단계가 없는지 본다. 도구별로는 tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch),
 //     ESLint 설정 교체·수정 모드·CLI 규칙 덮어쓰기·스테이징 자체 대상, Secretlint 비밀값 가리기의 명시,
@@ -37,7 +37,7 @@ import {
   repositoryRoot,
   tsconfigFile,
 } from '#harness/test-utils/repositoryPolicy'
-import { shellWords } from '#harness/test-utils/vitestProbe'
+import { commandStages, scriptToolStages, type ScriptStage } from '#harness/test-utils/vitestProbe'
 import { assertObjectArray, assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
 type ScriptTable = Readonly<Record<string, string>>
@@ -57,58 +57,27 @@ const scripts = repositoryScripts()
 
 // ── 스크립트 해석 ────────────────────────────────────────────────────────────
 
-/** 작은따옴표 밖에서 앞 단계의 실패를 바꾸거나 명령을 더할 수 있는 셸 문법. */
-const shellSyntax = /[;&|`$<>(){}\r\n]/u
-
-/** 사본 실행기의 앞머리. 첫 단독 `--` 뒤의 명령을 사본(또는 제자리)에서 그대로 실행한다. */
-const copyRunner = ['common-ts', 'copy', 'run']
-
-interface Stage {
-  /** 셸이 넘기는 단어. 사본 실행기로 감쌌으면 `--` 뒤의 도구 명령이다. */
-  words: string[]
-  /** 사본 실행기로 감쌌는지. */
-  copied: boolean
-}
+type Stage = ScriptStage
 
 type Parsed = { ok: true; stages: Stage[] } | { ok: false; problem: string }
 
-/** 스크립트를 ` && ` 단계로 나누고 단계마다 셸 단어로 푼다. 그 밖의 셸 문법은 해석하지 않고 거부한다. */
+/** 셸과 사본 실행기 문법을 검증하고 실제 도구 단계를 읽는다. */
 function parseScript(text: string): Parsed {
-  const stages: Stage[] = []
-  for (const stage of text.split(' && ')) {
-    if (shellSyntax.test(stage.replaceAll(/'[^']*'/gu, ''))) {
-      return {
-        ok: false,
-        problem: `${stage}: 단계의 셸 문법이 실패를 바꾸거나 명령을 더할 수 있다.`,
-      }
-    }
-    const words = shellWords(stage)
-    if (words === undefined) return { ok: false, problem: `${stage}: 셸 단어로 나눌 수 없다.` }
-    const copied = copyRunner.every((word, index) => {
-      const found = words[index]
-      return found?.text === word && !found.quoted
-    })
-    if (!copied) {
-      stages.push({ words: words.map(({ text }) => text), copied })
-      continue
-    }
-    const terminator = words.findIndex(({ text, quoted }) => text === '--' && !quoted)
-    if (terminator === -1) {
-      return { ok: false, problem: `${stage}: 사본 실행기에 명령 앞 -- 가 없다.` }
-    }
-    stages.push({ words: words.slice(terminator + 1).map(({ text }) => text), copied })
+  try {
+    return { ok: true, stages: commandStages(text) }
+  } catch (error) {
+    return { ok: false, problem: String(error) }
   }
-  return { ok: true, stages }
 }
 
 /** 스크립트 하나가 도구에 넘기는 인자. 단계 하나에서 그 도구를 실행해야 한다. */
 function toolArguments(table: ScriptTable, name: string, tool: string): string[] {
   const text = table[name]
   assert.ok(text !== undefined, `package.json 에 ${name} 스크립트가 없다.`)
-  const parsed = parseScript(text)
+  const parsed = definitionStages(table, name)
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.problem)
   const runs = parsed.stages.filter(({ words }) => words[0] === tool)
-  assert.equal(runs.length, 1, `${name} 는 한 단계에서만 ${tool} 를 실행해야 한다.`)
+  assert.ok(runs.length > 0, `${name} 는 ${tool} 를 실행해야 한다.`)
   return runs[0]?.words.slice(1) ?? []
 }
 
@@ -329,6 +298,11 @@ const gateContracts: Readonly<Record<string, GateContract>> = {
   'test:harness:strict': { tool: 'vitest', argv: runCommand, copied: true, coverage: true },
   'test:mutation': { tool: 'stryker', argv: strykerRun, copied: true, floor: true },
   'test:harness:mutation': { tool: 'stryker', argv: strykerRun, copied: true, floor: true },
+  'test:mutation:all': { tool: 'stryker', argv: strykerRun, copied: true, floor: true },
+  'test:mutation:force': { tool: 'stryker', argv: strykerRun, copied: true, floor: true },
+  'test:harness:mutation:force': { tool: 'stryker', argv: strykerRun, copied: true, floor: true },
+  'test:ci': { tool: 'vitest', argv: runCommand, coverage: true },
+  'test:mutation:ci': { tool: 'stryker', argv: strykerRun, floor: true },
 }
 
 const contractNames = Object.keys(gateContracts)
@@ -371,11 +345,12 @@ function stageFindings(contract: ToolContract, stages: readonly Stage[]): string
   if (run.words[0] !== contract.tool)
     findings.push(`첫 단계가 ${contract.tool} 를 실행하지 않는다.`)
   if (contract.copied === true && !run.copied) {
-    findings.push('사본 실행기(common-ts copy run … --) 안에서 돌지 않는다.')
+    findings.push('사본 실행기(common-ts replica sync --run …) 안에서 돌지 않는다.')
   }
   if (contract.copied !== true && run.copied) findings.push('사본 실행기로 감싸지 않는다.')
   if (floor !== undefined) {
-    if (floor.copied) findings.push('하한 검사는 원본에서 돈다.')
+    if (floor.copied !== run.copied)
+      findings.push('하한 검사는 Stryker 와 같은 실행 위치에서 돈다.')
     findings.push(...floorStageFindings(floor.words))
   }
   return [...findings, ...contract.argv(run.words.slice(1))]
@@ -383,8 +358,11 @@ function stageFindings(contract: ToolContract, stages: readonly Stage[]): string
 
 /** 스크립트를 단계로 푼다. 없거나 해석할 수 없으면 그 문제를 돌려준다. */
 function definitionStages(table: ScriptTable, name: string): Parsed {
-  const text = table[name]
-  return text === undefined ? { ok: false, problem: '게이트 스크립트가 없다.' } : parseScript(text)
+  try {
+    return { ok: true, stages: scriptToolStages(name, table) }
+  } catch (error) {
+    return { ok: false, problem: String(error) }
+  }
 }
 
 function toolDefinitionFindings(
@@ -402,7 +380,7 @@ function definitionFindings(table: ScriptTable, name: string): string[] {
   const contract = gateContracts[name]
   if (contract === undefined) return [`${name}: 계약이 없는 게이트다.`]
   if (!('alias' in contract)) return toolDefinitionFindings(table, name, contract)
-  const parsed = definitionStages(table, name)
+  const parsed = parseScript(table[name] ?? '')
   if (!parsed.ok) return [`${name}: ${parsed.problem}`]
   const { stages } = parsed
   const [stage] = stages
@@ -501,10 +479,13 @@ describe('실제 게이트 스크립트의 정의', () => {
 
 // ── 합성 입력: 정의의 약화 ──────────────────────────────────────────────────
 
-/** 사본 실행기 앞머리. 테스트 계열 합성 입력이 이 뒤에 `-- <도구>` 를 붙인다. */
-const copyRun =
-  'common-ts copy run --dest /tmp/sas-wiki/test --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --map-paths'
-const mutationRun = `${copyRun} --collect "logs/mutation/**" -- stryker run stryker.config.ts`
+/** 합성 입력도 실제 실행기와 같은 셸·설치 경계를 쓴다. */
+const replicaRun = (command: string) => {
+  const chain = `pnpm install --offline --frozen-lockfile --ignore-scripts && ${command}`
+  const shell = `sh -c '${chain.replaceAll("'", "'\\''")}'`
+  return `common-ts replica sync --dest /tmp/sas-wiki/test --run "${shell.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+const mutationRun = (extra = '') => replicaRun(`stryker run stryker.config.ts ${extra}`.trim())
 const floorCheck = `common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '{"floor":65,"recommended":75}'`
 
 describe('게이트 스크립트 정의의 약화를 잡는다', () => {
@@ -532,21 +513,37 @@ describe('게이트 스크립트 정의의 약화를 잡는다', () => {
     ],
     ['test', 'node scripts/testSandbox.ts vitest run', /vitest 를 실행하지 않는다/u],
     ['test', 'vitest run --project scripts', /사본 실행기.*안에서 돌지 않는다/u],
-    ['test', 'common-ts copy run --dest /tmp/sas-wiki/test vitest run', /명령 앞 -- 가 없다/u],
-    ['test', `${copyRun} -- vitest run || exit 0`, /셸 문법/u],
-    ['test:mutation', `${mutationRun} && ${floorCheck}; true`, /셸 문법/u],
-    ['test:mutation', `${mutationRun} && true`, /mutation-floor check/u],
-    ['test:harness:mutation', `${mutationRun} && echo checked`, /mutation-floor check/u],
-    ['test:mutation', `${mutationRun} && ${floorCheck} && true`, /2단계여야/u],
-    ['test:harness:mutation', `exit 0 && ${mutationRun} && ${floorCheck}`, /2단계여야/u],
+    ['test', 'common-ts replica sync --dest /tmp/sas-wiki/test', /--run 명령이 필요하다/u],
+    ['test', `${replicaRun('vitest run')} || exit 0`, /셸 문법/u],
+    [
+      'test:mutation',
+      replicaRun('stryker run stryker.config.ts && ' + floorCheck) + '; true',
+      /셸 문법/u,
+    ],
+    ['test:mutation', replicaRun(`stryker run stryker.config.ts && true`), /mutation-floor check/u],
+    [
+      'test:harness:mutation',
+      replicaRun(`stryker run stryker.config.ts && echo checked`),
+      /mutation-floor check/u,
+    ],
+    [
+      'test:mutation',
+      replicaRun(`stryker run stryker.config.ts && ${floorCheck} && true`),
+      /2단계여야/u,
+    ],
+    [
+      'test:harness:mutation',
+      replicaRun(`exit 0 && stryker run stryker.config.ts && ${floorCheck}`),
+      /2단계여야/u,
+    ],
     ['test:mutation', `exit 0 && ${floorCheck}`, /stryker 를 실행하지 않는다/u],
     ['test:mutation', `stryker run stryker.config.ts && ${floorCheck}`, /안에서 돌지 않는다/u],
     [
       'test:mutation',
-      `${mutationRun} && common-ts mutation-floor check --help`,
+      replicaRun(`stryker run stryker.config.ts && common-ts mutation-floor check --help`),
       /mutation-floor check/u,
     ],
-    ['test:mutation', mutationRun, /2단계여야/u],
+    ['test:mutation', mutationRun(), /2단계여야/u],
   ])('%s 를 `%s` 로 바꾸면 실패한다', (name, text, problem) => {
     expect(definitionFindings(withScript(name, text), name)).toContainEqual(
       expect.stringMatching(problem),
@@ -596,17 +593,21 @@ describe('게이트 스크립트 정의의 약화를 잡는다', () => {
     ['lint:staged', 'eslint --fix --max-warnings=0 --no-warn-ignored .', /^lint:staged: \.:/u],
     ['secretlint', 'secretlint "**/*"', /--maskSecrets 가 없어/u],
     ['secretlint:staged', 'secretlint --no-glob --no-gitignore', /--maskSecrets 가 없어/u],
-    ['test', `${copyRun} -- vitest list --project scripts`, /list: run 하위 명령/u],
-    ['test:harness', `${copyRun} -- vitest --project harness-self`, /--project: run 하위 명령/u],
-    ['test', `${copyRun} -- vitest run --help`, /--help:/u],
-    ['test:mutation', `${copyRun} -- stryker init && ${floorCheck}`, /init: run 하위 명령/u],
-    ['test:mutation', `${copyRun} -- stryker run && ${floorCheck}`, /Stryker 설정 파일/u],
+    ['test', replicaRun(`vitest list --project scripts`), /list: run 하위 명령/u],
+    ['test:harness', replicaRun(`vitest --project harness-self`), /--project: run 하위 명령/u],
+    ['test', replicaRun(`vitest run --help`), /--help:/u],
+    ['test:mutation', replicaRun(`stryker init && ${floorCheck}`), /init: run 하위 명령/u],
+    ['test:mutation', replicaRun(`stryker run && ${floorCheck}`), /Stryker 설정 파일/u],
     [
       'test:mutation',
-      `${copyRun} -- stryker run missing.config.ts && ${floorCheck}`,
+      replicaRun(`stryker run missing.config.ts && ${floorCheck}`),
       /Stryker 설정 파일/u,
     ],
-    ['test:mutation', `${mutationRun} --version && ${floorCheck}`, /--version:/u],
+    [
+      'test:mutation',
+      replicaRun(`stryker run stryker.config.ts --version && ${floorCheck}`),
+      /--version:/u,
+    ],
   ])('%s 의 인자를 `%s` 로 바꾸면 실패한다', (name, text, problem) => {
     expect(definitionFindings(withScript(name, text), name)).toContainEqual(
       expect.stringMatching(problem),
@@ -619,8 +620,8 @@ describe('게이트 스크립트 정의의 약화를 잡는다', () => {
     ['lint:fix', 'eslint . --fix --max-warnings=0 --no-inline-config'],
     ['lint:staged', 'eslint --fix --max-warnings 0 --no-warn-ignored'],
     ['lint:strict', 'eslint . --max-warnings=0 --rule import-x/no-cycle:error'],
-    ['test:strict', `${copyRun} -- vitest run --config vitest.config.strict.ts --project scripts`],
-    ['test:mutation', `${mutationRun} && ${floorCheck}`],
+    ['test:strict', replicaRun(`vitest run --config vitest.config.strict.ts --project scripts`)],
+    ['test:mutation', replicaRun(`stryker run stryker.config.ts && ${floorCheck}`)],
   ])('%s 의 `%s` 는 계약을 지킨다', (name, text) => {
     expect(definitionFindings(withScript(name, text), name)).toEqual([])
   })
@@ -663,10 +664,10 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[string, (directory: string) => string]>([
-    ['test:strict', (directory) => `${copyRun} -- vitest run -c ${directory}/enabled.mjs`],
+    ['test:strict', (directory) => replicaRun(`vitest run -c ${directory}/enabled.mjs`)],
     [
       'test:harness:strict',
-      (directory) => `${copyRun} -- vitest run --config=${directory}/enabled.mjs`,
+      (directory) => replicaRun(`vitest run --config=${directory}/enabled.mjs`),
     ],
   ])('%s 가 계측을 켠 설정을 고르면 통과한다', async (name, text) => {
     const table = withScript(name, text(configDirectory))
@@ -675,15 +676,15 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
   })
 
   it.each<[string, (directory: string) => string, RegExp]>([
-    ['test:strict', () => `${copyRun} -- vitest run --project scripts`, /--config 설정이 없다/u],
+    ['test:strict', () => replicaRun(`vitest run --project scripts`), /--config 설정이 없다/u],
     [
       'test:strict',
-      (directory) => `${copyRun} -- vitest run --config ${directory}/disabled.mjs`,
+      (directory) => replicaRun(`vitest run --config ${directory}/disabled.mjs`),
       /coverage\.enabled 를 켜지 않는다/u,
     ],
     [
       'test:harness:strict',
-      (directory) => `${copyRun} -- vitest run -c ${directory}/bare.mjs`,
+      (directory) => replicaRun(`vitest run -c ${directory}/bare.mjs`),
       /coverage\.enabled 를 켜지 않는다/u,
     ],
     // 계측을 켜는 표기도 설정을 덮어쓰므로 받지 않는다(끄는 표기는 공용 정책이 본다).
@@ -695,7 +696,7 @@ describe('커버리지 게이트가 계측을 켜지 않으면 잡는다', () =>
         '--coverage.include=scripts',
       ].map((option): [string, (directory: string) => string, RegExp] => [
         name,
-        (directory) => `${copyRun} -- vitest run --config ${directory}/enabled.mjs ${option}`,
+        (directory) => replicaRun(`vitest run --config ${directory}/enabled.mjs ${option}`),
         /설정이 계측을 소유하므로/u,
       ]),
     ),
@@ -721,19 +722,36 @@ interface Fixture {
  */
 function withFixture(run: (fixture: Fixture) => void): void {
   const root = mkdtempSync(path.join(tmpdir(), 'wiki-gate-scripts-'))
+  // 사본 실행기는 원본 안의 PATH 항목을 사본의 같은 위치로 옮긴다. 도구 대역을 원본의
+  // node_modules/.bin 에 두면 무시 대상이라 사본에 없으므로, 원본 밖에 두어 그대로 PATH 에 남긴다.
+  const toolRoot = `${root}-tools`
   try {
     mkdirSync(path.join(root, '.git/objects'), { recursive: true })
     mkdirSync(path.join(root, '.git/refs'))
     writeFileSync(path.join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
-    const bin = path.join(root, 'node_modules/.bin')
+    writeFileSync(path.join(root, '.gitignore'), 'replicas/\nlogs/\nnode_modules/\n')
+    const bin = path.join(toolRoot, 'bin')
     mkdirSync(bin, { recursive: true })
     symlinkSync(
       path.join(repositoryRoot, 'node_modules/.bin/common-ts'),
       path.join(bin, 'common-ts'),
     )
+    writeFixtureFiles(root, { 'package.json': JSON.stringify({ type: 'module', scripts }) })
+    writeFileSync(
+      path.join(bin, 'pnpm'),
+      `#!${process.execPath}\n` +
+        `import { readFileSync } from 'node:fs'\nimport { spawnSync } from 'node:child_process'\n` +
+        `const args = process.argv.slice(2)\n` +
+        // 사본 안에서 먼저 도는 의존성 설치는 대역에서 아무것도 하지 않고 성공한다.
+        `if (args[0] === 'install') process.exitCode = 0\n` +
+        `if (args[0] === 'run') { const pkg = JSON.parse(readFileSync('package.json', 'utf8')); process.exitCode = spawnSync('sh', ['-c', pkg.scripts[args[1]]], { stdio: 'inherit' }).status ?? 1 }\n`,
+      { mode: 0o755 },
+    )
     run({ root, bin })
   } finally {
     rmSync(root, { recursive: true, force: true })
+    rmSync(`${root}-replicas`, { recursive: true, force: true })
+    rmSync(toolRoot, { recursive: true, force: true })
   }
 }
 
@@ -758,6 +776,7 @@ function writeRecordingTool(bin: string, tool: string): void {
       `import { mkdirSync, writeFileSync } from 'node:fs'\n` +
       `import path from 'node:path'\n` +
       `writeFileSync(${JSON.stringify(invocationFile(tool))}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }))\n` +
+      `for (const dir of ['logs/coverage', 'logs/coverage-harness']) mkdirSync(dir, { recursive: true })\n` +
       `const report = process.env.FIXTURE_REPORT_PATH\n` +
       `if (report) { mkdirSync(path.dirname(report), { recursive: true }); writeFileSync(report, process.env.FIXTURE_REPORT ?? '') }\n` +
       `process.exitCode = Number(process.env.FIXTURE_TOOL_EXIT ?? '0')\n`,
@@ -785,7 +804,11 @@ function fixtureEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** pnpm run 처럼 node_modules/.bin 을 PATH 앞에 두고 스크립트 텍스트를 sh 로 실행한다. */
 function runScript(fixture: Fixture, text: string, environment: NodeJS.ProcessEnv = {}) {
-  const result = spawnSync('sh', ['-c', text], {
+  const replicaText = text.replaceAll(
+    path.join(tmpdir(), 'sas-wiki') + '/',
+    () => `${fixture.root}-replicas/`,
+  )
+  const result = spawnSync('sh', ['-c', replicaText], {
     cwd: fixture.root,
     encoding: 'utf8',
     timeout: toolTimeout,
@@ -867,7 +890,7 @@ const mutationReport = (status: 'Killed' | 'Survived') =>
 function floorReport(name: string): string {
   const text = scripts[name]
   assert.ok(text !== undefined)
-  const parsed = parseScript(text)
+  const parsed = definitionStages(scripts, name)
   assert.ok(parsed.ok)
   const report = parsed.stages[1]?.words[4]
   assert.ok(report !== undefined, `${name} 에 하한 검사 단계가 없다.`)
@@ -902,15 +925,20 @@ describe('실제 게이트 스크립트의 동작', () => {
 
         const passing = runScript(fixture, text)
         expect(passing.status, passing.output).toBe(0)
-        expect(passing.output).toMatch(/^common-ts\/copy: pass$/mu)
-        const recorded = recordedInvocation(fixture.root, 'vitest')
-        expect(recorded.argv).toEqual(toolArguments(scripts, name, 'vitest'))
-        // 느린 마운트가 아닌 임시 폴더에서는 제자리에서 돈다.
-        expect(recorded.cwd).toBe(fixture.root)
+        expect(passing.output.includes('common-ts/replica: pass')).toBe(!name.endsWith(':ci'))
+        const executionRoot = name.endsWith(':ci')
+          ? fixture.root
+          : path.join(`${fixture.root}-replicas`, 'test')
+        const recorded = recordedInvocation(executionRoot, 'vitest')
+        const lastRun = scriptToolStages(name, scripts).findLast(
+          ({ words }) => words[0] === 'vitest',
+        )
+        expect(recorded.argv).toEqual(lastRun?.words.slice(1))
+        expect(recorded.cwd).toBe(executionRoot)
 
         const failing = runScript(fixture, text, { FIXTURE_TOOL_EXIT: '3' })
         expect(failing.status, failing.output).not.toBe(0)
-        expect(failing.output).toMatch(/^common-ts\/copy: violation$/mu)
+        expect(failing.output.includes('common-ts/replica: violation')).toBe(!name.endsWith(':ci'))
       })
     },
   )
@@ -931,7 +959,11 @@ describe('실제 게이트 스크립트의 동작', () => {
         })
         expect(killed.status, killed.output).toBe(0)
         expect(killed.output).toMatch(/^common-ts\/mutation-floor: pass$/mu)
-        expect(recordedInvocation(fixture.root, 'stryker').argv).toEqual(
+        const scope = path.posix.basename(path.posix.dirname(floorReport(name)))
+        const executionRoot = name.endsWith(':ci')
+          ? fixture.root
+          : path.join(`${fixture.root}-replicas`, scope)
+        expect(recordedInvocation(executionRoot, 'stryker').argv).toEqual(
           toolArguments(scripts, name, 'stryker'),
         )
 

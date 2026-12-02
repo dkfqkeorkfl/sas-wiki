@@ -15,7 +15,7 @@ unset pre_push_git_env_names pre_push_git_env_name
 #   knip           쓰지 않는 파일·export·의존성
 #   dup:report     코드 중복(한 건이라도 있으면 실패)
 #   secretlint     저장소 전체 시크릿
-#   test:strict    테스트 + 순서 섞기 + 커버리지 하한(느린 WSL 9p 마운트면 common-ts copy run 이 Linux 사본에서 돌리고
+#   test:strict    테스트 + 순서 섞기 + 커버리지 하한(common-ts replica sync 가 Linux 사본에서 돌리고
 #                  보고서를 logs/coverage 로 가져온다)
 # sas-devc 와 다른 점: 테스트 게이트는 sas-devc 처럼 test:strict 이되, 하네스 자체 회귀(harness-self)는
 # 넣지 않는다(하네스와 제품 구분, 사용자 결정). lint:harness:docs 는 하네스 패키지가 없어 두지 않는다.

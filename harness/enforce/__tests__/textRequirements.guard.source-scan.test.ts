@@ -60,7 +60,7 @@ const scriptsContaining = (pattern: string) =>
     'mu',
   )
 
-// 명령을 독립된 단어로 실행하는 스크립트를 찾는다. 직접 실행이든 `pnpm exec`·`common-ts copy run --`
+// 명령을 독립된 단어로 실행하는 스크립트를 찾는다. 직접 실행이든 `pnpm exec`·`common-ts replica sync --run`
 // 뒤든 같다. `vitest.config.ts`·`tsconfig.json` 같은 파일 이름은 세지 않는다.
 const scriptsRunning = (command: string) =>
   scriptsContaining(String.raw`(?<![\w.-])${command}(?![\w.-])`)
@@ -152,13 +152,32 @@ const failureSwallowing = (regex: RegExp): TextRequirementRequest => ({
   regex,
 })
 
-const mutationScripts = ['test:mutation', 'test:harness:mutation']
+const mutationScripts = [
+  'test:mutation:product:ci',
+  'test:harness:mutation:ci',
+  'test:mutation:ci',
+  'test:mutation:product:force:ci',
+  'test:harness:mutation:force:ci',
+]
 
 // 이 저장소가 쓰는 공용 subject 와 그 규칙을 수집하는 요청. 요청은 읽을 파일 아래에 적는다.
 const requestsBySubject = {
+  ci: (): GuardRequests => ({
+    [repositoryFile('.github/workflows/ci.yml')]: [
+      {
+        id: 'ci.run.test:ci',
+        regex: /^[ \t]*run:[ \t]*(?<value>pnpm run test:ci)(?:[ \t]*#[^\r\n]*)?$/mu,
+      },
+      {
+        id: 'ci.env.VITEST_MAX_WORKERS',
+        regex: /^[ \t]*VITEST_MAX_WORKERS:[ \t]*(?<value>[^#\s]+)[ \t]*(?:#[^\r\n]*)?$/mu,
+      },
+    ],
+  }),
   vitest: (): GuardRequests => ({
     [repositoryFile('vitest.config.ts')]: [
       ...settingRequests({
+        'vitest.maxWorkers': 'maxWorkers',
         'vitest.restoreMocks': 'restoreMocks',
         'vitest.unstubEnvs': 'unstubEnvs',
         'vitest.unstubGlobals': 'unstubGlobals',
@@ -175,7 +194,23 @@ const requestsBySubject = {
         regex: excludeDeclaration,
       })),
     ],
+    ...Object.fromEntries(
+      [
+        'vitest.config.ts',
+        'vitest.config.strict.ts',
+        'vitest.config.strict-harness.ts',
+        'vitest.config.mutation.ts',
+        'vitest.config.mutation-harness.ts',
+        'vitest.config.mutation-all.ts',
+      ]
+        .filter((file) => file !== 'vitest.config.ts' && file !== 'vitest.config.strict.ts')
+        .map((file) => [
+          repositoryFile(file),
+          settingRequests({ 'vitest.maxWorkers': 'maxWorkers' }),
+        ]),
+    ),
     [repositoryFile('vitest.config.strict.ts')]: settingRequests({
+      'vitest.maxWorkers': 'maxWorkers',
       'vitest.strict.coverage.enabled': 'enabled',
       'vitest.strict.sequence.shuffle.files': 'files',
       'vitest.strict.sequence.shuffle.tests': 'tests',
@@ -184,6 +219,7 @@ const requestsBySubject = {
       ...scriptRequests('vitest', [
         'test',
         'test:watch',
+        'test:ci',
         'test:strict',
         'test:harness',
         'test:harness:enforce',
@@ -191,18 +227,36 @@ const requestsBySubject = {
         'test:harness:strict',
       ]),
       forbiddenOptionRequest('vitest', 'vitest'),
+      { id: 'vitest.scripts.fixedWorkers', regex: scriptsContaining('vitest') },
     ],
   }),
   stryker: (): GuardRequests => ({
     [repositoryFile('stryker.config.ts')]: [
       ...strykerRequests(),
+      { id: 'stryker.concurrency', regex: settingKey('concurrency') },
       ...declarationRequests({ 'stryker.ignorePatterns': 'ignorePatterns' }),
       ...mutationExclusionRequests(),
     ],
-    [repositoryFile('stryker.config.harness.ts')]: mutationExclusionRequests(),
+    ...Object.fromEntries(
+      ['stryker.config.harness.ts', 'stryker.config.all.ts'].map((file) => [
+        repositoryFile(file),
+        [
+          ...mutationExclusionRequests(),
+          ...settingRequests({ 'stryker.concurrency': 'concurrency' }),
+        ],
+      ]),
+    ),
     [repositoryFile(rootManifest)]: [
-      ...scriptRequests('stryker', mutationScripts),
+      ...scriptRequests('stryker', [
+        'test:mutation',
+        'test:harness:mutation',
+        'test:mutation:all',
+        'test:mutation:ci',
+        'test:mutation:force',
+        'test:harness:mutation:force',
+      ]),
       forbiddenOptionRequest('stryker', 'stryker'),
+      { id: 'stryker.scripts.fixedConcurrency', regex: scriptsContaining('stryker') },
       ...mutationScripts.flatMap((script) =>
         ['floor', 'recommended'].map((name) => ({
           id: `stryker.${name}`,
@@ -312,6 +366,12 @@ const unusedSubjects = ['stylelint']
 function inspectSubject(subject: GuardedSubject, requests: GuardRequests) {
   return inspectTextRequirements({
     additionalFiles: [repositoryFile(projectPolicyFile)],
+    ...(subject === 'ci' && {
+      ignore: {
+        'ci.run.test:mutation:ci':
+          '뮤테이션은 PR 직전 수동으로 실행한다. CI 에서는 실행하지 않는다.',
+      },
+    }),
     disabledSubjects: [...unusedSubjects, ...guardedSubjects.filter((other) => other !== subject)],
     requests,
   })
@@ -365,6 +425,10 @@ async function subjectErrors(subject: GuardedSubject): Promise<TextRequirementFi
   const details = await inspectSubject(subject, requestsBySubject[subject]())
   return summarizeWithWarnings(details).errors
 }
+
+it('CI 는 제자리 테스트 진입점을 호출하고 작업자 수를 단계 환경에 둔다', async () => {
+  expect(await subjectErrors('ci')).toEqual([])
+})
 
 it(
   'Vitest 설정·제외·진입 스크립트와 스크립트 옵션이 공용 정책을 지킨다',
@@ -532,7 +596,11 @@ it('프로젝트 정책이 대체한 공용 규칙은 공용 규칙과 같은 �
 })
 
 const mutationExclusionIds = new Set(['stryker.excludedMutations', 'stryker.ignorers'])
-const strykerConfigNames = ['stryker.config.ts', 'stryker.config.harness.ts']
+const strykerConfigNames = [
+  'stryker.config.ts',
+  'stryker.config.harness.ts',
+  'stryker.config.all.ts',
+]
 const cleanStrykerConfig = "export default { testRunner: 'vitest' }\n"
 
 const forbiddenDeclarations = [
@@ -585,8 +653,10 @@ it.each(
     expect(exclusionFindings(summary.errors)).toEqual([
       expect.objectContaining({ id, status: 'prohibited', path: path.join(root, name) }),
     ])
-    // 두 규칙을 두 설정 모두에 요청하므로 나머지 세 요청은 통과한다.
-    expect(exclusionFindings(summary.passed)).toHaveLength(3)
+    // 모든 설정에 두 규칙을 요청하므로 위반한 한 요청을 제외하고 통과한다.
+    expect(exclusionFindings(summary.passed)).toHaveLength(
+      strykerConfigNames.length * mutationExclusionIds.size - 1,
+    )
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -728,8 +798,14 @@ const fixturePackageJson = (scripts: Readonly<Record<string, string>>) =>
 // `--suppress-all` 은 lint 우회 검사에서 넘겨받은 사례다.
 it.each([
   ['eslint', 'eslint . --max-warnings=0 --suppress-all'],
-  ['vitest', 'common-ts copy run --dest /tmp/test -- vitest run --passWithNoTests'],
-  ['stryker', 'common-ts copy run --dest /tmp/mutation -- stryker run --dryRunOnly'],
+  [
+    'vitest',
+    `common-ts replica sync --dest /tmp/test --run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && vitest run --passWithNoTests --project scripts'"`,
+  ],
+  [
+    'stryker',
+    `common-ts replica sync --dest /tmp/mutation --run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && stryker run --dryRunOnly --incremental'"`,
+  ],
   ['typescript', 'tsc --noEmit --skipLibCheck -p tsconfig.json'],
   ['secretlint', 'secretlint --no-maskSecrets "**/*"'],
   ['jscpd', 'jscpd --config .jscpd.json --exit-code 0'],
@@ -805,18 +881,22 @@ it.each([
 
 const mutationScoreIds = new Set(['stryker.floor', 'stryker.recommended'])
 
-// 사본 실행기로 Stryker 를 돌린 뒤 하한 검사에 점수를 `--options` JSON 으로 넘기는 뮤테이션 스크립트.
+// Stryker 를 증분으로 돌린 뒤 하한 검사에 점수를 `--options` JSON 으로 넘기는 뮤테이션 :ci 스크립트.
 const mutationScript = (floor: number, recommended: number) =>
-  `common-ts copy run --prepare "pnpm i" -- stryker run stryker.config.ts && common-ts mutation-floor check --report r.json --options '${JSON.stringify({ floor, recommended })}'`
+  `stryker run stryker.config.ts --incremental --incrementalFile logs/mutation/stryker-incremental.json && common-ts mutation-floor check --report r.json --options '${JSON.stringify({ floor, recommended })}'`
 
 // 뮤테이션 스크립트마다 자기 범위의 하한 검사에 자기 점수를 넘기므로, 두 스크립트를 모두 판정하고
 // 어느 한쪽의 낮은 점수만 검토를 요청한다.
 it.each([
-  ['test:mutation', 'test:harness:mutation'],
-  ['test:harness:mutation', 'test:mutation'],
+  ['test:mutation:product:ci', 'test:harness:mutation:ci'],
+  ['test:harness:mutation:ci', 'test:mutation:product:ci'],
 ])('%s 의 낮은 점수는 검토를 요청하고 %s 의 점수는 통과한다', async (low, kept) => {
+  const normalScripts = Object.fromEntries(
+    mutationScripts.map((name) => [name, mutationScript(65, 75)]),
+  )
   const findings = await relocatedFindings('stryker', mutationScoreIds, {
     'package.json': fixturePackageJson({
+      ...normalScripts,
       [low]: mutationScript(50, 60),
       [kept]: mutationScript(65, 75),
     }),
@@ -827,14 +907,14 @@ it.each([
   expect(findings.errors).toEqual([])
   expect(findings.warnings).toHaveLength(2)
   expect(findings.warnings).toEqual(expect.arrayContaining(judged('mismatch')))
-  expect(findings.passed).toHaveLength(2)
+  expect(findings.passed).toHaveLength((mutationScripts.length - 1) * mutationScoreIds.size)
   expect(findings.passed).toEqual(expect.arrayContaining(judged('pass')))
 })
 
 const scriptSamples: Readonly<Record<string, string>> = {
   lint: 'eslint . --max-warnings=0 && pnpm run lint:strict',
   'lint:strict': 'pnpm exec eslint . --max-warnings=0',
-  test: 'common-ts copy run --dest /tmp/test -- vitest run',
+  test: `common-ts replica sync --dest /tmp/test --run "vitest run"`,
   'test:strict': 'node run.ts --config vitest.config.strict.ts',
   'test:watch': 'vitest --watch',
   typecheck: 'pnpm run typecheck:node',
@@ -871,6 +951,52 @@ it('package.json 원문에서 두 뮤테이션 스크립트의 --options 점수�
       const values = capturedValues(mutationScore(script, name), text)
       expect(values, `${script} ${name}`).toHaveLength(1)
       expect(values[0]).toMatch(/^\d+(?:\.\d+)?$/u)
+    }
+  }
+})
+
+it.each([
+  ['vitest', 'vitest.scripts.fixedWorkers', 'vitest run --maxWorkers=3'],
+  ['vitest', 'vitest.scripts.fixedWorkers', 'VITEST_MAX_WORKERS=3 vitest run'],
+  ['stryker', 'stryker.scripts.fixedConcurrency', 'stryker run stryker.config.ts --concurrency 3'],
+] as const)('%s 스크립트의 고정 작업자 수 %s 를 거부한다', async (subject, id, command) => {
+  const findings = await relocatedFindings(subject, new Set([id]), {
+    'package.json': fixturePackageJson({ extra: command }),
+  })
+  expect(findings.errors).toEqual([{ id, status: 'prohibited', file: 'package.json' }])
+})
+
+it.each([
+  ['vitest', 'vitest.maxWorkers', 'vitest.config.ts', 'maxWorkers'],
+  ['stryker', 'stryker.concurrency', 'stryker.config.ts', 'concurrency'],
+] as const)(
+  '%s 설정은 고정 정수를 거부하고 주석 처리한 키는 수집하지 않는다',
+  async (subject, id, file, key) => {
+    const request = new Set([id])
+    const settings = Object.fromEntries(
+      Object.keys(requestsBySubject[subject]())
+        .filter((file) => file.endsWith('.ts'))
+        .map((file) => [path.relative(repositoryRoot, file), 'export default {}\n']),
+    )
+    const active = await relocatedFindings(subject, request, {
+      ...settings,
+      [file]: `export default {\n  ${key}: 3,\n}\n`,
+    })
+    expect(active.errors).toEqual([{ id, status: 'prohibited', file }])
+    const commented = await relocatedFindings(subject, request, {
+      ...settings,
+      [file]: `// ${key}: 3,\nexport default {}\n`,
+    })
+    expect(commented.errors).toEqual([])
+  },
+)
+
+it('주석 처리한 CI 호출과 환경 변수는 활성 요청에 일치하지 않는다', () => {
+  for (const requests of Object.values(requestsBySubject.ci())) {
+    for (const { regex } of requests) {
+      expect(capturedValues(regex, '# run: pnpm run test:ci\n# VITEST_MAX_WORKERS: 2\n')).toEqual(
+        [],
+      )
     }
   }
 })

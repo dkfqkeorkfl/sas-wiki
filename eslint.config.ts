@@ -134,12 +134,12 @@ const mountDetectionPaths = [
   {
     name: 'node:fs',
     importNames: ['statfs', 'statfsSync'],
-    message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+    message: '테스트 사본 동기화는 common-ts replica sync 를 사용한다.',
   },
   {
     name: 'node:fs/promises',
     importNames: ['statfs'],
-    message: '마운트 종류 판정은 common-ts copy run 에 맡긴다.',
+    message: '테스트 사본 동기화는 common-ts replica sync 를 사용한다.',
   },
 ]
 const removedBuiltinMessage =
@@ -432,7 +432,7 @@ export default defineConfig(
   {
     name: 'sas-wiki/mount-detection',
     files: ['{scripts,harness}/**/*.ts'],
-    // 느린 마운트(WSL 9p 의 v9fs) 판정은 테스트 스크립트를 감싼 common-ts copy run 이 맡는다. 저장소 코드가
+    // 테스트 스크립트는 common-ts replica sync 로 항상 사본에서 실행한다. 저장소 코드가
     // 따로 판정하면 실행 경로가 둘로 갈린다.
     rules: {
       'no-restricted-imports': ['error', { paths: mountDetectionPaths }],
@@ -513,7 +513,7 @@ export default defineConfig(
         {
           ...nativeTypeScriptOptions,
           'ts-expect-error': {
-            descriptionFormat: String.raw`^\s*(?::\s*)?\[approval:[^\s\[\]]+\][ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
+            descriptionFormat: String.raw`^\s*(?::\s*)?--[ \t]+[A-Za-z0-9_-]+;[ \t]+(?=\S.{9,}$)\S(?:.*\S)?$`,
           },
         },
       ],

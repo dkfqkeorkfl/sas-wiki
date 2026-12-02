@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -64,7 +65,7 @@ const STATIC_CHECKS = [
   'pnpm run jscpd',
   'pnpm run typecheck',
 ]
-const TEST = 'pnpm run test:strict'
+const TEST = 'pnpm run test:ci'
 const BUILD = 'pnpm run build'
 const REQUIRED_RUNS = [INSTALL, SECRET_SCAN, ...STATIC_CHECKS, TEST, BUILD]
 
@@ -138,6 +139,18 @@ describe('CI 워크플로', () => {
 
     expect(counts).toEqual(Object.fromEntries(REQUIRED_RUNS.map((run) => [run, 1])))
   })
+
+  it(
+    '테스트 단계의 env 에 작업자 수 상한 2 를 둔다',
+    changeDetectorTest({
+      reason:
+        '필수(파급력이 큰 값): CPU 2개 러너에서 Vitest 의 작업자 수를 제한하는 값이다. 작업 전체 env 에 두면 다른 단계까지 영향을 받고 test:ci 스크립트에 넣으면 로컬 실행까지 제한되므로 테스트 단계 env 가 자리다. 실제 러너의 CPU 수는 이 환경에서 확인할 수 없다.',
+    }),
+    () => {
+      const testStep = steps.find((step) => step.run === TEST)
+      expect(testStep?.lines).toContain('VITEST_MAX_WORKERS: 2')
+    },
+  )
 
   it('시크릿 검사는 의존성 설치 바로 다음 단계다', () => {
     const install = runs.indexOf(INSTALL)

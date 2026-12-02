@@ -56,7 +56,7 @@ function checkProbeSuppressions(files: WorkspaceFiles, items: unknown[] = []) {
 }
 
 function approvedSource(directive: string): string {
-  return `// ${directive} -- [approval:sample] 진단 출력 경계를 확인한다.\nconsole.log(1)\n`
+  return `// ${directive} -- sample; 진단 출력 경계를 확인한다.\nconsole.log(1)\n`
 }
 
 const suppressionProbe = 'eslint-disable-next-line no-console -- 진단 출력이 필요한 이유'
@@ -170,7 +170,7 @@ describe('인라인 억제 승인', () => {
     const directive = `eslint-disable-next-line ${rule}`
     const diagnostics = await checkProbeSuppressions(
       {
-        [file]: `// ${directive} -- [approval:protected] 보호 규칙의 금지를 확인한다.\nexport const value = 1\n`,
+        [file]: `// ${directive} -- protected; 보호 규칙의 금지를 확인한다.\nexport const value = 1\n`,
       },
       [
         {

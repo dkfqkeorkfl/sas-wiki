@@ -388,7 +388,7 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
       makeRunner({ [relPath]: aLog(HBM_SHA, { file: `wiki/${relPath}.md` }) }),
     )
 
-    // eslint-disable-next-line unicorn/prefer-structured-clone -- [approval:derive-json-roundtrip-keys] JSON 직렬화 경계에서 배송되는 키를 검증한다.
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- derive-json-roundtrip-keys; JSON 직렬화 경계에서 배송되는 키를 검증한다.
     const payloadTags: unknown = JSON.parse(JSON.stringify(tags))
     if (!isPlainObject(payloadTags)) throw new Error('직렬화한 태그가 객체가 아닙니다')
 

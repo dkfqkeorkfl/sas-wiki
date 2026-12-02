@@ -21,12 +21,13 @@ export default {
       'vitest.config.strict-harness.ts',
       'vitest.config.mutation.ts',
       'vitest.config.mutation-harness.ts',
+      'vitest.config.mutation-all.ts',
     ],
     entry: [],
   },
-  // Stryker 는 test:mutation 에서 common-ts copy run 뒤에 실행돼 플러그인이 스크립트로 찾지 못하고,
+  // Stryker 는 test:mutation 에서 common-ts replica sync 뒤에 실행돼 플러그인이 스크립트로 찾지 못하고,
   // 설정 파일 이름(.ts)도 플러그인 기본 탐색 이름이 아니어서 명시한다.
-  stryker: { config: ['stryker.config.ts', 'stryker.config.harness.ts'] },
+  stryker: { config: ['stryker.config.ts', 'stryker.config.harness.ts', 'stryker.config.all.ts'] },
   // 이 패키지는 .secretlintrc.json 의 룰 id 로만 쓰이는데 Knip 이 그 id 를 의존성 사용으로 읽지 못해,
   // 예외로 두지 않으면 미사용 devDependency 로 보고한다(sas-devc 의 knip 설정과 같은 처리).
   ignoreDependencies: ['@secretlint/secretlint-rule-preset-recommend'],

@@ -34,8 +34,9 @@ dist-ssr
 .claude-mem
 .claude/settings.local.json
 
-# Vitest — coverage 는 logs/coverage/(상단 logs/ 로 커버)
-.vitest
+# Vitest 리포트·첨부 산출물(재생성 가능).
+# Prettier 도 .gitignore 를 읽어 함께 제외한다.
+.vitest/
 
 # Stryker — 임시 산출물(비커밋). html 리포트·incremental 파일은 logs/(상단)로 출력. incremental.json 은 #6004(무변경 no-op diff) 때문에 커밋 금지
 .stryker-tmp/

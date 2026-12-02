@@ -6,7 +6,6 @@
 // 비교하지 않는다. 테스트·뮤테이션 명령은 사본 실행기를 거치므로 실행기 옵션끼리, 실행기 옵션과 Vitest·
 // Stryker 설정의 관계, 하한 검사 인자와 보고서 회수 경로도 확인한다. Stryker 의 뮤테이션 대상이 일반
 // 커버리지에 드는지는 자동 집행 가드(harness/enforce 의 strykerConfig 가드)가 본다.
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -14,8 +13,13 @@ import { parseCliArguments } from '@sas/eslint-plugin-common-ts/cli'
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
+import { selectOwnedPaths } from '#harness/test-utils/repositoryPolicy'
 import {
   commandArgs,
+  commandArgumentSets,
+  commandStages,
+  replicaCommand,
+  scriptToolStages,
   repoRoot,
   runVitest,
   shellWords,
@@ -30,7 +34,7 @@ import {
 
 const selfRoot = 'harness/wiki-documents/'
 const enforceRoot = 'harness/enforce/'
-const indexNotice = '추적 파일은 Git 인덱스 기준이다. 새 테스트 파일은 git add 뒤 비교된다.'
+const indexNotice = 'Git 이 무시하지 않는 미추적 파일도 포함한다.'
 
 interface CollectedFile {
   file: string
@@ -57,12 +61,16 @@ function collectFiles(args: readonly string[], root = repoRoot): string[] {
   return filesOf(parseCollected(result.stdout, root))
 }
 
-const collected = (name: string) => collectFiles(commandArgs(name))
+const collected = (name: string) =>
+  commandArgumentSets(name)
+    .flatMap((args) => collectFiles(args))
+    .toSorted()
 
-function configuredArgs(name: string): string[] {
-  const args = commandArgs(name)
-  if (!args.includes('--config')) args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
-  return args
+function configuredArgSets(name: string): string[][] {
+  return commandArgumentSets(name).map((args) => {
+    if (!args.includes('--config')) args.push('--config', path.join(repoRoot, 'vitest.config.ts'))
+    return args
+  })
 }
 
 /** `--project <이름>` 쌍으로 고르는 project 이름. */
@@ -72,16 +80,11 @@ function projectNamesFromArgs(args: readonly string[]): string[] {
     .filter((project) => project !== undefined)
 }
 
-const selectedProjects = (name: string) => projectNamesFromArgs(commandArgs(name))
+const selectedProjects = (name: string) =>
+  commandArgumentSets(name).flatMap((args) => projectNamesFromArgs(args))
 
-function trackedTests(): string[] {
-  return execFileSync('git', ['ls-files', '-z', '--', '*.test.ts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
-    .split('\0')
-    .filter(Boolean)
-    .toSorted()
+function worktreeTests(): Promise<string[]> {
+  return selectOwnedPaths(['**/*.test.ts'])
 }
 
 const references = (source: string) =>
@@ -93,35 +96,14 @@ const references = (source: string) =>
     })
     .toArray()
 
-interface CopyRunParts {
-  /** `common-ts copy run` 과 `--` 사이의 사본 실행기 옵션. */
-  options: string[]
-  /** 따옴표 밖 첫 단독 `--` 뒤의 도구 명령. */
-  tool: string[]
-}
-
-const copyRunPrefix = ['common-ts', 'copy', 'run']
-
-/** `common-ts copy run <옵션> -- <도구>` 형태면 옵션과 도구 명령으로 나눈다. */
-function copyRunParts(command: unknown): CopyRunParts | undefined {
-  if (typeof command !== 'string') return undefined
-  const words = shellWords(command)
-  if (words === undefined) return undefined
-  const isPrefixed = copyRunPrefix.every((word, index) => {
-    const current = words[index]
-    return current?.text === word && !current.quoted
-  })
-  const separator = words.findIndex(({ text, quoted }) => text === '--' && !quoted)
-  if (!isPrefixed || separator === -1) return undefined
-  return {
-    options: words.slice(copyRunPrefix.length, separator).map(({ text }) => text),
-    tool: words.slice(separator + 1).map(({ text }) => text),
-  }
-}
-
-const isCopyRun = (command: unknown) => {
-  const tool = copyRunParts(command)?.tool
-  return tool?.[0] === 'vitest' && tool[1] === 'run'
+/** 보고서 회수 앞의 실제 replica 명령을 읽는다. */
+function replicaParts(name: string) {
+  const command = packageScripts()[name]
+  assertString(command)
+  const parts = replicaCommand(command.split(' && rm -rf ', 1)[0] ?? '')
+  expect(parts, `${name} 가 replica sync 로 감싸지 않았다.`).toBeDefined()
+  if (parts === undefined) throw new Error('사본 실행기가 없다.')
+  return parts
 }
 
 /** 사본 실행기 옵션의 값. `--name value` 와 `--name=value` 를 모두 읽는다. */
@@ -132,13 +114,6 @@ function optionValues(options: readonly string[], name: string): string[] {
     else if (option.startsWith(`${name}=`)) values.push(option.slice(name.length + 1))
   }
   return values
-}
-
-/** 글롭 문자가 없는 앞쪽 경로. 사본 실행기는 이 폴더를 회수 대상으로 삼는다. */
-function globRoot(pattern: string): string {
-  const segments = pattern.split('/')
-  const glob = segments.findIndex((segment) => /[*?[\]{}!]/u.test(segment))
-  return (glob === -1 ? segments : segments.slice(0, glob)).join('/')
 }
 
 /** 사본 실행기 안에서 `vitest run` 을 도는 스크립트. */
@@ -152,8 +127,8 @@ const copiedTestScripts = [
 ] as const
 /** 순서 섞기와 커버리지를 켠 설정으로 도는 스크립트. 제품용과 하네스용이 하나씩이다. */
 const strictScripts = ['test:strict', 'test:harness:strict'] as const
-/** 사본 실행기 안에서 Stryker 를 돌고 원본에서 파일별 하한을 검사하는 스크립트. */
-const mutationScripts = ['test:mutation', 'test:harness:mutation'] as const
+/** 사본 실행기 안에서 Stryker 를 돌고 같은 사본에서 파일별 하한을 검사하는 스크립트. */
+const mutationScripts = ['test:mutation', 'test:harness:mutation', 'test:mutation:all'] as const
 
 function packageScripts(): Record<string, unknown> {
   const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
@@ -172,7 +147,7 @@ async function loadDefaultExport(file: string): Promise<Record<string, unknown>>
 
 /** 스크립트가 `--config` 로 고른 Vitest 설정 파일. 없으면 Vitest 가 찾는 저장소 기본 설정이다. */
 function vitestConfigOf(name: string): string {
-  const args = configuredArgs(name)
+  const args = configuredArgSets(name)[0] ?? []
   return args[args.indexOf('--config') + 1] ?? ''
 }
 
@@ -190,54 +165,20 @@ async function coverageReportsDirectory(name: string): Promise<unknown> {
   return coverage.reportsDirectory
 }
 
-/** 실제 스크립트를 사본 실행기 옵션으로 나눈다. copy run 이 아니면 실패한다. */
-function copyRunOptions(name: string): string[] {
-  const [first = ''] = scriptStages(name)
-  const parts = copyRunParts(first)
-  expect(parts, `${name} 가 common-ts copy run 으로 감싸지 않았다.`).toBeDefined()
-  return parts?.options ?? []
-}
-
-/** `&&` 로 이은 스크립트의 단계. 뮤테이션 스크립트는 Stryker 실행 뒤 하한 검사를 잇는다. */
-function scriptStages(name: string): string[] {
-  const command = packageScripts()[name]
-  expect(command, `package.json 에 ${name} 스크립트가 없다.`).toBeTypeOf('string')
-  return typeof command === 'string' ? command.split(' && ') : []
-}
-
-/** 하한 검사 단계의 단어. `common-ts mutation-floor check` 로 시작하지 않으면 undefined 다. */
-function mutationFloorWords(stage: string): string[] | undefined {
-  const words = shellWords(stage)?.map(({ text }) => text)
-  const prefix = ['common-ts', 'mutation-floor', 'check']
-  return words !== undefined && prefix.every((word, index) => words[index] === word)
-    ? words.slice(prefix.length)
-    : undefined
-}
-
-interface MutationScript {
-  /** 사본 실행기 옵션. */
-  copyOptions: string[]
-  /** `stryker run` 이 받는 설정 파일. */
-  strykerConfig: string
-  /** 하한 검사기 인자. */
-  floorArgs: string[]
-}
-
-/** 뮤테이션 스크립트를 사본 실행기 안의 Stryker 실행과 원본의 하한 검사 두 단계로 나눈다. */
-function mutationScript(name: string): MutationScript {
-  const stages = scriptStages(name)
-  expect(stages, `${name}: Stryker 실행과 하한 검사 두 단계를 && 로 잇지 않았다.`).toHaveLength(2)
-  const [run = '', floor = ''] = stages
-  const parts = copyRunParts(run)
-  expect(
-    parts?.tool.slice(0, 2),
-    `${name}: 사본 실행기 안에서 stryker run 을 돌지 않는다.`,
-  ).toEqual(['stryker', 'run'])
-  const floorArgs = mutationFloorWords(floor)
-  expect(floorArgs, `${name}: 둘째 단계가 common-ts mutation-floor check 가 아니다.`).toBeDefined()
-  const strykerConfig = parts?.tool[2] ?? ''
-  expect(strykerConfig, `${name}: stryker run 에 설정 파일을 주지 않았다.`).not.toBe('')
-  return { copyOptions: parts?.options ?? [], strykerConfig, floorArgs: floorArgs ?? [] }
+/** 하한 검사와 증분 파일은 Stryker 와 같은 사본에서 읽고 쓴다. */
+function mutationScript(name: string) {
+  const [run, floor, ...extra] = scriptToolStages(name, packageScripts())
+  expect(extra).toEqual([])
+  expect(run?.words.slice(0, 2)).toEqual(['stryker', 'run'])
+  expect(floor?.words.slice(0, 3)).toEqual(['common-ts', 'mutation-floor', 'check'])
+  expect(floor?.copied).toBe(run?.copied)
+  const strykerConfig = run?.words[2]
+  assertString(strykerConfig)
+  return {
+    strykerConfig,
+    runArgs: run?.words.slice(3) ?? [],
+    floorArgs: floor?.words.slice(3) ?? [],
+  }
 }
 
 /** test:watch 의 단어. 실행 형태와 project 관계를 각각 확인하는 데 쓴다. */
@@ -332,14 +273,14 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     }
   }, 60_000)
 
-  it('실제 명령은 폴더 한 축으로 모든 추적 테스트를 겹치지 않게 나눠 수집한다', () => {
+  it('실제 명령은 폴더 한 축으로 작업 트리 테스트를 겹치지 않게 나눠 수집한다', async () => {
     const automatic = collected('test')
     const strict = collected('test:strict')
     const enforce = collected('test:harness:enforce')
     const self = collected('test:harness:self')
     const harness = collected('test:harness')
     const harnessStrict = collected('test:harness:strict')
-    const tracked = trackedTests()
+    const tracked = await worktreeTests()
 
     expect(strict).toEqual(automatic)
     expect(self.filter((file) => automatic.includes(file))).toEqual([])
@@ -375,17 +316,22 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
         ['test:harness:strict', sorted([...enforce, ...manual])],
       ] as const
       for (const [name, expected] of selections) {
-        expect(collectFiles([...configuredArgs(name), '--root', root], root)).toEqual(expected)
+        expect(
+          configuredArgSets(name)
+            .flatMap((args) => collectFiles([...args, '--root', root], root))
+            .toSorted(),
+        ).toEqual(expected)
       }
     })
   }, 180_000)
 
   it.each(copiedTestScripts)('%s는 빈 수집을 실패로 전달한다', (name) => {
     withProbe(({ root }) => {
-      const args = configuredArgs(name)
-      const result = runVitest(['run', ...args, '--root', root], root)
-      expect(result.status, result.output).not.toBe(0)
-      expect(result.output).toContain('No test files found')
+      for (const args of configuredArgSets(name)) {
+        const result = runVitest(['run', ...args, '--root', root], root)
+        expect(result.status, result.output).not.toBe(0)
+        expect(result.output).toContain('No test files found')
+      }
     })
   })
 
@@ -393,16 +339,15 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     '테스트·뮤테이션 스크립트는 사본 실행기를 거친다',
     changeDetectorTest({
       reason:
-        '필수(파급력이 큰 값): 사본 실행기를 거치지 않으면 WSL 9p 위 저장소에서 테스트와 Stryker 가 원본을 직접 읽어 시간 초과로 실패한다. 실행기가 사본을 고르는지는 원본의 마운트 종류에 따라 달라 일반 테스트에서 재현할 수 없고, 수집 시험은 Vitest 를 직접 실행해 실제 래퍼 사용을 확인하지 못한다.',
+        '필수(파급력이 큰 값): 사본 실행기를 거치지 않으면 WSL 9p 위 저장소에서 테스트와 Stryker 가 원본을 직접 읽어 시간 초과로 실패한다. 수집 시험은 Vitest 를 직접 실행해 실제 래퍼 사용을 확인하지 못한다.',
     }),
     () => {
       const scripts = packageScripts()
 
       for (const name of copiedTestScripts) {
-        expect(isCopyRun(scripts[name]), `${name}: ${String(scripts[name])}`).toBe(true)
+        expect(replicaParts(name).destination, String(scripts[name])).toBeTruthy()
       }
-      for (const name of mutationScripts)
-        expect(mutationScript(name).copyOptions.length).toBeGreaterThan(0)
+      for (const name of mutationScripts) expect(replicaParts(name).destination).toBeTruthy()
     },
   )
 
@@ -424,121 +369,92 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     },
   )
 
+  it('테스트는 사본을 공유하고 뮤테이션 범위마다 별도 사본을 쓴다', () => {
+    const tests = copiedTestScripts.map((name) => replicaParts(name).destination)
+    const mutations = mutationScripts.map((name) => replicaParts(name).destination)
+    expect(new Set(tests).size).toBe(1)
+    expect(new Set(mutations).size).toBe(mutationScripts.length)
+    expect(mutations).not.toContain(tests[0])
+  })
+
+  it.each(strictScripts)('%s 는 성공 뒤 자기 커버리지 보고서를 원본으로 회수한다', async (name) => {
+    const directory = await coverageReportsDirectory(name)
+    assertString(directory)
+    const command = packageScripts()[name]
+    assertString(command)
+    const { destination } = replicaParts(name)
+    expect(
+      command.endsWith(
+        ` && rm -rf ${directory} && mkdir -p logs && cp -R ${destination}/${directory} ${directory}`,
+      ),
+    ).toBe(true)
+  })
+
+  it('제품 커버리지와 하네스 커버리지는 서로 다른 폴더에 쓴다', async () => {
+    const directories = await Promise.all(
+      strictScripts.map((name) => coverageReportsDirectory(name)),
+    )
+    expect(new Set(directories).size).toBe(strictScripts.length)
+  })
+
   it(
-    '사본 실행 스크립트는 사본·제자리 선택을 실행기의 마운트 판정에 맡긴다',
+    '엄격 실행은 집행 테스트까지 한 번의 계측 실행으로 돌린다',
     changeDetectorTest({
       reason:
-        '필수(파급력이 큰 값): --mode copy 를 적으면 사본이 필요 없는 Linux·CI 에서도 매번 작업 트리를 복사하고 설치하며, --mode in-place 를 적으면 WSL 9p 위 저장소에서 원본을 직접 읽어 시간 초과가 난다. 기본 선택(auto)은 원본의 마운트 종류에 따라 달라 일반 테스트에서 재현할 수 없다.',
+        '필수(파급력이 큰 값): 집행 테스트는 실제 위키 문서 전체를 scripts/lib 에 통과시키는 통합 시험이라 제품 커버리지의 상당 부분을 만든다. 계측 실행에서 빠지면 분기·함수·줄 하한 아래로 떨어져 test:strict 가 실패한다. 실제 계측을 확인하려면 저장소 전체 테스트를 커버리지와 함께 돌려야 해 일반 테스트 시간 안에 들지 않는다.',
     }),
-    () => {
-      for (const name of [...copiedTestScripts, ...mutationScripts]) {
-        expect(optionValues(copyRunOptions(name), '--mode'), name).toEqual([])
+    async () => {
+      for (const name of strictScripts) {
+        const sets = commandArgumentSets(name)
+        expect(sets, name).toHaveLength(1)
+        const projects = optionValues(sets[0] ?? [], '--project')
+        const config = await vitestTestOptions(name)
+        assertObjectArray(config.projects)
+        const configured = config.projects.map(({ test: project }) => {
+          assertObjectRecord(project)
+          return project.name
+        })
+        expect(projects.length > 0 ? projects : configured, name).toContain('harness-enforce')
       }
     },
   )
 
-  // 목적지 하나는 원본 하나만 받는다. 테스트 스크립트가 같은 사본을 쓰면 동기화·설치를 한 번만 치른다.
-  it('테스트 사본 실행 스크립트는 같은 사본 목적지를 함께 쓴다', () => {
-    const destinations = copiedTestScripts.map((name) =>
-      optionValues(copyRunOptions(name), '--dest'),
+  it('제자리 스크립트와 사본은 같은 도구 선택을 쓴다', () => {
+    expect(scriptToolStages('test:strict', packageScripts()).map(({ words }) => words)).toEqual(
+      scriptToolStages('test:ci', packageScripts()).map(({ words }) => words),
     )
-
-    for (const values of destinations) expect(values).toHaveLength(1)
-    expect(new Set(destinations.flat()).size).toBe(1)
+    expect(scriptToolStages('test:ci', packageScripts()).every(({ copied }) => !copied)).toBe(true)
+    expect(
+      scriptToolStages('test:mutation:all', packageScripts()).map(({ words }) => words),
+    ).toEqual(scriptToolStages('test:mutation:ci', packageScripts()).map(({ words }) => words))
   })
-
-  // 같은 목적지를 동시에 쓰면 뒤 실행이 앞 실행이 끝나기를 기다린다. 오래 도는 뮤테이션이 테스트 사본이나
-  // 다른 뮤테이션 사본을 붙잡지 않게 목적지를 나눈다.
-  it('뮤테이션 스크립트는 테스트 사본과도, 서로와도 다른 사본 목적지를 쓴다', () => {
-    const [testDestination] = optionValues(copyRunOptions('test'), '--dest')
-    const destinations = mutationScripts.map((name) => optionValues(copyRunOptions(name), '--dest'))
-
-    for (const values of destinations) expect(values).toHaveLength(1)
-    const flat = destinations.flat()
-    expect(new Set(flat).size).toBe(mutationScripts.length)
-    expect(flat).not.toContain(testDestination)
-  })
-
-  it.each(strictScripts)(
-    '%s 는 자기 설정의 커버리지 보고서 폴더를 원본으로 회수한다',
-    async (name) => {
-      const reportsDirectory = await coverageReportsDirectory(name)
-      const collected = optionValues(copyRunOptions(name), '--collect')
-
-      expect(reportsDirectory, `${name} 설정에 coverage.reportsDirectory 가 없다.`).toBeTypeOf(
-        'string',
-      )
-      expect(collected).toHaveLength(1)
-      const [pattern = ''] = collected
-      // 글롭 문자가 없는 패턴은 파일 하나를 가리킨다. 보고서는 폴더이므로 글롭으로 폴더 아래를 고른다.
-      expect(globRoot(pattern), pattern).not.toBe(pattern)
-      expect(globRoot(pattern)).toBe(path.posix.normalize(String(reportsDirectory)))
-    },
-  )
-
-  // 같은 폴더에 쓰면 나중에 돈 쪽의 보고서가 앞 보고서를 덮어 제품 커버리지와 하네스 커버리지가 섞인다.
-  it('제품 커버리지와 하네스 커버리지는 서로 다른 보고서 폴더에 쓴다', async () => {
-    const directories = await Promise.all(
-      strictScripts.map(async (name) =>
-        path.posix.normalize(String(await coverageReportsDirectory(name))),
-      ),
-    )
-
-    expect(new Set(directories).size).toBe(strictScripts.length)
-  })
-
-  const copyRun =
-    'common-ts copy run --dest /tmp/x --prepare "pnpm install --offline --frozen-lockfile --ignore-scripts" --prepare-when pnpm-lock.yaml --prepare-when "harness/common-ts/**" --map-paths'
 
   it.each([
+    ['vitest run --project first', ['--project', 'first']],
     [
-      '사본 실행기 앞머리와 project 선택',
-      `${copyRun} -- vitest run --project first --project second`,
-      ['--project', 'first', '--project', 'second'],
-    ],
-    [
-      '사본 실행기 앞머리와 설정 인자',
-      `${copyRun} -- vitest run --config vitest.other.config.ts`,
+      'vitest run --config vitest.other.config.ts',
       ['--config', path.join(repoRoot, 'vitest.other.config.ts')],
     ],
-    [
-      '사본 실행기 앞머리와 계측·회수',
-      `${copyRun} --collect "logs/coverage/**" -- vitest run --coverage --project first`,
-      ['--coverage', '--project', 'first'],
-    ],
-    ['사본 실행기 앞머리만', 'common-ts copy run --dest /tmp/x -- vitest run', []],
-    ['앞머리 없는 직접 실행', 'vitest run --coverage', ['--coverage']],
-  ])('commandArgs 는 %s 에서 vitest run 뒤 인자를 돌려준다', (_label, command, expected) => {
+  ])('commandArgs 는 직접 명령 %s 의 인자를 읽는다', (command, expected) => {
     expect(commandArgs('probe', { probe: command })).toEqual(expected)
   })
 
   it.each([
     'node scripts/testSandbox.ts vitest run',
-    'node scripts/other.ts vitest run',
-    'common-ts copy run --dest /tmp/x -- vitest list',
-    'common-ts copy run --dest /tmp/x -- vitest run && echo leaked',
-    'common-ts copy run --dest /tmp/x vitest run',
-    'common-ts copy run --dest /tmp/x --prepare "true -- vitest run --project first"',
-    'common-ts copy run --dest /tmp/x -- common-ts copy run --dest /tmp/y -- vitest run',
+    'vitest run && echo leaked',
+    'vitest run || true',
     'pnpm exec vitest run',
-    'node vitest run',
-  ])('commandArgs 는 다른 앞머리·명령 `%s` 를 거부한다', (command) => {
+    'common-ts replica sync --dest /tmp/x',
+    `common-ts replica sync --dest /tmp/x --run "vitest run"`,
+    `common-ts replica sync --dest /tmp/x --run "sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && vitest run || true'"`,
+  ])('commandArgs 는 실패 전달이나 실행 경계를 어긴 %s 를 거부한다', (command) => {
     expect(() => commandArgs('probe', { probe: command })).toThrow(/직접 Vitest run 명령/u)
   })
 
-  it('copyRunParts 는 단어 중간의 따옴표를 풀어 옵션 값을 읽는다', () => {
-    const parts = copyRunParts(
-      'common-ts copy run --dest /tmp/x --collect logs/"coverage/**" -- vitest run',
-    )
-
-    expect(optionValues(parts?.options ?? [], '--collect')).toEqual(['logs/coverage/**'])
-    expect(parts?.tool).toEqual(['vitest', 'run'])
-  })
-
-  it('copyRunParts 는 닫히지 않은 따옴표가 있는 스크립트를 해석하지 않는다', () => {
-    expect(
-      copyRunParts('common-ts copy run --collect "logs/coverage -- vitest run'),
-    ).toBeUndefined()
+  it('스크립트 순환과 실패 뒤 성공으로 바꾸는 연결을 거부한다', () => {
+    expect(() => commandArgs('a', { a: 'pnpm run b', b: 'pnpm run a' })).toThrow()
+    expect(() => commandStages('vitest run; true')).toThrow(/셸 문법/u)
+    expect(shellWords('vitest run "')).toBeUndefined()
   })
 
   it('검사기를 무력화하면 기존 위반 회귀가 실패한다', () => {
@@ -561,36 +477,37 @@ async function strykerConfig(name: string): Promise<Record<string, unknown>> {
 }
 
 describe('뮤테이션 실행과 파일별 하한 검사의 연결', () => {
-  // 하한 검사 인자가 공용 CLI 계약에 어긋나면 뮤테이션을 다 돌린 뒤에야 입력 오류로 끝난다.
-  it.each(mutationScripts)('%s 하한 검사 인자를 공용 CLI 가 그대로 받아들인다', (name) => {
+  it.each(mutationScripts)('%s 하한 검사 인자를 공용 CLI 가 받아들인다', (name) => {
     const { floorArgs } = mutationScript(name)
     const parsed = parseCliArguments(['mutation-floor', 'check', ...floorArgs])
-
     expect(parsed.ok, JSON.stringify(parsed)).toBe(true)
   })
 
-  // 하한 검사는 원본에서 돈다. 사본의 보고서를 회수하지 않거나 다른 파일을 읽으면 옛 보고서를 검사한다.
   it.each(mutationScripts)(
-    '%s 하한 검사는 Stryker 가 쓰고 원본으로 회수한 JSON 보고서를 읽는다',
+    '%s 는 같은 범위의 보고서와 증분 파일을 쓰고 성공 뒤 보고서를 회수한다',
     async (name) => {
       const config = await strykerConfig(name)
       assertObjectRecord(config.jsonReporter)
-      const reportFile = config.jsonReporter.fileName
-      assertString(reportFile)
-      const { copyOptions, floorArgs } = mutationScript(name)
-      const reports = optionValues(floorArgs, '--report')
-      const collected = optionValues(copyOptions, '--collect')
-
-      expect(reports).toEqual([reportFile])
-      expect(collected).toHaveLength(1)
-      const root = globRoot(collected[0] ?? '')
-      expect(path.posix.normalize(reportFile).startsWith(`${path.posix.normalize(root)}/`)).toBe(
-        true,
-      )
+      const file = config.jsonReporter.fileName
+      assertString(file)
+      const { runArgs, floorArgs } = mutationScript(name)
+      expect(optionValues(floorArgs, '--report')).toEqual([file])
+      const directory = path.posix.dirname(file)
+      expect(runArgs).toContain('--incremental')
+      expect(optionValues(runArgs, '--incrementalFile')).toEqual([
+        `${directory}/stryker-incremental.json`,
+      ])
+      const command = packageScripts()[name]
+      assertString(command)
+      expect(
+        command.endsWith(
+          ` && rm -rf ${directory} && mkdir -p logs && cp -R ${replicaParts(name).destination}/${directory} ${directory}`,
+        ),
+      ).toBe(true)
     },
   )
 
-  it('두 뮤테이션 스크립트는 서로 다른 보고서를 쓰고 읽는다', async () => {
+  it('세 뮤테이션 범위는 서로 다른 보고서와 증분 파일을 쓴다', async () => {
     const reports = await Promise.all(
       mutationScripts.map(async (name) => {
         const config = await strykerConfig(name)
@@ -598,7 +515,20 @@ describe('뮤테이션 실행과 파일별 하한 검사의 연결', () => {
         return config.jsonReporter.fileName
       }),
     )
-
     expect(new Set(reports).size).toBe(mutationScripts.length)
   })
+
+  it.each(['test:mutation', 'test:harness:mutation'])(
+    '%s 강제 실행은 같은 사본과 증분 파일에 force 만 더한다',
+    (name) => {
+      const forced = `${name}:force`
+      expect(replicaParts(forced).destination).toBe(replicaParts(name).destination)
+      const normal = mutationScript(name)
+      const force = mutationScript(forced)
+      expect(force.strykerConfig).toBe(normal.strykerConfig)
+      expect(force.floorArgs).toEqual(normal.floorArgs)
+      expect(force.runArgs.filter((arg) => arg !== '--force')).toEqual(normal.runArgs)
+      expect(force.runArgs).toContain('--force')
+    },
+  )
 })
