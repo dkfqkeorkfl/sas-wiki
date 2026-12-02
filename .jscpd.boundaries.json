@@ -1,0 +1,30 @@
+{
+  "path": [
+    "harness/common-ts/dist",
+    "scripts",
+    "harness/enforce",
+    "harness/wiki-documents",
+    "harness/test-utils"
+  ],
+  "pattern": "**/*.{js,mjs,ts,mts}",
+  "format": ["javascript", "typescript"],
+  "crossFormats": ["javascript,typescript"],
+  "ignore": ["**/*.d.{ts,mts}"],
+  "minTokens": 50,
+  "minLines": 5,
+  "boundaries": [
+    {
+      "name": "installed-common-ts",
+      "code": ["harness/common-ts/dist/**"],
+      "notIn": [
+        "scripts/**",
+        "harness/enforce/**",
+        "harness/wiki-documents/**",
+        "harness/test-utils/**"
+      ],
+      "disable": ["semantic"]
+    }
+  ],
+  "reporters": ["console", "json"],
+  "output": "logs/jscpd-boundaries"
+}

@@ -24,24 +24,80 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # id 변경 판별(ID_TAMPERED, git blame)·피드는 git 전체 이력을 읽는다. 얕은 클론이면
-          # validate 가 멈춘다.
+          # 문서 집행과 생성의 이력 전제가 충족되지 않는다.
           fetch-depth: 0
           persist-credentials: false
 
       # pnpm 버전은 package.json 의 packageManager 를 따른다.
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          # package.json engines.node(>=22.13.0) 의 하한 메이저에서 검증한다.
-          node-version: 22
+          # engines.node 범위(>=24.15.0 <25)의 메이저 24 에서 검증한다. check-latest 기본값(false)이라 러너에
+          # 캐시된 24.x 를 쓰고, 하한 24.15.0 자체는 검증하지 않는다.
+          node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run format:check
-      - run: pnpm run test:coverage
-      - run: pnpm run validate
-      - run: pnpm run build
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # 자격증명·토큰 유입을 막는다. pre-commit(lint-staged)이 1차 예방이고, 이 단계는 훅을 건너뛴
+      # 커밋(--no-verify)까지 막는 백스톱이다. 비용이 낮고 심각도가 높아 정적 검사보다 먼저 돈다.
+      - name: Secret scan (secretlint)
+        run: pnpm run secretlint
+      # 정적 검사를 먼저 돌려 테스트·빌드 전에 빠르게 실패를 알린다.
+      - name: Format check (prettier)
+        run: pnpm run format:check
+      - name: Lint
+        run: pnpm run lint:strict
+      - name: Dead code (knip)
+        run: pnpm run knip
+      - name: Duplicate code (jscpd)
+        run: pnpm run jscpd
+      - name: Typecheck
+        run: pnpm run typecheck
+      # 제품 테스트만 커버리지로 재고 집행 테스트는 커버리지 없이 순서만 섞어 따로 돌린다(로컬 test:strict 와 같은 :ci 진입점).
+      - name: Strict tests + coverage
+        env:
+          VITEST_MAX_WORKERS: 2
+        run: pnpm run test:ci
+      # 검사를 통과한 같은 커밋의 prod 산출물을 만든다.
+      - name: Build
+        run: pnpm run build
+
+      - name: Verify prod artifact pair
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readArtifact, SCHEMA_VERSION } from './scripts/lib/artifact.ts'
+          import { loadSchema, validateItem } from './scripts/lib/schemaValidator.ts'
+          const expectedSha = process.env.GITHUB_SHA ?? ''
+          assert.match(expectedSha, /^[0-9a-f]{40}$/, 'GITHUB_SHA must identify the tested commit')
+          const payloads = ['summary', 'feeds'].map(kind => {
+            const file = `cache/${kind}.prod.json`
+            const result = readArtifact({ expect: { env: 'prod', schemaVersion: SCHEMA_VERSION }, path: file })
+            assert.ok(result.fresh, `${file}: ${result.reason}`)
+            assert.equal(result.payload.sourceCommit, expectedSha, `${file}: sourceCommit`)
+            assert.deepEqual(validateItem(result.payload, loadSchema(`scripts/schema/${kind}.schema.json`), file), [], file)
+            return result.payload
+          })
+          assert.equal(payloads[0].generatedAt, payloads[1].generatedAt, 'prod artifact generatedAt mismatch')
+          console.log(`[wiki] prod artifact pair sourceCommit=${expectedSha}`)
+          NODE
+
+      - name: Store prod artifact pair
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wiki-prod-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            cache/summary.prod.json
+            cache/feeds.prod.json
+          archive: true
+          overwrite: false
+          if-no-files-found: error

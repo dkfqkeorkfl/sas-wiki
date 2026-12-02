@@ -1,0 +1,650 @@
+{
+  "$schema": "../common-ts/dist/schemas/rule-decisions.schema.json",
+  "items": [
+    {
+      "scope": "sas-wiki/base",
+      "rule": "no-undef",
+      "setting": "off",
+      "content": "TypeScript 컴파일러가 정의되지 않은 식별자를 잡는다. typescript-eslint 공식 문서가 TS 프로젝트에서 끄기를 권한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "import-x/default",
+      "setting": "off",
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "import-x/export",
+      "setting": "off",
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "import-x/namespace",
+      "setting": "off",
+      "content": "tsc가 같은 결함을 TS 오류로 잡고 import-x는 보고가 없거나 중복이다. tsc가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "import-x/no-named-as-default-member",
+      "setting": "off",
+      "content": "`import ts from 'typescript'` 같은 CJS 패키지의 default import를 잡는다. CJS는 named export를 보장하지 않아 제안대로 바꿀 수 없다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "import-x/no-cycle",
+      "setting": [
+        "off",
+        {
+          "ignoreExternal": true
+        }
+      ],
+      "content": "순환 import 검사는 그래프 탐색 비용이 커서 기본 lint 에서는 끄고, 게이트의 lint:strict 가 --rule import-x/no-cycle:error 로 켠다. sas-devc 와 같은 형태다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/consistent-boolean-name",
+      "setting": "off",
+      "content": "저장소에 불리언 접두 규약이 없고 `finished`, `intact` 같은 이름이 자연스럽다. 켜면 자동 23건, 수동 15건이고 규약을 먼저 정해야 한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/expiring-todo-comments",
+      "setting": "off",
+      "content": "억제 만료는 승인표가 맡는다. 이 저장소에서 위반이 없다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/filename-case",
+      "setting": [
+        "error",
+        {
+          "cases": {
+            "camelCase": true
+          },
+          "checkDirectories": false,
+          "multipleFileExtensions": true
+        }
+      ],
+      "content": "파일은 camelCase, 폴더는 kebab이라 폴더 검사를 끈다. 공용 이름 조각이 scripts·harness 제품 파일에 같은 값을 걸고 테스트에서는 끄므로, 이 설정은 공용 범위 밖(루트 설정 파일, scripts/*.mjs)을 위해 둔다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/name-replacements",
+      "setting": "['error', { replacements: { arg: false, args: false, ctx: false, dev: false, dir: false, dirs: false, doc: false, docs: false, env: false, envs: false, i: false, idx: false, opts: false, pkg: false, prod: false, ref: false, refs: false, rel: false, repo: false, temp: false, tmp: false, util: false, utils: false } }]",
+      "content": "계약과 파일에 이미 쓰는 이름(`docId`, `cliEnv`, `tmpGitVault`, `test-utils`)을 허용하고 새 축약어는 계속 잡는다. 전면 적용하면 `arguments_` 같은 이름이 생기고 소스를 읽는 테스트가 깨진다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-abusive-eslint-disable",
+      "setting": "off",
+      "content": "`eslint-comments/no-unlimited-disable`이 같은 위치를 잡는다. 지시문 전용 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-asterisk-prefix-in-documentation-comments",
+      "setting": "off",
+      "content": "표준 JSDoc 줄머리를 유지한다. 켜면 2,042줄이 바뀌고 함수 문서를 읽는 테스트가 깨진다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-barrel-files",
+      "setting": "error",
+      "content": "다시 내보내기만 하는 파일을 두지 않는다. `recommended`에서 꺼져 있어 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-duplicate-logical-operands",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `sonarjs/no-identical-expressions`가 모든 이항·논리 연산자의 좌우 동일을 잡는 상위 범위라 그쪽을 남긴다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-exports-in-scripts",
+      "setting": "off",
+      "content": "CLI가 `main`을 내보내 테스트가 import하고 진입 가드가 부작용을 막는다. 켜려면 진입점과 라이브러리를 분리해야 한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-negated-comparison",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `sonarjs/no-inverted-boolean-check`가 `!(a > b)`까지 잡고 자동 수정 차이가 없어 sonar를 남긴다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/no-null",
+      "setting": "off",
+      "content": "JSON payload의 `null`은 계약이고 `undefined`로 바꾸면 키가 사라진다. 위반 193건이 60파일에 있다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/single-line-block-comment-style",
+      "setting": ["error", "single-line"],
+      "content": "한 줄 `/** … */`가 저장소 관행이다. 기본값은 375곳을 세 줄로 펼친다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/concise-regex",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/duplicates-in-character-class",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-empty-alternatives",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-empty-character-class",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-empty-group",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-invalid-regexp",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/single-char-in-character-classes",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/single-character-alternation",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/slow-regex",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/super-linear-regex",
+      "setting": "off",
+      "content": "정규식은 전용 regexp 플러그인이 정본이다. `/a|b/`처럼 sonar만 보고하는 작은 범위 차이는 감수한다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/generator-without-yield",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-control-regex",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-delete-var",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-misleading-character-class",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-regex-spaces",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-useless-catch",
+      "setting": "off",
+      "content": "ESLint 코어 또는 regexp의 규칙을 복제한다. 공식 배포판이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-alphabetical-sort",
+      "setting": "off",
+      "content": "`@typescript-eslint/require-array-sort-compare`가 정본이다. 타입을 보아 문자열 배열을 빼므로 오탐이 적다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-collection-size-mischeck",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `unicorn/no-impossible-length-comparison`이 문자열 length까지 보는 상위 범위다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-extra-arguments",
+      "setting": "off",
+      "content": "초과 인자는 tsc가 TS2554로 잡고 내장 API는 `unicorn/no-invalid-argument-count`가 잡는다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-fallthrough",
+      "setting": "off",
+      "content": "tsc `noFallthroughCasesInSwitch`가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-misleading-array-reverse",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `unicorn/no-array-reverse`·`no-array-sort`가 상위 범위다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-primitive-wrappers",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `unicorn/new-for-builtins`가 같은 위치를 잡고 자동 수정이 된다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/no-unused-vars",
+      "setting": "off",
+      "content": "`@typescript-eslint/no-unused-vars`가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/unused-import",
+      "setting": "off",
+      "content": "`@typescript-eslint/no-unused-vars`가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/prefer-regexp-exec",
+      "setting": "off",
+      "content": "`@typescript-eslint/prefer-regexp-exec`가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "sonarjs/prefer-single-boolean-return",
+      "setting": "off",
+      "content": "보조끼리 겹친다. `unicorn/prefer-boolean-return`이 같은 검사에 자동 수정을 더한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "no-fallthrough",
+      "setting": "off",
+      "content": "tsc `noFallthroughCasesInSwitch`가 정본이다. `// falls through` 주석이 있어도 tsc는 막는다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/consistent-type-imports",
+      "setting": [
+        "error",
+        {
+          "fixStyle": "separate-type-imports"
+        }
+      ],
+      "content": "tsc `verbatimModuleSyntax`가 정본이지만 ESLint만 자동 수정이 되어 둘 다 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/naming-convention",
+      "setting": [
+        "error",
+        {
+          "selector": "default",
+          "format": ["camelCase"],
+          "leadingUnderscore": "allow"
+        },
+        {
+          "selector": "import",
+          "format": null
+        },
+        {
+          "selector": "variable",
+          "format": ["camelCase", "UPPER_CASE", "PascalCase"],
+          "leadingUnderscore": "allow"
+        },
+        {
+          "selector": "typeLike",
+          "format": ["PascalCase"]
+        },
+        {
+          "selector": [
+            "objectLiteralProperty",
+            "objectLiteralMethod",
+            "typeProperty",
+            "typeMethod"
+          ],
+          "format": null
+        }
+      ],
+      "content": "타입류 PascalCase, 변수·함수 camelCase, 모듈 상수 UPPER_CASE를 고정한다. 객체 키는 외부 계약 이름이 많아 형식을 강제하지 않는다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-unsafe-type-assertion",
+      "setting": "error",
+      "content": "프리셋 밖 규칙이다. `as unknown as`까지 기계가 잡도록 테스트까지 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/require-array-sort-compare",
+      "setting": "error",
+      "content": "프리셋 밖 정본이다. unicorn은 135건, 이 규칙은 문자열 배열을 빼 7건이다. unicorn이 권하는 `localeCompare`는 로케일에 의존한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "sonarjs/deprecation",
+      "setting": "off",
+      "content": "typescript-eslint의 타입 규칙이 정본이다. `no-gratuitous-expressions`는 범위가 다르나 위반이 없어 감수하고, 위반이 생기면 재검토한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "sonarjs/no-array-delete",
+      "setting": "off",
+      "content": "typescript-eslint의 타입 규칙이 정본이다. `no-gratuitous-expressions`는 범위가 다르나 위반이 없어 감수하고, 위반이 생기면 재검토한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "sonarjs/no-duplicate-in-composite",
+      "setting": "off",
+      "content": "typescript-eslint의 타입 규칙이 정본이다. `no-gratuitous-expressions`는 범위가 다르나 위반이 없어 감수하고, 위반이 생기면 재검토한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "sonarjs/no-gratuitous-expressions",
+      "setting": "off",
+      "content": "typescript-eslint의 타입 규칙이 정본이다. `no-gratuitous-expressions`는 범위가 다르나 위반이 없어 감수하고, 위반이 생기면 재검토한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "sonarjs/no-useless-intersection",
+      "setting": "off",
+      "content": "typescript-eslint의 타입 규칙이 정본이다. `no-gratuitous-expressions`는 범위가 다르나 위반이 없어 감수하고, 위반이 생기면 재검토한다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-for-loop",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-static-only-class",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-this-assignment",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-unnecessary-await",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-unnecessary-boolean-comparison",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-useless-coercion",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/no-useless-template-literals",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/prefer-logical-operator-over-ternary",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/prefer-string-starts-ends-with",
+      "setting": "off",
+      "content": "typescript-eslint가 같은 이유로 잡는 규칙이 있다. 타입 인식이 되는 쪽이 정본이다. `stylisticTypeChecked`를 유지하는 이유 중 하나다(sas-devc는 `strictTypeChecked`만 쓴다)."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "unicorn/require-array-sort-compare",
+      "setting": "off",
+      "content": "`@typescript-eslint/require-array-sort-compare`가 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "vitest/expect-expect",
+      "setting": [
+        "error",
+        {
+          "assertFunctionNames": ["expect", "expectSeamPresent"]
+        }
+      ],
+      "content": "`expectSeamPresent`는 단언을 감싼 도우미다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "vitest/no-disabled-tests",
+      "setting": "error",
+      "content": "`.skip`을 금지한다. 프리셋은 warn이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "vitest/valid-expect",
+      "setting": [
+        "error",
+        {
+          "maxArgs": 2
+        }
+      ],
+      "content": "Vitest가 `expect(값, 메시지)`를 공식 지원하고 코드가 이 형태를 쓴다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "vitest/warn-todo",
+      "setting": "error",
+      "content": "`.todo`를 금지한다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/assertions-in-tests",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/no-duplicate-test-title",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/no-empty-test-title",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/no-exclusive-tests",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/no-interpolation-in-inline-snapshots",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/no-skipped-tests",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/tests",
+      "rule": "sonarjs/synchronous-suite-callback",
+      "setting": "off",
+      "content": "테스트 검사는 대상 영역 전용 Vitest 규칙이 정본이다."
+    },
+    {
+      "scope": "sas-wiki/test-support",
+      "rule": "sonarjs/no-os-command-from-path",
+      "setting": "off",
+      "content": "테스트와 도우미는 설치된 git을 배열 인수로 부른다. 제품 코드에서는 켜져 있다."
+    },
+    {
+      "scope": "sas-wiki/test-support",
+      "rule": "unicorn/no-top-level-assignment-in-function",
+      "setting": "off",
+      "content": "테스트의 모듈 수준 카운터다. 객체로 감싸면 규칙만 피하는 편법이고 22파일을 재작성해야 한다."
+    },
+    {
+      "scope": "sas-wiki/schema-keywords",
+      "rule": "unicorn/no-thenable",
+      "setting": "off",
+      "content": "JSON Schema `then` 키워드를 시험하는 파일이다."
+    },
+    {
+      "scope": "sas-wiki/prettier-tail",
+      "rule": "no-unexpected-multiline",
+      "setting": "error",
+      "content": "`eslint-config-prettier`가 함께 끄는 코어 정확성 규칙을 되살린다."
+    },
+    {
+      "scope": "sas-wiki/base",
+      "rule": "unicorn/prefer-number-is-safe-integer",
+      "setting": "off",
+      "content": "JSON Schema integer 와 CLI 정수 판정은 수학적 정수를 뜻한다. safe 범위로 바꾸면 큰 정수의 판정이 달라진다."
+    },
+    {
+      "scope": "sas-wiki/temp-file-names",
+      "rule": "sonarjs/pseudo-random",
+      "setting": "off",
+      "content": "임시 파일 이름의 충돌을 피하는 값이고 보안 값이 아니다. 내장 crypto 모듈은 deadValues 가드가 금지한다."
+    },
+    {
+      "scope": "sas-wiki/git-runner",
+      "rule": "sonarjs/no-os-command-from-path",
+      "setting": "off",
+      "content": "이 모듈은 사용자가 설치한 git 을 배열 인수로 부르는 경계다. 셸을 쓰지 않는다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-explicit-any",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/no-non-null-assertion",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/typescript",
+      "rule": "@typescript-eslint/only-throw-error",
+      "setting": "error",
+      "content": "타입 안전의 핵심 규칙이라 프리셋 변경에 맡기지 않고 직접 켠다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-use",
+      "setting": [
+        "error",
+        {
+          "allow": ["eslint-disable-next-line", "eslint-disable", "eslint-enable"]
+        }
+      ],
+      "content": "공용 text-requirements 의 eslint.comments.no-use 요구를 따른다(sas-devc #110). 인라인 규칙 재설정 주석은 막고, 억제 지시문 세 형식만 허용하며 모두 승인표 대조를 받는다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/disable-enable-pair",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-aggregating-enable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-duplicate-disable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-unlimited-disable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-comments",
+      "rule": "@eslint-community/eslint-comments/no-unused-enable",
+      "setting": "off",
+      "content": "공용 억제 조각이 같은 규칙을 eslint-comments 이름으로 켜 같은 주석이 두 번 보고된다. 공용 범위(scripts·harness 의 .ts)에서는 공용 쪽을 정본으로 두고 프리셋 쪽을 끈다."
+    },
+    {
+      "scope": "sas-wiki/native-typescript-product",
+      "rule": "@typescript-eslint/ban-ts-comment",
+      "setting": "[\n        'error',\n        {\n          ...nativeTypeScriptOptions,\n          'ts-expect-error': {\n            descriptionFormat: String.raw`^\\s*(?::\\s*)?--[ \\t]+[A-Za-z0-9_-]+;[ \\t]+(?=\\S.{9,}$)\\S(?:.*\\S)?$`,\n          },\n        },\n      ]",
+      "content": "제품 코드의 @ts-expect-error 는 설명 구분자와 승인 표지 -- ID; 및 10자 이상 설명이 있어야 한다. ts-ignore·ts-nocheck 는 금지한다."
+    },
+    {
+      "scope": "sas-wiki/native-typescript-tests",
+      "rule": "@typescript-eslint/ban-ts-comment",
+      "setting": "['error', nativeTypeScriptOptions]",
+      "content": "테스트는 잘못된 입력을 일부러 만들 때가 있어 설명이 있는 @ts-expect-error 만 허용한다. ts-ignore·ts-nocheck 는 금지한다."
+    },
+    {
+      "scope": "sas-wiki/explicit-common",
+      "rule": "common-ts/prefer-package-imports",
+      "setting": "off",
+      "content": "공용 명시 규칙 목록이 최종 설정을 요구한다. 이 규칙은 파일이 아니라 저장소의 tsconfig 를 보므로 일반 파일에서는 끄고 sas-wiki/alias-preference 에서 설정 파일 한 곳에만 건다."
+    },
+    {
+      "scope": "sas-wiki/explicit-common",
+      "rule": "import-x/no-nodejs-modules",
+      "setting": "off",
+      "content": "Node CLI 저장소라 node: 내장 모듈을 쓴다. 공용 명시 규칙 목록이 최종 설정에 직접 쓰기를 요구해 끈 상태를 적는다."
+    },
+    {
+      "scope": "sas-wiki/alias-preference",
+      "rule": "common-ts/prefer-package-imports",
+      "setting": "error",
+      "content": "내부 별칭은 TypeScript paths 대신 package.json imports 로 둔다. 같은 tsconfig 를 반복해 읽지 않도록 설정 파일 한 곳에서만 검사한다."
+    }
+  ]
+}

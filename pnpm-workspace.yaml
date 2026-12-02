@@ -3,3 +3,24 @@
 packages:
   - '.'
 nodeLinker: hoisted
+
+# Fail `pnpm install` on a Node outside package.json engines (>=24.15.0 <25, the range sas-devc common-ts supports; type
+# stripping is stable since 24.12). Without this pnpm only warns and installs anyway.
+engineStrict: true
+
+# Fail install when a peer dependency is missing or out of range (e.g. vitest and @vitest/coverage-v8 must
+# match exactly, common-ts constrains the supported compiler and linter versions). `pnpm peers check` reports nothing today.
+strictPeerDependencies: true
+
+# `pnpm add` writes exact versions; this repo pins every registry dependency. This is only a default:
+# hand-edited ranges are not rejected here.
+saveExact: true
+
+# On install, add, update, remove, or dedupe, prune minimumReleaseAgeExclude entries
+# that no longer match a resolution in the lockfile.
+minimumReleaseAgeExcludePrune: true
+
+allowBuilds:
+  # unrs-resolver's postinstall (napi-postinstall) only re-installs a missing native binding
+  # for legacy npm. pnpm installs the platform binding from optionalDependencies, so it stays off.
+  unrs-resolver: false

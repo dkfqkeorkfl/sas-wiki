@@ -3,38 +3,97 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.2.2+sha512.36e6621fad506178936455e70247b8808ef4ec25797a9f437a93281a020484e2607f6a469a22e982987c3dbb8866e3071514ab10a4a1749e06edcd1ec118436f",
+  "imports": {
+    "#scripts/*": "./scripts/*.ts",
+    "#harness/*": "./harness/*.ts",
+    "#eslint-config": "./eslint.config.ts"
+  },
+  "packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=24.15.0 <25"
   },
   "scripts": {
-    "validate": "node scripts/validate.mjs --env dev",
-    "summary": "node scripts/summary.mjs",
-    "feeds": "node scripts/feeds.mjs --count 40",
-    "wiki": "node scripts/wiki.mjs --file wiki/KOSPI/삼성전자/삼성전자.md",
-    "build": "node scripts/validate.mjs --env prod --out logs && node scripts/summary.mjs --env prod --out cache/summary.prod.json && node scripts/feeds.mjs --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json",
-    "build-dev": "node scripts/validate.mjs --env dev --out logs && node scripts/summary.mjs --env dev --out cache/summary.dev.json && node scripts/feeds.mjs --env dev --count 200 --ignore ignore-feeds.json --out cache/feeds.dev.json",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "summary": "node scripts/summary.ts",
+    "feeds": "node scripts/feeds.ts --count 40",
+    "wiki": "node scripts/wiki.ts --file wiki/KOSPI/삼성전자/삼성전자.md",
+    "build": "node scripts/summary.ts --env prod --out cache/summary.prod.json && node scripts/feeds.ts --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json",
+    "build-dev": "node scripts/summary.ts --env dev --out cache/summary.dev.json && node scripts/feeds.ts --env dev --count 200 --ignore ignore-feeds.json --out cache/feeds.dev.json",
+    "dup:report": "jscpd --config .jscpd.json && jscpd --config .jscpd.boundaries.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "format:staged": "prettier --write --ignore-unknown",
+    "jscpd": "pnpm run dup:report",
+    "knip": "knip",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix --max-warnings=0",
+    "lint:staged": "eslint --fix --max-warnings=0 --no-warn-ignored",
+    "lint:staged:check": "eslint --max-warnings=0 --no-warn-ignored",
+    "lint:strict": "eslint . --max-warnings=0 --rule import-x/no-cycle:error",
+    "prepare": "husky",
+    "secretlint": "secretlint --maskSecrets \"**/*\"",
+    "secretlint:staged": "secretlint --maskSecrets --no-glob --no-gitignore",
+    "test": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project scripts --project harness-enforce'\"",
+    "test:harness": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project harness-enforce --project harness-self'\"",
+    "test:harness:enforce": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project harness-enforce'\"",
+    "test:harness:mutation": "common-ts replica sync --dest /tmp/sas-wiki/mutation-harness --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec stryker run stryker.config.harness.ts --incremental --incrementalFile logs/mutation-harness/stryker-incremental.json && pnpm exec common-ts mutation-floor check --report logs/mutation-harness/mutation-report.json --options '\\\\''{\\\"floor\\\":65,\\\"recommended\\\":75}'\\\\'''\" && rm -rf logs/mutation-harness && mkdir -p logs && cp -R /tmp/sas-wiki/mutation-harness/logs/mutation-harness logs/mutation-harness",
+    "test:harness:self": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project harness-self'\"",
+    "test:harness:strict": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --config vitest.config.strict-harness.ts && pnpm exec vitest run --config vitest.config.ts --project harness-enforce --sequence.shuffle'\" && rm -rf logs/coverage-harness && mkdir -p logs && cp -R /tmp/sas-wiki/test/logs/coverage-harness logs/coverage-harness",
+    "test:mutation": "common-ts replica sync --dest /tmp/sas-wiki/mutation --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run test:mutation:ci'\" && rm -rf logs/mutation && mkdir -p logs && cp -R /tmp/sas-wiki/mutation/logs/mutation logs/mutation",
+    "test:strict": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run test:ci'\" && rm -rf logs/coverage && mkdir -p logs && cp -R /tmp/sas-wiki/test/logs/coverage logs/coverage",
+    "test:watch": "vitest --watch --project scripts --project harness-enforce",
+    "typecheck": "pnpm run typecheck:node",
+    "typecheck:node": "tsc --noEmit -p tsconfig.json",
+    "test:ci": "vitest run --config vitest.config.strict.ts --project scripts && vitest run --config vitest.config.ts --project harness-enforce --sequence.shuffle",
+    "test:mutation:force": "common-ts replica sync --dest /tmp/sas-wiki/mutation --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec stryker run stryker.config.ts --incremental --incrementalFile logs/mutation/stryker-incremental.json --force && pnpm exec common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '\\\\''{\\\"floor\\\":65,\\\"recommended\\\":75}'\\\\'''\" && rm -rf logs/mutation && mkdir -p logs && cp -R /tmp/sas-wiki/mutation/logs/mutation logs/mutation",
+    "test:harness:mutation:force": "common-ts replica sync --dest /tmp/sas-wiki/mutation-harness --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec stryker run stryker.config.harness.ts --incremental --incrementalFile logs/mutation-harness/stryker-incremental.json --force && pnpm exec common-ts mutation-floor check --report logs/mutation-harness/mutation-report.json --options '\\\\''{\\\"floor\\\":65,\\\"recommended\\\":75}'\\\\'''\" && rm -rf logs/mutation-harness && mkdir -p logs && cp -R /tmp/sas-wiki/mutation-harness/logs/mutation-harness logs/mutation-harness",
+    "test:mutation:ci": "stryker run stryker.config.ts --incremental --incrementalFile logs/mutation/stryker-incremental.json && common-ts mutation-floor check --report logs/mutation/mutation-report.json --options '{\"floor\":65,\"recommended\":75}'",
+    "test:mutation:all": "common-ts replica sync --dest /tmp/sas-wiki/mutation-all --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec stryker run stryker.config.all.ts --incremental --incrementalFile logs/mutation-all/stryker-incremental.json && pnpm exec common-ts mutation-floor check --report logs/mutation-all/mutation-report.json --options '\\\\''{\\\"floor\\\":65,\\\"recommended\\\":75}'\\\\'''\" && rm -rf logs/mutation-all && mkdir -p logs && cp -R /tmp/sas-wiki/mutation-all/logs/mutation-all logs/mutation-all"
+  },
+  "lint-staged": {
+    "{scripts,harness}/**/*.{js,mjs,ts,mts}": [
+      "pnpm run lint:staged",
+      "pnpm run format:staged",
+      "pnpm run lint:staged:check"
+    ],
+    "!({scripts,harness}/**/*.{js,mjs,ts,mts})": [
+      "pnpm run format:staged"
+    ],
+    "*": [
+      "pnpm run secretlint:staged"
+    ]
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.1.8",
-    "husky": "^9.1.7",
-    "prettier": "^3.8.3",
-    "uuid": "^14.0.2",
-    "vitest": "^4.1.8"
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "10.0.1",
+    "@sas/eslint-plugin-common-ts": "file:harness/common-ts",
+    "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@types/node": "24.19.2",
+    "@types/semver": "7.8.0",
+    "@vitest/coverage-v8": "5.0.5",
+    "@vitest/eslint-plugin": "1.6.28",
+    "eslint": "10.13.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-import-x": "4.17.1",
+    "eslint-plugin-regexp": "3.3.3",
+    "eslint-plugin-sonarjs": "4.2.2",
+    "eslint-plugin-unicorn": "79.0.0",
+    "husky": "9.1.7",
+    "jiti": "2.7.0",
+    "jscpd": "5.4.3",
+    "knip": "6.43.0",
+    "lint-staged": "17.6.0",
+    "prettier": "3.9.6",
+    "secretlint": "13.1.0",
+    "semver": "7.8.6",
+    "sh-syntax": "0.8.7",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "uuid": "14.0.2",
+    "vitest": "5.0.5",
+    "yaml": "2.9.1"
   },
-  "dependencies": {
-    "hast-util-to-string": "^3.0.1",
-    "mdast-util-find-and-replace": "^3.0.2",
-    "rehype-sanitize": "^6.0.0",
-    "rehype-stringify": "^10.0.1",
-    "remark-parse": "^11.0.0",
-    "remark-rehype": "^11.1.2",
-    "unified": "^11.0.5",
-    "unist-util-visit": "^5.1.0"
-  }
+  "dependencies": {}
 }

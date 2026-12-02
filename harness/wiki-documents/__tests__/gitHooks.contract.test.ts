@@ -1,0 +1,410 @@
+// git 훅 배선 — 커밋·푸시 직전에 어떤 검사가 어떤 순서로 돌고, 실패하면 무엇이 멈추는가.
+//
+//   · pre-commit: 문서 id 검사 뒤 lint-staged 가 스테이징 파일에만 ESLint 자동 수정 → Prettier →
+//     ESLint 재검사를 돌고(push·CI 와 같은 타입 인식 설정), 마지막에 모든 스테이징 파일을 secretlint 로
+//     검사한다. 작업은
+//     `pnpm run <script>` 만 부른다. lint-staged 가 작업이 고친 추적 파일을 모두 다시 스테이징하므로,
+//     작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
+//     억제 승인과 secretlint 억제 표지 금지는 push 게이트의 집행 테스트에서 검사한다.
+//   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
+//     knip·dup:report·secretlint·test:strict)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
+//     정적 검사는 모두 test:strict 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
+//     파일시스템 종류(WSL 9p 의 `v9fs` 등)와 관계없이 작업 트리에서 게이트를 제자리로 돌고, 다른 곳에
+//     검사를 맡기지 않는다. 커밋 단위의 정확성은 CI 가 본다.
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
+import { describe, expect, it } from 'vitest'
+
+import { repoRoot } from '#harness/test-utils/vitestProbe'
+import {
+  assertObjectRecord,
+  assertString,
+  assertStringArray,
+  parseObjectJson,
+} from '#scripts/test-utils/payloadBuilders'
+
+const pkg = parseObjectJson(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+const scripts = pkg.scripts
+assertObjectRecord(scripts)
+const commandsOf = (hook: string) =>
+  readFileSync(path.join(repoRoot, '.husky', hook), 'utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+/** push 를 막는 정적 검사. 모두 테스트 게이트보다 먼저 돈다. 적은 순서는 단언하지 않는다. */
+const STATIC_GATES = [
+  'pnpm run typecheck',
+  'pnpm run lint:strict',
+  'pnpm run format:check',
+  'pnpm run knip',
+  'pnpm run dup:report',
+  'pnpm run secretlint',
+]
+const TEST_GATE = 'pnpm run test:strict'
+const REQUIRED_GATES = [...STATIC_GATES, TEST_GATE]
+/** 필수 게이트마다 호출 기록에 몇 번 나왔는지 센다. */
+const gateCounts = (trace: readonly string[]) =>
+  Object.fromEntries(
+    REQUIRED_GATES.map((gate) => [gate, trace.filter((call) => call === gate).length]),
+  )
+const EACH_GATE_ONCE = Object.fromEntries(REQUIRED_GATES.map((gate) => [gate, 1]))
+/**
+ * 훅 본문(주석 줄 제외)을 줄마다 셸 구분 기호(공백·`;`·`&`·`|`·괄호·중괄호·따옴표·`$`·`` ` ``·`\`)로
+ * 잘라 낱말 목록으로 만든다. 셸 문법을 정규식으로 다 해석하면 따옴표·명령 치환 중첩에서 틀리기 쉬우므로
+ * 명령 이름이 낱말로 나타나는지만 본다. 안내 문장 속 낱말도 세므로 판정은 막는 쪽으로 기운다.
+ */
+const wordLinesOf = (hook: string) =>
+  commandsOf(hook).map((line) => line.split(/[\s;&|(){}"'`$\\]+/u).filter(Boolean))
+/** 낱말 목록에서 `pnpm run <스크립트>` 호출을 적힌 순서대로 뽑는다. */
+const pnpmRunCallsOf = (wordLines: readonly (readonly string[])[]) =>
+  wordLines.flatMap((words) =>
+    words
+      .map((word, index) =>
+        word === 'pnpm' && words[index + 1] === 'run' ? words[index + 2] : undefined,
+      )
+      .filter((script) => script !== undefined)
+      .map((script) => `pnpm run ${script}`),
+  )
+const PRE_COMMIT_CALLS = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
+const REMOVED_SUPPRESSION_SCRIPTS = ['suppression:grants', 'suppression:secretlint']
+
+describe('git 훅 연결', () => {
+  it('prepare 가 부르는 설치 도구는 저장소의 개발 의존성이다', () => {
+    const { prepare } = scripts
+    assertString(prepare)
+    const [installer = ''] = prepare.trim().split(/\s+/u, 1)
+
+    expect(pkg.devDependencies).toHaveProperty(installer)
+  })
+
+  it('prepare 를 실행한 저장소에서는 커밋할 때 .husky 의 훅이 돈다', () => {
+    const { prepare } = scripts
+    assertString(prepare)
+    const run = runPrepareAndCommit(prepare)
+
+    expect(run.prepareStatus, run.output).toBe(0)
+    expect(run.commitStatus, run.output).toBe(0)
+    expect(run.hookRan, run.output).toBe(true)
+  })
+
+  it(
+    'pre-commit 과 package.json 에 삭제된 억제 검사 스크립트가 없다',
+    changeDetectorTest({
+      reason:
+        '필수(파급력이 큰 값): 제거된 CLI 검사를 커밋 훅에서 부르면 커밋이 실패한다. 훅 실행 시험의 가짜 pnpm 은 스크립트의 존재를 검증하지 않으므로, 삭제된 두 이름이 훅과 패키지 스크립트에 남지 않았는지 직접 확인한다.',
+    }),
+    () => {
+      const words = wordLinesOf('pre-commit').flat()
+      for (const script of REMOVED_SUPPRESSION_SCRIPTS) {
+        expect(words).not.toContain(script)
+        expect(scripts).not.toHaveProperty(script)
+      }
+    },
+  )
+
+  it(
+    'pre-push 본문은 필수 게이트만 각각 한 번 pnpm run 으로 부르고 node·stat 는 부르지 않는다',
+    changeDetectorTest({
+      reason:
+        'push 검사는 sas-devc 처럼 작업 트리에서 게이트를 제자리로 돌아야 한다. 실행 시험의 가짜 stat 은 한 가지 파일시스템 판별만 흉내 내므로, node 스크립트·다른 pnpm 스크립트로 검사를 맡기거나 stat 으로 갈리는 분기가 되살아나는 것은 본문의 호출 목록으로만 잡힌다. 게이트를 더하거나 빼면 REQUIRED_GATES 도 함께 고친다.',
+    }),
+    () => {
+      const wordLines = wordLinesOf('pre-push')
+      const runCalls = pnpmRunCallsOf(wordLines)
+
+      expect(gateCounts(runCalls)).toEqual(EACH_GATE_ONCE)
+      expect(runCalls).toHaveLength(REQUIRED_GATES.length)
+      expect(wordLines.flat().filter((word) => word === 'node' || word === 'stat')).toEqual([])
+    },
+  )
+
+  it(
+    'lint-staged 는 파일 변경을 마친 뒤 모든 스테이징 파일을 secretlint 로 검사한다',
+    changeDetectorTest({
+      reason:
+        '커밋 내용 전체에 시크릿 검사가 적용돼야 자격증명 유출을 막을 수 있다. 훅 실행 시험의 가짜 lint-staged 는 파일 매칭과 작업 순서를 실행하지 않는다.',
+    }),
+    () => {
+      const config = pkg['lint-staged']
+      assertObjectRecord(config)
+
+      // 순차 실행에서는 앞선 글롭의 수정·포맷이 끝난 뒤 마지막 글롭의 작업이 돈다.
+      expect(Object.keys(config).at(-1)).toBe('*')
+      const allFiles = config['*']
+      assertStringArray(allFiles)
+      expect(allFiles.at(-1)).toBe('pnpm run secretlint:staged')
+    },
+  )
+
+  it('lint-staged 작업은 스크립트 이름만 부르고, 그 스크립트는 `.`·디렉터리를 대상으로 받지 않는다', () => {
+    const config = pkg['lint-staged']
+    assertObjectRecord(config)
+    const tasks = Object.values(config).flatMap((value) => {
+      assertStringArray(value)
+      return value
+    })
+
+    expect(tasks.length).toBeGreaterThan(0)
+    for (const task of tasks) {
+      expect(task).toMatch(/^pnpm run [\w:-]+$/u)
+      const script = scripts[task.slice('pnpm run '.length)]
+      expect(typeof script, task).toBe('string')
+      const args = String(script).split(/\s+/u)
+      expect(args, task).not.toContain('.')
+      expect(
+        args.filter((arg) => arg.endsWith('/')),
+        task,
+      ).toEqual([])
+    }
+  })
+
+  it('uuid는 훅 전용 개발 의존성이다', () => {
+    expect(pkg.devDependencies).toHaveProperty('uuid')
+    expect(pkg.dependencies).not.toHaveProperty('uuid')
+  })
+})
+
+interface PrePushCase {
+  /** 이 인자로 불린 가짜 pnpm 이 1 로 끝난다(예: `run lint:strict`). */
+  failGate?: string | undefined
+  /** 가짜 `stat` 이 출력할 파일시스템 종류. */
+  fsType?: string | undefined
+  /** 훅 표준 입력(git 이 넘기는 push 대상 줄). */
+  input?: string | undefined
+}
+
+const lines = (file: string) =>
+  existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []
+
+function writeExecutable(file: string, source: string) {
+  writeFileSync(file, source)
+  chmodSync(file, 0o755)
+}
+
+/**
+ * 실제 `.husky/pre-push` 를 husky 처럼 `sh -e` 로 돈다. PATH 앞의 가짜 `pnpm`·`node` 는 받은 인자를
+ * 호출 기록에 남기고, 호출 때마다 새 bare 저장소의 git 디렉터리를 물어 현재 저장소 환경이 새지 않았는지
+ * 남긴다. 가짜 `stat` 은 저장소가 놓인 파일시스템 종류를 흉내 내, 훅이 그 종류로 갈리지 않는지 보게 한다.
+ */
+function runPrePush({ failGate = '', fsType = 'ext2/ext3', input = '' }: PrePushCase = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wiki-hook-order-'))
+  try {
+    const source = path.join(dir, 'source')
+    const foreign = path.join(dir, 'foreign.git')
+    const trace = path.join(dir, 'trace')
+    const gitDirs = path.join(dir, 'git-dirs')
+    execFileSync('git', ['init', '--quiet', source])
+    const gitDir = path.join(source, '.git')
+    const originalConfig = readFileSync(path.join(gitDir, 'config'), 'utf8')
+    const probeGitDir =
+      'git init --bare --quiet "$WIKI_HOOK_FOREIGN"\ngit -C "$WIKI_HOOK_FOREIGN" rev-parse --absolute-git-dir >> "$WIKI_HOOK_GIT_DIRS"\n'
+    writeExecutable(
+      path.join(dir, 'pnpm'),
+      `#!/bin/sh\nset -eu\nprintf 'pnpm %s\\n' "$*" >> "$WIKI_HOOK_TRACE"\n${probeGitDir}[ "$*" != "$WIKI_FAIL_GATE" ] || exit 1\n`,
+    )
+    writeExecutable(
+      path.join(dir, 'node'),
+      `#!/bin/sh\nset -eu\nprintf 'node %s\\n' "$*" >> "$WIKI_HOOK_TRACE"\n${probeGitDir}`,
+    )
+    writeExecutable(path.join(dir, 'stat'), '#!/bin/sh\nprintf \'%s\\n\' "$WIKI_STAT_FS"\n')
+    const result = spawnSync('sh', ['-e', path.join(repoRoot, '.husky/pre-push')], {
+      cwd: dir,
+      encoding: 'utf8',
+      input,
+      timeout: 10_000,
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + String(process.env.PATH),
+        GIT_COMMON_DIR: gitDir,
+        GIT_DIR: gitDir,
+        GIT_INDEX_FILE: path.join(gitDir, 'index'),
+        GIT_WORK_TREE: source,
+        WIKI_FAIL_GATE: failGate,
+        WIKI_HOOK_FOREIGN: foreign,
+        WIKI_HOOK_GIT_DIRS: gitDirs,
+        WIKI_HOOK_TRACE: trace,
+        WIKI_STAT_FS: fsType,
+      },
+    })
+    return {
+      configUnchanged: readFileSync(path.join(gitDir, 'config'), 'utf8') === originalConfig,
+      error: result.error,
+      foreign,
+      gitDirs: lines(gitDirs),
+      status: result.status,
+      stderr: result.stderr,
+      trace: lines(trace),
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+describe('실제 pre-push 의 게이트 순서와 실패 차단', () => {
+  it('Git 저장소 환경을 격리하고 필수 게이트를 각각 한 번씩 모두 통과하면 push 를 허용한다', () => {
+    const run = runPrePush()
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(0)
+    expect(gateCounts(run.trace)).toEqual(EACH_GATE_ONCE)
+    expect(run.gitDirs).toEqual(run.trace.map(() => run.foreign))
+    expect(run.configUnchanged).toBe(true)
+    expect(run.stderr).not.toContain('[wiki] pre-push:')
+  })
+
+  it('정적 검사는 모두 test:strict 보다 먼저 돈다', () => {
+    const run = runPrePush()
+    const testAt = run.trace.indexOf(TEST_GATE)
+
+    expect(run.status, run.stderr).toBe(0)
+    expect(testAt).toBeGreaterThanOrEqual(0)
+    expect(STATIC_GATES.filter((gate) => !run.trace.slice(0, testAt).includes(gate))).toEqual([])
+  })
+
+  it.each(REQUIRED_GATES)('%s 가 실패하면 뒤 게이트를 부르지 않고 push 를 멈춘다', (gate) => {
+    const run = runPrePush({ failGate: gate.slice('pnpm '.length) })
+
+    expect(run.error).toBeUndefined()
+    expect(run.status).not.toBe(0)
+    expect(run.trace.at(-1)).toBe(gate)
+    expect(run.trace.filter((call) => call === gate)).toHaveLength(1)
+    expect(run.configUnchanged).toBe(true)
+    expect(run.stderr).toContain('[wiki] pre-push:')
+    expect(run.stderr).toContain('push를 멈췄습니다')
+  })
+
+  it('저장소가 v9fs 위에 있어도 필수 게이트를 제자리에서 각각 한 번 돌고 node 로 검사를 맡기지 않는다', () => {
+    const pushLine = `refs/heads/main ${'a'.repeat(40)} refs/heads/main ${'b'.repeat(40)}\n`
+    const run = runPrePush({ fsType: 'v9fs', input: pushLine })
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(0)
+    expect(run.trace.filter((call) => call.startsWith('node '))).toEqual([])
+    expect(gateCounts(run.trace)).toEqual(EACH_GATE_ONCE)
+    expect(run.gitDirs).toEqual(run.trace.map(() => run.foreign))
+  })
+})
+
+/** husky 는 HUSKY=0 이면 설치와 훅 실행을 건너뛴다. 실제 동작을 보려고 그 값을 물려받지 않는다. */
+const hookEnvironment = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'HUSKY'))
+
+/**
+ * 빈 임시 저장소에서 실제 `prepare` 스크립트를 저장소의 설치 도구로 돌린 뒤 커밋한다. 임시 저장소의
+ * `.husky/pre-commit` 은 표지 파일만 만든다. 표지가 생기면 git 이 설치된 훅으로 .husky 를 부른 것이다.
+ */
+function runPrepareAndCommit(prepare: string) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wiki-hook-install-'))
+  try {
+    const marker = path.join(dir, 'hook-ran')
+    execFileSync('git', ['init', '--quiet', dir])
+    mkdirSync(path.join(dir, '.husky'))
+    writeFileSync(path.join(dir, '.husky', 'pre-commit'), 'touch "$WIKI_HOOK_MARK"\n')
+    const env = hookEnvironment()
+    const installed = spawnSync('sh', ['-c', prepare], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        ...env,
+        PATH: path.join(repoRoot, 'node_modules', '.bin') + path.delimiter + String(env.PATH),
+      },
+    })
+    const identity = ['-c', 'user.name=wiki', '-c', 'user.email=wiki@example.com']
+    const committed = spawnSync('git', [...identity, 'commit', '--allow-empty', '-m', 'hook'], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: { ...env, WIKI_HOOK_MARK: marker },
+    })
+    return {
+      prepareStatus: installed.status,
+      commitStatus: committed.status,
+      hookRan: existsSync(marker),
+      output: [installed.stdout, installed.stderr, committed.stdout, committed.stderr].join('\n'),
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * 실제 `.husky/pre-commit` 을 husky 처럼 `sh -e` 로 돈다. PATH 앞의 가짜 `pnpm`·`node` 는 받은 인자를
+ * 호출 기록에 남기고, 기록 줄이 `failCall` 로 시작하면 1 로 끝난다.
+ */
+function runPreCommit(failCall = '') {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wiki-pre-commit-'))
+  try {
+    const trace = path.join(dir, 'trace')
+    const fake = [
+      '#!/bin/sh',
+      'call="$(basename "$0") $*"',
+      `printf '%s\\n' "$call" >> "$WIKI_HOOK_TRACE"`,
+      'if [ -n "$WIKI_FAIL_CALL" ]; then',
+      '  case "$call" in "$WIKI_FAIL_CALL"*) exit 1 ;; esac',
+      'fi',
+      'exit 0',
+      '',
+    ].join('\n')
+    writeExecutable(path.join(dir, 'pnpm'), fake)
+    writeExecutable(path.join(dir, 'node'), fake)
+    const result = spawnSync('sh', ['-e', path.join(repoRoot, '.husky/pre-commit')], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + String(process.env.PATH),
+        WIKI_FAIL_CALL: failCall,
+        WIKI_HOOK_TRACE: trace,
+      },
+    })
+    return {
+      error: result.error,
+      status: result.status,
+      stderr: result.stderr,
+      trace: lines(trace),
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+describe('실제 pre-commit 의 검사 순서와 실패 차단', () => {
+  it('문서 id 검사와 lint-staged 가 순서대로 모두 통과하면 커밋을 허용한다', () => {
+    const run = runPreCommit()
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(0)
+    expect(run.trace).toEqual(PRE_COMMIT_CALLS)
+  })
+
+  it('문서 id 검사가 실패하면 lint-staged 를 부르지 않고 커밋을 멈춘다', () => {
+    const [documentIds = ''] = PRE_COMMIT_CALLS
+    const run = runPreCommit(documentIds)
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(1)
+    expect(run.trace).toEqual([documentIds])
+  })
+
+  it('문서 id 검사를 통과해도 lint-staged 가 실패하면 커밋을 멈춘다', () => {
+    const lintStaged = PRE_COMMIT_CALLS.at(-1) ?? ''
+    const run = runPreCommit(lintStaged)
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(1)
+    expect(run.trace).toEqual(PRE_COMMIT_CALLS)
+  })
+})

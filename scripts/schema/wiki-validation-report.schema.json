@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sas-wiki/schema/wiki-validation-report.schema.json",
+  "title": "wiki_validation_report",
+  "description": "문서 집행 리포트 — 관측 채널(wire 아님). 하네스가 실제 문서를 검사할 때 생성하며 빌드의 필수 산출물이 아니다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "env",
+    "generatedAt",
+    "sourceCommit",
+    "summary",
+    "excluded",
+    "prunedFeeds",
+    "unresolvedPaths",
+    "invalidExcludedRefs"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "env": { "type": "string", "enum": ["dev", "prod"] },
+    "generatedAt": { "type": "string", "minLength": 1 },
+    "sourceCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "included", "excluded"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "included": { "type": "integer", "minimum": 0 },
+        "excluded": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "id", "reasonCode", "message"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "id": { "type": ["string", "null"] },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "NO_FRONTMATTER",
+              "MISSING_TYPE",
+              "SCHEMA_VIOLATION",
+              "DUPLICATE_PATH",
+              "DUPLICATE_ID",
+              "ID_TAMPERED",
+              "DELETED_ID_REUSE"
+            ]
+          },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "prunedFeeds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Task 10(F-17) — 생존하지 못하고 드랍된 feed 커밋 수(관측 채널 · 아티팩트 아님)."
+    },
+    "unresolvedPaths": {
+      "type": "array",
+      "description": "Task 10(F-17) — fail-closed 로 드랍된 feed 문서 참조({path, sha}).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+        }
+      }
+    },
+    "invalidExcludedRefs": {
+      "type": "array",
+      "description": "Task 10(F-17) — 제외된(무효/미공개) 문서를 가리킨 feed 참조({path, sha}).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+        }
+      }
+    }
+  }
+}

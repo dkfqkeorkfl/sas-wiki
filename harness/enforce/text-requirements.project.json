@@ -1,0 +1,21 @@
+{
+  "$schema": "../common-ts/dist/schemas/text-requirements.schema.json",
+  "rules": [
+    {
+      "id": "stryker.floor",
+      "subject": "stryker",
+      "key": "floor",
+      "level": "recommended",
+      "valuePattern": "^(?:(?:6[5-9]|[7-9]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+      "reason": "파일별 뮤테이션 점수 하한은 65 이상이어야 한다. 더 엄격한 값은 허용한다. 이 저장소는 하한을 공용 CLI 의 --options JSON 의 floor 로 넘기므로, --floor 플래그를 찾는 공용 규칙을 같은 값 조건으로 대체한다."
+    },
+    {
+      "id": "stryker.recommended",
+      "subject": "stryker",
+      "key": "recommended",
+      "level": "recommended",
+      "valuePattern": "^(?:(?:7[5-9]|[89]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+      "reason": "파일별 뮤테이션 점수 권장값은 75 이상이어야 한다. 더 엄격한 값은 허용한다. 이 저장소는 권장값을 공용 CLI 의 --options JSON 의 recommended 로 넘기므로, --recommended 플래그를 찾는 공용 규칙을 같은 값 조건으로 대체한다."
+    }
+  ]
+}

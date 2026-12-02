@@ -1,4 +1,4 @@
-node_modules
+node_modules/
 logs
 pnpm-lock.yaml
 
@@ -14,4 +14,18 @@ docs/금융 리서치
 # Deliberately malformed artifact fixture (P4 · RD2). It must break JSON.parse to be worth
 # anything — a "truncated" file that still parses makes the reader-distrust case vacuous.
 # Formatting it is impossible by construction, so prettier must not try.
-scripts/__tests__/fixtures/artifact/truncated.json
+scripts/lib/__fixtures__/artifact/truncated.json
+
+# `sas-devc` is a git submodule — a separate repository with its own formatting policy. Its files
+# are not part of this repo's commits, and CI does not check submodules out, so formatting them
+# here only dirties the other repository's working tree.
+sas-devc
+
+# Files placed by sas-devc install.sh follow that repository's formatting policy. Reformatting them
+# here would be undone by the next install.
+harness/common-ts
+harness/common-hooks
+harness/common-scripts
+.claude
+.codex
+.devcontainer

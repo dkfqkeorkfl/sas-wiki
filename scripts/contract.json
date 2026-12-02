@@ -1,0 +1,60 @@
+{
+  "contractVersion": 1,
+  "invocation": {
+    "forms": [
+      { "command": "node scripts/<name>.ts", "status": "current" },
+      { "command": "pnpm run <name>", "status": "planned" }
+    ],
+    "acceptsDoubleDash": false
+  },
+  "envs": { "values": ["dev", "prod"], "default": "prod" },
+  "exitCodes": { "0": "success", "1": "failure", "2": "usage" },
+  "endpoints": {
+    "summary": {
+      "entry": "scripts/summary.ts",
+      "packageScript": "summary",
+      "stdout": "scripts/schema/summary.schema.json",
+      "options": [
+        { "name": "--vault", "value": "path", "required": false },
+        { "name": "--env", "value": "env", "required": false, "default": "prod" },
+        { "name": "--out", "value": "path", "required": false }
+      ]
+    },
+    "feeds": {
+      "entry": "scripts/feeds.ts",
+      "packageScript": "feeds",
+      "stdout": "scripts/schema/feeds.schema.json",
+      "options": [
+        { "name": "--vault", "value": "path", "required": false },
+        { "name": "--env", "value": "env", "required": false, "default": "prod" },
+        { "name": "--count", "value": "integer", "required": true, "min": 1, "max": 10000 },
+        { "name": "--after", "value": "cursor", "required": false },
+        { "name": "--doc", "value": "docId", "required": false },
+        { "name": "--ignore", "value": "path", "required": false },
+        { "name": "--out", "value": "path", "required": false }
+      ]
+    },
+    "wiki": {
+      "entry": "scripts/wiki.ts",
+      "packageScript": "wiki",
+      "stdout": "scripts/schema/wiki.schema.json",
+      "options": [{ "name": "--file", "value": "path", "required": true }]
+    }
+  },
+  "paths": {
+    "wiki": "wiki",
+    "ignoreFeeds": "ignore-feeds.json",
+    "artifacts": {
+      "summary": "cache/summary.<env>.json",
+      "feeds": "cache/feeds.<env>.json"
+    }
+  },
+  "schemas": [
+    "scripts/schema/feeds.schema.json",
+    "scripts/schema/ignore-feeds.schema.json",
+    "scripts/schema/summary.schema.json",
+    "scripts/schema/wiki-frontmatter.schema.json",
+    "scripts/schema/wiki-validation-report.schema.json",
+    "scripts/schema/wiki.schema.json"
+  ]
+}

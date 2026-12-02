@@ -1,10 +1,35 @@
-# push 전에 CI 와 같은 문서 검증(validate: id 형식·변경·중복·스키마·링크)을 돌린다. 여기서 걸리면
-# 아직 push 하지 않은 로컬 커밋이라 되돌려 고칠 수 있다.
-node scripts/validate.mjs --env dev || {
-  echo '[wiki] pre-push: validate 가 실패해 push 를 멈췄습니다. 위 사유를 고친 뒤 다시 push 하세요.' >&2
-  echo '  중복 id(DUPLICATE_ID)라면 push 하지 않은 커밋을 브랜치가 갈라진 지점으로 되돌려 고칩니다:' >&2
-  echo '    git reset --soft "$(git merge-base HEAD @{upstream})"' >&2
-  echo '    (처음 push 하는 브랜치면 @{upstream} 대신 origin/main)' >&2
-  echo '  복사한 문서의 id: 줄을 지우고 git add 한 뒤 다시 커밋하면 커밋 훅이 새 id 를 채웁니다.' >&2
+# push 직전 검사. 작업 트리 전체를 본다(커밋 단위의 정확성은 CI 가 본다). 하나라도 실패하면 push 를 멈춘다.
+
+# ━━ 1. sas-devc 공통 ━━ Git 환경변수 비우기
+# 서브모듈 등에서 넘어온 GIT_DIR 같은 변수가, 테스트가 만드는 임시 Git 저장소를 건드리지 않게 한다.
+pre_push_git_env_names=$(git rev-parse --local-env-vars) || exit 1
+for pre_push_git_env_name in $pre_push_git_env_names; do
+  unset "$pre_push_git_env_name" || exit 1
+done
+unset pre_push_git_env_names pre_push_git_env_name
+
+# ━━ 2. sas-devc 공통 ━━ 품질 게이트 7단계(빠른 것부터, 첫 실패에서 멈춘다)
+#   typecheck      타입 검사(tsc)
+#   lint:strict    ESLint 저장소 전체 + 순환 import
+#   format:check   Prettier 서식
+#   knip           쓰지 않는 파일·export·의존성
+#   dup:report     코드 중복과 설치본 복사 경계(한 건이라도 있으면 실패)
+#   secretlint     저장소 전체 시크릿
+#   test:strict    제품만 커버리지·순서 섞기, 집행은 커버리지 없이 순서만 섞어 별도 실행
+#                  (common-ts replica sync 가 Linux 사본에서 돌리고 성공 뒤 logs/coverage 로 회수)
+# sas-devc 와 다른 점: 테스트 게이트는 sas-devc 처럼 test:strict 이되, 하네스 자체 회귀(harness-self)는
+# 넣지 않는다(하네스와 제품 구분, 사용자 결정). lint:harness:docs 는 하네스 패키지가 없어 두지 않는다.
+# ── sas-wiki 전용: 실패하면 안내를 띄운다. `sh -e` 는 && 로 이은 줄 중간의 실패로는 멈추지 않으므로
+# 체인을 { } 로 묶어 그 실패를 받는다.
+{
+  pnpm run typecheck \
+    && pnpm run lint:strict \
+    && pnpm run format:check \
+    && pnpm run knip \
+    && pnpm run dup:report \
+    && pnpm run secretlint \
+    && pnpm run test:strict
+} || {
+  echo '[wiki] pre-push: 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지 검사가 실패해 push를 멈췄습니다. 위 사유를 고친 뒤 다시 push하세요.' >&2
   exit 1
 }

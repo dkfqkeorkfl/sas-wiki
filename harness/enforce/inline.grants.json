@@ -1,0 +1,15 @@
+{
+  "$schema": "../common-ts/dist/schemas/grants.schema.json",
+  "items": [
+    {
+      "id": "derive-json-roundtrip-keys",
+      "kind": "inline",
+      "type": "eslint",
+      "file": "scripts/lib/__tests__/derive.test.ts",
+      "directive": "eslint-disable-next-line unicorn/prefer-structured-clone",
+      "reason": "JSON 직렬화 경계에서 배송되는 키를 검증한다.",
+      "lines": 1,
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "path": ["scripts", "harness"],
+  "pattern": "**/*.{ts,mjs}",
+  "format": ["typescript", "javascript"],
+  "ignore": [
+    "harness/common-ts/**",
+    "harness/common-hooks/**",
+    "harness/common-scripts/**",
+    "sas-devc/**",
+    "**/*.d.ts",
+    "**/__tests__/**",
+    "**/*.test.ts"
+  ],
+  "failOnEmpty": true,
+  "reporters": ["console", "json"],
+  "output": "logs/jscpd",
+  "minTokens": 50,
+  "minLines": 5,
+  "threshold": 0
+}

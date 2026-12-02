@@ -1,0 +1,12 @@
+# Codex enforces these read denies across its built-in permission profiles.
+[permissions.filesystem]
+deny_read = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.kube",
+  "~/.config/gh",
+  "~/.config/gcloud",
+  "~/.npmrc",
+  "~/.docker/config.json",
+  "/mnt/host-ssh"
+]

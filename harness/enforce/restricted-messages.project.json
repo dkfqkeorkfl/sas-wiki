@@ -1,0 +1,4 @@
+{
+  "$schema": "../common-ts/dist/schemas/restricted-messages.schema.json",
+  "rules": [{ "provider": "eslint", "rule": "no-restricted-properties" }]
+}
