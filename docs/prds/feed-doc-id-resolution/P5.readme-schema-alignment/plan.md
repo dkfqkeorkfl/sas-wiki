@@ -34,7 +34,7 @@ README        "지금 값은 1이다" 만. 삭제·정정 운영 규칙 없음. 
 ### After
 
 ```text
-스키마 검증   docs: []  → "minItems 위반(>= 1 필요)" 오류. 빌드(feeds --out)·CI 가 잡는다
+스키마 검증   docs: []  → "minItems 위반(>= 1 필요)" 오류. 문서 집행 테스트와 CI 의 prod 산출물 쌍 확인이 잡는다(생성 시점에는 검증이 없다)
 README        계약 버전 상시 규칙 + gitlink 조건 + 옛 feeds 파일 처리, 문서 삭제 최소화,
               id 정정은 메인 줄기 직접 커밋, docs[].id 는 summary 에 없을 수 있다
 ```
@@ -162,12 +162,12 @@ README 문구를 읽는 테스트는 제목·표 마커·예시 JSON 에 앵커�
 
 - **ACTION**: 아래를 읽고 Notes 의 「Task 1 결과」에 채운다. 조사는 `rtk rg` 로 폴더를 좁혀 수행한다(하네스 광역 검색이 보호 훅에 막힐 수 있다).
 - **IMPLEMENT**:
-  1. **feeds 샘플의 `docs: []`**: `scripts/lib/__tests__/payloads.test.ts:69`·`scripts/test-utils/payloadBuilders.ts:417`·`scripts/__tests__/deadValues.guard.test.ts:233,260`·`readme.contract.source-scan.test.ts:100`·`ignore.test.ts:35`·`artifact.test.ts:72`·`artifact.errors.test.ts:435` 중 어느 것이 **feeds 항목**의 `docs` 이고 어느 것이 **summary** 의 `docs` 인지 분류한다. `minItems: 1` 이후 feeds 스키마 검증을 거치는 feeds 샘플의 `docs: []` 는 실패하므로 목록을 확정한다(`ignore.test` 처럼 스키마를 거치지 않는 것은 제외).
+  1. **feeds 샘플의 `docs: []`**: `payloads.test.ts:69`·`payloadBuilders.ts:417`·`deadValues.guard.test.ts:233,260`·`readme.contract.source-scan.test.ts:100`·`ignore.test.ts:35`·`artifact.test.ts:72`·`artifact.errors.test.ts:435` 중 어느 것이 **feeds 항목**의 `docs` 이고 어느 것이 **summary** 의 `docs` 인지 분류한다. `minItems: 1` 이후 feeds 스키마 검증을 거치는 feeds 샘플의 `docs: []` 는 실패하므로 목록을 확정한다(`ignore.test` 처럼 스키마를 거치지 않는 것은 제외). **확정(조사 완료)**: 수정 대상은 `readme.contract.source-scan.test.ts:100` 한 줄뿐이다.
   2. **README↔코드 결속 테스트**: README 의 어떤 문구·제목·표를 어떤 테스트가 읽는지 표로 만든다. Task 5 가 건드릴 절(「문서 id」「계약 버전의 의미」「피드」`docs[]` 표 「id 를 고쳐야 할 때」「예제 데이터 규칙」)마다 걸린 앵커를 적는다. 새 앵커가 필요한지, 기존 앵커를 깨는지 판정한다.
   3. **검증기 지원 키워드 vs 스키마 사용 키워드**: `scripts/schema/*.json` 6개가 쓰는 키워드를 전수 목록으로 만들고(주석성 키워드 `$schema`·`$id`·`title`·`description`·`definitions`·`$defs` 구분), `schemaValidator.ts` 가 실제 처리하는 키워드와 비교한다. 가드 테스트가 지원 목록을 어떻게 얻을지 정한다 — (가) 검증기가 지원 목록을 export 해 테스트와 공유, (나) 테스트가 키워드마다 위반 샘플을 만들어 오류가 나는지 행동으로 확인. 기본은 (나)이고, 키워드별 위반 샘플 작성이 과하면 (가)를 쓰되 `knip` 이 export 를 미사용으로 보고하지 않는지 확인한다.
   4. **계약·스키마·빌드·CI 확인 (P4 에서 끝난 것 — 확인만)**: ⓐ `contract.json` feeds `options` 에 `--env` 가 없고 summary 에 있는지, `paths.artifacts.feeds` 가 `cache/feeds.<env>.json` 인지, `endpoints.feeds.stdout` 이 `feeds.schema.json` 인지. ⓑ `feeds.schema.json` 의 봉투·`feedItem` 에 `env` 키가 없고 `additionalProperties: false` 가 유지되는지. ⓒ 리포트 스키마 `reasonCode` enum 이 6종이고 `DELETED_ID_REUSE` 가 없는지. ⓓ `package.json` 빌드 스크립트의 feeds 호출에 `--env` 가 없는지, `.github/workflows/ci.yml` 의 feeds 호출과 `readArtifact` 의 env 검사가 summary 에만 있는지. ⓔ `artifact.ts` 의 `feedsArtifactPath`·`cliEnv.ts` 주석·`contract.json` 해당 줄에 feeds env 잔재가 없는지. ⓕ `ci.yml` 의 `Verify prod artifact pair` 의 `node --input-type=module` 블록을 로컬(사본)에서 그대로 실행해 통과하는지(CI 변경은 push 뒤에야 검증되므로 사전 확인).
   5. **README 현재 서술 대조**: ⓐ 「feeds 반환값」의 커서 페이징 예시(1·2페이지 id, `nextCursor`)를 `node scripts/feeds.ts --count 2`·`--after` 를 실제로 실행해 대조한다. ⓑ `schemaVersion` 서술, ⓒ 「문서 id」 절의 삭제·재생성 문단, ⓓ 「id 를 고쳐야 할 때」 정정 2번, ⓔ 「피드 — 커밋 하나가 뉴스 하나다」의 id 해석 문단과 「피드의 문서 참조 규칙」·「예제 데이터 규칙」에 옛 생존 규칙(draft·삭제 판정) 서술이 남지 않았는지. ⓕ README 전체에 feeds `--env`·응답 `env` 서술이 없는지(summary 의 `--env`·dev/prod 서술은 남아야 한다). ⓖ 「불변식 5종」·「문서 검사」의 검사 출력·통계 줄과 사유 코드 표(6종)가 P2·P4 이후 하네스와 맞는지, README 에 `DELETED_ID_REUSE`·`prunedFeeds`·`unresolvedPaths`·`invalidExcludedRefs` 가 0건인지. **맞지 않는 것**과 **빠진 것**을 구분해 Task 5 의 목록으로 확정한다. 아울러 stdout 이 스키마 검증을 거치는지 `--out` 만 거치는지 코드(`feeds.ts`·`artifact.ts`)로 확인한다.
-  6. **임시 저장소 복사 목록·git 등록**: `prePushHook.integration.test.ts` 가 `scripts/lib`·`scripts/schema` 를 재귀 복사하는지(새 소스 파일이 없으므로 목록 변경 없음 예상), 새 테스트 파일을 만들면 `git add` 로 등록해야 `repositoryChecks` 개수 대조가 맞는다는 점(P2 교훈)을 확인한다.
+  6. **임시 저장소 복사 목록·git 등록**: `scripts/__tests__/prePushHook.integration.test.ts` 가 `scripts/lib`·`scripts/schema` 를 재귀 복사하는지(새 소스 파일이 없으므로 목록 변경 없음 예상), 새 테스트 파일을 만들면 `git add` 로 등록해야 `repositoryChecks` 개수 대조가 맞는다는 점(P2 교훈)을 확인한다. **확정**: 재귀 복사라 목록 변경 없음.
   7. **`harness/enforce/*.json` 정책**이 `minItems`·README 새 서술에 요구 조건을 거는지(P4 에서는 0건).
 - **MIRROR**: P4 plan Task 1 의 조사 방식과 결과 표 형식.
 - **GOTCHA**: `docs: []` 샘플이 summary 인지 feeds 인지 이름이 같아 헷갈린다. 스키마 검증을 실제로 거치는지로 판정한다.
@@ -194,20 +194,20 @@ README 문구를 읽는 테스트는 제목·표 마커·예시 JSON 에 앵커�
   2. `feeds.schema.json`: `feedItem.properties.docs` 에 `"minItems": 1`. `docs` 에 설명 추가("이 커밋이 읽은 문서 id. 1개 이상. 문서 id 가 하나도 없으면 피드를 싣지 않는다"). `docRef.id` 설명에 "읽은 id 그대로이며 **summary 에 없을 수 있다**(draft·삭제 문서) — 존재 여부는 summary 와 대조해 정한다"를 넣는다.
   3. Task 1.1 이 확정한 feeds 샘플의 `docs: []` 를 1건 이상으로 고친다(테스트 지원 `payloadBuilders.ts` 포함). 단언을 지우거나 약화하지 않는다.
 - **MIRROR**: `validateMinLength`.
-- **GOTCHA**: `minItems` 를 검증기가 처리하지 않던 때 통과하던 산출물이 있는지 확인한다 — 이 저장소 이력의 `feeds --count 200 --out` 은 `docs` 가 항상 1개 이상(0건 피드 드랍)이므로 통과해야 한다. 임시 저장소에서 `feeds --out` 을 실행해 스키마 검증을 거치게 확인한다. 설명 문구 변경이 README·`contract.json`·테스트와 결속돼 있지 않은지 Task 1 결과로 본다.
-- **VALIDATE**: Task 2 의 테스트 통과, `feeds --out` 으로 만든 파일이 스키마를 통과, `pnpm run typecheck`·해당 파일 eslint·prettier.
+- **GOTCHA**: 생성 시점(stdout·`--out`)에는 스키마 검증이 없다. 검증은 문서 집행 테스트(전체 피드)와 CI `Verify prod artifact pair` 블록에서만 돈다. `minItems` 를 검증기가 처리하지 않던 때 통과하던 산출물이 있는지 확인한다 — 이 저장소 이력의 feeds 4건은 `docs` 길이가 [1,1,2,1] 이라 통과해야 한다(0건 피드는 resolver 에서 드랍). 설명 문구 변경이 README·`contract.json`·테스트와 결속돼 있지 않은지 Task 1 결과로 본다.
+- **VALIDATE**: Task 2 의 테스트 통과, 임시 사본에서 `build` 로 만든 feeds 파일을 `validateItem` 으로 직접 검사해 통과(또는 `ci.yml` 블록 실행), `pnpm run typecheck`·해당 파일 eslint·prettier.
 
 ### Task 4: `docRef.id` UUIDv7 패턴과 non-UUIDv7 id 의 관계 (결정)
 
 - **ACTION**: 패턴을 **유지**하고 이유를 스키마 설명·README 에 적는다. 코드 변경 없음.
-- **IMPLEMENT**: 문서 id 형식 게이트(커밋 훅·문서 집행 테스트)가 UUIDv7 을 보장하므로 정상 vault 에서는 non-UUIDv7 id 가 피드에 실리지 않는다. 훅을 건너뛴 문서가 형식이 틀린 id 를 가진 채 피드 커밋에 들어가면 `feeds --out` 의 스키마 검증이 **빌드를 크게 실패**시킨다(D10 의 의도: 파이프라인 버그를 조용히 흘리지 않는다). 패턴을 넓히면 이 실패 신호를 잃는다. README 의 문서 id 절에 "형식이 틀린 id 는 빌드가 실패한다"는 한 줄을 넣는다(Task 5).
-- **GOTCHA**: 라이브 응답(stdout)이 스키마 검증을 거치는지 `--out` 만 거치는지를 README 문구에 정확히 쓴다(Task 1.5 에서 확인).
+- **IMPLEMENT**: 문서 id 형식 게이트(커밋 훅·문서 집행 테스트)가 UUIDv7 을 보장하므로 정상 vault 에서는 non-UUIDv7 id 가 피드에 실리지 않는다. 훅을 건너뛴 문서가 형식이 틀린 id 를 가진 채 피드 커밋에 들어가면 문서 집행 테스트의 전체 피드 검증과 CI 의 prod 산출물 쌍 확인이 실패한다(D10 의 의도: 파이프라인 버그를 조용히 흘리지 않는다). `docRef.id` 패턴은 `docId.contract.test` 가 문서 id 패턴과 일치를 강제하므로 유지하고 `description` 만 바꾼다. 패턴을 넓히면 이 실패 신호를 잃는다. README 의 문서 id 절에 "형식이 틀린 id 는 문서 집행 테스트와 CI 가 실패시킨다"는 한 줄을 넣는다(Task 5). (피드의 id 읽기가 형식 검사를 하지 않는다는 점은 Task 2 에서 시나리오로 확인한다.)
+- **GOTCHA**: 생성 시점(stdout·`--out`)에는 스키마 검증이 없다(Task 1 에서 확인). README 문구는 "생성 시점에는 검증하지 않고, 문서 집행 테스트(전체 피드)와 CI 의 prod 산출물 쌍 확인이 strict 로 검증한다"로 쓴다.
 - **VALIDATE**: 설명 문구와 README 가 같은 내용을 말한다.
 
 ### Task 5: README — 남은 서술
 
 - **ACTION**: Task 1.5 가 확정한 "빠진 것·맞지 않는 것"만 쓴다. 서술 후보(Task 1 이 실제 부재를 확인한 것만 채택):
-  1. 「계약 버전의 의미」: 상시 규칙 "첫 태그(배포 기준점) 전에는 올리지 않는다", gitlink 조건("소비자가 이 저장소를 gitlink 로 고정한 커밋을 배포 기준점으로 본다면 번호를 올린다 — 버전 불일치 = 통째 실패 장치와 맞다"), 옛 feeds 파일 처리("같은 `schemaVersion` 의 옛 feeds 파일(`env` 포함)은 `readArtifact` 가 번호만 보고 fresh 로 읽으므로 지우고 다시 빌드한다. strict 스키마 검증은 `env` 가 남은 파일을 실패시킨다").
+  1. 「계약 버전의 의미」: 상시 규칙 "첫 태그(배포 기준점) 전에는 올리지 않는다", gitlink 조건("소비자가 이 저장소를 gitlink 로 고정한 커밋을 배포 기준점으로 본다면 번호를 올린다 — 버전 불일치 = 통째 실패 장치와 맞다"), 옛 feeds 파일 처리("같은 `schemaVersion` 의 옛 feeds 파일(`env` 포함)은 `readArtifact` 가 번호만 보고 fresh 로 읽으므로 지우고 다시 빌드한다. CI 의 prod 산출물 쌍 확인(strict 스키마)이 `env` 가 남은 파일을 실패시킨다").
   2. feeds 반환값 `docs[]` 표의 `id` 설명: "문서 id. **경로가 아니다** — 문서가 이동해도 안 깨진다. 읽은 id 그대로라 **summary 에 없을 수 있다**(draft·삭제)", `docs` 는 1개 이상(`minItems`).
   3. 「문서 id」 절: "문서는 되도록 지우지 않는다 — 내리고 싶으면 `status: disable`, 옮기려면 `git mv`"(D35 ①). 삭제·재생성의 한계(새 문서는 `id:` 줄을 비울 때만 새 id 를 받고, 옛 id 를 다시 쓰면 소비자 매칭이 과거 피드를 새 문서에 붙인다 — D35 보강), 형식이 틀린 id 는 `--out` 빌드가 실패한다(Task 4).
   4. 「id 를 고쳐야 할 때」: "id 정정은 **메인 줄기에서 직접 커밋한다**(사이드 브랜치에서 하면 id 읽기의 사이드 브랜치 한계가 겹친다)". 정정 2번 문단에 같은 제약을 붙인다.
@@ -233,25 +233,25 @@ README 문구를 읽는 테스트는 제목·표 마커·예시 JSON 에 앵커�
 
 ### Unit / Integration Tests
 
-| Test                    | Input                                  | Expected Output                    | Edge Case? |
-| ----------------------- | -------------------------------------- | ---------------------------------- | ---------- |
-| `minItems` 위반         | `minItems: 1` 스키마, `[]`             | 오류(메시지에 `minItems`)          | 예         |
-| `minItems` 통과         | 같은 스키마, 1건 이상                  | 오류 없음                          |            |
-| 비배열에는 적용 안 함   | `minItems: 1`, 문자열·객체             | 오류 없음(다른 키워드 오류는 별개) | 예         |
-| `minItems: 0`           | `[]`                                   | 통과                               | 예         |
-| `$ref` 배열             | `#/definitions` 안의 배열              | 동일하게 적용                      | 예         |
-| feeds 페이지 `docs: []` | 유효 샘플에서 한 항목의 `docs` 만 비움 | `minItems` 위반 하나               | 예         |
-| 이 저장소 `feeds --out` | 현재 이력                              | 스키마 통과                        |            |
-| 스키마 키워드 지원 가드 | 스키마 6개의 키워드                    | 모두 검증기가 처리                 |            |
-| 가드 음성 대조군        | 지원 밖 키워드를 넣은 임시 스키마      | 가드가 실패                        | 예         |
-| README 대조             | README 와 스키마·`contract.json`       | 서술과 코드가 일치                 |            |
+| Test                       | Input                                  | Expected Output                    | Edge Case? |
+| -------------------------- | -------------------------------------- | ---------------------------------- | ---------- |
+| `minItems` 위반            | `minItems: 1` 스키마, `[]`             | 오류(메시지에 `minItems`)          | 예         |
+| `minItems` 통과            | 같은 스키마, 1건 이상                  | 오류 없음                          |            |
+| 비배열에는 적용 안 함      | `minItems: 1`, 문자열·객체             | 오류 없음(다른 키워드 오류는 별개) | 예         |
+| `minItems: 0`              | `[]`                                   | 통과                               | 예         |
+| `$ref` 배열                | `#/definitions` 안의 배열              | 동일하게 적용                      | 예         |
+| feeds 페이지 `docs: []`    | 유효 샘플에서 한 항목의 `docs` 만 비움 | `minItems` 위반 하나               | 예         |
+| 현재 이력의 feeds 아티팩트 | 임시 사본 `build` 결과                 | `validateItem` 통과                |            |
+| 스키마 키워드 지원 가드    | 스키마 6개의 키워드                    | 모두 검증기가 처리                 |            |
+| 가드 음성 대조군           | 지원 밖 키워드를 넣은 임시 스키마      | 가드가 실패                        | 예         |
+| README 대조                | README 와 스키마·`contract.json`       | 서술과 코드가 일치                 |            |
 
 ### Edge Cases Checklist
 
 - [ ] `minItems` 값이 0 또는 키워드 없음
 - [ ] `docs` 가 배열이 아닌 값(타입 위반)일 때 `type` 오류만 보고되고 `minItems` 오류가 겹치지 않는다
 - [ ] summary 의 `docs: []` 는 영향이 없다(별도 스키마)
-- [ ] stdout 과 `--out` 의 스키마 검증 범위가 README 에 정확히 적힌다
+- [ ] 생성 시점에는 검증이 없고 문서 집행 테스트·CI 가 검증한다는 점이 README(`:413`·`:808` 의 "strict 로 검증한다")에 정확히 적힌다
 - [ ] README 앵커 제목을 바꾸지 않았다
 
 ---
@@ -292,7 +292,7 @@ EXPECT: 회귀 없음. 뮤테이션은 PR 직전에만 돌린다(메모리 방�
 ### Manual Validation
 
 - [ ] `node scripts/feeds.ts --count 2` 와 `--after <nextCursor>` 결과가 README 커서 예시와 같다
-- [ ] 임시 사본에서 `pnpm run build` 로 만든 feeds 아티팩트가 스키마를 통과한다
+- [ ] 임시 사본에서 `pnpm run build` 로 만든 feeds 아티팩트가 스키마를 통과한다(`validateItem` 또는 `ci.yml` 블록 실행)
 - [ ] README 의 새 서술이 decisions.md D13·D35·D36 과 어긋나지 않는다
 
 ---
@@ -318,30 +318,48 @@ EXPECT: 회귀 없음. 뮤테이션은 PR 직전에만 돌린다(메모리 방�
 
 ## Risks
 
-| Risk                                                              | Likelihood | Impact | Mitigation                                                                            |
-| ----------------------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------------------------------- |
-| feeds 샘플의 `docs: []` 가 `minItems` 로 갑자기 실패한다          | 중         | 중     | Task 1.1 에서 feeds/summary 를 분류해 같은 커밋에서 고친다                            |
-| README 문구 추가가 코드와 대조하는 테스트 앵커를 깬다             | 중         | 중     | Task 1.2 에서 앵커 표를 만들고 앵커 제목을 바꾸지 않는다                              |
-| 키워드 가드가 검증기 내부 목록을 다시 적는 잠금 테스트가 된다     | 낮음       | 낮음   | 행동 기반(키워드별 위반 샘플)을 기본으로, export 공유는 `knip` 을 확인한 뒤에만       |
-| 라이브 응답이 스키마를 거치지 않아 `docs: []` 가 stdout 으로 샌다 | 낮음       | 중     | 0건은 resolver 에서 이미 드랍(D21). README 에 스키마 검증이 도는 지점을 정확히 적는다 |
-| 설명 문구가 README·계약 문구와 어긋난다                           | 낮음       | 낮음   | Task 4·5 에서 같은 문장을 두 곳에 쓰고 대조한다                                       |
+| Risk                                                                | Likelihood | Impact | Mitigation                                                                                                                     |
+| ------------------------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| feeds 샘플의 `docs: []` 가 `minItems` 로 갑자기 실패한다            | 중         | 중     | Task 1.1 에서 feeds/summary 를 분류해 같은 커밋에서 고친다                                                                     |
+| README 문구 추가가 코드와 대조하는 테스트 앵커를 깬다               | 중         | 중     | Task 1.2 에서 앵커 표를 만들고 앵커 제목을 바꾸지 않는다                                                                       |
+| 키워드 가드가 검증기 내부 목록을 다시 적는 잠금 테스트가 된다       | 낮음       | 낮음   | 행동 기반(키워드별 위반 샘플)을 기본으로, export 공유는 `knip` 을 확인한 뒤에만                                                |
+| 생성 시점에는 스키마 검증이 없어 `docs: []` 가 새도 생성기는 모른다 | 낮음       | 중     | 0건은 resolver 에서 이미 드랍(D21). 문서 집행 테스트·CI 가 새 `minItems` 로 잡는다. README 에 검증이 도는 지점을 정확히 적는다 |
+| 설명 문구가 README·계약 문구와 어긋난다                             | 낮음       | 낮음   | Task 4·5 에서 같은 문장을 두 곳에 쓰고 대조한다                                                                                |
 
 ## Notes
 
 - **SAS Research: 생략 — 신규 외부 의존·버전 호환성 판단이 없고, 기존에 확립된 내부 패턴(검증기 키워드 함수·JSON Schema 키워드 정의·README 서술)만 쓴다. 근거가 되는 조사(PRD `research.md` 의 `minItems` 무시 재현)는 PRD 단계에서 끝났다.**
 - **Open Questions → Task 대응표**
 
-| Open Question                                                                   | 결정·대응                                                                                                                               |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `minItems` 를 검증기가 처리하는가, 스키마가 쓰는 키워드를 모두 처리하는가 (R15) | 처리하지 않는다(재현됨, D13). Task 2.1·2.3 RED, Task 3.1 GREEN                                                                          |
-| `docRef.id` 의 UUIDv7 패턴과 non-UUIDv7 id (D36 → P5)                           | **패턴 유지**. 형식 게이트가 UUIDv7 을 보장하고 틀린 id 는 `--out` 빌드가 크게 실패한다(D10 의도). 설명·README 에 이유를 적는다. Task 4 |
-| 옛 feeds 파일(`env` 포함)을 `readArtifact` 가 fresh 로 읽는 점 (D36 → P5)       | 번호를 올리지 않으므로(D13) 구현이 아니라 README 조건으로 다룬다. Task 5.1                                                              |
-| README 의 D35 원칙·메인 줄기 규칙 (D35·D36 → P5)                                | Task 5.3·5.4. 코드 대조가 불가능한 운영 규칙이라 테스트로 고정하지 않는다                                                               |
-| 리포트 스키마 enum·`contract.json`·커서 예시 정합                               | P4 에서 이미 맞춤. Task 1.4·1.5·6 에서 확인만 하고, 어긋나면 최소 수정                                                                  |
-| stdout 이 스키마 검증을 거치는가(README 문구 근거)                              | Task 1.5 에서 `feeds.ts`·`artifact.ts` 로 확인해 Task 4·5 의 문구에 쓴다                                                                |
-| feeds 샘플의 `docs: []` 분류                                                    | Task 1.1 에서 feeds/summary 를 분류하고 Task 3.3 에서 고친다                                                                            |
-| 키워드 가드 방식 (가) export 공유 / (나) 행동 검사                              | Task 1.3 에서 결정하고 Task 2.3 에 쓴다                                                                                                 |
-| 분할 검토                                                                       | 나누지 않는다. 코드 변경이 검증기 한 함수·스키마 한 줄이라 분할 이득이 없다. 작업 단위는 검증기·스키마(Task 2·3)와 README(Task 5)       |
+| Open Question                                                                   | 결정·대응                                                                                                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `minItems` 를 검증기가 처리하는가, 스키마가 쓰는 키워드를 모두 처리하는가 (R15) | 처리하지 않는다(재현됨, D13). Task 2.1·2.3 RED, Task 3.1 GREEN                                                                                             |
+| `docRef.id` 의 UUIDv7 패턴과 non-UUIDv7 id (D36 → P5)                           | **패턴 유지**. 형식 게이트가 UUIDv7 을 보장하고 틀린 id 는 문서 집행 테스트·CI 의 strict 검증이 실패시킨다(D10 의도). 설명·README 에 이유를 적는다. Task 4 |
+| 옛 feeds 파일(`env` 포함)을 `readArtifact` 가 fresh 로 읽는 점 (D36 → P5)       | 번호를 올리지 않으므로(D13) 구현이 아니라 README 조건으로 다룬다. Task 5.1                                                                                 |
+| README 의 D35 원칙·메인 줄기 규칙 (D35·D36 → P5)                                | Task 5.3·5.4. 코드 대조가 불가능한 운영 규칙이라 테스트로 고정하지 않는다                                                                                  |
+| 리포트 스키마 enum·`contract.json`·커서 예시 정합                               | P4 에서 이미 맞춤. Task 1.4·1.5·6 에서 확인만 하고, 어긋나면 최소 수정                                                                                     |
+| stdout 이 스키마 검증을 거치는가(README 문구 근거)                              | **확인 완료**: stdout·`--out` 모두 검증 없음. 문서 집행 테스트와 CI 블록만 검증. Task 4·5 의 문구에 쓴다                                                   |
+| feeds 샘플의 `docs: []` 분류                                                    | Task 1.1 에서 feeds/summary 를 분류하고 Task 3.3 에서 고친다                                                                                               |
+| 키워드 가드 방식 (가) export 공유 / (나) 행동 검사                              | Task 1.3 에서 결정하고 Task 2.3 에 쓴다                                                                                                                    |
+| 분할 검토                                                                       | 나누지 않는다. 코드 변경이 검증기 한 함수·스키마 한 줄이라 분할 이득이 없다. 작업 단위는 검증기·스키마(Task 2·3)와 README(Task 5)                          |
 
 - **P4 이후 코드 상태(검증한 사실)**: `scripts/lib/schemaValidator.ts` 의 `JsonSchema` 는 `minimum`·`minLength` 만 선언하고 `minItems` 는 선언도 처리도 없다. `feeds.schema.json` 의 `feedItem.docs` 는 `type: array`·`items` 만 가진다. `docRef.id` 는 UUIDv7 패턴이다. `contract.json` feeds 옵션에는 `--env` 가 없고 summary 에는 있다. 리포트 스키마의 `reasonCode` enum 은 6종(`DELETED_ID_REUSE` 없음)이다. README 의 커서 예시는 4건(`bd8bf74279b0`·`4eb6ee1c9d6b`·`eca3be1e87bd`·`fdabfe65a127`) 결과와 같은 값을 쓴다(Task 1.5 에서 재실행으로 재확인).
-- **stdout 의 스키마 검증 범위(확인 대상)**: `feeds` 의 stdout 은 페이로드를 그대로 내고, strict 스키마 검증은 `--out` 아티팩트 쓰기·CI·문서 집행 테스트에서 돈다고 이해하고 있다. 정확한 지점은 Task 1.5 에서 코드로 확인해 README 문구에 쓴다.
+- **생성 시점 스키마 검증(확인 완료)**: `feeds.ts`·`generator.ts`·`payloads.ts` 에 `validateItem` 호출이 없고, 제품 코드에서 `validateItem` 을 쓰는 곳은 `ignore.ts` 뿐이다. feeds 스키마 검증은 문서 집행 테스트(`documentIntegrity.ts` `validatePayloads`, 200건 자르기 전 전체)와 CI `Verify prod artifact pair` 블록에서 돈다. D36 ① 의 "빌드가 크게 실패한다" 서술은 "문서 집행 테스트·CI 가 실패한다"가 정확하다(Task 7 에서 decisions 정정).
+
+## Task 1 결과 (조사 확정)
+
+| 항목                    | 확정 내용                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1 `docs: []` 샘플     | feeds 스키마 검증을 거치는 feeds 항목의 `docs: []` 는 `scripts/__tests__/readme.contract.source-scan.test.ts:100`(`envelope()`) 한 곳이다. 나머지(`payloadBuilders.ts:417`·`payloads.test.ts:69`·`artifact*.test.ts`·`deadValues.guard.test.ts` 는 summary, `ignore.test.ts:35` 는 스키마를 거치지 않음)는 수정하지 않는다                                        |
+| 1.2 README 앵커         | 아래 「README 편집 제약」. 새 heading 불필요, 서술은 본문에 더한다                                                                                                                                                                                                                                                                                                |
+| 1.3 키워드              | 스키마가 쓰는 비주석 키워드는 `minItems` 를 빼고 전부 검증기가 처리한다. 가드는 (나) 행동 검사: 스키마를 구조적으로 걸어 키워드를 모으고(속성 이름 `items` 오인 방지), 주석성 `{$schema,$id,title,description,default,definitions,$defs}` 를 뺀 뒤 키워드별 통과/위반 샘플이 있어야 하며, 미지원 키워드 음성 대조군을 둔다. 파일명 `schemaKeywords.guard.test.ts` |
+| 1.4 계약·스키마·빌드·CI | ⓐ~ⓕ 모두 일치. CI `Verify prod artifact pair` 블록은 사본에서 그대로 실행해 통과                                                                                                                                                                                                                                                                                  |
+| 1.5 README 대조         | 커서 예시 2페이지·`--count 200` 은 실제 실행과 일치. 1페이지(`--count 2`)는 이 브랜치 HEAD 에서 재현되지 않는다(`feed:` 커밋이 이력 깊숙이 있고 `count×2` 커밋만 훑음) — 예제 vault 상태 기준 값이며 어떤 테스트도 고정하지 않는다. 옛 생존 규칙·feeds `env` 서술은 README 에 없다                                                                                |
+| 1.5 빠진 것             | 계약 버전 상시 규칙·gitlink 조건·옛 feeds 파일 처리, `docs[].id`·1개 이상, 문서 삭제 최소화 일반 원칙(현재 `:718` 에만 한 줄)·형식 틀린 id 의 실패 지점, 메인 줄기 직접 커밋 규칙. 모두 부재 확인                                                                                                                                                                 |
+| 1.5 맞지 않는 것        | `:413`·`:808` 의 "응답은 strict 로 검증한다"는 주체·시점이 없다(생성 시점에는 검증하지 않음). `:249` 플래그표에 `--count` 상한 10000(`contract.json` 에 있음)이 없다                                                                                                                                                                                              |
+| 1.6 복사 목록           | 경로는 `scripts/__tests__/prePushHook.integration.test.ts`. `scripts/lib`·`scripts/schema` 재귀 복사라 변경 없음. 새 테스트 파일은 `git add` 한다                                                                                                                                                                                                                 |
+| 1.7 하네스 정책         | `harness/enforce/*.json` 에 `minItems`·README 새 서술에 거는 요구 조건 0건. `case-ids.json` 때문에 테스트 제목에 사례 ID 를 쓰지 않는다                                                                                                                                                                                                                           |
+
+**README 편집 제약**: ① `summary-payload`·`feeds-payload` 마커 안에 `"schemaVersion"`·`"importance"` 를 담은 코드블록을 새로 넣지 않는다. ② 마커 안에 첫 칸이 백틱 식별자인 표 행을 더하지 않는다(`docs[]` 표는 `id` 행만). ③ README 에서 영문 낱말 `anchor` 를 쓰지 않는다. ④ 「계약 버전의 의미」에 `첫 소비자가 붙는 시점에` 를 쓰지 않는다. ⑤ 스키마 개수는 `N종` 으로 쓸 때 6. ⑥ `reason-codes` 마커 안에 백틱 대문자 토큰을 더하지 않는다.
+
+**plan 보정**: Task 5 에 추가 — `:413`·`:808` 의 검증 주체·시점 정정, `:249` 의 `--count` 상한 10000 추가(LZ8 은 `필수` 만 요구하므로 안전), 커서 예시 1페이지는 "예제 vault 기준" 한 줄 덧붙임 또는 유지. 범위 밖(별도 가벼운 정리 커밋): `feed.test.ts:31-33`·`documentEnforcement.test.ts:53,56` 의 낡은 픽스처 키(`prunedFeeds`·`unresolvedPaths`·`invalidExcludedRefs`).
