@@ -11,7 +11,8 @@ interface DraftInput {
  * 플래그 판정은 **fail-closed** 다: 미지정·`false` 만 공개이고, 불리언이 아닌 값은 전부 draft 로 본다
  * (초판은 `=== true` 라 `draft: yes` 가 공개로 샜다 — 감사 H4).
  *
- * head-state의 가시성·피드 상태와 하네스의 draft/public 충돌 검사가 같은 판정을 공유한다.
+ * head-state의 draft 가시성 판정과 하네스의 draft/public 충돌 검사가 같은 판정을 공유한다.
+ * 피드는 문서 상태를 판정하지 않으므로 이 판정을 쓰지 않는다.
  *
  */
 export function isDraft(parsed: DraftInput): boolean {

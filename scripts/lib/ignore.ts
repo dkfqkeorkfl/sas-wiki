@@ -138,7 +138,7 @@ export function applyIgnoreFeeds<T extends Pick<IgnoreEntry, 'id'>>(
  * 하되 오타·drift 신호이므로 경고로 노출한다(RFC 6721 security: 미출현 id 억제 무시 권고와 정합).
  *
  * @param entries 억제 목록
- * @param allFeedIds 억제 전 전체 feed id 집합(pruned feed 포함 — 오판 방지)
+ * @param allFeedIds 억제 전 전체 feed id 집합(억제 전 기준이어야 stale 오판이 없다)
  * @returns stale 엔트리(원본의 부분집합 — 별도 배열, 제자리 변형 아님)
  */
 export function reportIgnoreHygiene<T extends Pick<IgnoreEntry, 'id'>>(
