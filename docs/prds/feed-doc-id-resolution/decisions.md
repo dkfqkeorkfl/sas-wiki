@@ -274,6 +274,8 @@
 - **P1 확인 (코드)**: 불변식 1 은 **dev 에서도 깨진다** — summary 는 삭제된 문서를 담지 않는데 새 방식의 피드는 삭제 직전 id 를 싣는다(`documentInvariants.ts:88-101`, `documentIntegrity.ts:158-166` 은 prod 에서도 `wire.items` 를 걸러내지 않는다). 따라서 "prod 한정 완화"가 아니라 완화 범위(전면 제거 / `summary.docs` 밖 id 허용 / dev·prod 구분)를 정해야 하며, **P2 plan 전에 사용자가 정한다**. 불변식 번호는 재사용하지 않는다. `checkFeedResolution` 은 새 방식에서 `unresolvedPaths` 를 채울 일이 없어 보인다(`unpublished-feed` 경고는 문서 id 해석과 무관해 그대로 남는다). P2 는 추가·허용 확대만 하고 제거는 P4 로 미룬다(D25). 읽은 하네스 파일 외의 검색은 하지 못했다.
 - **불변식 1 결정 (사용자, P2 plan 작성 중)**: **A. 검사를 없앤다.** 대체 검사는 두지 않는다. 근거(발언): "우리 contract가 최종 목표인데 거기에 하니스를 통해서 추가적인 점검할게 있어? summary 데이터 자체가 검증인데?" 피드 id 와 summary 의 대조는 소비자 몫이고 id 를 잘못 읽는 버그는 P3 시나리오 테스트가 잡는다. 번호 1 은 재사용하지 않는다(`documentInvariants.ts` 머리 주석에 폐기 기록). 이 폐기는 허용 확대라 변경 전 코드에도 통과한다. `checkFeedResolution` 은 P2 에서 영향이 없어 그대로 두고 P4 에서 정리한다.
 
+- **P2 결과**: 불변식 1 폐기와 `dropped-feed` 보고를 적용했다(`d86e58c`). 사용자가 하네스 보호를 풀어 변경안 준비 뒤 직접 수정했다. 예상 밖으로 README 와 코드를 대조하는 테스트(`documentGuidance.contract`, `readmePayloadShape` IV1)가 있어 README 의 불변식·경고 라벨·통계 예시를 P2 에서 함께 고쳤다.
+
 ### D18. 기술 근거 리서치를 좁은 범위로 수행한다 🔶
 
 - **상태**: 수행 완료 (결과는 `research.md`). 거버넌스 검토는 Codex 의 `sas-governance-guide` 가 등록돼 있지 않아 Claude 후순위로 위임됐다. 리서치가 낸 설계 수정(옵션 고정, `minItems` 검증기, 경로 재사용 D24, `--env` 반대 의견)은 D22·D13·D24·D23 에 반영했다.

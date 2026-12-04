@@ -155,14 +155,14 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                       | Description                                                                                                                          | Status      | Parallel | Depends | PRP Plan                                |
-| --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------- | -------- | ------- | --------------------------------------- |
-| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                          | complete    | -        | -       | [plan](./P1.baseline-freeze/plan.md)    |
-| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가의 변경안을 `/tmp` 에 준비하고 사용자가 적용 | in-progress | -        | 1       | [plan](./P2.harness-relaxation/plan.md) |
-| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드는 빈 값으로 유지, 테스트 먼저       | pending     | -        | 2       | -                                       |
-| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트 | pending     | -        | 3       | -                                       |
-| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                           | pending     | -        | 4       | -                                       |
-| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                    | pending     | -        | 5       | -                                       |
+| #   | Phase                       | Description                                                                                                                          | Status   | Parallel | Depends | PRP Plan                                |
+| --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------- | --------------------------------------- |
+| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                          | complete | -        | -       | [plan](./P1.baseline-freeze/plan.md)    |
+| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                  | complete | -        | 1       | [plan](./P2.harness-relaxation/plan.md) |
+| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드는 빈 값으로 유지, 테스트 먼저       | pending  | -        | 2       | -                                       |
+| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트 | pending  | -        | 3       | -                                       |
+| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                           | pending  | -        | 4       | -                                       |
+| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                    | pending  | -        | 5       | -                                       |
 
 ### Phase Details
 
@@ -176,10 +176,15 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 **Phase 2: 하네스 완화 (추가·허용 확대만)**
 
 - **Goal**: 새 방식을 문서 집행 테스트가 통과시키도록 하네스를 먼저 완화한다. 완화는 **추가·허용 확대**로 한정한다(사용자 결정). 제거는 P4 로 미룬다.
-- **Scope**: 불변식 1(피드 id ⊂ summary id)을 **폐기**한다(사용자 결정 A: 삭제 id 는 dev 에서도 summary 에 없고, 계약이 최종 목표이며 id 대조는 소비자가 summary 로 한다. 대체 검사 없음, 번호는 재사용하지 않는다). 산출물에 실리지 못한 피드는 문서 집행 테스트 콘솔에 요약 줄 `dropped=N` 과 상세 줄 `[wiki] dropped-feed: <sha> <제목>` 으로 보고한다(결과물·`feeds` stdout·리포트 JSON 에는 싣지 않고 실패시키지 않는다). 변경안은 `blocked-edit-fallback` 절차로 `/tmp` 에 준비하고 사용자가 적용한다. 세부는 `P2.harness-relaxation/plan.md`. 해석 실패 검사(`checkFeedResolution`)는 P1 이 다시 읽은 범위에서 새 방식에 영향이 없어 보이나 plan 때 확인한다.
+- **Scope**: 불변식 1(피드 id ⊂ summary id)을 **폐기**한다(사용자 결정 A: 삭제 id 는 dev 에서도 summary 에 없고, 계약이 최종 목표이며 id 대조는 소비자가 summary 로 한다. 대체 검사 없음, 번호는 재사용하지 않는다). 산출물에 실리지 못한 피드는 문서 집행 테스트 콘솔에 요약 줄 `dropped=N` 과 상세 줄 `[wiki] dropped-feed: <sha> <제목>` 으로 보고한다(결과물·`feeds` stdout·리포트 JSON 에는 싣지 않고 실패시키지 않는다). 하네스 보호가 풀려 직접 수정했다. 세부는 `P2.harness-relaxation/plan.md`. 해석 실패 검사(`checkFeedResolution`)는 P1 이 다시 읽은 범위에서 새 방식에 영향이 없어 보이나 plan 때 확인한다.
 - **하지 않는 것**: `DELETED_ID_REUSE` 게이트·`collectDeletedDocEvents` 소비 제거, 리포트 필드(`prunedFeeds`·`unresolvedPaths`·`invalidExcludedRefs`)와 `REASON_CODES`·스키마 enum 제거 — 이 필드·코드를 테스트(`documentReport.test.ts`, `documentState.contract.test.ts`)와 리포트 스키마가 함께 고정해, 하네스만 먼저 지우면 "변경 전 코드로도 통과" 조건과 스키마(P5)가 충돌한다. P4 에서 하네스·스키마·테스트를 한 묶음으로 처리한다.
 - **P2 에서 필요한 것**: 하네스 전체 파일 목록과 검색 결과(`scope.md` §6 의 검색어). 에이전트는 하네스를 검색하지 못했고 사용자가 Grep·Glob 으로 확인하거나 그 결과를 준다. `harness-enforce` 의 변경 전 통과 상태도 이때 확인한다. plan 은 이를 선결이 아니라 plan Task 1 로 옮겼고, 결과에 따라 plan 의 Files to Change 를 보정한다.
 - **Success signal**: 변경안이 적용된 상태에서 변경 전 코드로도 문서 집행 테스트가 통과한다(완화 방향).
+- **결과 (완료)**: 하네스 보호를 사용자가 풀어 변경안 준비 단계 뒤 직접 적용했다(커밋 `d86e58c`). 불변식 1 폐기(`documentInvariants.ts`, 번호 재사용 없음), `findDroppedFeeds`(`droppedFeeds.ts` 신규)와 `InspectionStats.droppedFeeds`(`documentIntegrity.ts`), 가드 테스트의 `dropped=N`·`[wiki] dropped-feed` 출력, 단위·가드 테스트 추가, 불변식 1 을 고정하던 테스트 3개 교체. 제품 코드(`scripts/lib`)는 바꾸지 않았다.
+  - **plan 이 놓친 결속 (Task 1 발견)**: README 를 코드와 직접 대조하는 테스트가 하네스 `documentGuidance.contract.test.ts`(불변식 번호·종 수·경고 라벨·통계 키 순서)와 제품 쪽 `readmePayloadShape.contract.source-scan.test.ts`(IV1 번호 표)에 있었다. 그래서 README 의 불변식 표·제목·링크, 경고 라벨 목록, 통계 예시 줄을 P2 에서 함께 고쳤다. 훅 통합 테스트(`prePushHook.integration.test.ts`)의 임시 저장소 복사 목록에도 새 파일을 더했고, 새 파일은 `git add` 로 등록해야 `repositoryChecks` 개수 대조가 맞는다.
+  - **검증**: 변경 전 `test:harness` 56파일 827건 → 변경 후 57파일 832건, `test` 138파일 1885건, `typecheck`·`lint:strict`·`knip`·`dup:report`·`prettier` 통과. 제품 코드가 변경 전 그대로라 "변경 전 코드로도 통과" 조건을 만족한다.
+  - **감사**: Codex mini 감사(`gpt-6.2-sol`, `xhigh`) Low 7건 — README 표시 문구·시제, 예제 테스트 제목, 12자리 id 한계 주석은 수정했고, 기존 패턴인 `undefined` 예외 분기·이전부터 긴 `inspectVault`·테스트 중복은 두었다.
+  - **남은 것**: `scripts/test-utils/payloadBuilders.ts` 주석의 불변식 1 언급은 P4 정리 후보다. README 의 불변식·검사 출력 서술은 P2 에서 끝났으므로 P5 는 나머지 항목만 맡는다.
 
 **Phase 3: id 해석 교체**
 
@@ -200,7 +205,7 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 **Phase 5: README·스키마·계약 정합**
 
 - **Goal**: 문서·스키마·계약 파일이 새 동작과 일치한다.
-- **Scope**: README(`--env` 제거, `schemaVersion` 상시 규칙과 gitlink 기준점 조건, id 해석, 생존 규칙, 예제 데이터 규칙, 불변식, 검사 출력, 커서 페이징 예시, `DELETED_ID_REUSE` 서술), `schemaValidator.ts` 의 `minItems` 지원, `feeds.schema.json`(`env` 제거, `docs` `minItems: 1`, `docs[].id` 설명), `scripts/contract.json`, 리포트 스키마 enum(필드·코드 제거와 같은 묶음이 P4 에서 먼저 끝나지 않았다면 여기서 정합), 빌드 스크립트와 CI 의 feeds 호출. P1 확인 사항: `ci.yml` 은 보호 경로가 아니며(일부 훅 미확인) `ci.yml:83` 의 `readArtifact` 가 `env: 'prod'` 를 기대하고 `ci.yml:89` 가 두 산출물의 `generatedAt` 일치를 요구하므로 feeds 쪽을 분기해야 한다. `feedsArtifactPath`(`artifact.ts:69`, 호출자는 테스트 지원 `prebuildArtifacts.ts:41` 뿐)·`cliEnv.ts:3` 주석·`contract.json:8,29,48-49` 도 목록에 넣는다. CI 변경은 push 후에만 검증되므로 `ci.yml` 의 `node --input-type=module` 블록을 로컬에서 그대로 실행해 사전 확인한다.
+- **Scope**: README(`--env` 제거, `schemaVersion` 상시 규칙과 gitlink 기준점 조건, id 해석, 생존 규칙, 예제 데이터 규칙, 불변식·검사 출력(P2 분량은 완료, 남은 서술만), 커서 페이징 예시, `DELETED_ID_REUSE` 서술), `schemaValidator.ts` 의 `minItems` 지원, `feeds.schema.json`(`env` 제거, `docs` `minItems: 1`, `docs[].id` 설명), `scripts/contract.json`, 리포트 스키마 enum(필드·코드 제거와 같은 묶음이 P4 에서 먼저 끝나지 않았다면 여기서 정합), 빌드 스크립트와 CI 의 feeds 호출. P1 확인 사항: `ci.yml` 은 보호 경로가 아니며(일부 훅 미확인) `ci.yml:83` 의 `readArtifact` 가 `env: 'prod'` 를 기대하고 `ci.yml:89` 가 두 산출물의 `generatedAt` 일치를 요구하므로 feeds 쪽을 분기해야 한다. `feedsArtifactPath`(`artifact.ts:69`, 호출자는 테스트 지원 `prebuildArtifacts.ts:41` 뿐)·`cliEnv.ts:3` 주석·`contract.json:8,29,48-49` 도 목록에 넣는다. CI 변경은 push 후에만 검증되므로 `ci.yml` 의 `node --input-type=module` 블록을 로컬에서 그대로 실행해 사전 확인한다.
 - **Success signal**: README 계약 테스트와 스키마 검증이 통과하고 문서 서술이 동작과 어긋나지 않는다.
 
 **Phase 6: 검증·성능 측정·소비자 전달**
