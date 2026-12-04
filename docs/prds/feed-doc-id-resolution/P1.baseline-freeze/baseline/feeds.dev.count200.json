@@ -1,0 +1,82 @@
+{
+  "items": [
+    {
+      "body": "상장 거래소 표기를 정정했다.",
+      "docs": [
+        {
+          "id": "01088d26-ee68-7a11-b53c-398f328d520e"
+        }
+      ],
+      "id": "bd8bf74279b0",
+      "importance": "normal",
+      "keywords": ["정정"],
+      "title": "삼성전자 거래소 정보 정정",
+      "ts": "2006-01-02T22:21:05Z"
+    },
+    {
+      "body": "임시 메모 문서가 정리 대상으로 분류됐다.",
+      "docs": [],
+      "id": "8abda5740fe0",
+      "importance": "normal",
+      "keywords": ["정리"],
+      "title": "폐기예정 메모 관련 소식",
+      "ts": "2006-01-02T22:19:05Z"
+    },
+    {
+      "body": "주요 제조사가 플래그십 전 라인업에 NPU 를 탑재한다.",
+      "docs": [
+        {
+          "id": "01088d2a-97e8-7dcd-808d-3b7f9180fa79"
+        }
+      ],
+      "id": "4eb6ee1c9d6b",
+      "importance": "normal",
+      "keywords": ["온디바이스", "NPU"],
+      "title": "온디바이스 AI, 스마트폰 탑재 확대",
+      "ts": "2006-01-02T22:17:05Z"
+    },
+    {
+      "body": "HBM4 규격이 확정되며 인터페이스 폭이 두 배로 늘어난다.",
+      "docs": [
+        {
+          "id": "01088d29-ad88-724b-8cb7-63718f61ba90"
+        }
+      ],
+      "id": "0192a9222428",
+      "importance": "normal",
+      "keywords": ["HBM4", "로드맵"],
+      "title": "HBM4 로드맵 갱신",
+      "ts": "2006-01-02T22:15:05Z"
+    },
+    {
+      "body": "두 회사가 동일 고객사와 HBM 장기 공급 계약을 체결했다.",
+      "docs": [
+        {
+          "id": "01088d27-d8c8-71d7-80df-fe55c5a99b8e"
+        },
+        {
+          "id": "01088d26-ee68-7a11-b53c-398f328d520e"
+        }
+      ],
+      "id": "eca3be1e87bd",
+      "importance": "highlight",
+      "keywords": ["HBM", "공급계약"],
+      "title": "SK하이닉스·삼성전자, HBM 공급 계약 체결",
+      "ts": "2006-01-02T22:13:05Z"
+    },
+    {
+      "body": "삼성전자가 HBM3E 12단 제품의 양산 승인을 획득했다. 하반기 공급이 시작된다.",
+      "docs": [
+        {
+          "id": "01088d26-ee68-7a11-b53c-398f328d520e"
+        }
+      ],
+      "id": "fdabfe65a127",
+      "importance": "breaking",
+      "keywords": ["HBM", "양산", "삼성전자"],
+      "title": "삼성전자, HBM3E 12단 양산 승인",
+      "ts": "2006-01-02T22:12:05Z"
+    }
+  ],
+  "nextCursor": null
+}
