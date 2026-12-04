@@ -248,6 +248,10 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
     // 앵커: 같은 관측기가 `feeds.ts --out` 실행에서는 생성기를 실제로 본다. 이 줄이 없으면 아래 두
     //   0건이 「안 열었다」인지 「좌표가 틀려 못 본다」인지 가를 수 없다.
     expect(countUrls(warmFeeds, GENERATOR)).toBeGreaterThan(0)
+    // `--out` 생성 실행은 이력 워크(`gitWalk.ts`)만 연다. 문서 파생(`parseVault.ts`·`derive.ts`)은 로드하지 않는다.
+    expect(countUrls(warmFeeds, GIT_WALK), 'feeds --out 이 이력 워크를 로드한다').toBeGreaterThan(0)
+    expect(countUrls(warmFeeds, PARSE_VAULT), 'feeds --out 이 parseVault 를 로드한다').toBe(0)
+    expect(countUrls(warmFeeds, DERIVE), 'feeds --out 이 derive 를 로드한다').toBe(0)
 
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
     expect(hitFeeds.loadedUrls.length, 'feeds.ts').toBeGreaterThan(0)

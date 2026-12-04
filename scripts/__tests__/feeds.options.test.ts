@@ -121,6 +121,29 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
     expect(written).toEqual(live)
   })
 
+  it('`--after` 페이지의 `generatedAt` 은 그 페이지 항목 ts 의 최댓값이다(앞 페이지의 더 늦은 ts 를 쓰지 않는다)', () => {
+    const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
+    const [first] = full.items
+    if (first === undefined) throw new Error('첫 피드 항목이 없다')
+    const after = first.id
+    const page = readFeedPage(base.vault, { after, count: 2, timeoutMs: CLI_TIMEOUT_MS })
+    // 앵커: 이 페이지가 비어 있지 않고, 가장 늦은 ts 는 앞 페이지(커서 앞)의 항목에만 있다.
+    expect(page.items.length).toBeGreaterThan(0)
+    expect(page.items.map((item) => item.id)).not.toContain(first.id)
+    const pageLatest = new Date(Math.max(...page.items.map((item) => Date.parse(item.ts))))
+    expect(Date.parse(first.ts)).toBeGreaterThan(pageLatest.getTime())
+    expect(full.generatedAt).not.toBe(pageLatest.toISOString())
+
+    expect(page.generatedAt).toBe(pageLatest.toISOString())
+
+    const out = 'cache/after-page.json'
+    const result = runFeedsCli(base.vault, { after, count: 2, out, timeoutMs: CLI_TIMEOUT_MS })
+    expect(result.status).toBe(0)
+    const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
+    assertObjectRecord(written)
+    expect(written.generatedAt).toBe(pageLatest.toISOString())
+  })
+
   it('`--doc` 을 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
     const item = full.items.find((entry) => entry.docs.length > 0)

@@ -77,10 +77,8 @@ export function createHeadDocState(
   excluded: readonly HeadDocExclusion[] = [],
 ): HeadDocState {
   const excludedPaths = new Set(excluded.map((entry) => entry.path))
-  const invalidDocs = parsedDocs.filter((doc) => excludedPaths.has(docPath(doc)))
-  const invalidSet = new Set(invalidDocs)
   const candidates = env === 'dev' ? parsedDocs : parsedDocs.filter((doc) => !isDraft(doc))
-  const visibleDocs = candidates.filter((doc) => !invalidSet.has(doc))
+  const visibleDocs = candidates.filter((doc) => !excludedPaths.has(docPath(doc)))
   return { excluded, parsedDocs, strayDocPaths, visibleDocs }
 }
 

@@ -7,6 +7,11 @@ import { extractFrontmatterField, findFrontmatterFieldLine } from './parse.ts'
 export interface GitRunOptions {
   encoding?: BufferEncoding | 'buffer' | null | undefined
   input?: string | NodeJS.ArrayBufferView | undefined
+  /**
+   * `true` 면 메모이즈 러너가 이 질의의 결과를 보관하지 않고 매번 실행한다. 한 번 읽고 버리는 큰 응답
+   * (blob 본문 일괄 조회)이 실행 내내 메모리에 남는 것을 막는다. 러너 구현은 이 값을 Git 에 넘기지 않는다.
+   */
+  uncached?: boolean | undefined
 }
 
 export interface GitTextOptions extends GitRunOptions {
@@ -115,6 +120,17 @@ export interface GitBlameRecord {
 
 export function isGitFailure(error: unknown): error is GitFailure {
   return (typeof error === 'object' && error !== null) || typeof error === 'function'
+}
+
+/**
+ * 러너의 stdout 버퍼 상한(`maxBuffer`)을 넘어 실패했는가. 동기 실행은 `ENOBUFS`, 비동기 실행은
+ * `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` 코드를 쓴다. 그 밖의 Git 실패(종료 코드·stderr)와 구분한다.
+ */
+export function isMaxBufferFailure(error: unknown): boolean {
+  return (
+    isGitFailure(error) &&
+    (error.code === 'ENOBUFS' || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+  )
 }
 
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
@@ -687,6 +703,7 @@ export function memoizeGitRunner<Result extends string | Buffer>(
 ): GitQuery<Result> {
   const cache = new Map<string, Result>()
   function run(args: readonly string[], options: GitRunOptions = {}) {
+    if (options.uncached === true) return runGit(args, options)
     // encoding 생략은 utf8 문자열이고 null 은 Buffer 라서 같은 키로 묶으면 안 된다.
     const encoding = options.encoding === undefined ? 'utf8' : options.encoding
     const key = JSON.stringify([args, options.input ?? null, encoding])

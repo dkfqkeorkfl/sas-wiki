@@ -108,7 +108,7 @@ export const CURSOR_LENGTH = 12
 
 /**
  * D12 오버샘플 배수 — 1차 배치는 `count × 2`. `feed:` 필터·문서 없는 피드 드랍·억제로 걸러질 몫을 감안한
- * 값이며 설계 §3-3 ②의 "×2~3" 구간 **하한**이다.
+ * 값이며 "×2~3" 구간의 **하한**이다.
  *
  * ★ 하한을 고른 이유: 이 배수는 **버리는 몫**이다. 상단(×3)을 쓰면 1차에서 이미 채워지는 흔한
  * 경우에도 `rev-list` 가 매번 50% 더 훑고, 그 초과분은 D23 이 아끼려는 바로 그 비용이다. 못 채우면
@@ -122,7 +122,7 @@ const SECOND_BATCH_FACTOR = 4
 
 /**
  * D23 — 라이브 조회 비용 상한. **3회째는 없다.** `count=1` 씩 무한 루프는 git 프로세스 스폰의
- * 고정 비용 때문에 오히려 느리다(설계 §11-3).
+ * 고정 비용 때문에 오히려 느리다.
  */
 const MAX_BATCHES = 2
 
@@ -141,7 +141,7 @@ const MAX_BATCHES = 2
  *   죽이기 전에 자식이 **스스로** 죽어야 사유가 「타임아웃」으로 남는다 — 부모가 죽이면 exit 사유가
  *   사라진다. D51 이 기각한 대안 ③(서버 타임아웃 상향)에 기대지 않는다.
  *
- * ── ★ §8-② 의 _"max × 3~4 배"_ 를 문자 그대로 쓰지 않은 사유 ──────────────────────────────
+ * ── ★ _"max × 3~4 배"_ 기준을 문자 그대로 쓰지 않은 사유 ─────────────────────────────────────
  *   그 기준은 **워크 전체 벽시계**를 상정했으나 D23 이 실제로 걸리는 층은 **개별 git 프로세스**다.
  *   그리고 3~4배 마진은 **측정 환경 이동만으로 소진**된다: 로컬 13.5 × 4 = 54ms < 9p 실측 216ms.
  *   환경 이동을 흡수하지 못하는 마진은 게이트가 아니라 flakiness 다.
@@ -208,11 +208,11 @@ export function resolveCursorCommit(
  * 커서 위치에서 한 페이지를 **git 워크로 계산**한다 — D12 배치 · D13 종료 판정 · D23 상한 ·
  * D45 0건 커서.
  *
- * 절차(설계 §3-3 ①~⑤):
+ * 절차(①~⑤):
  *   ① 시작점 결정 — `after` 가 있으면 **HEAD 순회에서 그 커밋 다음부터**(`--skip=<위치+1>`),
  *      없으면 **HEAD 부터**(skip 없음).
  *      ★ 두 어휘가 다른 것이 계약이다: skip 을 시작점에도 걸면 HEAD 커밋 자신이 페이지에서
- *      빠져 **가장 최신 피드가 조용히 사라진다**(§7 무유실 논거가 깨진다).
+ *      빠져 **가장 최신 피드가 조용히 사라진다**(무유실 보장이 깨진다).
  *   ② `git rev-list --max-count=<n> [--skip=<k>] --end-of-options <시작점>` 1회.
  *   ③④ `resolveItems` 가 `feed:` 필터 + 문서 id 해석(문서가 없는 피드 드랍)을 지고, 여기서 억제
  *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
@@ -363,7 +363,7 @@ function batchMaxCount(count: number, factor: number) {
  * AIP-158: _"If the end of the collection has been reached, the `next_page_token` field **must** be
  * empty. This is the **only** way to communicate 'end-of-collection' to users."_ / 부분 반환은
  * _"including zero results, even if not at the end"_ 로 정상 경로다. ⇒ 0건에 `null` 을 주면
- * 「끝」을 **거짓 신고**하는 것이고, 그 순간 §7 무유실 논거가 깨진다.
+ * 「끝」을 **거짓 신고**하는 것이고, 그 순간 무유실 보장이 깨진다.
  */
 function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: CursorProgress) {
   // 아직 남은 것이 손에 있다 — 다음 페이지는 이 페이지 **마지막 항목**부터 이어받는다.

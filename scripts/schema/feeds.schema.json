@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "sas-wiki/schema/feeds.schema.json",
   "title": "wiki_feeds",
-  "description": "뉴스 카드 — 커서 위치에서 계산한 한 페이지. stdout 라이브 응답과 cache/feeds.<env>.json 아티팩트가 같은 형태다(설계 §3-3 「모드 개념이 없다」). 응답에 실행 환경(env)을 싣지 않는다 — 피드는 읽은 문서 id 를 그대로 싣고 draft 문서를 숨기는 일은 summary 와 대조하는 소비자가 맡는다. cache/feeds.<env>.json 의 <env> 는 파일을 놓는 자리일 뿐이며 두 환경의 파일 내용은 같다.",
+  "description": "뉴스 카드 — 커서 위치에서 계산한 한 페이지. stdout 라이브 응답과 cache/feeds.<env>.json 아티팩트가 같은 형태다(모드 개념이 없다). 응답에 실행 환경(env)을 싣지 않는다 — 피드는 읽은 문서 id 를 그대로 싣고 draft 문서를 숨기는 일은 summary 와 대조하는 소비자가 맡는다. cache/feeds.<env>.json 의 <env> 는 파일을 놓는 자리일 뿐이며 두 환경의 파일 내용은 같다.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "generatedAt", "sourceCommit", "items", "nextCursor"],

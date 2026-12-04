@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { BLOB_BATCH_LIMIT } from '../feedDocIds.ts'
-import { defineGitRunner, makeGitRunner } from '../git.ts'
+import { defineGitRunner, makeGitRunner, memoizeGitRunner } from '../git.ts'
 import { collectFeedItems } from '../gitWalk.ts'
 import type { FeedItem } from '../payloads.ts'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
@@ -71,9 +71,9 @@ function requestedRefs(input: string | NodeJS.ArrayBufferView | undefined) {
 function collectWithCatFile(
   filePaths: readonly string[],
   catFile: (refs: readonly string[]) => Buffer,
-  { deleted = false } = {},
+  { deleted = false, memoize = false } = {},
 ) {
-  const runGit = defineGitRunner((args, options) => {
+  const query = defineGitRunner((args, options) => {
     let response: string | Buffer
     if (args[0] === 'rev-list') {
       response = `${FEED_SHA}\u{0}2026-03-01T00:00:00Z\u{0}feed: 참조 소식\u{0}본문.\n\nImportance: normal\u{0}\n`
@@ -87,7 +87,8 @@ function collectWithCatFile(
     }
     return response
   })
-  return collectFeedItems('/unused', { runGit })
+  const runGit = memoize ? memoizeGitRunner(query) : query
+  return { ...collectFeedItems('/unused', { runGit }), runGit }
 }
 
 const refOf = (filePath: string) => `${FEED_SHA}:${filePath}`
@@ -360,10 +361,19 @@ describe('blob 일괄 조회는 상한 단위로 나눠 호출한다', () => {
     const count = BLOB_BATCH_LIMIT * 2 + 1
     const filePaths = Array.from({ length: count }, (_, index) => pathAt(index))
     const requestSizes: number[] = []
+    const requestedPaths: string[] = []
+    const answer = answeringCatFile(requestSizes)
 
-    const { items } = collectWithCatFile(filePaths, answeringCatFile(requestSizes))
+    const { items } = collectWithCatFile(filePaths, (refs) => {
+      requestedPaths.push(...refs)
+      return answer(refs)
+    })
 
-    expect(requestSizes).toEqual([BLOB_BATCH_LIMIT, BLOB_BATCH_LIMIT, 1])
+    // 모든 요청이 상한 안이고, 모든 참조가 누락·중복 없이 한 번씩 처리됐다.
+    expect(Math.max(...requestSizes)).toBeLessThanOrEqual(BLOB_BATCH_LIMIT)
+    expect(requestSizes.reduce((sum, size) => sum + size, 0)).toBe(count)
+    expect(requestedPaths).toHaveLength(count)
+    expect(new Set(requestedPaths).size).toBe(count)
     expect(items).toHaveLength(1)
     expect(items[0]?.docs).toEqual(
       Array.from({ length: count }, (_, index) => ({ id: idAt(index) })),
@@ -391,5 +401,119 @@ describe('blob 일괄 조회는 상한 단위로 나눠 호출한다', () => {
         return answer(refs)
       }),
     ).toThrow('Command failed: git cat-file --batch')
+  })
+})
+
+/** 실 execFileSync 의 버퍼 초과 실패와 같은 코드를 가진 오류. */
+function maxBufferFailure(): BlobFixtureError & { code: string } {
+  const failure: BlobFixtureError & { code: string } = Object.assign(
+    new Error('spawnSync git ENOBUFS'),
+    { code: 'ENOBUFS' },
+  )
+  return failure
+}
+
+describe('blob 일괄 조회 — 응답이 버퍼 상한을 넘으면 반으로 나눠 다시 부른다', () => {
+  it('첫 호출이 버퍼 초과로 실패해도 반분 재시도 뒤 결과가 한 번에 받은 것과 같다', () => {
+    const filePaths = Array.from({ length: 8 }, (_, index) => pathAt(index))
+    const requestSizes: number[] = []
+    const answer = answeringCatFile(requestSizes)
+    // 한 요청이 4건을 넘으면 응답이 상한을 넘는 것으로 본다.
+    const limit = 4
+
+    const { items } = collectWithCatFile(filePaths, (refs) => {
+      if (refs.length > limit) {
+        requestSizes.push(refs.length)
+        throw maxBufferFailure()
+      }
+      return answer(refs)
+    })
+
+    // 앵커: 실제로 초과 실패가 일어났고 분할 호출이 뒤따랐다.
+    expect(requestSizes[0]).toBe(8)
+    expect(requestSizes.slice(1)).toEqual([4, 4])
+    expect(items[0]?.docs).toEqual(Array.from({ length: 8 }, (_, index) => ({ id: idAt(index) })))
+  })
+
+  it('반으로 나눠도 초과하면 더 나눠 모든 참조를 누락·중복 없이 처리한다', () => {
+    const count = 7
+    const filePaths = Array.from({ length: count }, (_, index) => pathAt(index))
+    const answered: string[] = []
+    const answer = answeringCatFile([])
+
+    const { items } = collectWithCatFile(filePaths, (refs) => {
+      if (refs.length > 1) throw maxBufferFailure()
+      answered.push(...refs)
+      return answer(refs)
+    })
+
+    expect(answered).toHaveLength(count)
+    expect(new Set(answered).size).toBe(count)
+    expect(items[0]?.docs).toEqual(
+      Array.from({ length: count }, (_, index) => ({ id: idAt(index) })),
+    )
+  })
+
+  it('참조 하나가 혼자서 상한을 넘으면 그 오류를 그대로 전파한다', () => {
+    const filePaths = [pathAt(0), pathAt(1)]
+
+    expect(() =>
+      collectWithCatFile(filePaths, () => {
+        throw maxBufferFailure()
+      }),
+    ).toThrow('spawnSync git ENOBUFS')
+  })
+
+  it('버퍼 초과가 아닌 Git 실패는 나눠 재시도하지 않고 바로 전파한다', () => {
+    const filePaths = [pathAt(0), pathAt(1), pathAt(2), pathAt(3)]
+    let calls = 0
+    const failure: BlobFixtureError = new Error('Command failed: git cat-file --batch')
+    failure.stderr = 'fatal: unable to read sha1 file: Input/output error\n'
+    failure.status = 128
+
+    expect(() =>
+      collectWithCatFile(filePaths, () => {
+        calls += 1
+        throw failure
+      }),
+    ).toThrow('Command failed: git cat-file --batch')
+    expect(calls).toBe(1)
+  })
+})
+
+describe('blob 본문 응답은 메모이즈 러너에 쌓이지 않는다', () => {
+  it('해석 뒤 같은 일괄 조회를 다시 부르면 캐시에서 나오지 않고 Git 이 다시 응답한다', () => {
+    const filePaths = [pathAt(0)]
+    const requestSizes: number[] = []
+
+    const { items, runGit } = collectWithCatFile(filePaths, answeringCatFile(requestSizes), {
+      memoize: true,
+    })
+    // 앵커: 해석이 일괄 조회를 한 번 했고 id 를 읽었다.
+    expect(requestSizes).toEqual([1])
+    expect(items[0]?.docs).toEqual([{ id: idAt(0) }])
+
+    runGit(['cat-file', '--batch'], { encoding: null, input: refOf(pathAt(0)) + '\n' })
+
+    expect(requestSizes).toEqual([1, 1])
+  })
+
+  it('uncached 질의는 같은 인자를 다시 불러도 매번 실행하고 일반 질의는 한 번만 실행한다', () => {
+    let calls = 0
+    const runGit = memoizeGitRunner(
+      defineGitRunner(() => {
+        calls += 1
+        return Buffer.from('응답')
+      }),
+    )
+    const args = ['cat-file', '--batch']
+
+    runGit(args, { encoding: null, input: 'x\n', uncached: true })
+    runGit(args, { encoding: null, input: 'x\n', uncached: true })
+    expect(calls).toBe(2)
+
+    runGit(args, { encoding: null, input: 'y\n' })
+    runGit(args, { encoding: null, input: 'y\n' })
+    expect(calls).toBe(3)
   })
 })

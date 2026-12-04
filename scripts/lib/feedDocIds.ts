@@ -4,6 +4,7 @@ import {
   FEED_HISTORY_DIFF_OPTIONS,
   FEED_PATH_GIT_OPTIONS,
   isGitFailure,
+  isMaxBufferFailure,
   unquoteGitPath,
 } from './git.ts'
 import { extractFrontmatterField } from './parse.ts'
@@ -42,8 +43,9 @@ const BLOB_HEADER = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) blob (\d+)$/u
 
 // `cat-file --batch` 는 요청한 blob 의 본문 전체를 stdout 으로 낸다. 러너의 stdout 버퍼 상한
 //   (`makeGitRunner` 의 `maxBuffer`, 64 MiB)을 넘으면 호출이 실패하므로 한 번에 요청하는 참조 수를
-//   제한한다. 256 개면 문서 한 건이 평균 256 KiB 까지 커져도 상한에 닿지 않는다. 이를 넘는 문서가
-//   몰려 상한을 넘으면 호출이 오류로 끝나 조용히 틀린 id 를 내지는 않는다(바이트 단위 분할은 하지 않는다).
+//   제한한다. 256 개면 문서 한 건이 평균 256 KiB 까지 커져도 상한에 닿지 않는다. 큰 문서가 몰려 그래도
+//   상한을 넘으면(`ENOBUFS` 계열 오류만) 그 요청을 반으로 나눠 다시 부른다. 참조 하나가 혼자서 상한을
+//   넘으면 더 나눌 수 없으므로 그 오류를 그대로 전파한다(조용히 틀린 id 를 내지 않는다).
 export const BLOB_BATCH_LIMIT = 256
 
 function markdownChanges(raw: string, command: string) {
@@ -143,10 +145,32 @@ function readBlobIds(runGit: RunGit, refs: readonly string[]) {
   // 실패한 요청을 특정할 수 있는 경우(참조가 하나뿐인 요청)는 분할 여부와 무관하게 전체 요청 기준이다.
   const single = refs.length === 1
   for (let start = 0; start < refs.length; start += BLOB_BATCH_LIMIT) {
-    const batch = readBlobBatch(runGit, refs.slice(start, start + BLOB_BATCH_LIMIT), single)
+    const batch = readBlobBatchSplitting(
+      runGit,
+      refs.slice(start, start + BLOB_BATCH_LIMIT),
+      single,
+    )
     for (const [ref, id] of batch) ids.set(ref, id)
   }
   return ids
+}
+
+/** 응답이 버퍼 상한을 넘으면 요청을 반으로 나눠 다시 부른다. 그 밖의 실패와 단건의 초과는 그대로 던진다. */
+function readBlobBatchSplitting(
+  runGit: RunGit,
+  refs: readonly string[],
+  single: boolean,
+): Map<string, string | null> {
+  try {
+    return readBlobBatch(runGit, refs, single)
+  } catch (error: unknown) {
+    if (!isMaxBufferFailure(error) || refs.length < 2) throw error
+    const middle = Math.ceil(refs.length / 2)
+    return new Map([
+      ...readBlobBatchSplitting(runGit, refs.slice(0, middle), single),
+      ...readBlobBatchSplitting(runGit, refs.slice(middle), single),
+    ])
+  }
 }
 
 function readBlobBatch(runGit: RunGit, refs: readonly string[], single: boolean) {
@@ -187,9 +211,11 @@ function readBatch(
   single: boolean,
 ): Buffer {
   try {
+    // 본문 전체가 실린 응답이라 메모이즈 러너가 보관하지 않게 한다. 해석된 id 는 해석기의 `idsByRef` 가 재사용한다.
     return runGit(['cat-file', '--batch', ...(delimiter === '\0' ? ['-Z'] : [])], {
       encoding: null,
       input: refs.join(delimiter) + delimiter,
+      uncached: true,
     })
   } catch (error: unknown) {
     const stderr = isGitFailure(error) ? error.stderr : undefined
