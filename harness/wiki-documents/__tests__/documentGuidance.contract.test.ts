@@ -43,6 +43,7 @@ function outputLabels(text: string) {
 }
 const warningLabels = [
   'deadlink',
+  'dropped-feed',
   'excluded',
   'invalid-excluded-ref',
   'unpublished-feed',
@@ -65,11 +66,11 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     const emitted = unique(captures(invariants, /fail\(\s*`불변식 (\d+):/g))
       .map(Number)
       .toSorted((a, b) => a - b)
-    expect(emitted).toEqual([1, 3, 4, 5, 7, 8])
+    expect(emitted).toEqual([3, 4, 5, 7, 8])
     const documented = captures(block('invariants'), /^\|\s*(\d+)\s*\|/gm).map(Number)
     expect(documented).toEqual(emitted)
-    expect(unique(captures(invariants, /불변식 (\d+)종/g))).toEqual(['6'])
-    expect(captures(readme, /^#{2,4}\s+불변식 (\d+)종\s*$/gm)).toEqual(['6'])
+    expect(unique(captures(invariants, /불변식 (\d+)종/g))).toEqual(['5'])
+    expect(captures(readme, /^#{2,4}\s+불변식 (\d+)종\s*$/gm)).toEqual(['5'])
   })
 
   it('제외 사유의 안내와 코드가 우선순위 순서까지 일치한다', () => {
@@ -108,7 +109,7 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     const start = guard.indexOf('`[wiki] docs=')
     expect(start).toBeGreaterThan(0)
     const output = guard.slice(start, guard.indexOf('\n      )', start))
-    const expected = ['docs', 'feeds', 'prune', 'prunedFeeds', 'unresolved', 'warnings']
+    const expected = ['docs', 'feeds', 'prune', 'prunedFeeds', 'unresolved', 'dropped', 'warnings']
     expect(captures(output, /(\w+)=\$\{/g)).toEqual(expected)
     const example = readme.split('\n').find((line) => line.startsWith('[wiki] docs='))
     expect(example).toBeDefined()

@@ -58,8 +58,10 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     expect(() => broken.inspectVault({ vault, env: 'dev' })).toThrow(/불변식 3[\s\S]*tree/)
   })
 
-  it('빌드의 200건 윈도우 바깥 참조도 전량 집행에서 검출한다', async () => {
+  it('빌드의 200건 윈도우 바깥 피드도 전량 집행에서 검출한다', async () => {
     const vault = seed()
+    // 바깥 항목이 계약 밖 필드를 달면 산출물 스키마(strict)가 잡는다. 불변식 1 은 폐기했으므로
+    // 검출기는 윈도우 안팎을 가리지 않는 스키마 검사다.
     const missingId = '0192b000-0000-7000-8000-0000000000bb'
     vi.resetModules()
     vi.doMock('#scripts/lib/parseVault', () => ({
@@ -70,14 +72,14 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
         result.wire.items = Array.from({ length: 201 }, (_, index) => ({
           ...item,
           id: index.toString(16).padStart(12, '0'),
-          docs: index === 200 ? [{ id: missingId }] : item.docs,
+          docs: index === 200 ? [{ id: missingId, unexpected: true }] : item.docs,
         }))
         return result
       },
     }))
     const broken = await import('../documentIntegrity.ts')
     expect(() => broken.inspectVault({ vault, env: 'dev' })).toThrow(
-      new RegExp(`불변식 1[\\s\\S]*${missingId}`),
+      /산출물 스키마 위반[\s\S]*unexpected/,
     )
   })
 })

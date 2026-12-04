@@ -90,6 +90,7 @@ describe('실제 위키 문서', () => {
         `[wiki] docs=${String(summary.docs.length)} feeds=${String(feeds.items.length)}` +
           ` prune=${String(stats.prunedDocRefs)} prunedFeeds=${String(stats.prunedFeeds)}` +
           ` unresolved=${String(stats.unresolvedPaths.length)}` +
+          ` dropped=${String(stats.droppedFeeds.length)}` +
           ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
       )
       for (const entry of stats.deadlinks) {
@@ -104,6 +105,10 @@ describe('실제 위키 문서', () => {
       }
       for (const entry of stats.unpublishedFeedCommits) {
         console.warn(`[wiki] unpublished-feed: ${entry.sha} ${entry.subject}`)
+      }
+      // 산출물에서 빠진 피드의 보고다. 판정이 아니고 테스트를 실패시키지 않으며 warnings= 에 더하지 않는다.
+      for (const entry of stats.droppedFeeds) {
+        console.warn(`[wiki] dropped-feed: ${entry.sha} ${entry.subject}`)
       }
 
       expect(report.error, `${env} 보고서 쓰기 실패: ${String(report.error)}`).toBeNull()

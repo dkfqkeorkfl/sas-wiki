@@ -6,7 +6,7 @@ import {
   aWorld,
   assertFeedsFixture,
   DOC_A,
-  GHOST_ID,
+  readFirst,
 } from '#scripts/test-utils/payloadBuilders'
 
 import { checkInvariants } from '../documentInvariants.ts'
@@ -38,15 +38,13 @@ describe('불변식 6 은 계약에서 사라지되 게이트는 남는다 · �
     }).not.toThrow()
   })
 
-  it('AN3-pair: 불변식 1 위반(summary 에 없는 doc id)은 여전히 throw 한다', () => {
-    const { summary } = aWorld()
-    const feeds = aFeeds()
-      .withItem(aFeedItem().refs([{ id: GHOST_ID }]))
-      .build()
-    assertFeedsFixture(feeds)
+  it('AN3-pair: 폐기하지 않은 불변식 3(active 문서의 tree 누락) 위반은 여전히 throw 한다', () => {
+    // 불변식 1(피드 문서 id ⊆ summary)은 폐기했으므로 짝 대조군은 남아 있는 게이트로 둔다.
+    const { feeds, summary } = aWorld()
+    readFirst(summary.tree).docs = []
 
     expect(() => {
       checkInvariants(summary, feeds)
-    }).toThrow(new RegExp(GHOST_ID))
+    }).toThrow(new RegExp(DOC_A.id))
   })
 })

@@ -305,7 +305,7 @@ describe('실 vault ④ disable (커밋 13 ↔ 14)', () => {
     expect(feedOf('온디바이스 AI, 스마트폰 탑재 확대')).toBeDefined()
   })
 
-  it('그 피드는 disable 스텁을 가리킨다(불변식 1 이 disable 을 포함하는 이유)', () => {
+  it('그 피드는 disable 스텁의 id 를 가리킨다(disable 문서도 summary 에 스텁으로 남는다)', () => {
     const item = feedOf('온디바이스 AI, 스마트폰 탑재 확대')
 
     expect(item.docs.map((ref) => ref.id)).toEqual([docOf(ONDEVICE).id])

@@ -23,6 +23,7 @@ import {
   checkInvariants,
 } from './documentInvariants.ts'
 import { buildReport, writeReport } from './documentReport.ts'
+import { findDroppedFeeds } from './droppedFeeds.ts'
 
 import type { Env } from '#scripts/lib/cliEnv'
 import type { DerivedVault } from '#scripts/lib/derive'
@@ -32,6 +33,7 @@ import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scri
 import type { ParsedVault } from '#scripts/lib/parseVault'
 import type { FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport } from './documentReport.ts'
+import type { DroppedFeed } from './droppedFeeds.ts'
 
 type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
 
@@ -49,11 +51,13 @@ interface CollectedDeadlinks {
 
 interface InspectionProgressStats extends FeedWalkStats {
   deadlinks?: Deadlink[] | undefined
+  droppedFeeds?: readonly DroppedFeed[] | undefined
   excluded?: readonly HeadDocExclusion[] | undefined
 }
 
 export interface InspectionStats extends InspectionProgressStats {
   deadlinks: Deadlink[]
+  droppedFeeds: readonly DroppedFeed[]
   excluded: readonly HeadDocExclusion[]
 }
 
@@ -115,6 +119,7 @@ export function inspectVault({
     parseVault(vaultDir, env, { runGit, headState })
   assertExcludedStats(stats)
   const commits = collectGitLog(runGit)
+  const feedCommits = commits.filter((commit) => parseCommitForFeed(commit) !== null)
   const reportPayload = buildReport({
     env,
     excluded: stats.excluded,
@@ -141,11 +146,10 @@ export function inspectVault({
     )
     checkFeedResolution(stats)
     const ignore = loadIgnoreFeeds(vaultDir, schemaDir)
-    const allFeedIds = new Set(
-      commits
-        .filter((commit) => parseCommitForFeed(commit) !== null)
-        .map((commit) => commit.hash.slice(0, 12)),
-    )
+    const allFeedIds = new Set(feedCommits.map((commit) => commit.hash.slice(0, 12)))
+    // 산출물에서 빠진 피드는 보고만 한다. 억제(applyIgnoreFeeds) 이전의 wire.items 로 세므로
+    // ignore-feeds 로 숨긴 피드는 빠진 것으로 세지 않는다.
+    stats.droppedFeeds = findDroppedFeeds(feedCommits, new Set(wire.items.map((item) => item.id)))
     const summary = buildSummary({
       docs: wire.docs,
       env,
@@ -189,6 +193,7 @@ function assertExcludedStats(
 function assertInspectionStats(stats: InspectionProgressStats): asserts stats is InspectionStats {
   assertExcludedStats(stats)
   if (stats.deadlinks === undefined) throw new Error('데드링크 검사 결과가 없습니다.')
+  if (stats.droppedFeeds === undefined) throw new Error('빠진 피드 보고 결과가 없습니다.')
 }
 
 function collectDeadlinks(parsedDocs: readonly HeadDocument[], derived: DerivedVault) {
