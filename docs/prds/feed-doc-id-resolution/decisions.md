@@ -396,7 +396,7 @@
 - **되돌리는 조건**: 복잡하거나 병합 이력에서 문제가 생기면 ㄱ(D22 만)으로 돌아간다. 사용자 결정.
 - **P1 확인 (실측, 임시 저장소, `P1.baseline-freeze/scenarios.md`)**: 경로 재사용을 3번 반복해도 각 시대 피드가 자기 시대 문서 id 를 읽는다(S1). id 정정 1번·2번 방법(S2·S3), 병합 이력(S4), 개인 git 설정(S5)에서 의도대로였고, 한 PR 안 생성+이동(S6)·id 부여 이전+이동(S7)은 "연결 없음 → 0건 → 드랍"이 된다(D22 수용). **D24 가 ㄱ 보다 나빠지는 경우는 관측되지 않았고, ㄱ 복귀는 필요 없다**(ㄱ 이면 S1 의 옛 피드 3건이 현재 문서에 붙는다). 병합 갈래 시나리오 N1 은 `--first-parent` 고정으로 재현되지 않았다. 복귀 여부는 계속 사용자 결정이다.
 - **남은 미확인**: 실데이터에서 S6·S7 유형의 피드가 몇 건인지. 기존 `feedPathReuse.invariant` 의 기대(재사용 시 옛 피드 `docs: []`)는 새 동작(옛 문서에 연결)으로 바꾼다 (P3). `scripts/` 테스트의 시드 저장소(`createExampleVault()`)는 문서가 처음부터 id 를 가져 변경 전·후 모두 6건이므로, "6건 → 4건"은 이 저장소의 실제 HEAD 이력에서만 나온다(`P1.baseline-freeze/findings.md` §5).
-- **P3 결과 (구현·실측)**: 삭제 직전 기준 해석을 `scripts/lib/feedDocIds.ts` 로 구현했다(첫 부모 이력 1회 훑기 + `git cat-file --batch` 1회, 줄 밖 피드는 경로별 조회). 이 저장소 이력의 `feeds --count 200` 은 dev 6건 → 4건(`8abda5740fe0`·`0192a9222428` 드랍), prod 1건 → 0건이고 남은 4건은 저장본과 id·순서·`docs[].id` 가 같다. `count=100` 중앙값 2.10초 → 0.25초, Git 호출 82회 → 3회, `log --follow` 67회 → 0회. 감사에서 찾은 사이드 브랜치 결함(피드가 지운 경로를 같은 브랜치에서 재생성해 병합)은 피드가 지운 경로의 기준을 실제 부모로 바꿔 고쳤다. `cat-file --batch -Z`(개행 경로에서만 사용)는 git 2.42 이상이 필요하다. **알려진 한계(감사, 수용)**: 해석은 첫 부모 이력만 본다(`--first-parent` 고정). 그래서 사이드 브랜치 안에서 피드 **이후** 같은 경로를 지웠다가 다시 만들고 병합하면 첫 부모 이력에는 수정(M) 하나로만 보여 옛 피드가 새 문서 id 를 읽는다(피드 자신이 지운 경우만 실제 부모를 기준으로 보정했다). 또 `git cat-file --batch` 는 경로가 없을 때와 지정한 커밋이 없을 때 모두 `missing` 이라, 후자도 id 없음으로 흡수된다(참조는 모두 자체 산출 커밋이라 정상 이력에서는 일어나지 않는다). 실데이터에 이런 이력이 있는지는 확인하지 않았다(이 저장소 HEAD 이력의 전량 비교에서는 오라클과 어긋나지 않았다). 문제가 되면 사이드 이력 전체를 삭제 탐색에 포함하는 방향으로 재논의한다.
+- **P3 결과 (구현·실측)**: 삭제 직전 기준 해석을 `scripts/lib/feedDocIds.ts` 로 구현했다(첫 부모 이력 1회 훑기 + `git cat-file --batch` 1회, 줄 밖 피드는 경로별 조회). 이 저장소 이력의 `feeds --count 200` 은 dev 6건 → 4건(`8abda5740fe0`·`0192a9222428` 드랍), prod 1건 → 0건이고 남은 4건은 저장본과 id·순서·`docs[].id` 가 같다. `count=100` 중앙값 2.10초 → 0.25초, Git 호출 82회 → 3회, `log --follow` 67회 → 0회. 감사에서 찾은 사이드 브랜치 결함(피드가 지운 경로를 같은 브랜치에서 재생성해 병합)은 피드가 지운 경로의 기준을 실제 부모로 바꿔 고쳤다. `cat-file --batch -Z`(개행 경로에서만 사용)는 git 2.42 이상이 필요하다. **알려진 한계(감사, 수용)**: 해석은 첫 부모 이력만 본다(`--first-parent` 고정). 그래서 사이드 브랜치 안에서 피드 **이후** 같은 경로를 지웠다가 다시 만들고 병합하면 첫 부모 이력에는 수정(M) 하나로만 보여 옛 피드가 새 문서 id 를 읽는다(피드 자신이 지운 경우만 실제 부모를 기준으로 보정했다). 또 `git cat-file --batch` 는 경로가 없을 때와 지정한 커밋이 없을 때 모두 `missing` 이라, 후자도 id 없음으로 흡수된다(참조는 모두 자체 산출 커밋이라 정상 이력에서는 일어나지 않는다). 실데이터에 이런 이력이 있는지는 확인하지 않았다(이 저장소의 `feed:` 커밋 6건은 모두 첫 부모 이력 위에 있어 이 한계가 발생할 수 없다 — `git log --first-parent` 와 `git log` 의 `feed:` 커밋 수가 6건으로 같다. 오라클도 같은 첫 부모 방식이라 "전량 비교에서 어긋나지 않았다"는 이 한계의 근거가 되지 못한다). 이 한계는 README 의 id 정정 2번(삭제 커밋 → `id:` 없는 재추가 커밋)을 사이드 브랜치에서 하고 병합할 때 생기며, 커밋 훅은 재추가를 "처음 등록"으로 보아 막지 못한다. 대응은 훅이 아니라 운영 규칙("id 정정은 메인 줄기에서 직접 커밋한다")이며 문구는 P5 README 에 반영한다. 문제가 되면 사이드 이력 전체를 삭제 탐색에 포함하는 방향으로 재논의한다.
 
 ### D25. 하네스 변경 순서: P2 는 추가·허용 확대만, 제거는 P4 에 한 묶음
 
@@ -423,6 +423,47 @@
 - **버린 대안**: P3 에서 가시성 판정까지 제거 — 한 phase 의 검증 범위가 커지고 P4 의 단언 개정이 P3 로 섞인다. P3 의 성공 신호(`count=100` 시간, 계약 §6 결과)는 가시성과 독립이다.
 - **되돌리는 조건**: P3 구현 중 가시성 판정이 새 해석기와 구조적으로 충돌하면(예: 해석기가 `headState` 없이 독립이어야 하는 이유가 생기면) P4 로 넘기는 범위를 재논의한다.
 - **P3 결과**: 충돌 없이 구현했다. 해석기는 `headState` 와 독립이고, 가시성 판정(`headIds`·`invalidIds`)은 id 해석 뒤에 그대로 적용한다. 삭제된 문서 id 는 실리고, frontmatter 가 없는 문서(stray)를 가리킨 참조는 id 를 읽을 수 없어 `unresolved` 가 되어(문서 0건이면 드랍) 하네스 단언 PL11·PG7 을 새 동작으로 개정했다(`unresolvedPaths`·`invalidExcludedRefs` 는 비어 있다). `collectEverDeletedDocPaths` 는 소비자가 테스트뿐이라 유지하고 P4 정리 후보로 둔다. P4 로 이월한 항목: `FeedWalkOptions.headState` 의 `strayDocPaths`·`invalidRefs` 주입 타입 잔재, `payloadBuilders.ts` 의 옛 불변식 1 주석.
+
+### D28. P4 는 두 plan 으로 나누지 않는다
+
+- **상태**: **확정** (P4 plan 작성 중, 작업량·표준에 근거해 정함 — 사용자 지시 "표준/관행 및 권장에 근거하여 어느정도 자율로 진행")
+- **결정**: 한 phase 안에서 작업 A(생존 사유·통계·`DELETED_ID_REUSE` 제거, 0건 드랍)를 먼저, 작업 B(`feeds` 의 `env` 제거)를 나중에 각각 RED→GREEN 으로 진행하고, REFACTOR 와 phase 마지막 감사는 한 번 한다.
+- **근거**: 두 축이 같은 테스트 파일을 공유한다(`feedsDocAxis`·`feeds.contract`·`feedDraftLeakage`·`vaultEnvParity` 등은 정책 단언과 `env` 위치 인자를 함께 가진다). 나누면 파일마다 두 번 손대고 PRD 표·계약·결정의 phase 번호를 바꿔야 한다. 판정을 걷으면 `env` 가 의미 없는 값이 되므로 A → B 순서가 자연스럽다.
+- **버린 대안**: P4a·P4b 로 분할 — 위 중복 수정 비용. 작업 B 를 P5 로 이월 — 스키마·`readArtifact`·CI 가 같은 커밋에서 맞아야 해서 D29 와 충돌.
+- **되돌리는 조건**: 작업 A 의 감사가 두꺼워져 리뷰가 불가능해지면 작업 B 를 별도 phase 로 뗀다(재작업 없음).
+
+### D29. 스키마·계약·빌드·CI 의 `env` 제거를 P4 로 당긴다
+
+- **상태**: **확정** (P4 plan 작성 중)
+- **결정**: `feeds.schema.json` 의 `env` 제거, `contract.json` 의 `feeds` `--env` 삭제, `package.json` 의 `build`·`build-dev` 에서 `feeds` 의 `--env` 삭제, `ci.yml` 의 feeds 검증 조정을 P4 작업 B 에 넣는다. `minItems: 1`·`schemaValidator.ts` 의 `minItems` 지원·`docs[].id` 설명·README 전체 정합은 P5 에 둔다.
+- **근거**: 응답에서 `env` 를 빼면 `additionalProperties: false` 스키마 검증과 `readArtifact` 의 `env` 대조, CI 산출물 검증이 곧바로 실패한다. 이를 P5 에 두면 P4 가 끝나도 빌드가 깨진다.
+- **되돌리는 조건**: 없음(빌드가 깨지는 중간 상태를 허용하지 않는다).
+
+### D30. 피드 경로를 `parseVault(env)` 에서 분리한다
+
+- **상태**: **확정** (P4 plan 작성 중)
+- **결정**: git 가용성·이력 무결성·`sourceCommit` 확인과 피드 해석(env 없음)을 하나의 공용 함수로 빼고, `parseVault(vaultDir, env, …)` 는 그 함수와 summary 도출(`loadHeadDocState`·`derive`)을 합친다. `runFeedsGenerator` 는 공용 함수만 쓴다.
+- **근거**: 피드가 환경을 모르므로(D23) HEAD 문서를 파싱할 이유가 없다. P3 의 `count=100` 개선에서 남은 HEAD 문서 파싱 비용도 함께 빠진다.
+
+### D31. feeds `generatedAt` 구현 (D26 의 P4 구현)
+
+- **상태**: **확정**
+- **결정**: 응답에 실린(억제 후) item `ts` 의 최댓값. `latestItemTimestamp` 를 `payloads.ts` 로 옮겨 라이브 응답과 아티팩트가 공유한다. `ci.yml` 의 두 산출물 `generatedAt` 일치 검사는 삭제하고 `sourceCommit` 일치 검사로 대체한다. summary 의 `generatedAt` 은 바꾸지 않는다.
+
+### D32. 통계 필드 제거 범위
+
+- **상태**: **확정**
+- **결정**: `FeedWalkStats` 의 `prunedDocRefs`·`prunedFeeds`·`unresolvedPaths`·`invalidExcludedRefs` 와 `HeadDocState.invalidRefs` 를 제거한다. `unpublishedFeedCommits`·`warnings`·하네스의 `droppedFeeds`·`excluded` 는 유지한다. 제외 진단은 경로·사유 코드로 남고, P3 의 PL11 이 고정하던 `{path, sha}` 전달은 사라지므로 "필드 없음, 경로·사유 코드 진단은 유지"로 바꿔 고정한다.
+
+### D33. `feedSurvival.ts` 는 단순화가 아니라 삭제한다
+
+- **상태**: **확정**
+- **결정**: 남는 규칙이 "id 가 있는 참조만 중복 없이 싣고, 0건이면 드랍(모든 중요도)" 한 줄이라 별도 모듈과 `FEED_REF_REASONS`(README 표와 대조되던 열거)를 둘 이유가 없다. 규칙은 `gitWalk.ts` 안에 두고, README 의 사유 표는 이 규칙 서술로 바꾼다.
+
+### D34. P3 이월 항목 처리
+
+- **상태**: **확정**
+- **결정**: `cat-file --batch` 요청을 상한 단위로 나눠 호출한다(러너 출력 버퍼 한도). 소비자가 없어지는 `collectEverDeletedDocPaths`·`collectDeletedDocEvents`·`readIdAtDeletion` 과 `payloadBuilders.ts` 의 옛 불변식 1 주석을 정리한다. 사이드 브랜치 한계와 리터럴 pathspec 이 디렉터리였던 경로와 맞는 경계는 알려진 한계로 유지한다(D24).
 
 ---
 

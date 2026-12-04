@@ -155,14 +155,14 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                       | Description                                                                                                                                                                                              | Status   | Parallel | Depends | PRP Plan                                |
-| --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | ------- | --------------------------------------- |
-| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                                                                                              | complete | -        | -       | [plan](./P1.baseline-freeze/plan.md)    |
-| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                                                                                      | complete | -        | 1       | [plan](./P2.harness-relaxation/plan.md) |
-| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드 유지(`unresolvedPaths` 만 항상 빈 값, `prunedDocRefs`·`prunedFeeds` 는 P4 까지 유지 — D27), 테스트 먼저 | complete | -        | 2       | [plan](./P3.id-resolution/plan.md)      |
-| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트                                                                     | pending  | -        | 3       | -                                       |
-| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                                                                                               | pending  | -        | 4       | -                                       |
-| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                                                                                        | pending  | -        | 5       | -                                       |
+| #   | Phase                       | Description                                                                                                                                                                                              | Status      | Parallel | Depends | PRP Plan                                  |
+| --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ----------------------------------------- |
+| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                                                                                              | complete    | -        | -       | [plan](./P1.baseline-freeze/plan.md)      |
+| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                                                                                      | complete    | -        | 1       | [plan](./P2.harness-relaxation/plan.md)   |
+| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드 유지(`unresolvedPaths` 만 항상 빈 값, `prunedDocRefs`·`prunedFeeds` 는 P4 까지 유지 — D27), 테스트 먼저 | complete    | -        | 2       | [plan](./P3.id-resolution/plan.md)        |
+| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트                                                                     | in-progress | -        | 3       | [plan](./P4.visibility-env-shift/plan.md) |
+| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                                                                                               | pending     | -        | 4       | -                                         |
+| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                                                                                        | pending     | -        | 5       | -                                         |
 
 ### Phase Details
 
@@ -204,8 +204,9 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 **Phase 4: 가시성·env 책임 이동**
 
 - **Goal**: 피드가 draft·삭제·환경을 판정하지 않게 하고 0건 피드를 드랍한다.
-- **Scope**: `feedSurvival` 단순화, 문서 0건 피드 드랍(`count` 계산 앞), `feeds` 의 `--env`·`env` 제거(위치 인자 `env` 호출 약 43곳 포함), 정책을 고정하던 기존 단언 갱신(P1 확인: 약 45건 안팎 — `scripts/` 쪽 파일 단위 9개와 부분 개정, 하네스 쪽은 읽은 범위만 약 15 케이스), 억제 목록 고정 테스트(R11 중 ①해석과 무관하게 id 가 빠진다, ③커서 조회 ↔ 전량 워크 일치만 새로 쓴다. ②는 `feeds.flow.test.ts` WA7·WA8 이 이미 고정), 리포트 통계 필드·`DELETED_ID_REUSE` 제거(하네스·스키마·테스트 한 묶음, 사용자 적용).
-- **분할 검토**: 작업량이 초안의 두 배 이상이므로 P4 plan 에서 "env 제거(시그니처·CLI·스키마 소비처)"와 "생존 사유·통계 정리"를 두 plan 으로 나눌지 정한다.
+- **Scope**: `feedSurvival` 삭제(D33), 문서 0건 피드 드랍(`count` 계산 앞), `feeds` 의 `--env`·`env` 제거(위치 인자 `env` 호출 약 43곳 포함), 정책을 고정하던 기존 단언 갱신(P1 확인: 약 45건 안팎 — `scripts/` 쪽 파일 단위 9개와 부분 개정, 하네스 쪽은 읽은 범위만 약 15 케이스), 억제 목록 고정 테스트(R11 중 ①해석과 무관하게 id 가 빠진다, ③커서 조회 ↔ 전량 워크 일치만 새로 쓴다. ②는 `feeds.flow.test.ts` WA7·WA8 이 이미 고정), 리포트 통계 필드·`DELETED_ID_REUSE` 제거(하네스·스키마·테스트 한 묶음, 사용자 적용).
+- **분할 검토 (결정: 나누지 않음, D28)**: 한 phase 안에서 작업 A(판정·통계 제거)와 작업 B(`env` 제거)를 순서대로 RED→GREEN 으로 진행한다. 같은 테스트 파일을 두 축이 공유해 나누면 파일마다 두 번 손대고, phase 번호 변경 비용이 크다.
+- **범위 조정 (D29)**: `env` 를 응답에서 빼는 순간 strict 스키마·`readArtifact`·CI 검증·빌드 스크립트가 같은 커밋에서 맞아야 하므로 `feeds.schema.json` 의 `env` 제거, `contract.json` 의 `--env` 삭제, `package.json` 빌드 스크립트와 `ci.yml` 의 feeds 호출은 P4 에서 처리한다. P5 는 README 정합, `minItems`·`schemaValidator.ts` 지원, `docs[].id` 설명만 남는다.
 - **Success signal**: 수용 기준 R3·R4·R8·R11·R12·R13 이 테스트로 고정되어 통과한다.
 
 **Phase 5: README·스키마·계약 정합**
