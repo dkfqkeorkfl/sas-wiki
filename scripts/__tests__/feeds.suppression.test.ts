@@ -108,7 +108,7 @@ describe('endpoints.feeds.verify — 억제 ⟂ 슬라이스 위임 (V1)', () =>
       await prebuildArtifacts(vault, 'dev')
       const opts = { count: 3, ignore: path.join(vault, 'ignore-feeds.json') }
 
-      const page = await feeds(vault, 'dev', opts)
+      const page = await feeds(vault, opts)
 
       expectItemsMatchArtifact(page, vault) // 캐시 티어 등가 — 재구현 여부는 여기서 안 갈린다
       expect(page.items).toHaveLength(3) // 억제-후-slice: 창이 꽉 찬다(slice-후-억제면 2)
@@ -146,7 +146,7 @@ describe('endpoints.feeds.verify — 정렬 권위는 git 워크 순서다 (V2)'
       await prebuildArtifacts(vault, 'dev')
       const opts = { count: 10 }
 
-      const page = await feeds(vault, 'dev', opts)
+      const page = await feeds(vault, opts)
 
       expectItemsMatchArtifact(page, vault)
       // 커밋 순서(최신 커밋 → 과거)다. ts 내림차순이면 `['최신','중간','최고참']` 이 됐을 것이다 —
@@ -173,7 +173,7 @@ describe('endpoints.feeds.verify — offset 무드리프트 (V3)', () => {
       await prebuildArtifacts(vault, 'dev')
       const opts = { count: 3, ignore: path.join(vault, 'ignore-feeds.json') }
 
-      const page = await feeds(vault, 'dev', opts)
+      const page = await feeds(vault, opts)
 
       expectItemsMatchArtifact(page, vault)
       expect(page.items).toHaveLength(3) // 드리프트로 length 2 가 되면 안 된다

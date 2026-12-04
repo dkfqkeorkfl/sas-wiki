@@ -3,9 +3,13 @@
 //
 // ★ "모드" 개념이 없다. 캐시 빌드(`--out`)든 라이브 조회(stdout)든 하는 일은 하나 —
 //   git 로그를 커서 위치에서 읽어 feed JSON 을 **계산**한다. 용도는 호출자가 인자로 구분한다:
-//     캐시 빌드: `scripts/feeds.ts --env prod --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json`
-//     라이브   : `scripts/feeds.ts --env prod --after <12hex> --count 40 --ignore <경로>`
-//   그래서 stdout 응답과 `--out` 파일이 **같은 형태**(6키)다.
+//     캐시 빌드: `scripts/feeds.ts --count 200 --ignore ignore-feeds.json --out cache/feeds.prod.json`
+//     라이브   : `scripts/feeds.ts --after <12hex> --count 40 --ignore <경로>`
+//   그래서 stdout 응답과 `--out` 파일이 **같은 형태**(5키)다.
+//
+// ★ feeds 는 실행 환경(`dev`·`prod`)을 모른다 — `--env` 옵션이 없고 응답에도 `env` 가 없다. 피드는 문서 id 를
+//   읽은 대로 실을 뿐이고, draft 문서를 화면에서 숨기는 일은 summary(`--env prod`)와 id 를 대조하는
+//   소비자가 맡는다. `--env` 를 넘기면 알 수 없는 옵션이라 exit 2 다.
 //
 // ★ 조회는 아티팩트를 읽지 않고 매번 계산한다 — 호환 분기를 두면 옛
 //   `{feedId,ts}` 커서와 새 12-hex 커서가 공존해 "어느 쪽이 계약인가" 가 사라진다.
@@ -21,7 +25,6 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 
 import { isDirectRun, parseCliInvocation, runCliEntry } from './lib/cliEntry.ts'
-import { envEnumError, isEnv } from './lib/cliEnv.ts'
 import { LIVE_WALK_TIMEOUT_MS, isCursorFormat, walkCursorPage } from './lib/feedCursor.ts'
 import {
   checkGitAvailable,
@@ -31,9 +34,9 @@ import {
 } from './lib/git.ts'
 import { makeFeedItemResolver } from './lib/gitWalk.ts'
 import { loadIgnoreFeedsAt } from './lib/ignore.ts'
-import { buildFeeds } from './lib/payloads.ts'
+import { buildFeeds, latestItemTimestamp } from './lib/payloads.ts'
 
-import type { FeedItem, FeedsPagePayload } from './lib/payloads.ts'
+import type { FeedsPagePayload } from './lib/payloads.ts'
 
 interface FeedsWindow {
   after?: string | undefined
@@ -44,9 +47,6 @@ interface FeedsWindow {
 
 // --vault 미지정 시 기본값 = 스크립트 자기 리포 루트(scripts/ 의 상위). cwd 무관(import.meta.url 파생).
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-
-/** 0건 페이지의 `generatedAt` 기준선 — 벽시계를 읽지 않는다(결정적 재빌드). */
-const EPOCH = '1970-01-01T00:00:00.000Z'
 
 /**
  * 문서 해석 계층(`resolveGit`)의 **백스톱** spawn 타임아웃(ms) — 완전 hang 만 잡는다.
@@ -69,8 +69,8 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  * feeds 엔드포인트 — 커서 위치에서 한 페이지를 **git 워크로 계산**한다.
  *
  * ★ CLI(`main`)를 거치지 않는 **모듈 직접 호출자**도 있다(테스트·서빙 코드가 이 함수를 바로 부른다).
- * `main` 의 인자 검증(`envEnumError`·`countValueError`)은 CLI 층에서만 돌기 때문에, 이 함수 자신도
- * `env`·`window.count` 를 검증한다 — 그러지 않으면 `count: 0` 이 vault 상태에 따라 갈리는 방식으로
+ * `main` 의 인자 검증(`countValueError`)은 CLI 층에서만 돌기 때문에, 이 함수 자신도
+ * `window.count` 를 검증한다 — 그러지 않으면 `count: 0` 이 vault 상태에 따라 갈리는 방식으로
  * 새 나간다: 커밋이 있는 vault 는 `walkCursorPage`(`scripts/lib/feedCursor.ts`)가 빈 `items` 위에서 마지막
  * 항목에 접근해 TypeError 로 죽고, 0-커밋 vault 는 아무 사유도 없이 빈 페이지를 조용히 낸다 — 어느
  * 쪽도 "count 인자가 잘못됐다"는 사유를 호출자에게 말하지 않는다.
@@ -81,16 +81,11 @@ const RESOLVE_BACKSTOP_TIMEOUT_MS = GIT_HISTORY_TIMEOUT_MS
  *   지정 시 1 이상의 안전정수여야 한다 · CLI 층에서는 기본값 없는 필수 인자다 — `countValueError`) · `doc` 은 문서 id 필터 ·
  *   `ignore` 는 억제 목록 파일 경로(미지정 = 억제 없음 — 암묵 로드하지 않는다).
  */
-export function feeds(
-  vault: string,
-  env = 'prod',
-  window: FeedsWindow = {},
-): Promise<FeedsPagePayload> {
-  return Promise.try(() => computeFeeds(vault, env, window))
+export function feeds(vault: string, window: FeedsWindow = {}): Promise<FeedsPagePayload> {
+  return Promise.try(() => computeFeeds(vault, window))
 }
 
-function computeFeeds(vault: string, env: string, window: FeedsWindow) {
-  if (!isEnv(env)) throw new Error(String(envEnumError(env)))
+function computeFeeds(vault: string, window: FeedsWindow) {
   if (window.count !== undefined && !(Number.isSafeInteger(window.count) && window.count >= 1)) {
     throw new Error(
       `feeds() 의 count 는 1 이상의 안전정수여야 합니다: ${JSON.stringify(window.count)}`,
@@ -128,7 +123,6 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
 
   return {
     ...buildFeeds({
-      env,
       // 서빙 시점 집계 — **억제 후**(= 응답에 실리는) item ts 의 max 다. 억제된 항목의 ts 는 응답
       //   어디에도 남지 않는다(CWE-204 클로즈 · FC7).
       generatedAt: latestItemTimestamp(items),
@@ -151,24 +145,12 @@ function loadIgnoreEntries(vaultDir: string, ignoreArg: string | undefined) {
   return ignoreArg === undefined ? [] : loadIgnoreFeedsAt(resolveFromVault(vaultDir, ignoreArg))
 }
 
-/** 응답 item ts 의 max. 항목이 없으면 epoch — 벽시계를 읽지 않는다. */
-function latestItemTimestamp(items: readonly FeedItem[]) {
-  const timestamps = [EPOCH]
-  for (const item of items) {
-    if (item.ts && !Number.isNaN(Date.parse(item.ts))) {
-      timestamps.push(new Date(item.ts).toISOString())
-    }
-  }
-  timestamps.sort()
-  return timestamps.at(-1) ?? EPOCH
-}
-
 /**
  * argv → `values`. **호출을 감싸기 좋게 함수로 분리해 둔다**(`scripts/summary.ts` 의 `parseCliArgs` 와 같은
  * 형태) — `node:util` 의 `parseArgs`(strict 기본)는 알 수 없는 인자·형식이 어긋난 인자에 던지고, 그
  * throw 를 그대로 흘려보내면 이 파일 맨 아래 최상위 catch 가 **무조건 exit 1** 로 만든다.
  * 그러면 아래 `fail` 이 exit 2 로 내는 다른 인자 위반들과 **같은 종류의 위반이 서로 다른 코드**로
- * 나간다 — `main` 안의 "셋 다 2" 선언이 이 갈래에서만 깨져 있었다.
+ * 나간다 — `main` 안의 "모두 2" 선언이 이 갈래에서만 깨져 있었다.
  */
 function parseCliArgs(argv: readonly string[]) {
   return parseArgs({
@@ -178,7 +160,6 @@ function parseCliArgs(argv: readonly string[]) {
       after: { type: 'string' },
       count: { type: 'string' },
       doc: { type: 'string' },
-      env: { default: 'prod', type: 'string' },
       ignore: { type: 'string' },
       out: { type: 'string' },
       vault: { type: 'string' },
@@ -189,15 +170,10 @@ function parseCliArgs(argv: readonly string[]) {
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const values = parseCliInvocation(() => parseCliArgs(argv).values)
   if (values === undefined) return
-  // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(셋 다 2). 사유는 stderr
-  //   어휘가 가른다 — `--env` 는 `dev|prod`, `--count` 는 `count`, `--after` 는 `--after`/커서.
-  //   문구 소유자만 다르다: env 는 `scripts/lib/cliEnv.ts`, 나머지는 여기다. **종료는 전부 여기서** 한다
+  // ★ 인자 검증 순서는 계약이되 **exit code 로 가르지 않는다**(둘 다 2). 사유는 stderr
+  //   어휘가 가른다 — `--count` 는 `count`, `--after` 는 `--after`/커서. 알 수 없는 옵션(`--env` 포함)은
+  //   위 `parseCliInvocation` 이 같은 exit 2 로 끝낸다. **종료는 전부 여기서** 한다
   //   (아래 catch 는 exit 1 이라 던져서는 안 된다).
-  if (!isEnv(values.env)) {
-    fail(String(envEnumError(values.env)))
-    return
-  }
-
   if (values.count === undefined) {
     fail('--count 는 필수 인자입니다 — 페이지 크기를 명시하세요(예: --count 40).')
     return
@@ -227,14 +203,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       artifactPath,
       count,
       doc: values.doc,
-      env: values.env,
       ignore: values.ignore,
       vault,
     })
     console.error(`[wiki] feeds generated artifact=${artifactPath}`)
     return
   }
-  const result = await feeds(vault, values.env, {
+  const result = await feeds(vault, {
     after: values.after,
     count,
     doc: values.doc,
@@ -243,7 +218,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   process.stdout.write(`${JSON.stringify(result)}\n`)
 }
 
-/** 인자 계약 위반 = **exit 2** · stdout 침묵. 열거 오타·count·커서가 같은 코드를 공유한다. */
+/** 인자 계약 위반 = **exit 2** · stdout 침묵. count·커서가 같은 코드를 공유한다. */
 function fail(message: string) {
   console.error(message)
   process.exitCode = 2

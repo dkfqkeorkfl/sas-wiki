@@ -267,7 +267,7 @@ describe('억제는 feeds 아티팩트를 바꾼다 (IW2 · SU7)', () => {
 
 /** CLI 로 feeds 아티팩트를 발행한다 — `--ignore` 는 **명시 인자**여야 관측이 성립한다(IW6). */
 function publishFeeds(vault: string, ignorePath?: string) {
-  const args = ['--env', 'dev', '--count', '200', '--out', feedsFile(vault)]
+  const args = ['--count', '200', '--out', feedsFile(vault)]
   if (ignorePath !== undefined) args.push('--ignore', ignorePath)
   return runGeneratorOnce({ args, script: 'feeds.ts', vault })
 }
@@ -295,7 +295,7 @@ describe('수용한 손실을 계약으로 (SU8)', () => {
       // ★ `--count` 는 CLI 필수이고 억제는 **명시 인자**로만 걸린다.
       //   둘 다 안 주면 이 arm 의 exit≠0 사유가 「인자가 모자라다」로 바뀌어 케이스가 공허해진다.
       const cleanFeeds = runGeneratorOnce({
-        args: ['--env', 'dev', '--count', '5', '--ignore', path.join(clean.vault, IGNORE_FILE)],
+        args: ['--count', '5', '--ignore', path.join(clean.vault, IGNORE_FILE)],
         script: 'feeds.ts',
         vault: clean.vault,
       })
@@ -305,7 +305,7 @@ describe('수용한 손실을 계약으로 (SU8)', () => {
       const brokenStatus = await buildStatus(broken.vault)
       expect(brokenStatus.exitCode).toBe(0)
       const brokenFeeds = runGeneratorOnce({
-        args: ['--env', 'dev', '--count', '5', '--ignore', path.join(broken.vault, IGNORE_FILE)],
+        args: ['--count', '5', '--ignore', path.join(broken.vault, IGNORE_FILE)],
         script: 'feeds.ts',
         vault: broken.vault,
       })

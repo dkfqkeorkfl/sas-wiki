@@ -89,11 +89,27 @@ function commandSegments(script: string) {
   return script.split('&&').map((segment) => segment.trim().split(/\s+/u))
 }
 
-/** package 스크립트의 문자열 명령을 실행 순서대로 펼친다. */
-function packageCommands() {
+interface PackageCommand {
+  /**
+   * 이 명령이 속한 package 스크립트의 환경 자리. 스크립트 안에서 `--env` 를 받는 명령(summary)이 정한다.
+   * feeds 는 `--env` 를 받지 않으므로 같은 스크립트의 summary 명령이 `cache/feeds.<env>.json` 의 자리를
+   * 정한다. 어느 명령도 `--env` 를 주지 않으면 계약의 기본 환경이다.
+   */
+  env: string
+  words: string[]
+}
+
+/** package 스크립트의 문자열 명령을 실행 순서대로 펼친다. 각 명령에 속한 스크립트의 환경 자리를 붙인다. */
+function packageCommands(defaultEnv: string): PackageCommand[] {
   return Object.values(packageScripts())
     .filter((script) => typeof script === 'string')
-    .flatMap((script) => commandSegments(script))
+    .flatMap((script) => {
+      const segments = commandSegments(script)
+      const env =
+        segments.map((words) => optionValue(words, '--env')).find((value) => value !== undefined) ??
+        defaultEnv
+      return segments.map((words) => ({ env, words }))
+    })
 }
 
 function optionValue(words: readonly string[], name: string) {
@@ -103,12 +119,12 @@ function optionValue(words: readonly string[], name: string) {
 
 /** 알려진 엔드포인트를 실행하며 --out 을 지정한 명령의 산출물 경로와 환경. */
 function artifactCommands(contract: PublicContract) {
-  return packageCommands()
-    .map((words) => ({
+  return packageCommands(contract.envs.default)
+    .map(({ env, words }) => ({
       endpoint: ENDPOINT_NAMES.find(
         (name) => words[0] === 'node' && words[1] === endpointOf(contract, name).entry,
       ),
-      env: optionValue(words, '--env') ?? contract.envs.default,
+      env,
       out: optionValue(words, '--out'),
     }))
     .filter((write) => write.endpoint !== undefined && write.out !== undefined)
@@ -338,17 +354,17 @@ describe('경로', () => {
   it('환경마다 feeds 산출물을 만드는 빌드 명령이 있고, 모두 계약의 억제 목록 파일을 넘긴다', () => {
     const contract = requirePublicContract()
     const feedsEntry = endpointOf(contract, 'feeds').entry
-    const feedsCommands = packageCommands().filter(
-      (words) => words[0] === 'node' && words[1] === feedsEntry,
+    const feedsCommands = packageCommands(contract.envs.default).filter(
+      ({ words }) => words[0] === 'node' && words[1] === feedsEntry,
     )
-    const builds = feedsCommands.filter((words) => optionValue(words, '--out') !== undefined)
+    const builds = feedsCommands.filter(({ words }) => optionValue(words, '--out') !== undefined)
 
     // 산출물 명령은 환경마다 따로 본다. 한 환경의 명령이 `--ignore` 를 빠뜨리면 다른 환경의 값으로
     // 가려지지 않고 그 환경의 어긋남으로 드러난다(빠진 값은 null 로 남는다).
     const observed = contract.envs.values.map((env) => {
       const ignores = builds
-        .filter((words) => (optionValue(words, '--env') ?? contract.envs.default) === env)
-        .map((words) => optionValue(words, '--ignore') ?? null)
+        .filter((build) => build.env === env)
+        .map(({ words }) => optionValue(words, '--ignore') ?? null)
       return {
         env,
         hasBuild: ignores.length > 0,
@@ -361,7 +377,7 @@ describe('경로', () => {
     )
     // 산출물을 쓰지 않는 feeds 명령이 억제 목록을 넘긴다면 그 값도 계약의 파일이어야 한다.
     const otherIgnores = feedsCommands
-      .map((words) => optionValue(words, '--ignore'))
+      .map(({ words }) => optionValue(words, '--ignore'))
       .filter((value) => value !== undefined && value !== contract.paths.ignoreFeeds)
     expect(otherIgnores).toEqual([])
   })

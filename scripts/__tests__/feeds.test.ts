@@ -48,11 +48,10 @@ const T4 = '2026-01-04T00:00:00Z'
  *   **부분집합** 판정이라 착륙 후 잉여 키가 응답에 그대로 남아 있어도 **green** 이다 —
  *   "빠졌다" 를 검사하겠다는 케이스가 정확히 그 반대를 통과시킨다. §4.3-③ 이 요구한 「원소 제거 +
  *   정렬 일치」를 여기서 이행한다.
- *   ★ **`env` 는 응답 환경을 표시한다** — `SCHEMA_VERSION` 만으로 환경을 구분할 수 없고,
- *   표지 대조의 구분력이 "1 vs 1" 이 되면서 `env` 가 캐시 최소 검증의 유일한 판별축으로 남았고,
- *   그래서 wire 응답에도 실린다(**6키**). 값은 **리터럴**이다.
+ *   ★ **`env` 는 없다** — feeds 는 실행 환경을 모른다. 환경을 가르는 판별축은 summary 의 `env` 다.
+ *   값은 **리터럴**이다.
  */
-const PAGE_KEYS = ['env', 'generatedAt', 'items', 'nextCursor', 'schemaVersion', 'sourceCommit']
+const PAGE_KEYS = ['generatedAt', 'items', 'nextCursor', 'schemaVersion', 'sourceCommit']
 const titlesOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.title)
 const idsOf = (page: Pick<FeedsPayload, 'items'>) => page.items.map((item) => item.id)
 
@@ -78,7 +77,7 @@ describe('endpoints.feeds — on-demand 슬라이스 봉투 (E-F1)', () => {
       seedFour(vault)
       await prebuildArtifacts(vault, 'dev')
 
-      const page = await feeds(vault, 'dev', { count: 3 })
+      const page = await feeds(vault, { count: 3 })
 
       expect(titlesOf(page)).toEqual(['n4', 'n3', 'n2'])
       // 🔴 `SCHEMA_VERSION` 은 summary·feeds **공용**이다(분리하면
@@ -102,9 +101,9 @@ describe('endpoints.feeds — nextCursor 연속 seam (E-F2)', () => {
       seedFour(vault)
       await prebuildArtifacts(vault, 'dev')
 
-      const page1 = await feeds(vault, 'dev', { count: 2 }) // [n4, n3]
+      const page1 = await feeds(vault, { count: 2 }) // [n4, n3]
       if (page1.nextCursor === null) throw new Error('다음 페이지 커서가 없다')
-      const page2 = await feeds(vault, 'dev', { after: page1.nextCursor, count: 2 }) // [n2, n1]
+      const page2 = await feeds(vault, { after: page1.nextCursor, count: 2 }) // [n2, n1]
 
       expect(titlesOf(page1)).toEqual(['n4', 'n3'])
       expect(page1.nextCursor).toBeDefined()
@@ -134,7 +133,7 @@ describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 · SSOT)
 
       // ★ 억제는 **명시 인자로만** 걸린다(암묵 `loadIgnoreFeeds` 없음 · IW6). 배선이
       //   호출부 책임이 되면서 이 arm 이 경로를 넘긴다 — 필터의 단일 구현(`scripts/lib/ignore.ts`)은 그대로다.
-      const page = await feeds(vault, 'dev', {
+      const page = await feeds(vault, {
         count: 10,
         ignore: path.join(vault, 'ignore-feeds.json'),
       })
@@ -172,9 +171,7 @@ describe('endpoints.feeds — 억제는 `ignore.ts` 한 곳이다 (E-F3 · SSOT)
       writeFileSync(ignorePath, JSON.stringify([{ id: target }]), 'utf8')
       await prebuildArtifacts(vault, 'dev')
 
-      await expect(feeds(vault, 'dev', { count: 10, ignore: ignorePath })).rejects.toThrow(
-        /스키마 위반/u,
-      )
+      await expect(feeds(vault, { count: 10, ignore: ignorePath })).rejects.toThrow(/스키마 위반/u)
     } finally {
       cleanup(vault)
     }

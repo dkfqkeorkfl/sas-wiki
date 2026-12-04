@@ -290,8 +290,16 @@ describe('build.smoke — 결정성', () => {
     }
   })
 
-  it('SOURCE_DATE_EPOCH 가 generatedAt 을 결정한다', () => {
+  it('SOURCE_DATE_EPOCH 가 summary 의 generatedAt 을 결정한다', () => {
     expect(ctx.result.summary.generatedAt).toBe('2023-11-14T22:13:20.000Z')
-    expect(ctx.result.feeds.generatedAt).toBe('2023-11-14T22:13:20.000Z')
+  })
+
+  it('feeds 의 generatedAt 은 SOURCE_DATE_EPOCH 가 아니라 실린 항목 ts 의 최댓값이다', () => {
+    const itemTimes = ctx.result.feeds.items.map((item) => Date.parse(item.ts))
+    // 앵커: 항목이 있어 최댓값이 비어 있지 않다.
+    expect(itemTimes.length).toBeGreaterThan(0)
+
+    expect(ctx.result.feeds.generatedAt).toBe(new Date(Math.max(...itemTimes)).toISOString())
+    expect(ctx.result.feeds.generatedAt).not.toBe('2023-11-14T22:13:20.000Z')
   })
 })

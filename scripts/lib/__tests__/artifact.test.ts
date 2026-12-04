@@ -77,7 +77,6 @@ describe('SCHEMA_VERSION — summary·feeds 공용 (AR7 · 🟢pair)', () => {
       tree: [],
     })
     const feeds = buildFeeds({
-      env: 'dev',
       generatedAt: '2026-07-27T00:00:00.000Z',
       items: [],
       sourceCommit: '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567',

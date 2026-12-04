@@ -386,19 +386,20 @@ describe('결속 — feeds 반환값 (FP)', () => {
   it('FP1: 봉투 예시의 top-level 키 == `feeds.schema.json` 계약 (양방향)', () => {
     const schema = readSchema('feeds.schema.json')
     expect(readSchemaRequired(schema).toSorted()).toEqual([
-      'env',
       'generatedAt',
       'items',
       'nextCursor',
       'schemaVersion',
       'sourceCommit',
     ])
+    // feeds 는 환경을 모른다 — 스키마에 `env` 가 선언돼 있지 않다.
+    expect(Object.keys(readSchemaProperties(schema))).not.toContain('env')
     expect(Object.keys(readSchemaProperties(schema))).toContain('nextCursor')
 
     const scope = docScope('feeds-payload')
     const documented = sorted(Object.keys(exampleObject(scope, 'feeds-payload', '"schemaVersion"')))
 
-    expect(documented, '봉투 예시가 `nextCursor` 를 보여줘야 한다(required 6종)').toContain(
+    expect(documented, '봉투 예시가 `nextCursor` 를 보여줘야 한다(required 5종)').toContain(
       'nextCursor',
     )
     const diff = keyDiff(documented, schema)

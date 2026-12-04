@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // 문서 축과 CLI 인자 전달의 실패 형태
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// 오늘 `feeds(vault, env, window)` 의 `window` 는 `{after, count, ignore}` **셋뿐**이다
+// 오늘 `feeds(vault, window)` 의 `window` 는 `{after, count, ignore}` **셋뿐**이다
 //   라고 가정하면 `walkCursorPage` 에 `doc` 을 넘기지 못한다. `doc` 을 넘겨도
 //   **조용히 무시**되므로 이 파일의 문서 축 케이스는 전부 「거르지 않은 전량」을 받아 red 다.
 //   CLI 축(D8)은 `parseCliArgs` 의 options 에 `doc` 이 없으면 `parseArgs` 가
@@ -16,7 +16,7 @@
 //   **사유가 다르다**(D8-b 가 그 뒤바뀜을 문다).
 //
 // 문서 축의 계약:
-//   · `feeds(vault, env, { after?, count?, doc?, ignore? })` — `doc` 이 있으면 그 문서 id 를
+//   · `feeds(vault, { after?, count?, doc?, ignore? })` — `doc` 이 있으면 그 문서 id 를
 //     `items[].docs[].id` 로 가리키는 항목만 남긴다.
 //   · 🔴 **윈도잉(`count`) 이전에** 거른다 — 「N건 중 이 문서 것」이 아니라 「이 문서 것 중 N건」
 //     (실제 주입 지점은 `scripts/lib/feedCursor.ts` 의 배치 루프 · D6 이 그 순서를 문다).
@@ -131,9 +131,9 @@ describe('문서 축 — 그 문서를 가리키는 항목만 남는다 (D1)', (
 
     // 양성 대조(오늘도 green): 축 없이 부르면 **3건 전부** 최신순으로 온다 — 즉 fb1 은 실재하고
     //   「없어서 안 나온 것」이 아니다. 이 줄이 아래 단언의 비공허성을 케이스 안에서 확정한다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10 }))).toEqual([fa2, fb1, fa1])
+    expect(idsOf(await feeds(vault, { count: 10 }))).toEqual([fa2, fb1, fa1])
 
-    const page = await feeds(vault, 'dev', { count: 10, doc: ID_A })
+    const page = await feeds(vault, { count: 10, doc: ID_A })
 
     // 개수 단독이 아니라 **정확 배열**. 순서는 워크 순서(최신 → 과거) 그대로다(정렬 금지).
     expect(idsOf(page)).toEqual([fa2, fa1])
@@ -157,14 +157,14 @@ describe('문서 축 — 문서를 싣지 못한 항목은 피드에 남지 않�
     writeFileSync(path.join(vault, 'assets', 'note.txt'), '문서가 아닌 파일이다.\n', 'utf8')
     const fNoDoc = feedCommit(vault, { subject: '문서 없는 소식' }).slice(0, 12)
 
-    const all = await feeds(vault, 'dev', { count: 10 })
+    const all = await feeds(vault, { count: 10 })
     // 앵커: 그 커밋이 **실재하고 `feed:` 로 발행됐다** — 「애초에 없어서 통과」를 배제한다.
     expect(git(vault, ['log', '-1', '--format=%s']).startsWith('feed:')).toBe(true)
     expect(git(vault, ['rev-parse', 'HEAD']).startsWith(fNoDoc)).toBe(true)
     // 대조군 `fa1` 은 남고, 문서 없는 항목만 빠진다.
     expect(idsOf(all)).toEqual([fa1])
 
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_A }))).toEqual([fa1])
   })
 })
 
@@ -198,7 +198,7 @@ describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건�
     putDoc(vault, REL_B, ID_B, '비 동시 갱신.')
     const fBoth = feedCommit(vault, { subject: '두 문서 동시 소식' }).slice(0, 12)
 
-    const all = await feeds(vault, 'dev', { count: 10 })
+    const all = await feeds(vault, { count: 10 })
     // 앵커 ⓐ(오늘도 green): 그 항목이 **정말 두 문서를 가리킨다** — 「하나만 가리켜서 1건」이라는
     //   공허 통과를 배제한다. 순서는 diff status 순이라 집합으로 문다.
     const both = all.items.find((item) => item.id === fBoth)
@@ -211,9 +211,9 @@ describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건�
     expect(onlyB.docs).toEqual([{ id: ID_B }])
 
     // A 축에는 그 항목이 **정확히 1번** — 참조 단위 fan-out 이면 여기가 무너진다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fBoth])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_A }))).toEqual([fBoth])
     // B 축에도 **정확히 1번** 그대로 남는다(축이 항목을 소비하지 않는다).
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_B }))).toEqual([fBoth, fOnlyB])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_B }))).toEqual([fBoth, fOnlyB])
   })
 })
 
@@ -231,9 +231,9 @@ describe('문서 축 — 이력이 없는 문서는 빈 배열이다 (D4 · 엣�
     })
 
     // 🔴 단독 음성 금지 — 같은 vault·같은 호출 형태의 **양성 대조**를 케이스 안에 둔다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_A }))).toEqual([fa1])
 
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_EMPTY }))).toEqual([])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_EMPTY }))).toEqual([])
   })
 })
 
@@ -272,13 +272,9 @@ describe('문서 축 — 억제는 자동 승계된다 (D5 · 엣지)', () => {
 
     // 양성 대조(오늘도 green): 축 없이 억제만 걸면 fa2 만 빠지고 나머지 3건이 최신순으로 온다 —
     //   즉 fa2 는 실재했고 사라진 이유가 **억제**임이 케이스 안에서 확정된다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, ignore: ignorePath }))).toEqual([
-      fb1,
-      fa3,
-      fa1,
-    ])
+    expect(idsOf(await feeds(vault, { count: 10, ignore: ignorePath }))).toEqual([fb1, fa3, fa1])
 
-    const page = await feeds(vault, 'dev', { count: 10, doc: ID_A, ignore: ignorePath })
+    const page = await feeds(vault, { count: 10, doc: ID_A, ignore: ignorePath })
 
     expect(idsOf(page)).toEqual([fa3, fa1])
   })
@@ -325,11 +321,11 @@ describe('문서 축 — 「이 문서 것 중 N건」이다 (D6 · 핵심)', ()
 
     // 양성 대조(오늘도 green): 축 없는 `count: 2` 는 **[fa3, fb2]** 다 — 두 순서가 실제로 다르다는
     //   사실을 케이스 안에서 보인다(같은 답이면 D6 은 순서를 가르지 못한다).
-    expect(idsOf(await feeds(vault, 'dev', { count: 2 }))).toEqual([fa3, fb2])
+    expect(idsOf(await feeds(vault, { count: 2 }))).toEqual([fa3, fb2])
     // 앵커: fa1·fb1 이 실재한다(윈도우 밖에 있을 뿐 vault 에 없는 것이 아니다).
-    expect(idsOf(await feeds(vault, 'dev', { count: 10 }))).toEqual([fa3, fb2, fa2, fb1, fa1])
+    expect(idsOf(await feeds(vault, { count: 10 }))).toEqual([fa3, fb2, fa2, fb1, fa1])
 
-    expect(idsOf(await feeds(vault, 'dev', { count: 2, doc: ID_A }))).toEqual([fa3, fa2])
+    expect(idsOf(await feeds(vault, { count: 2, doc: ID_A }))).toEqual([fa3, fa2])
   })
 })
 
@@ -346,9 +342,9 @@ describe('문서 축 — 없는 문서 id 는 빈 배열이다 (D7 · 엣지)', 
     })
 
     // 🔴 양성 대조 — 없으면 「전부 빈 배열을 내는 구현」이 통과한다.
-    expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
+    expect(idsOf(await feeds(vault, { count: 10, doc: ID_A }))).toEqual([fa1])
 
-    const returned = feeds(vault, 'dev', { count: 10, doc: ID_ABSENT })
+    const returned = feeds(vault, { count: 10, doc: ID_ABSENT })
     expect(returned).toBeInstanceOf(Promise) // 규범 C10 — `resolves` 앞 seam 가드
     await expect(returned).resolves.toBeDefined()
     expect(idsOf(await returned)).toEqual([])

@@ -9,7 +9,7 @@ import type { FeedsGeneratorResult, SummaryGeneratorResult } from '../lib/genera
 
 export interface PrebuildOptions extends Omit<
   Parameters<typeof runFeedsGenerator>[0],
-  'artifactPath' | 'env' | 'vault'
+  'artifactPath' | 'vault'
 > {
   artifactPath?: string | undefined
   feedsArtifactPath?: string | undefined
@@ -39,7 +39,7 @@ export async function prebuildArtifacts(
   const artifactPath = options.artifactPath ?? summaryArtifactPath(vault, env)
   const summary = await runSummaryGenerator({ ...options, artifactPath, env, vault })
   const feedsPath = options.feedsArtifactPath ?? feedsArtifactPath(vault, env)
-  const feeds = await runFeedsGenerator({ ...options, artifactPath: feedsPath, env, vault })
+  const feeds = await runFeedsGenerator({ ...options, artifactPath: feedsPath, vault })
   if (!existsSync(artifactPath)) {
     throw new Error(`summary 아티팩트 생성 실패: ${artifactPath}`)
   }

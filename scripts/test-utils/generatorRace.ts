@@ -49,7 +49,8 @@ interface PublicationObservation {
 }
 
 interface GeneratorArtifactObservation extends PublicationObservation {
-  env: string
+  /** 소비자가 대조하는 환경. feeds 는 환경을 모르므로 기대하지 않는다(`undefined`). */
+  env: string | undefined
   file: string
   kind: string
 }
@@ -160,7 +161,7 @@ export async function runGeneratorRace({
   rmSync(donePath, { force: true })
 
   const files = PUBLICATIONS.map((publication) => ({
-    env,
+    env: publication.kind === 'summary' ? env : undefined,
     file: path.join(vault, ...publication.rel.map((part) => part.replace('<env>', () => env))),
     kind: publication.kind,
   }))

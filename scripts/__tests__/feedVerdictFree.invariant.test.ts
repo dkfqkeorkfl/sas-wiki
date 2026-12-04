@@ -147,18 +147,14 @@ function writeDraftDoc(dir: string, body = '## 정의\n\n초안.\n') {
 }
 
 describe('문서 상태와 무관하게 읽은 id 를 싣는다', () => {
-  it.each([
-    { draftBy: 'folder', env: 'dev' },
-    { draftBy: 'folder', env: 'prod' },
-    { draftBy: 'frontmatter', env: 'dev' },
-    { draftBy: 'frontmatter', env: 'prod' },
-  ])(
-    'draft($draftBy)·삭제·공개 문서를 가리킨 피드가 $env 에서 각자의 id 를 싣는다',
-    async ({ draftBy, env }) => {
+  it.each([{ draftBy: 'folder' }, { draftBy: 'frontmatter' }])(
+    'draft($draftBy)·삭제·공개 문서를 가리킨 피드가 환경과 무관하게 각자의 id 를 싣는다',
+    async ({ draftBy }) => {
       const survival = seedSurvivalVault({ draftBy })
       extraDirs.push(survival)
 
-      const { items } = await feeds(survival, env)
+      // feeds 는 환경을 받지 않는다 — 환경별로 달라지는 결과가 구조적으로 없다.
+      const { items } = await feeds(survival)
 
       expect(docsByTitle(items)).toEqual({
         '공개 소식': [ID_A],

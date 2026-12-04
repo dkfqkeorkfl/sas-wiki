@@ -490,9 +490,10 @@ describe('validateItem — boolean 조건과 분기를 생략하지 않는다', 
 
 describe('validateItem — 저장소 스키마의 정상·비정상 입력', () => {
   const envelope = { schemaVersion: 1, sourceCommit: 'a'.repeat(40) }
-  const page = { ...envelope, env: 'dev', generatedAt: '2026-01-01T00:00:00Z' }
+  const page = { ...envelope, generatedAt: '2026-01-01T00:00:00Z' }
   const cases = [
-    { file: 'summary.schema.json', data: { ...page, docs: [], tree: [], tags: {} } },
+    // summary 는 환경을 싣고 feeds 는 싣지 않는다.
+    { file: 'summary.schema.json', data: { ...page, env: 'dev', docs: [], tree: [], tags: {} } },
     { file: 'feeds.schema.json', data: { ...page, items: [], nextCursor: null } },
     {
       file: 'wiki-frontmatter.schema.json',
@@ -502,6 +503,7 @@ describe('validateItem — 저장소 스키마의 정상·비정상 입력', () 
       file: 'wiki-validation-report.schema.json',
       data: {
         ...page,
+        env: 'dev',
         summary: { total: 0, included: 0, excluded: 0 },
         excluded: [],
       },

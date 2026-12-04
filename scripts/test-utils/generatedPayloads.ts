@@ -16,7 +16,6 @@ export async function generatePayloads({
   try {
     const generated = await runFeedsGenerator({
       vault,
-      env,
       count: 200,
       ignore: 'ignore-feeds.json',
       artifactPath: path.join(out, 'feeds.json'),

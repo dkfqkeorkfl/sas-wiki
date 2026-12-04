@@ -8,7 +8,7 @@
 //   이상에서 **중간이 통째로 빠지는** 형태는 후자만 잡는다. 그래서 WA4 와 WA10 을 합치지 않는다.
 //
 // ── 관측 층 ─────────────────────────────────────────────────────────────────────────────────
-//   `feeds.ts` **stdout**. 모듈 API `feeds(vault, env, window)` 를 쓰지 않는 이유는
+//   `feeds.ts` **stdout**. 모듈 API `feeds(vault, window)` 를 쓰지 않는 이유는
 //   억제·count 의 전달을 **CLI 인자로** 검증하기 위해서다(API 에 없는
 //   window 키를 발명하면 실제 CLI 계약 대신 이름 불일치 때문에
 //   실패한다).
@@ -323,7 +323,7 @@ describe('문서 id 해석 경로 유지 (JS1·JS2 · N2)', () => {
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
 
-      const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=2'], {
+      const run = runCliWithLoadLog('feeds.ts', ['--count=2'], {
         vault: seeded.vault,
       })
 
@@ -344,7 +344,7 @@ describe('문서 id 해석 경로 유지 (JS1·JS2 · N2)', () => {
   )
 
   it(
-    'JS2: 삭제·draft 문서를 가리킨 feed 도 문서 id 를 실은 채 양쪽 env 에 모두 나온다',
+    'JS2: 삭제·draft 문서를 가리킨 feed 도 문서 id 를 실은 채 나온다',
     { timeout: WALK_TIMEOUT },
     () => {
       // ★★ 로드 관측(JS1)만으로는 부족하다 — **import 만 하고 안 부르는** 구현을 이 케이스가 잡는다.
@@ -355,30 +355,26 @@ describe('문서 id 해석 경로 유지 (JS1·JS2 · N2)', () => {
       const seeded = seedSurvivalVault()
       tmps.push(seeded.vault)
 
-      const dev = readFeedPage(seeded.vault, { count: 10, env: 'dev' })
-      const prod = readFeedPage(seeded.vault, { count: 10, env: 'prod' })
+      // feeds 는 환경을 받지 않는다 — 한 번의 조회가 곧 모든 환경의 결과다.
+      const page = readFeedPage(seeded.vault, { count: 10 })
 
-      // ★ 앵커: 정상 참조 feed 는 **양쪽 다 포함**되고 문서 연결도 산다(전부 거르는 구현 배제).
-      expect(idsOf(dev), 'dev 에 정상 feed 가 없다').toContain(seeded.normalFeed)
-      expect(idsOf(prod), 'prod 에 정상 feed 가 없다').toContain(seeded.normalFeed)
-      const normal = dev.items.find((item) => item.id === seeded.normalFeed)
+      // ★ 앵커: 정상 참조 feed 가 포함되고 문서 연결도 산다(전부 거르는 구현 배제).
+      expect(idsOf(page), '정상 feed 가 없다').toContain(seeded.normalFeed)
+      const normal = page.items.find((item) => item.id === seeded.normalFeed)
       if (normal === undefined) throw new Error('정상 문서 피드 항목이 없다')
       expect(normal.docs.length).toBeGreaterThan(0)
 
-      // 각 feed 는 **살아남고 읽은 문서 id 를 싣는다**(양쪽 env 동일).
-      for (const page of [dev, prod]) {
-        const expected = [
-          [seeded.deletedFeed, ID_DELETED, '삭제 문서'],
-          [seeded.draftFeed, ID_DRAFT, 'draft 문서'],
-        ] as const
-        for (const [feedId, docId, label] of expected) {
-          const item = page.items.find((entry) => entry.id === feedId)
-          expect(item, `${label} feed 가 통째로 사라졌다`).toBeDefined()
-          if (item === undefined) throw new Error(`${label} 피드 항목이 없다`)
-          expect(item.docs, `${label}의 id 가 응답에 없다`).toEqual([{ id: docId }])
-        }
+      // 각 feed 는 **살아남고 읽은 문서 id 를 싣는다**.
+      const expected = [
+        [seeded.deletedFeed, ID_DELETED, '삭제 문서'],
+        [seeded.draftFeed, ID_DRAFT, 'draft 문서'],
+      ] as const
+      for (const [feedId, docId, label] of expected) {
+        const item = page.items.find((entry) => entry.id === feedId)
+        expect(item, `${label} feed 가 통째로 사라졌다`).toBeDefined()
+        if (item === undefined) throw new Error(`${label} 피드 항목이 없다`)
+        expect(item.docs, `${label}의 id 가 응답에 없다`).toEqual([{ id: docId }])
       }
-      expect(idsOf(prod)).toEqual(idsOf(dev))
     },
   )
 })

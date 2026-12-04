@@ -393,15 +393,14 @@ export function aFeedItem(): Builder<FeedItem, FeedItemBuilderExtras> {
   })
 }
 
-/** feeds 페이지 봉투 — **6키**다(`env` · `nextCursor` 포함). */
+/** feeds 페이지 봉투 — **5키**다(`nextCursor` 포함, 환경을 싣지 않는다). */
 export function aFeeds(): Builder<FeedsPagePayload, FeedsBuilderExtras> {
   return builder<FeedsPagePayload, FeedsBuilderExtras>(
     {
-      // wire 응답과 아티팩트가 같은 형태이고, `env` 가 캐시 최소 검증의 유일한 판별축이다.
-      env: 'dev',
+      // wire 응답과 아티팩트가 같은 형태다. feeds 는 환경을 모른다.
       generatedAt: GENERATED_AT,
       items: [],
-      // `null` 은 「히스토리 끝」이며 required 6종에 포함된다.
+      // `null` 은 「히스토리 끝」이며 required 5종에 포함된다.
       nextCursor: null,
       // 계약 번호는 독립적인 리터럴로 둔다.
       schemaVersion: 1,

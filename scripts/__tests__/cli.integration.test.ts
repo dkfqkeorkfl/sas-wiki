@@ -177,9 +177,7 @@ describe('summary.ts CLI smoke', () => {
 
 describe('feeds.ts CLI smoke', () => {
   it('feeds → 유효 JSON(items 에 그 피드)', async () => {
-    const json: unknown = JSON.parse(
-      await run(feedsMain, ['--vault', vault, '--env', 'dev', '--count', '5']),
-    )
+    const json: unknown = JSON.parse(await run(feedsMain, ['--vault', vault, '--count', '5']))
     assertItemRecordsPayload(json)
 
     expect(Array.isArray(json.items)).toBe(true)
@@ -190,18 +188,18 @@ describe('feeds.ts CLI smoke', () => {
     '--vault 누락 → 기본값 REPO_ROOT 로 실행(throw 안 함 — D3)',
     { timeout: REAL_VAULT_TIMEOUT },
     async () => {
-      const json: unknown = JSON.parse(await run(feedsMain, ['--env', 'dev', '--count', '5']))
+      const json: unknown = JSON.parse(await run(feedsMain, ['--count', '5']))
       assertItemRecordsPayload(json)
       expect(Array.isArray(json.items)).toBe(true)
     },
   )
 
-  it('--env 를 생략하면 prod 로 계산해 stdout 에 JSON 한 줄만 내고 종료 코드를 세우지 않는다', async () => {
+  it('환경 없이 계산해 stdout 에 env 없는 JSON 한 줄만 내고 종료 코드를 세우지 않는다', async () => {
     const result = await runCliMainInProcess(feedsMain, ['--vault', vault, '--count', '5'])
 
     const json = parseSingleJsonLine(result.stdout)
     assertItemRecordsPayload(json)
-    expect(json.env).toBe('prod')
+    expect(json).not.toHaveProperty('env')
     expect(json.items.map((item) => item.title)).toEqual(['삼성 소식'])
     expect(result.exitCode).toBeUndefined()
   })
@@ -210,14 +208,7 @@ describe('feeds.ts CLI smoke', () => {
     ['하한', '1'],
     ['상한', '10000'],
   ])('--count 의 %s 경계값 %s 는 받아들여 JSON 한 줄을 낸다', async (_label, count) => {
-    const result = await runCliMainInProcess(feedsMain, [
-      '--vault',
-      vault,
-      '--env',
-      'dev',
-      '--count',
-      count,
-    ])
+    const result = await runCliMainInProcess(feedsMain, ['--vault', vault, '--count', count])
 
     assertItemRecordsPayload(parseSingleJsonLine(result.stdout))
     expect(result.exitCode).toBeUndefined()
@@ -227,8 +218,6 @@ describe('feeds.ts CLI smoke', () => {
     const result = await runCliMainInProcess(feedsMain, [
       '--vault',
       vault,
-      '--env',
-      'dev',
       '--count',
       '5',
       '--out',
@@ -246,7 +235,7 @@ describe('feeds.ts CLI smoke', () => {
   it.each([
     ['알 수 없는 옵션', ['--count', '5', '--bogus'], '--bogus'],
     ['위치 인자', ['--count', '5', 'unexpected'], 'unexpected'],
-    ['열거 밖 --env', ['--env', 'Dev', '--count', '5'], 'Dev'],
+    ['알 수 없는 옵션 --env', ['--env', 'dev', '--count', '5'], '--env'],
     ['--count 누락', [], '--count'],
     ['--count 0', ['--count', '0'], '"0"'],
     ['--count 선행 0', ['--count=01'], '"01"'],

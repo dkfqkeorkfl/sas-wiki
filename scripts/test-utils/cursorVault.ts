@@ -43,7 +43,6 @@ export interface FeedVault {
 export interface FeedsCliOptions {
   after?: string | undefined
   count?: number | string | undefined
-  env?: string | undefined
   extraArgs?: readonly string[] | undefined
   ignore?: string | undefined
   out?: string | undefined
@@ -178,8 +177,8 @@ const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
  *
  */
 export function runFeedsCli(vault: string, options: FeedsCliOptions = {}): FeedsCliResult {
-  const { after, count, env = 'dev', extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
-  const args = ['--vault', vault, '--env', env]
+  const { after, count, extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
+  const args = ['--vault', vault]
   if (count !== undefined) args.push(`--count=${String(count)}`)
   if (after !== undefined) args.push(`--after=${after}`)
   if (ignore !== undefined) args.push('--ignore', ignore)
@@ -269,8 +268,6 @@ function isFeedsPagePayload(value: unknown): value is FeedsPagePayload {
   return (
     typeof value === 'object' &&
     value !== null &&
-    'env' in value &&
-    (value.env === 'dev' || value.env === 'prod') &&
     'schemaVersion' in value &&
     typeof value.schemaVersion === 'number' &&
     'generatedAt' in value &&

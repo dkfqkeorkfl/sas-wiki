@@ -21,6 +21,12 @@ interface ParseVaultOptions {
   runGit?: RunGit | undefined
 }
 
+interface ParsedFeedHistory {
+  items: CollectedFeedItems['items']
+  runGit: RunGit
+  sourceCommit: string | null
+}
+
 export interface ParsedVault {
   context: {
     derived: DerivedVault
@@ -36,7 +42,28 @@ export interface ParsedVault {
 }
 
 /**
+ * 피드 해석의 환경 없는 경로. 피드는 실행 환경(`dev`·`prod`)을 모른다 — 읽은 문서 id 를 그대로 싣고,
+ * draft 문서를 숨기는 일은 summary(`--env prod`)와 대조하는 소비자가 맡는다. 그래서 이 함수는 `env` 를
+ * 받지 않고 HEAD 문서 상태도 읽지 않는다.
+ *
+ * git 가용성·이력 무결성·`sourceCommit` 확인(`openHistory`)과 전량 피드 해석만 한다.
+ *
+ * @param vaultDir vault 리포 루트(절대경로)
+ * @param options 한 실행에서 재사용할 처리 상태
+ */
+export function parseFeedHistory(
+  vaultDir: string,
+  { runGit: injectedRunGit }: Pick<ParseVaultOptions, 'runGit'> = {},
+): ParsedFeedHistory {
+  const { runGit, sourceCommit } = openHistory(vaultDir, injectedRunGit)
+  const { items } = collectFeedItems(vaultDir, { runGit })
+  return { items, runGit, sourceCommit }
+}
+
+/**
  * 기능 파싱·피드 해석의 공통 경로. 문서 감사와 억제 목록 위생 검사는 하네스가 소유한다.
+ *
+ * summary 는 환경(`env`)으로 draft 문서를 가르고, 피드는 환경을 모른다(`parseFeedHistory`).
  *
  * @param vaultDir vault 리포 루트(절대경로)
  * @param options 한 실행에서 재사용할 처리 상태
@@ -46,17 +73,7 @@ export function parseVault(
   env: Env,
   { runGit: injectedRunGit, headState: injectedHeadState }: ParseVaultOptions = {},
 ): ParsedVault {
-  // 한 실행에서 반복되는 성공 조회를 공유한다. 이력 도출과 피드 해석이 같은 문서를 조회한다.
-  const runGit = memoizeGitRunner(
-    injectedRunGit ??
-      makeGitRunner(vaultDir, {
-        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }),
-  )
-  checkGitAvailable(runGit)
-  assertHistoryIntegrity(runGit, vaultDir)
-  const sourceCommit = readSourceCommit(runGit)
+  const { runGit, sourceCommit } = openHistory(vaultDir, injectedRunGit)
 
   const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env)
   const derived = derive(headState.visibleDocs, runGit, { wikiPrefix: WIKI_PREFIX })
@@ -84,12 +101,28 @@ export function parseVault(
 }
 
 /**
+ * 두 경로가 공유하는 도입부 — 메모이즈한 러너를 만들고 git 가용성·이력 무결성을 확인한 뒤 HEAD 를 읽는다.
+ * 한 실행에서 반복되는 성공 조회를 공유한다(이력 도출과 피드 해석이 같은 문서를 조회한다).
+ */
+function openHistory(vaultDir: string, injectedRunGit: RunGit | undefined) {
+  const runGit = memoizeGitRunner(
+    injectedRunGit ??
+      makeGitRunner(vaultDir, {
+        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      }),
+  )
+  checkGitAvailable(runGit)
+  assertHistoryIntegrity(runGit, vaultDir)
+  return { runGit, sourceCommit: readSourceCommit(runGit) }
+}
+
+/**
  * 아티팩트 `generatedAt` — **`max(doc.updated)`만**(D-B). item ts 는 더 이상 입력이 아니다.
  *
- * 억제된 피드의 ts 가 이 값에 남으면 CWE-204 급 누출이다(B14 실측) — 그래서 아티팩트 층은 문서
- * updated 만 본다. 서빙 시점 `generatedAt` 은 `scripts/feeds.ts` 가 억제 **후** item ts 와 다시 max 를
- * 낸다(두 층 — FC7 소관). 여기서 items 를 다시 받지 않는다: 인자를 남긴 채 무시하면 다음 사람이
- * "빠뜨렸나" 하고 되돌린다.
+ * summary 전용이다. 억제된 피드의 ts 가 이 값에 남으면 CWE-204 급 누출이라 여기서 item ts 는 입력이
+ * 아니다. feeds 의 `generatedAt` 은 이 값이 아니라 응답에 실린(억제 후) item ts 의 최댓값이다
+ * (`latestItemTimestamp`).
  */
 // ECMA-262(Date 객체 절 · "Time Values and Time Range")가 규정한 표현 가능 범위 — 초과분에
 // `new Date(...).toISOString()` 을 걸면 무엇이 왜 잘못됐는지 말하지 않는 `RangeError: Invalid time

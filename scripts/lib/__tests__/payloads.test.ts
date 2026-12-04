@@ -7,13 +7,13 @@
 //   buildSummary({ docs, tree, tags, sourceCommit, generatedAt, env }) → §5.1 봉투
 //     docs: derive 의 summary 레코드. **잉여 키가 섞여 들어와도 봉투에는 계약 키만 싣는다**
 //           (active 10키 / disable 4키) — payloads 가 wire 경계이므로 투영은 여기서 강제한다.
-//   buildFeeds({ items, sourceCommit, generatedAt, env })  → §5.2 봉투 (정렬은 scripts/lib/feed.ts 소관)
+//   buildFeeds({ items, sourceCommit, generatedAt })  → §5.2 봉투, 환경(env)을 싣지 않는다 (정렬은 scripts/lib/feed.ts 소관)
 //
 // 결정성 seam: `generatedAt` 은 **주입**받는다 — payloads 는 시계를 직접 읽지 않는다
 //   (SOURCE_DATE_EPOCH 계산은 scripts/lib/parseVault.ts 의 deriveGeneratedAt 소관). 여기서 Date.now() 를 부르면 재빌드가 흔들린다.
 import { describe, expect, it } from 'vitest'
 
-import { buildFeeds, buildSummary } from '../payloads.ts'
+import { buildFeeds, buildSummary, latestItemTimestamp } from '../payloads.ts'
 import type { SummaryDoc } from '../payloads.ts'
 import {
   aDisableStub,
@@ -128,35 +128,69 @@ describe('buildSummary', () => {
 })
 
 describe('buildFeeds', () => {
-  it('KY4(=LZ2): 봉투 키 집합이 정확하고 items 를 그대로 싣는다 (층 ② · **정확히 5키**)', () => {
+  it('KY4(=LZ2): 봉투 키 집합이 정확하고 items 를 그대로 싣는다 (층 ② · **정확히 4키**)', () => {
     const item = aFeedItem().build()
     const feeds = buildFeeds({
-      env: 'dev',
       generatedAt: GENERATED_AT,
       items: [item],
       sourceCommit: SOURCE_COMMIT,
     })
 
-    // 층 ②(`buildFeeds()` 반환)는 **5키**다(KY4) —
-    //   `env` 가 붙는다. `nextCursor` 는 **호출부가 얹으므로** 이 층에는 없다(층 ①·③ 이 6키다).
-    //   ★ "출력 필드 6종" 은 층 ①(wire 실응답)의 수다. 여기서 6을 기대하면 층을 혼동한 것이다.
-    //   D22 축자: `SCHEMA_VERSION` 동결로 표지 대조의 구분력이 사라져 `env` 가 유일한 판별축으로 남는다.
+    // 층 ②(`buildFeeds()` 반환)는 **4키**다(KY4) — feeds 는 환경을 모르므로 `env` 가 없다.
+    //   `nextCursor` 는 **호출부가 얹으므로** 이 층에는 없다(층 ①·③ 이 5키다).
+    //   ★ "출력 필드 5종" 은 층 ①(wire 실응답)의 수다. 여기서 5를 기대하면 층을 혼동한 것이다.
     const wireKeys = Object.keys(feeds).toSorted()
-    expect(wireKeys).toHaveLength(5) // 개수는 진단, 집합이 계약
-    expect(wireKeys).toEqual(['env', 'generatedAt', 'items', 'schemaVersion', 'sourceCommit'])
-    expect(feeds.env).toBe('dev')
+    expect(wireKeys).toHaveLength(4) // 개수는 진단, 집합이 계약
+    expect(wireKeys).toEqual(['generatedAt', 'items', 'schemaVersion', 'sourceCommit'])
     expect(feeds.items).toEqual([item])
     // 두 페이로드 **공용** 상수라 feeds 도 1 이다(쪼개지 않는다 · AR7 이 pin).
     expect(feeds.schemaVersion).toBe(1)
   })
 
-  it('`env` 스탬프가 실제 값을 싣는다(하드코딩 배제 — buildSummary 와 같은 이중 확인)', () => {
-    // 위 케이스는 입력이 'dev' 하나뿐이라, 구현이 입력을 무시하고 `env: 'dev'` 를 그대로 박아도
-    //   우연히 통과한다. 값이 다른 두 번째 입력으로 실제 인자를 실었는지를 확인한다.
-    const base = { generatedAt: GENERATED_AT, items: [], sourceCommit: SOURCE_COMMIT }
+  it('입력에 잉여 `env` 가 섞여 들어와도 봉투에 싣지 않는다', () => {
+    // 타입이 막지 못하는 경로(비리터럴 객체·JS 호출자)의 잉여 입력이 wire 로 새지 않는지 본다.
+    const input = {
+      env: 'prod',
+      generatedAt: GENERATED_AT,
+      items: [],
+      sourceCommit: SOURCE_COMMIT,
+    }
 
-    expect(buildFeeds({ ...base, env: 'dev' }).env).toBe('dev')
-    expect(buildFeeds({ ...base, env: 'prod' }).env).toBe('prod')
+    expect(buildFeeds(input)).not.toHaveProperty('env')
+  })
+})
+
+const EPOCH = '1970-01-01T00:00:00.000Z'
+const itemAt = (ts: string) => aFeedItem().with({ ts }).build()
+
+describe('latestItemTimestamp', () => {
+  it('항목이 없으면 1970 epoch 다(벽시계를 읽지 않는다)', () => {
+    expect(latestItemTimestamp([])).toBe(EPOCH)
+  })
+
+  it('입력 순서와 무관하게 가장 늦은 ts 를 밀리초 형식 UTC 로 낸다', () => {
+    const items = [
+      itemAt('2026-05-01T00:00:00Z'),
+      itemAt('2026-06-01T09:00:00+09:00'),
+      itemAt('2026-05-20T00:00:00Z'),
+    ]
+
+    expect(latestItemTimestamp(items)).toBe('2026-06-01T00:00:00.000Z')
+    expect(latestItemTimestamp(items.toReversed())).toBe('2026-06-01T00:00:00.000Z')
+  })
+
+  it('해석할 수 없는 ts 는 무시한다', () => {
+    expect(latestItemTimestamp([itemAt('not-a-date'), itemAt('2026-05-01T00:00:00Z')])).toBe(
+      '2026-05-01T00:00:00.000Z',
+    )
+    expect(latestItemTimestamp([itemAt('not-a-date')])).toBe(EPOCH)
+  })
+
+  it('epoch 보다 이른 ts 만 있으면 epoch 가 아니라 그 중 가장 늦은 ts 를 낸다', () => {
+    const items = [itemAt('1969-06-01T00:00:00Z'), itemAt('1969-12-31T00:00:00Z')]
+
+    expect(latestItemTimestamp(items)).toBe('1969-12-31T00:00:00.000Z')
+    expect(latestItemTimestamp(items.toReversed())).toBe('1969-12-31T00:00:00.000Z')
   })
 })
 
@@ -165,7 +199,6 @@ describe('payloads — sourceCommit 은 두 페이로드 공통(불변식 7 의 
     const summary = summaryOf([aDoc().build()])
     const feeds = buildFeeds({
       generatedAt: GENERATED_AT,
-      env: 'dev',
       items: [],
       sourceCommit: SOURCE_COMMIT,
     })

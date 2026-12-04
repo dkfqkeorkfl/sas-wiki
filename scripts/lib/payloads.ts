@@ -43,7 +43,6 @@ export interface FeedItem {
 }
 
 export interface FeedsPayload {
-  env: Env
   generatedAt: string
   items: readonly FeedItem[]
   schemaVersion: number
@@ -65,7 +64,6 @@ export interface SummaryPayload {
 }
 
 interface FeedsInput {
-  env: Env
   generatedAt: string
   items: readonly FeedItem[]
   sourceCommit: string | null
@@ -119,23 +117,40 @@ const DISABLE_STUB_KEYS = [
 /**
  * feeds 봉투 — **wire 응답과 `cache/feeds.<env>.json` 아티팩트가 같은 함수를 쓴다**(층 ②).
  *
- * ★ wire 응답과 내부 아티팩트는 같은 봉투를 쓴다. 별도 함수로 나누는
- * 근거(FA3b)는 둘이었다:
- *   ① wire 는 `env` 를 싣지 않는다 → **소멸(D22)**. `SCHEMA_VERSION` 동결로 표지 대조의 구분력이
- *      "1 vs 1" 이 되면서 `env` 가 캐시 최소 검증의 **유일한 판별축**이 됐고, 그래서 wire 에도 남긴다.
- *   ② 아티팩트는 **억제 전 전량**을 담는다 → **소멸(D20)**. 억제 배선이 `--ignore` 한 곳으로 모이면서
- *      캐시 빌드도 억제를 적용한다 — 아티팩트가 억제 **후**가 되면 "raw 서빙하면 억제가 무효" 라는
- *      비대칭 자체가 사라진다.
- * 근거 둘이 모두 사라진 함수 분리는 「합치지 않은 이유」를 설명할 수 없다 → 하나로 합쳤다.
- * 스키마도 같은 이유로 `feeds-artifact.schema.json` 이 폐지되고 `feeds.schema.json` 으로 단일화됐다.
+ * ★ feeds 는 실행 환경(`dev`·`prod`)을 모른다. 피드는 "어느 문서 id 에 대한 뉴스인가"만 알리고, draft
+ *   문서를 화면에서 숨기는 일은 summary(`--env prod`)와 대조하는 소비자가 맡는다. 그래서 봉투에 `env` 가
+ *   없다. `cache/feeds.<env>.json` 의 `<env>` 는 빌드 체인이 파일을 놓는 자리일 뿐이고 두 파일의
+ *   내용은 같다. 환경을 가르는 판별축은 summary 의 `env` 와 `readArtifact` 의 대조가 맡는다.
  *
- * ★ **`nextCursor` 는 여기 없다** — 호출부가 얹는다(층 ①·③ 은 6키, 이 층은 5키). 커서는 「무엇을
+ * ★ 응답과 아티팩트는 같은 봉투를 쓴다. 억제는 `--ignore` 한 곳에서 걸리고 캐시 빌드도 그것을
+ *   적용하므로 아티팩트도 억제 **후**다. 그래서 함수를 나눌 이유가 없다.
+ *
+ * ★ **`nextCursor` 는 여기 없다** — 호출부가 얹는다(층 ①·③ 은 5키, 이 층은 4키). 커서는 「무엇을
  * 담았는가」가 아니라 「어디서 이어받는가」라 봉투 조립이 아니라 **페이지 계산**의 산출이다.
  *
  * 담기는 항목은 **이미 걸러진** 것뿐이다(자르는 것은 호출부다 — 여기서 자르면 필터가 조용히 틀어진다).
  */
-export function buildFeeds({ env, generatedAt, items, sourceCommit }: FeedsInput): FeedsPayload {
-  return { env, generatedAt, items, schemaVersion: SCHEMA_VERSION, sourceCommit }
+export function buildFeeds({ generatedAt, items, sourceCommit }: FeedsInput): FeedsPayload {
+  return { generatedAt, items, schemaVersion: SCHEMA_VERSION, sourceCommit }
+}
+
+/** 0건 페이지의 `generatedAt` 기준선 — 벽시계를 읽지 않는다(결정적 재빌드). */
+const EPOCH = '1970-01-01T00:00:00.000Z'
+
+/**
+ * feeds `generatedAt` — 응답에 실린(억제 후) 항목 `ts` 의 최댓값. 항목이 없으면 epoch.
+ *
+ * 억제한 피드의 `ts` 는 응답 어디에도 남지 않는다(CWE-204 — 억제한 사실과 시각이 관측되면 안 된다).
+ * 라이브 응답(`scripts/feeds.ts`)과 `--out` 아티팩트(`scripts/lib/generator.ts`)가 이 함수를 같이 쓴다.
+ */
+export function latestItemTimestamp(items: readonly FeedItem[]) {
+  let latest = -Infinity
+  for (const item of items) {
+    const time = Date.parse(item.ts)
+    if (!Number.isNaN(time) && time > latest) latest = time
+  }
+  // 유효한 시각이 하나도 없을 때만 기준선이다. epoch 는 최댓값 후보가 아니라서 그보다 이른 항목도 그대로 이긴다.
+  return Number.isFinite(latest) ? new Date(latest).toISOString() : EPOCH
 }
 
 /**
@@ -147,7 +162,7 @@ export function buildFeeds({ env, generatedAt, items, sourceCommit }: FeedsInput
  * 내는데 실제로 서빙되는 파일은 7키가 되어 **형태가 둘**이 된다. 그러면 이 함수를 계약 기준으로
  * 쓰는 소비자 테스트가 실제 계약과 다른 모양을 단언하게 된다. 파일 = stdout = 응답이 같은 7키다.
  *
- * `buildFeeds` 의 `env` 는 캐시 최소 검증의 유일한 판별축이다.
+ * 이 `env` 는 `readArtifact` 가 다른 환경의 파일을 거르는 판별축이다.
  */
 export function buildSummary({
   docs,

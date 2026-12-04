@@ -1,5 +1,5 @@
 import { parseVault } from '../lib/parseVault.ts'
-import { buildFeeds, buildSummary } from '../lib/payloads.ts'
+import { buildFeeds, buildSummary, latestItemTimestamp } from '../lib/payloads.ts'
 
 import type { Env } from '../lib/cliEnv.ts'
 import type { ParsedVault } from '../lib/parseVault.ts'
@@ -22,8 +22,7 @@ export function parsePayloads({ vault, env = 'prod' }: VaultPayloadOptions): Vau
   return {
     feeds: {
       ...buildFeeds({
-        env,
-        generatedAt: wire.generatedAt,
+        generatedAt: latestItemTimestamp(wire.items),
         items: wire.items,
         sourceCommit: wire.sourceCommit,
       }),

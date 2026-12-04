@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 interface ArtifactInput {
-  expect: { env: string; schemaVersion: number }
+  expect: { env?: string; schemaVersion: number }
   path: string
 }
 
@@ -96,7 +96,7 @@ export function reportPath(vaultDir: string, env: string, extension: 'json' | 't
  * | 권한·디렉토리 등 읽기 실패    | stale `unreadable`         |
  * | JSON 파싱 실패(절단·쓰레기)   | stale `malformed`          |
  * | `schemaVersion` ≠ 기대        | stale `schema-version-mismatch` (**hard-fail 아님**) |
- * | `env` ≠ 기대                  | stale `env-mismatch`       |
+ * | 기대한 `env` ≠ 파일의 `env`   | stale `env-mismatch` (기대를 주지 않으면 대조하지 않는다) |
  * | 전부 통과                     | fresh(payload **원본 그대로**) |
  *
  * ★ **이 함수가 fsync 생략을 비준한다.** 쓰기 측은 `rename` 으로 갈아끼우지만, Windows/WSL 에서
@@ -131,7 +131,8 @@ export function readArtifact({
   //   배열은 버전을 대조하고, 원시값·null은 같은 버전 불일치 사유로 접는다.
   if (!isArtifactEnvelope(payload) || payload.schemaVersion !== expected.schemaVersion)
     return stale('schema-version-mismatch')
-  if (payload.env !== expected.env) return stale('env-mismatch')
+  // summary 는 환경을 싣고 대조한다. feeds 는 환경을 모르므로 기대하지 않는다(기대했는데 파일에 없으면 불일치다).
+  if (expected.env !== undefined && payload.env !== expected.env) return stale('env-mismatch')
 
   // 봉투는 **검증자이지 필터가 아니다** — 읽은 것을 깎지 않고 원본을 그대로 넘긴다.
   return { fresh: true, payload }

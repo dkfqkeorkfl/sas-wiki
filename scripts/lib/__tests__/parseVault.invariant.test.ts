@@ -173,7 +173,7 @@ describe('억제 독립 + 누출 폐쇄 (GA5)', () => {
     const withIgnore = parseDeep(vault)
 
     // 같은 vault의 명시적 억제는 실제 피드 페이지에 적용된다. 파서는 억제 파일을 읽지 않는다.
-    const page = await feeds(vault, 'dev', { count: 50, ignore: ignorePath })
+    const page = await feeds(vault, { count: 50, ignore: ignorePath })
     expect(page.items.map((item) => item.id)).not.toContain(feedId)
     // 앵커 ②: 억제 대상 항목이 **여전히 아티팩트 재료**에 있다(억제 전 전량 — D-C).
     expect(withIgnore.items.map((item) => item.id)).toContain(feedId)

@@ -123,7 +123,7 @@ afterAll(() => {
   cleanup(...tmps)
 })
 
-// ── C1: 2 스크립트 parametrize — --vault 생략 + --env dev(cwd=repo) → exit0 · 유효 JSON · 페이로드 실질.
+// ── C1: 2 스크립트 parametrize — --vault 생략(summary 는 --env dev, feeds 는 환경 인자 없음)(cwd=repo) → exit0 · 유효 JSON · 페이로드 실질.
 //    docs.length>0 도 확인해 REPO_ROOT 를 잘못 파생한 경우를 잡는다.
 const C1_CASES = [
   {
@@ -142,7 +142,7 @@ const C1_CASES = [
       assertItemsPayload(p)
       expect(Array.isArray(p.items)).toBe(true)
     },
-    args: ['--env', 'dev', '--count', '5'],
+    args: ['--count', '5'],
     name: 'feeds',
     script: FEEDS,
   },
@@ -153,7 +153,7 @@ const C1_CASES = [
 describe('C1 — 기본 vault(REPO_ROOT) · --vault 생략', () => {
   // 전역 제한을 높이지 않고, 실 저장소 생성기를 호출하는 그룹에 REAL_REPO_SPAWN_TIMEOUT 을 적용한다.
   it.each(C1_CASES)(
-    '$name: --env dev(cwd=repo) → exit0 · 1건 유효 JSON · 페이로드 계약',
+    '$name: --vault 생략(cwd=repo) → exit0 · 1건 유효 JSON · 페이로드 계약',
     { timeout: REAL_REPO_SPAWN_TIMEOUT },
     ({ args, assert, script }) => {
       const result = runCli(script, args, { cwd: REPO_ROOT })
@@ -212,7 +212,7 @@ const C4A_CASES = [
     timeoutOverride: C4A_SUMMARY_TIMEOUT,
   },
   // 정상 count 를 실어 인자 누락과 stdout 순수성 위반을 구별한다.
-  { args: ['--env', 'dev', '--count', '5'], name: 'feeds', script: FEEDS },
+  { args: ['--count', '5'], name: 'feeds', script: FEEDS },
   // wiki의 stdout 순수성과 파싱 가능성은 새 프로세스 계약을 직접 실행하는
   // `scripts/__tests__/wiki.options.test.ts` C-1이 이어받는다.
 ]
@@ -220,7 +220,7 @@ const C4A_CASES = [
 describe('C4a — stdout 순수(정확히 1줄 JSON)', () => {
   // 전체 vault 계산 비용을 감당하도록 summary 자식과 케이스 그룹에 C4A_SUMMARY_TIMEOUT 을 적용한다.
   it.each(C4A_CASES)(
-    '$name: --env dev(--vault 생략) → stdout 은 단 1줄의 파싱 가능한 JSON',
+    '$name: --vault 생략 → stdout 은 단 1줄의 파싱 가능한 JSON',
     { timeout: C4A_SUMMARY_TIMEOUT },
     ({ args, script, timeoutOverride }) => {
       const result = runCli(script, args, { cwd: REPO_ROOT, timeoutOverride })
@@ -235,11 +235,11 @@ describe('C4a — stdout 순수(정확히 1줄 JSON)', () => {
   )
 })
 
-// ── C4b: 에러 채널 분리 — --vault <존재X> --env dev → exit 1 · stdout 비어있음 · stderr 에 경로 오류.
+// ── C4b: 에러 채널 분리 — --vault <존재X> → exit 1 · stdout 비어있음 · stderr 에 경로 오류.
 //    🟢 green(회귀). 무엇을 깨면 red: 에러를 stdout 으로 흘리거나 부분 JSON 방출.
 // feeds 는 `--count` 가 필수라 빠뜨리면 vault 와 무관한 인자 오류(exit 2)로 끝난다.
 const C4B_CASES = [
-  { args: [], name: 'summary', script: SUMMARY },
+  { args: ['--env', 'dev'], name: 'summary', script: SUMMARY },
   { args: ['--count', '5'], name: 'feeds', script: FEEDS },
   // wiki에는 `--vault` 오류 경로가 없다. 파일 부재의 exit 1·stderr·stdout 침묵은
   // `scripts/__tests__/wiki.options.test.ts` C-5가 이어받는다.
@@ -247,9 +247,9 @@ const C4B_CASES = [
 
 describe('C4b — 에러는 stderr, stdout 무오염 (🟢 회귀)', () => {
   it.each(C4B_CASES)(
-    '$name: --vault <존재X> --env dev → exit 1 · stdout="" · stderr 에 경로 오류',
+    '$name: --vault <존재X> → exit 1 · stdout="" · stderr 에 경로 오류',
     ({ args, script }) => {
-      const result = runCli(script, ['--vault', ABSENT_VAULT, '--env', 'dev', ...args])
+      const result = runCli(script, ['--vault', ABSENT_VAULT, ...args])
 
       expect(result.status).toBe(1)
       expect(result.stdout).toBe('') // 부분 JSON 0

@@ -134,7 +134,7 @@ async function readAllPages(
   titlesSoFar: readonly string[] = [],
   pageNumber = 0,
 ): Promise<PagedTitles> {
-  const result = await feeds(vault, 'dev', { after, count })
+  const result = await feeds(vault, { after, count })
   const titles = [...titlesSoFar, ...titlesOf(result.items)]
   const { nextCursor } = result
   return nextCursor === null || pageNumber + 1 >= MAX_PAGES
@@ -150,7 +150,7 @@ describe('feeds — 병합 이력의 커서 페이징 (MG2)', () => {
       // 훑어 다른 분기의 피드가 사라지고 `nextCursor: null` 을 조기에 신고한다.
       const vault = seedMergeVault('feed: 병합 소식')
       try {
-        const whole = await feeds(vault, 'dev')
+        const whole = await feeds(vault)
         // 단발 전체 조회가 10건을 내야 아래 비교가 공허해지지 않는다.
         expect(whole.items).toHaveLength(10)
 

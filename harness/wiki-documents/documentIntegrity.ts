@@ -14,7 +14,7 @@ import {
 import { collectHeadDocuments, WIKI_PREFIX } from '#scripts/lib/headState'
 import { extractWikilinks } from '#scripts/lib/parse'
 import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
-import { buildFeeds, buildSummary } from '#scripts/lib/payloads'
+import { buildFeeds, buildSummary, latestItemTimestamp } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
 import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
@@ -151,11 +151,11 @@ export function inspectVault({
       tree: wire.tree,
     })
     // count로 잘리기 전 전체 피드의 스키마·불변식을 검사한다.
+    const feedItems = applyIgnoreFeeds(wire.items, ignore)
     const feeds = {
       ...buildFeeds({
-        env,
-        generatedAt: wire.generatedAt,
-        items: applyIgnoreFeeds(wire.items, ignore),
+        generatedAt: latestItemTimestamp(feedItems),
+        items: feedItems,
         sourceCommit: wire.sourceCommit,
       }),
       nextCursor: null,

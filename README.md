@@ -22,18 +22,18 @@ pnpm run test                # 기능 테스트 + 실제 문서 집행(dev/prod)
 pnpm run test:strict         # 같은 대상 + 커버리지·순서 섞기(pre-push·CI 게이트)
 pnpm run build-dev           # summary 아티팩트 → feeds 아티팩트
 pnpm run summary --env dev   # 화면 뼈대(문서 목록·폴더 트리·태그), stdout 전용
-pnpm run feeds --env dev --count 20
+pnpm run feeds --count 20    # 뉴스 피드, 환경(dev·prod)과 무관하다
 pnpm run wiki                # 마크다운 1건 파싱 — 대상 파일은 package.json 이 고정한다
 ```
 
-`--env dev` 는 초안(draft) 문서까지 전부 보고, `--env prod` 는 초안을 뺀다 — 자세한 건 [dev / prod](#dev--prod).
+summary 의 `--env dev` 는 초안(draft) 문서까지 전부 보고, `--env prod` 는 초안을 뺀다. feeds 는 환경을 모른다 — 자세한 건 [dev / prod](#dev--prod).
 
 플래그는 `--` 없이 그대로 이어 붙인다. 이 리포의 pnpm(11 이상)은 `--` 를 스크립트에 그대로 넘기는데, 세 스크립트(`summary`·`feeds`·`wiki`)는 위치 인자를 받지 않으므로 `pnpm run summary -- --env dev` 는 `알 수 없는 인자: --` 로 exit 2 다.
 
 스크립트를 직접 불러도 된다. 결과는 같다.
 
 ```bash
-node scripts/feeds.ts --env dev --count 20
+node scripts/feeds.ts --count 20
 ```
 
 <!-- contract:invocation -->
@@ -92,8 +92,10 @@ ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone
   신선도 판정은 없고, 호출자는 빌드를 명시적으로 다시 실행해야 한다.
 - 생성기는 재생성 건너뛰기를 하지 않는다. 같은 입력을 주면 같은 payload 를 계산하고, 쓰기 여부는 호출자가
   명시한 출력 경로가 결정한다.
-- 독자는 발행물을 **전면 불신**한다. 부재·파싱 실패·버전 불일치·env 불일치를 실패로 보고, 옛 계약과 새
-  계약을 동시에 지원하지 않는다.
+- feeds 는 환경을 모르므로 `cache/feeds.<env>.json` 의 **내용이 환경과 무관하게 같다**. 파일 이름의
+  `<env>` 는 빌드 체인이 파일을 놓는 자리일 뿐이다.
+- 독자는 발행물을 **전면 불신**한다. 부재·파싱 실패·버전 불일치·(summary 의) env 불일치를 실패로 보고, 옛
+  계약과 새 계약을 동시에 지원하지 않는다.
 
 스키마는 역할이 둘로 갈린다. 상류가 받는 응답 스키마는 `summary`·`feeds`·`wiki` 셋이고, `scripts/contract.json` 의 `endpoints.<이름>.stdout` 이 가리킨다. 나머지 셋(`wiki-frontmatter`·`wiki-validation-report`·`ignore-feeds`)은 이 리포 안에서 문서·검사 리포트·억제 목록을 검사하는 내부용이라 상류가 읽을 필요가 없다. `contract.json` 의 `schemas` 에는 여섯 모두 실린다.
 
@@ -201,21 +203,21 @@ wiki/company/삼성전자.md
 
 ### 공통 계약
 
-세 엔드포인트의 규약이다. wiki는 `--file`만 받고, summary·feeds가 `--vault`·`--env`를 받는다.
+세 엔드포인트의 규약이다. wiki는 `--file`만 받고, summary·feeds가 `--vault`를 받는다. `--env`는 summary만 받는다 — feeds는 환경을 모른다.
 
 | 항목      | 계약                                                                |
 | --------- | ------------------------------------------------------------------- |
 | 성공 출력 | **stdout 에 JSON 한 줄** + 개행                                     |
 | 실패 출력 | stderr 에 에러 메시지 + 0 이 아닌 [종료 코드](#종료-코드)           |
 | `--vault` | 생략하면 **이 스크립트가 속한 리포 루트**. 현재 디렉토리와 무관하다 |
-| `--env`   | `dev` \| `prod`. 생략하면 `prod`                                    |
+| `--env`   | summary 만. `dev` \| `prod`. 생략하면 `prod`                        |
 | 위치 인자 | 받지 않는다. 전부 이름 있는 플래그다                                |
 
 `--vault` 기본값은 cwd 폴백이 아니라 `import.meta.url` 에서 유도한다. 어디서 부르든 자기 리포를 읽으므로 엉뚱한 디렉토리를 파싱하는 사고가 나지 않는다. 다른 vault 를 읽으려면 명시적으로 `--vault <경로>` 를 준다.
 
 `--env` 는 **fail-closed** 다 — **미지정**이면 prod 로 떨어진다. 실수하면 더 많이 보이는 쪽이 아니라 **더 적게 보이는 쪽**으로 잘못된다.
 
-단 **오타는 조용히 폴백하지 않는다.** 열거값(`dev`\|`prod`)이 아닌 값은 summary·feeds 모두 [exit 2](#종료-코드) 로 끊는다. `--env Dev` 하나로 dev 예제를 본다고 믿는 사람이 prod 산출물을 받는 것(반대 방향이면 미공개 데이터 누출)을 막기 위해서다. 여기서 막는 것은 **오타뿐**이고, 미지정은 여전히 prod 다.
+단 **오타는 조용히 폴백하지 않는다.** 열거값(`dev`\|`prod`)이 아닌 값은 summary 가 [exit 2](#종료-코드) 로 끊는다. feeds 에 `--env` 를 넘기면 알 수 없는 옵션이라 마찬가지로 exit 2 다. `--env Dev` 하나로 dev 예제를 본다고 믿는 사람이 prod 산출물을 받는 것(반대 방향이면 미공개 데이터 누출)을 막기 위해서다. 여기서 막는 것은 **오타뿐**이고, 미지정은 여전히 prod 다.
 
 ### summary
 
@@ -237,7 +239,7 @@ node scripts/summary.ts [--vault <dir>] [--env dev|prod]
 뉴스 피드. 커서 위치에서 `--count` 건을 git 히스토리에서 직접 계산한다 — 억제 반영·커서 페이징까지 여기서 끝난다.
 
 ```bash
-node scripts/feeds.ts [--vault <dir>] [--env dev|prod]
+node scripts/feeds.ts [--vault <dir>]
                        --count <n> [--after <cursor>]
                        [--doc <docId>] [--ignore <file>] [--out <file>]
 ```
@@ -259,9 +261,9 @@ node scripts/feeds.ts [--vault <dir>] [--env dev|prod]
 ```bash
 # 1페이지 → items: bd8bf74279b0, 4eb6ee1c9d6b
 #           nextCursor: "4eb6ee1c9d6b"
-node scripts/feeds.ts --env dev --count 2
+node scripts/feeds.ts --count 2
 # 2페이지 — 1페이지 응답의 nextCursor 를 그대로 넘긴다 → items: eca3be1e87bd, fdabfe65a127
-node scripts/feeds.ts --env dev --count 2 --after 4eb6ee1c9d6b
+node scripts/feeds.ts --count 2 --after 4eb6ee1c9d6b
 ```
 
 커서는 **불투명 문자열**이다. 클라이언트는 파싱·생성·수정·비교하지 않고 받은 값을 그대로 되돌린다 — 값이 마침 item `id` 와 같아도 그 계약은 그대로다.
@@ -367,13 +369,13 @@ pnpm run test:harness
 
 <!-- /contract:exit-codes -->
 
-`--env` 오타는 조용히 prod로 떨어지지 않고 exit 2다. 미지정만 prod다. 문서 감사 전용 생성 옵션이나 별도 검증 CLI는 없다. 문서 오류는 일반 `test`로 확인한다.
+summary 의 `--env` 오타는 조용히 prod로 떨어지지 않고 exit 2다. 미지정만 prod다. feeds 는 `--env` 를 받지 않는다. 문서 감사 전용 생성 옵션이나 별도 검증 CLI는 없다. 문서 오류는 일반 `test`로 확인한다.
 
 ---
 
 ## 반환 데이터형
 
-세 엔드포인트의 반환값을 하나씩 본다. `summary`·`feeds` 예시는 이 리포의 예제 vault 를 `--env dev` 로 돌린 **실제 출력**이며, 길면 `…` 로 줄였다. `wiki` 는 `--env` 를 받지 않으므로 `--file` 로 예제 문서 1건을 돌린 출력이다.
+세 엔드포인트의 반환값을 하나씩 본다. `summary` 예시는 이 리포의 예제 vault 를 `--env dev` 로, `feeds` 예시는 환경 인자 없이 돌린 **실제 출력**이며, 길면 `…` 로 줄였다. `wiki` 는 `--env` 를 받지 않으므로 `--file` 로 예제 문서 1건을 돌린 출력이다.
 
 summary 와 feeds 는 같은 `sourceCommit`(= 그 응답을 만든 커밋의 40자 해시, **세대 식별자**)을 가질 때만 한 세트다. 세대가 섞이면 참조가 조용히 깨지므로 소비자는 반드시 같은 세대끼리 묶어 쓴다. wiki 응답에는 `sourceCommit` 이 없으므로 세대 대조는 summary·feeds 로 한다.
 
@@ -393,15 +395,15 @@ summary 와 feeds 는 같은 `sourceCommit`(= 그 응답을 만든 커밋의 40�
 }
 ```
 
-| 키              | 타입                 | 설명                                                                                                                 |
-| --------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion` | `number`             | **내부 wire 계약 버전** — 릴리즈 버전이 아니다. 아래 「계약 버전의 의미」 참조                                       |
-| `env`           | `string`             | `dev` \| `prod`. 경로와 **독립으로** 대조하기 위해 파일 안에도 싣는다                                                |
-| `generatedAt`   | `string`             | **실행 시각이 아니다.** 가장 최근 문서 `updated`/피드 `ts` 에서 유도한 결정적 값(`SOURCE_DATE_EPOCH` 가 있으면 그것) |
-| `sourceCommit`  | `string`             | 이 응답을 만든 커밋의 40자 해시. **세대 식별자**                                                                     |
-| `docs`          | `SummaryDoc[]`       | 문서 목록. status 로 모양이 갈린다                                                                                   |
-| `tree`          | `TreeNode[]`         | 폴더 트리 (재귀)                                                                                                     |
-| `tags`          | `Record<태그, id[]>` | 태그 → 문서 id 역색인. active 문서만                                                                                 |
+| 키              | 타입                 | 설명                                                                                                                                                                                                                        |
+| --------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion` | `number`             | **내부 wire 계약 버전** — 릴리즈 버전이 아니다. 아래 「계약 버전의 의미」 참조                                                                                                                                              |
+| `env`           | `string`             | `dev` \| `prod`. 경로와 **독립으로** 대조하기 위해 파일 안에도 싣는다                                                                                                                                                       |
+| `generatedAt`   | `string`             | **실행 시각이 아니다.** `SOURCE_DATE_EPOCH` 가 있으면 그 값, 없으면 문서 `updated` 의 최댓값, 문서가 하나도 없으면 `1970-01-01T00:00:00.000Z` 인 결정적 값. 피드 `ts` 는 읽지 않는다(feeds 의 `generatedAt` 은 별개 정의다) |
+| `sourceCommit`  | `string`             | 이 응답을 만든 커밋의 40자 해시. **세대 식별자**                                                                                                                                                                            |
+| `docs`          | `SummaryDoc[]`       | 문서 목록. status 로 모양이 갈린다                                                                                                                                                                                          |
+| `tree`          | `TreeNode[]`         | 폴더 트리 (재귀)                                                                                                                                                                                                            |
+| `tags`          | `Record<태그, id[]>` | 태그 → 문서 id 역색인. active 문서만                                                                                                                                                                                        |
 
 #### 계약 버전의 의미
 
@@ -478,8 +480,7 @@ active 문서는 10키다.
 ```jsonc
 {
   "schemaVersion": 1,
-  "env": "dev",
-  "generatedAt": "2026-07-26T03:35:20.000Z",
+  "generatedAt": "2006-01-02T22:12:05.000Z",
   "sourceCommit": "5a624e1b…",
   "items": [/* … */],
   "nextCursor": null,
@@ -520,7 +521,9 @@ active 문서는 10키다.
 
 값이 마침 item `id` 와 같지만 **커서는 불투명 문자열**이다 — 파싱·생성·수정·비교하지 않고 받은 값을 그대로 되돌린다. 그래야 나중에 데이터 소스가 git 이 아니게 되어도 계약이 살아남는다.
 
-**`env` — `dev` | `prod`.** 응답에도 아티팩트에도 실린다. `schemaVersion` 이 동결돼 표지 대조의 구분력이 사라졌으므로, 엉뚱한 환경의 산출물이 서빙되는 것을 막는 판별축은 이것 하나다.
+**`env` 는 없다.** feeds 는 실행 환경을 모른다. 피드는 문서 id 를 읽은 대로 싣고, draft 문서를 화면에서 숨기는 일은 summary(`--env prod`)와 id 를 대조하는 소비자가 맡는다. 그래서 응답과 `cache/feeds.<env>.json` 어디에도 `env` 키가 없고 두 환경의 파일 내용이 같다. 엉뚱한 환경의 산출물을 거르는 판별축은 summary 의 `env` 가 맡는다.
+
+**`generatedAt` — 응답에 실린 항목 `ts` 의 최댓값.** 억제한 뒤 실제로 응답에 실린 항목만 센다(억제한 피드의 시각은 어디에도 남지 않는다). 항목이 없으면 `1970-01-01T00:00:00.000Z` 다. 라이브 응답과 `--out` 아티팩트가 같은 정의를 쓰며 `SOURCE_DATE_EPOCH` 나 문서 갱신 시각을 읽지 않는다. summary 의 `generatedAt` 과 같을 필요가 없다 — 두 산출물이 같은 세대인지는 `sourceCommit` 으로 판별한다.
 
 <!-- /contract:feeds-payload -->
 
@@ -704,7 +707,7 @@ Importance: breaking
 
 - 문서 id 를 **하나도 싣지 못한 피드는 드랍**한다(`fix` 를 포함한 모든 중요도). 문서를 건드리지 않은 `feed:` 커밋과 경로에서 id 를 읽지 못한 커밋이 여기에 든다.
 - 드랍한 피드는 문서 집행 테스트가 `dropped-feed` 로 보고한다.
-- draft 를 숨기는 일은 피드가 아니라 소비자의 몫이다. summary(`--env prod`)에 없는 문서 id 를 가리키는 피드 참조는 소비자가 걸러낸다.
+- draft 를 숨기는 일은 피드가 아니라 소비자의 몫이다. draft 문서를 가리키는 피드의 제목·본문도 feeds 에 그대로 담기므로, summary(`--env prod`)에 없는 문서 id 를 가리키는 피드는 소비자가 걸러낸다.
 
 ### 예제 데이터 규칙
 
@@ -744,7 +747,7 @@ Importance: breaking
 
 ## dev / prod
 
-`--env` 는 **draft 문서를 보여줄지**를 결정한다. `dev` 는 전부, `prod` 는 draft 를 뺀다.
+summary 의 `--env` 는 **draft 문서를 보여줄지**를 결정한다. `dev` 는 전부, `prod` 는 draft 를 뺀다. feeds 는 환경을 모르므로 `--env` 를 받지 않고, 두 환경에서 같은 피드를 낸다.
 
 문서가 draft 인 판정은 **OR** 다 — 신호가 하나라도 있으면 숨긴다.
 
@@ -753,11 +756,11 @@ Importance: breaking
 | frontmatter | `draft` 가 있고 값이 `false` 가 아니면 draft. 즉 `draft: yes` 같은 오타도 숨긴다 |
 | 경로        | 문서 경로가 `dev` 이거나 `dev/` 아래면 draft (`develop/` 는 해당 없음)           |
 
-`draft` 에는 `true`/`false` 만 쓴다. 불리언이 아닌 값은 엔드포인트가 숨겨 주긴 하지만(누출은 없다), dev 문서 집행 테스트가 스키마 위반으로 죽인다(`draft` 는 boolean 타입). **prod 검증으로는 이 오타를 못 잡는다** — prod 는 draft 문서를 스키마 검사 _전에_ 빼버리기 때문이다.
+`draft` 에는 `true`/`false` 만 쓴다. 불리언이 아닌 값도 summary(`--env prod`)는 그 문서를 숨기지만, dev 문서 집행 테스트가 스키마 위반으로 죽인다(`draft` 는 boolean 타입). **prod 검증으로는 이 오타를 못 잡는다** — prod 는 draft 문서를 스키마 검사 _전에_ 빼버리기 때문이다.
 
-두 신호를 AND 가 아니라 OR 로 묶은 이유는 방향 때문이다. 플래그를 깜빡해도 폴더가 잡고, 폴더를 안 써도 플래그가 잡는다. 오타로 **숨는** 사고는 눈에 띄어 금방 고쳐지지만, 오타로 **새는** 사고는 되돌릴 수 없다.
+두 신호를 AND 가 아니라 OR 로 묶은 이유는 방향 때문이다. 플래그를 깜빡해도 폴더가 잡고, 폴더를 안 써도 플래그가 잡는다. 오타로 **숨는** 사고는 눈에 띄어 금방 고쳐지지만, 오타로 summary(prod)에 **새는** 사고는 되돌릴 수 없다.
 
-draft 문서는 검증·파생·데드링크 검사보다 **먼저** 제거된다. 그래서 summary 에는 흔적이 남지 않는다. 피드는 문서 상태를 판정하지 않으므로 draft 문서를 가리키는 피드는 그 문서의 id 를 그대로 싣는다(한 피드가 draft 문서와 공개 문서를 함께 가리키면 두 id 를 모두 싣는다). draft 를 숨기는 일은 피드의 문서 id 를 summary(`--env prod`)와 대조하는 소비자의 몫이다.
+draft 문서는 검증·파생·데드링크 검사보다 **먼저** 제거된다. 그래서 summary 에는 흔적이 남지 않는다. 피드는 문서 상태를 판정하지 않으므로 draft 문서를 가리키는 피드는 그 문서의 id 를 그대로 싣는다(한 피드가 draft 문서와 공개 문서를 함께 가리키면 두 id 를 모두 싣는다). draft 필터가 걸리는 범위는 summary(`--env prod`)뿐이다. draft 문서를 가리키는 피드는 id 뿐 아니라 제목·본문도 `--env` 와 무관하게 feeds 에 그대로 담기며, 그 피드를 화면에 보일지는 소비자가 피드의 문서 id 를 summary(`--env prod`)와 대조해 정한다. feeds 응답만으로는 draft 가 가려지지 않는다.
 
 dev → prod 승격은 어떤 신호로 숨겼느냐에 따라 다르다.
 
@@ -934,7 +937,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 5. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
 6. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
 7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
-8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·prod 환경·해당 스키마와 `GITHUB_SHA`의 일치를 확인한다. 두 `generatedAt`도 같아야 한다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
+8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·해당 스키마와 `GITHUB_SHA`의 일치를 확인하고, summary 는 prod 환경도 확인한다(feeds 는 환경을 싣지 않는다). 두 산출물이 같은 커밋에서 나왔는지는 각 `sourceCommit` 이 같은 `GITHUB_SHA` 와 일치하는 것으로 정해지며 `generatedAt` 은 같을 필요가 없다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
 9. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
 
 산출물 이름은 `wiki-prod-<event>-<sha>-<run_id>-<run_attempt>`다. 커밋·실행·재시도를 구분하며 기존 세트를 덮어쓰지 않는다. Actions 실행 화면에서 해당 artifact를 확인할 수 있고, 보관 기간과 만료는 저장소 설정을 따른다.

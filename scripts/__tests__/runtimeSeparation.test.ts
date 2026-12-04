@@ -76,7 +76,7 @@ describe('기능 처리와 문서 감사의 경계', () => {
     try {
       const result = spawnSync(
         process.execPath,
-        [path.join(root, 'scripts/feeds.ts'), '--vault', vault, '--env', 'dev', '--count', '5'],
+        [path.join(root, 'scripts/feeds.ts'), '--vault', vault, '--count', '5'],
         {
           encoding: 'utf8',
           env: shim.env(),

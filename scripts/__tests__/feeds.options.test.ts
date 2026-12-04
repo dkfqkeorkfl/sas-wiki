@@ -3,7 +3,7 @@
 // 옵션 주입 차단(CR7~CR9)과 필수 count 계약(CQ1·CQ2·CQ4·CQ6)을 확인한다.
 // 프로덕션 소스를 읽어 잔재를 찾는 CQ3·CQ5 는 `feeds.options.source-scan.test.ts` 에 있다.
 // 프로세스 경계의 종료 상태·stdout·stderr 어휘·파일 부재를 관측한다.
-// env 와 count 오류는 모두 exit 2 이므로 종료 상태만으로는 거부 사유를 구별할 수 없다.
+// 알 수 없는 옵션(`--env`)과 count 오류는 모두 exit 2 이므로 종료 상태만으로는 거부 사유를 구별할 수 없다.
 // 커서·count 입력과 기대 종료 코드는 리터럴로 두고, 부재 단언에는 위험 실재 대조군을 둔다.
 // 12-hex 태그는 축약 해석을 오염시키므로 실 vault 를 바꾸지 않고 임시 리포에서만 생성한다.
 //
@@ -46,8 +46,8 @@ const REPO_ROOT = path.resolve(SCRIPTS_DIR, '..')
 const CURSOR_VOCAB = /--after|cursor|커서/iu
 /** count 거부 사유는 커서와 다른 어휘로 구별한다. */
 const COUNT_VOCAB = /count/iu
-/** env 열거 사유 축 — 현행 `scripts/lib/cliEnv.ts` 가 제시하는 두 값. */
-const ENV_VOCAB = /dev\|prod|dev\b.+prod/iu
+/** 알 수 없는 옵션 사유 축 — feeds 는 `--env` 를 받지 않으므로 `parseArgs` 의 문구가 말한다. */
+const UNKNOWN_OPTION_VOCAB = /Unknown option '--env'/u
 /** 12-hex 커서 정규식 — 리터럴. */
 const HEX12 = /^[0-9a-f]{12}$/u
 const COMMIT_PEEL_SUFFIX = '^{commit}'
@@ -80,13 +80,6 @@ afterAll(() => {
 /** 공용 vault — feed 커밋 4건. 케이스마다 다시 시딩하면 파일 전체가 분 단위로 늘어난다. */
 let base: FeedVault
 
-const withoutGeneratedAt = (value: unknown) => {
-  assertObjectRecord(value)
-  const page = { ...value }
-  Reflect.deleteProperty(page, 'generatedAt')
-  return page
-}
-
 const loadCursor = async () => {
   const module = await import('../lib/feedCursor.ts')
   return module.walkCursorPage
@@ -102,20 +95,6 @@ const spawnFailure = () => {
 beforeAll(() => {
   base = seedFeedVault({ feedCount: 4 })
   tmps.push(base.vault)
-  // ★ 캐시를 미리 굽는다 — **오늘의 baseline 을 살려 두기 위해서다**. 없으면 이 파일의 모든 arm 이
-  //   "아티팩트를 읽을 수 없다(exit 1)" 라는 **한 가지 사유**로 red 가 되어, D15·D16·D10 의 구멍이
-  //   관측되지 않는다(공허한 red 는 공허한 green 만큼 나쁘다). C4 이후 조회는 이 파일을 읽지 않으므로
-  //   이 Arrange 는 무해한 잔재가 된다 — 라이브 워크 계약 자체는 `scripts/lib/__tests__/feedCursor.test.ts` WA11-전제가 문다.
-  const prebuilt = runFeedsCli(base.vault, {
-    count: 200,
-    out: 'cache/feeds.dev.json',
-    timeoutMs: CLI_TIMEOUT_MS,
-  })
-  if (prebuilt.status !== 0) {
-    throw new Error(
-      `[Arrange] feeds --out 실패 exit=${String(prebuilt.status)}\n${String(prebuilt.stderr)}`,
-    )
-  }
 }, 300_000)
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -125,8 +104,7 @@ beforeAll(() => {
 describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdout 과 똑같이 적용한다', () => {
   // `--out` 파일과 stdout 응답은 같은 계산의 두 출력처다(모드 개념이 없다). 필터를 조용히 버리면 파일만
   //   전체 목록이 되어 같은 인자의 두 출력이 어긋난다.
-  // `generatedAt` 만 비교에서 뺀다 — 층이 다른 값이다: 파일의 것은 vault 전체의 `max(doc.updated)`(summary
-  //   아티팩트와 같은 세대 표지)이고, stdout 의 것은 필터·억제를 거친 응답 항목 ts 의 max 다.
+  // `generatedAt` 도 함께 비교한다 — 파일과 stdout 이 같은 정의(필터·억제를 거친 응답 항목 ts 의 max)를 쓴다.
   it('`--after` 를 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
     const full = readFeedPage(base.vault, { count: 200, timeoutMs: CLI_TIMEOUT_MS })
     const [first] = full.items
@@ -140,7 +118,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
     const result = runFeedsCli(base.vault, { after, count: 200, out, timeoutMs: CLI_TIMEOUT_MS })
     expect(result.status).toBe(0)
     const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
-    expect(withoutGeneratedAt(written)).toEqual(withoutGeneratedAt(live))
+    expect(written).toEqual(live)
   })
 
   it('`--doc` 을 준 `--out` 파일이 같은 인자의 stdout 응답과 같다', () => {
@@ -169,7 +147,7 @@ describe('--out 은 출력 위치만 바꾼다 — 커서·문서 필터를 stdo
     })
     expect(result.status).toBe(0)
     const written: unknown = JSON.parse(readFileSync(path.join(base.vault, out), 'utf8'))
-    expect(withoutGeneratedAt(written)).toEqual(withoutGeneratedAt(live))
+    expect(written).toEqual(live)
   })
 
   // 이 시드 vault 는 모든 feed 가 같은 문서를 가리켜 실재 문서 필터로는 목록이 줄지 않는다. 어떤 항목도
@@ -430,11 +408,20 @@ describe('침묵 폴백 소멸 · argv 잔재 0 (CQ3·CQ4·CQ5)', () => {
 })
 
 describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6)', () => {
-  it('CQ6: `--env` 오타와 `--count` 무효가 **다른 어휘**로 말한다', { timeout: 300_000 }, () => {
-    // env 를 count 보다 먼저 검증한다. 둘 다 exit 2 이므로 오류 사유는 stderr 어휘로 구별한다.
-    const envOnly = runFeedsCli(base.vault, { count: 5, env: 'Dev', timeoutMs: CLI_TIMEOUT_MS })
+  it('CQ6: `--env` 거부와 `--count` 무효가 **다른 어휘**로 말한다', { timeout: 300_000 }, () => {
+    // feeds 는 환경을 받지 않아 `--env` 는 알 수 없는 옵션이다. 둘 다 exit 2 이므로 오류 사유는 stderr
+    //   어휘로 구별한다. 알 수 없는 옵션은 `parseArgs` 가 값 검증보다 먼저 거부한다.
+    const envOnly = runFeedsCli(base.vault, {
+      count: 5,
+      extraArgs: ['--env', 'Dev'],
+      timeoutMs: CLI_TIMEOUT_MS,
+    })
     const countOnly = runFeedsCli(base.vault, { count: '0', timeoutMs: CLI_TIMEOUT_MS })
-    const both = runFeedsCli(base.vault, { count: '0', env: 'Dev', timeoutMs: CLI_TIMEOUT_MS })
+    const both = runFeedsCli(base.vault, {
+      count: '0',
+      extraArgs: ['--env', 'Dev'],
+      timeoutMs: CLI_TIMEOUT_MS,
+    })
 
     expect(envOnly.status).toBe(2)
     expect(countOnly.status).toBe(2)
@@ -443,13 +430,13 @@ describe('exit code 충돌 — 사유는 stderr 가 가른다 (CQ6)', () => {
     // 서로 다른 어휘인지도 확인해 같은 exit 2 가 엉뚱한 거부 사유로 통과하는 것을 막는다.
     assertString(envOnly.stderr)
     assertString(countOnly.stderr)
-    expect(envOnly.stderr, envOnly.stderr).toMatch(ENV_VOCAB)
+    expect(envOnly.stderr, envOnly.stderr).toMatch(UNKNOWN_OPTION_VOCAB)
     expect(countOnly.stderr, countOnly.stderr).toMatch(COUNT_VOCAB)
-    expect(countOnly.stderr, 'count 사유가 env 어휘로 말한다').not.toMatch(ENV_VOCAB)
+    expect(countOnly.stderr, 'count 사유가 옵션 어휘로 말한다').not.toMatch(UNKNOWN_OPTION_VOCAB)
 
-    // 둘 다 무효면 먼저 검증하는 env 의 오류 어휘를 stderr 에 낸다.
+    // 둘 다 무효면 먼저 거부하는 알 수 없는 옵션의 어휘를 stderr 에 낸다.
     assertString(both.stderr)
-    expect(both.stderr, both.stderr).toMatch(ENV_VOCAB)
+    expect(both.stderr, both.stderr).toMatch(UNKNOWN_OPTION_VOCAB)
   })
 
   // 「호출이 틀렸다」와 「런타임이 실패했다」를 자동화가 가르려면 종료코드가 갈려야 한다. 그런데

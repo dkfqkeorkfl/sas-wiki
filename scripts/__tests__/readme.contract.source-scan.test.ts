@@ -93,7 +93,6 @@ function documentedArtifactPaths(scope: DocScope) {
 const EN_MARKERS = ['importance', 'exit-codes']
 
 const envelope = (importance: string) => ({
-  env: 'dev',
   generatedAt: '2023-11-14T22:13:20.000Z',
   items: [
     {

@@ -399,7 +399,7 @@ function expectHealthyCliRun(run: CliObservation) {
 function observeWalk({ count }: WalkObservationOptions) {
   const seeded = seedFeedVault({ feedCount: 3 })
   tmps.push(seeded.vault)
-  const run = runCliWithLoadLog('feeds.ts', ['--env', 'dev', `--count=${String(count)}`], {
+  const run = runCliWithLoadLog('feeds.ts', [`--count=${String(count)}`], {
     vault: seeded.vault,
   })
   return { ...run, batches: batchCalls(run.gitCalls), seeded }
@@ -415,13 +415,9 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
       const [cursor] = seeded.feedIds
       if (cursor === undefined) throw new Error('시딩한 피드 커서가 없다')
 
-      const run = runCliWithLoadLog(
-        'feeds.ts',
-        ['--env', 'dev', '--count=2', `--after=${cursor}`],
-        {
-          vault: seeded.vault,
-        },
-      )
+      const run = runCliWithLoadLog('feeds.ts', ['--count=2', `--after=${cursor}`], {
+        vault: seeded.vault,
+      })
       const batches = batchCalls(run.gitCalls)
 
       // ★ 실재 앵커 — 부재 단언(`--author-date-order` 0건) 앞에 둔다.
