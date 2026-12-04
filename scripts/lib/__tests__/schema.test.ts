@@ -106,6 +106,23 @@ describe('feeds.schema — 제거된 필드가 있으면 fail', () => {
     expect(validateItem(feeds, feedsSchema)).toEqual([])
   })
 
+  it('docs 가 빈 항목은 minItems 위반 하나로 fail 한다(카드에는 문서가 1개 이상)', () => {
+    // 문서 0건 피드는 생성 단계에서 드랍된다. 그런 항목이 산출물에 새면 strict 검증이 잡아야 한다.
+    const valid = aFeeds()
+      .withItem(aFeedItem())
+      .withItem(aFeedItem().with({ id: 'f2f2f2f2f2f2' }))
+    const emptied = aFeeds()
+      .withItem(aFeedItem())
+      .withItem(aFeedItem().with({ id: 'f2f2f2f2f2f2' }).refs([]))
+      .build()
+
+    expect(validateItem(valid.build(), feedsSchema)).toEqual([])
+    const errors = validateItem(emptied, feedsSchema)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('$.items[1].docs')
+    expect(errors[0]).toContain('minItems')
+  })
+
   it('docs[].anchor 가 남아 있으면 fail 한다', () => {
     const feeds = aFeeds()
       .withItem(aFeedItem().refs([{ anchor: null, id: DOC_A.id }]))

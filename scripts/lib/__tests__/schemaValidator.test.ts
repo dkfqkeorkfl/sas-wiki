@@ -53,6 +53,63 @@ describe('validateItem — date-time 형식의 RFC 3339 값 범위', () => {
   })
 })
 
+describe('validateItem — minItems (배열 최소 길이)', () => {
+  // JSON Schema 2020-12 Validation §6.4.2: 배열 길이가 값 이상이어야 한다. 배열이 아닌 값에는 적용하지 않는다.
+  const atLeastTwo = { minItems: 2 }
+
+  it.each([
+    { name: '빈 배열', data: [] },
+    { name: '원소 1개', data: ['a'] },
+  ])('$name 은 minItems 2 를 어긴다(키워드 이름과 경로를 메시지에 담는다)', ({ data }) => {
+    const errors = validateItem(data, atLeastTwo)
+
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('minItems')
+    expect(errors[0]).toMatch(/^\$: /u)
+  })
+
+  it.each([
+    { name: '원소 2개(경계)', data: ['a', 'b'] },
+    { name: '원소 3개', data: ['a', 'b', 'c'] },
+  ])('$name 는 minItems 2 를 만족한다', ({ data }) => {
+    expect(validateItem(data, atLeastTwo)).toEqual([])
+  })
+
+  it.each([
+    { name: '문자열', data: 'a' },
+    { name: 'length 가 0 인 객체', data: { length: 0 } },
+    { name: '숫자', data: 0 },
+    { name: 'null', data: null },
+  ])('배열이 아닌 값($name)에는 적용하지 않는다', ({ data }) => {
+    expect(validateItem(data, atLeastTwo)).toEqual([])
+  })
+
+  it('minItems 0 은 빈 배열도 통과시킨다', () => {
+    expect(validateItem([], { minItems: 0 })).toEqual([])
+  })
+
+  it('배열 타입을 어긴 값은 타입 오류만 보고하고 minItems 오류를 겹치지 않는다', () => {
+    expect(validateItem('x', { minItems: 1, type: 'array' })).toEqual([
+      '$: 타입 불일치(기대: array)',
+    ])
+  })
+
+  it('#/definitions 의 $ref 로 가리킨 배열에도 적용한다', () => {
+    const schema = {
+      definitions: { list: { items: { type: 'string' }, minItems: 2, type: 'array' } },
+      properties: { list: { $ref: '#/definitions/list' } },
+      type: 'object',
+    }
+
+    const errors = validateItem({ list: ['a'] }, schema)
+
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('$.list')
+    expect(errors[0]).toContain('minItems')
+    expect(validateItem({ list: ['a', 'b'] }, schema)).toEqual([])
+  })
+})
+
 const wikiFrontmatterSchema = loadSchema(
   fileURLToPath(new URL('../../schema/wiki-frontmatter.schema.json', import.meta.url)),
 )

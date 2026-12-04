@@ -2,6 +2,7 @@ import { match as assertMatch } from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
@@ -97,7 +98,7 @@ const envelope = (importance: string) => ({
   items: [
     {
       body: '',
-      docs: [],
+      docs: [{ id: '01088d26-ee68-7a11-b53c-398f328d520e' }],
       id: 'abcdef012345',
       importance,
       keywords: [],
@@ -400,4 +401,88 @@ describe('결속 — 옵션을 바꿀 때 공개 계약 파일도 함께 고친�
 
     expect(line, '옵션을 바꿀 때 계약 파일도 함께 고친다는 줄이 호출 구간에 없다').toBeDefined()
   })
+})
+
+const FEEDS_SAMPLE_DOC_ID = '01088d26-ee68-7a11-b53c-398f328d520e'
+const MAX_PROBED_DOC_COUNT = 3
+
+const readFeedsSchema = () => loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
+
+/** 첫 항목의 `docs` 를 문서 `count` 건으로 바꾼 feeds 페이지. */
+function feedsPageWithDocCount(count: number) {
+  const page = envelope('normal')
+  const docs = Array.from({ length: count }, () => ({ id: FEEDS_SAMPLE_DOC_ID }))
+  return { ...page, items: page.items.map((item) => ({ ...item, docs })) }
+}
+
+/** 검증기가 feeds 항목에 받아들이는 가장 적은 문서 수(0 부터 차례로 시험한다). */
+function smallestAcceptedDocCount() {
+  const schema = readFeedsSchema()
+  for (let count = 0; count <= MAX_PROBED_DOC_COUNT; count += 1) {
+    if (validateItem(feedsPageWithDocCount(count), schema).length === 0) return count
+  }
+  return null
+}
+
+/** 「계약 버전의 의미」 제목 다음 줄부터 다음 제목 전까지. */
+function contractVersionSection() {
+  const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/u.test(line))
+  expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
+  const rest = README_LINES.slice(start + 1)
+  const end = rest.findIndex((line) => /^#{1,4}\s/u.test(line))
+  return end === -1 ? rest : rest.slice(0, end)
+}
+
+describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => {
+  it('README feeds 반환값 구간이 적은 docs 최소 개수 == 검증기가 받아들이는 최소 개수', () => {
+    // README 의 서술(「`docs` … N개 이상」)에서 N 을 읽고, feeds 스키마 검증이 N-1 건을 minItems 로
+    //   거부하고 N 건을 받아들이는지 확인한다. 문서 쪽 숫자와 검증 거동이 함께 맞아야 통과한다.
+    const { extractMarkerBlock } = markdownHelpers()
+    const block = extractMarkerBlock(README, 'feeds-payload')
+    expect(block, 'README 에 `contract:feeds-payload` 구간이 없다').not.toBeNull()
+    if (block === null) throw new Error('feeds 반환값 구간이 없다')
+
+    const documented = unique(
+      block
+        .filter((line) => line.includes('docs'))
+        .flatMap((line) => captures(line, /(\d+)\s*개\s*이상/gu)),
+    )
+    expect(
+      documented,
+      'feeds 반환값 구간에 `docs` 의 최소 개수(「N개 이상」)를 적은 줄이 없거나 숫자가 엇갈린다',
+    ).toHaveLength(1)
+    const minimum = Number(documented[0])
+
+    // 피드 카드는 문서를 1개 이상 가리킨다 — 0 을 적은 서술은 그 자체로 계약과 어긋난다.
+    expect(minimum, 'feeds 의 docs 최소 개수는 1 이상이어야 한다').toBeGreaterThan(0)
+    expect(smallestAcceptedDocCount(), 'feeds 스키마 검증이 받아들이는 최소 문서 수').toBe(minimum)
+    const errors = validateItem(feedsPageWithDocCount(minimum - 1), readFeedsSchema())
+    expect(errors.join(' '), '최소 개수 미만은 minItems 로 거부해야 한다').toContain('minItems')
+  })
+
+  it('README 「계약 버전의 의미」 의 지금 값 == 소스의 계약 번호', () => {
+    const fromSource = captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/gu)
+    expect(fromSource).toHaveLength(1)
+
+    const documented = unique(
+      contractVersionSection().flatMap((line) => captures(line, /지금 값은 `?(\d+)`?/gu)),
+    )
+    expect(documented, '「계약 버전의 의미」 에 「지금 값은 N」 서술이 없다').toEqual(fromSource)
+  })
+
+  // temporary(task): 이번 README 서술 추가에서 「첫 태그 전에는 번호를 올리지 않는다」 상시 규칙이 들어가는지 확인한다. README 에 그 줄이 들어가 리뷰를 거친 뒤 정리한다.
+  it(
+    'README 「계약 버전의 의미」 가 첫 태그 전에는 번호를 올리지 않는다는 상시 규칙을 적는다',
+    changeDetectorTest({
+      reason:
+        '임시 고정. 상시 규칙은 배포 이력(태그)에 대한 운영 규칙이라 코드에 대응하는 값이 없어 문구를 본다. 같은 줄에 「첫 태그」와 「올리지 않」이 함께 나오는지만 확인하고 문장 전체는 고정하지 않는다.',
+    }),
+    () => {
+      const ruleLines = contractVersionSection().filter(
+        (line) => line.includes('첫 태그') && line.includes('올리지 않'),
+      )
+
+      expect(ruleLines, '「계약 버전의 의미」 에 첫 태그 전 상시 규칙 줄이 없다').not.toEqual([])
+    },
+  )
 })
