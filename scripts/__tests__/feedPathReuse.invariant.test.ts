@@ -125,8 +125,7 @@ describe('parsePayloads — 재사용된 경로의 피드 참조', () => {
         expect.objectContaining({ docs: [{ id: oldId }], title: '옛문서 마지막 소식' }),
       ]),
     )
-    expect(result.stats.prunedDocRefs).toBe(0)
-    expect(result.stats.prunedFeeds).toBe(0)
-    expect(result.stats.unresolvedPaths).toEqual([])
+    // 걷힌 참조·드랍된 피드가 없다: 발행한 한 건이 그대로 남는다.
+    expect(result.feeds.items).toHaveLength(1)
   })
 })

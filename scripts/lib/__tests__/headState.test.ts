@@ -157,10 +157,9 @@ describe('docPath — 리포 상대 문서 경로', () => {
 })
 
 describe('createHeadDocState — 제외 목록과 환경의 투영', () => {
-  it('제외 경로의 문서는 invalidDocs 로 가고 visibleDocs 에서 빠진다(prod 는 draft 도 뺀다)', () => {
+  it('제외 경로의 문서는 visibleDocs 에서 빠진다(prod 는 draft 도 뺀다)', () => {
     const state = createHeadDocState(collectHeadDocuments(seedStateVault()), 'prod', EXCLUDED)
 
-    expect(relPaths(state.invalidDocs)).toEqual(['company/제외', 'company/제외무id'])
     expect(relPaths(state.visibleDocs)).toEqual(['company/공개', 'company/무id', 'company/숫자id'])
   })
 
@@ -174,25 +173,6 @@ describe('createHeadDocState — 제외 목록과 환경의 투영', () => {
       'company/초안',
       'dev/예제',
     ])
-  })
-
-  it('invalidRefs 는 문자열 id 를 가진 제외 문서만 리포 상대 경로와 id 로 담는다', () => {
-    const state = createHeadDocState(collectHeadDocuments(seedStateVault()), 'prod', EXCLUDED)
-
-    expect(state.invalidRefs).toEqual([{ filePath: 'wiki/company/제외.md', id: ID_EXCLUDED }])
-  })
-
-  it('headDocs 는 제외되지 않은 문서를 draft 포함해 담고, id 가 없으면 relPath 로 대신하며 문자열이 아닌 id 는 뺀다', () => {
-    const state = createHeadDocState(collectHeadDocuments(seedStateVault()), 'prod', EXCLUDED)
-
-    expect(state.headDocs.toSorted((a, b) => a.filePath.localeCompare(b.filePath))).toEqual(
-      [
-        { draft: false, filePath: 'wiki/company/공개.md', id: ID_PUBLIC },
-        { draft: false, filePath: 'wiki/company/무id.md', id: 'company/무id' },
-        { draft: true, filePath: 'wiki/company/초안.md', id: ID_DRAFT },
-        { draft: true, filePath: 'wiki/dev/예제.md', id: ID_DEV },
-      ].toSorted((a, b) => a.filePath.localeCompare(b.filePath)),
-    )
   })
 
   it('입력 스냅샷과 제외 목록을 그대로 함께 돌려준다', () => {
@@ -209,8 +189,6 @@ describe('createHeadDocState — 제외 목록과 환경의 투영', () => {
     const state = createHeadDocState(collectHeadDocuments(seedStateVault()), 'dev')
 
     expect(state.excluded).toEqual([])
-    expect(state.invalidDocs).toEqual([])
-    expect(state.invalidRefs).toEqual([])
     expect(relPaths(state.visibleDocs)).toHaveLength(7)
   })
 })

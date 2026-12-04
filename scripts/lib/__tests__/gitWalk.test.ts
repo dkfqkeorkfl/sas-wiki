@@ -6,7 +6,7 @@
 //   정적 import 로 적으면 ESM 링크가
 //   커밋 단계에서 파일을 죽이므로 해석을 런타임으로 미룬다.
 //
-// 계약: walkFeeds(vault, { count, env, headState, runGit }) 는 전량 수집(`collectFeedItems`) 결과에
+// 계약: walkFeeds(vault, { count, runGit }) 는 전량 수집(`collectFeedItems`) 결과에
 //   ① `feed:` 커밋만 피드로 남기고, 커밋 시점 경로의 blob frontmatter UUIDv7 id 를 현재 문서 id 로 resolve
 //   (rename 추적 · 삭제 문서 prune) 한 뒤 ② `applyIgnoreFeeds` 억제(SSOT **재사용**) → ③ 최신순
 //   (`byRecencyThenId`) 정렬 → ④ `count` 개수 제한을 적용한다. 페이지 경계·커서는 이 함수의 몫이 아니다 —
@@ -266,8 +266,8 @@ describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', ()
   })
 })
 
-describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
-  it('GW17: draft(dev/) 문서만 가리키는 피드는 dev 만 포함하고 prod·미지정은 제외한다', () => {
+describe('walkFeeds — draft 참조 피드도 id 를 싣는다 (GW17 · F4)', () => {
+  it('GW17: draft(dev/) 문서만 가리키는 피드도 포함하고 그 draft 문서의 id 를 싣는다', () => {
     const vault = initVault()
     try {
       seedDoc(vault, 'company/삼성', ID_A) // 공개 문서
@@ -275,18 +275,12 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
       seedDoc(vault, 'dev/실험문서', ID_B) // draft — dev/ 폴더(isDraft)
       seedFeed(vault, 'dev/실험문서', ID_B, { date: T3, subject: 'draft 소식' })
 
-      // dev: 전량(draft 포함)
-      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'dev' }))).toEqual([
-        'draft 소식',
-        '공개 소식',
-      ])
-      // prod: draft 문서만 가리키는 피드 제외 → 공개 소식만(summary/wiki 와 같은 은닉 방향)
-      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'prod' }))).toEqual(['공개 소식'])
-      // env 미지정: **숨김**(fail-closed). 과거엔 "전량 — 기존 호출 계약 보존"으로 단언했으나 그것은
-      //   "미지정·오류 = prod = dev 숨김" 계약과 어긋난다. summary/wiki(parse-vault 는
-      //   `env === 'dev'` 기준)와 같은 극성으로 feeds 의 draft 노출도 막아야 한다.
-      //   비-dev 값 전반의 회귀 가드는 scripts/lib/__tests__/failClosed.test.ts(H3) 가 담당한다.
-      expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['공개 소식'])
+      // 피드는 환경·문서 상태를 모른다. draft 를 숨기는 일은 summary 와 대조하는 소비자의 몫이다
+      //   (예전 prod 는 여기서 draft 소식을 걷어 냈다).
+      const items = walkFeeds(vault, { count: 10 })
+
+      expect(titlesOf(items)).toEqual(['draft 소식', '공개 소식'])
+      expect(items.map((item) => item.docs)).toEqual([[{ id: ID_B }], [{ id: ID_A }]])
     } finally {
       cleanup(vault)
     }

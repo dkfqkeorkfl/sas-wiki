@@ -1,34 +1,16 @@
 import { parseCommitForFeed } from './feed.ts'
 import { makeFeedDocIdResolver } from './feedDocIds.ts'
-import { judgeFeedSurvival } from './feedSurvival.ts'
 import { COMMIT_RECORD_FORMAT, makeGitRunner, parseCommitRecords } from './git.ts'
-import { loadHeadDocState } from './headState.ts'
 
 import type { FeedParseStats, ParsedFeedCommit } from './feed.ts'
-import type { FeedSurvivalRef } from './feedSurvival.ts'
 import type { GitCommitRecord, RunGit, RunGitText } from './git.ts'
-import type { HeadDocState } from './headState.ts'
-
-/** 피드 해석이 HEAD 문서 상태에서 읽는 부분. 가시성 판정에 문서 목록과 제외 문서만 쓴다. */
-type FeedHeadState = Pick<HeadDocState, 'headDocs' | 'invalidDocs'>
 
 export interface FeedWalkOptions {
-  env?: string | undefined
-  headState?: FeedHeadState | undefined
   runGit?: RunGit | undefined
 }
 
 export interface FeedWalkStats extends FeedParseStats {
-  invalidExcludedRefs: FeedPathReference[]
-  prunedDocRefs: number
-  prunedFeeds: number
   unpublishedFeedCommits: NonNullable<FeedParseStats['unpublishedFeedCommits']>
-  unresolvedPaths: FeedPathReference[]
-}
-
-interface FeedPathReference {
-  path: string
-  sha: string
 }
 
 interface ParsedFeedEntry {
@@ -37,9 +19,6 @@ interface ParsedFeedEntry {
 }
 
 interface FeedResolveContext {
-  allHeadIds: ReadonlySet<string>
-  headIds: ReadonlySet<string>
-  invalidIds: ReadonlySet<unknown>
   resolveFeedDocIds: ReturnType<typeof makeFeedDocIdResolver>
   stats: FeedWalkStats
 }
@@ -67,10 +46,10 @@ export type FeedItemResolver = (shas: readonly string[]) => ReturnType<typeof re
 
 export function collectFeedItems(
   vaultDir: string,
-  { env, headState: injectedHeadState, runGit }: FeedWalkOptions = {},
+  { runGit }: FeedWalkOptions = {},
 ): CollectedFeedItems {
   const resolvedRunGit = runGit ?? makeGitRunner(vaultDir)
-  const { context, stats } = buildResolveContext(vaultDir, resolvedRunGit, env, injectedHeadState)
+  const { context, stats } = buildResolveContext(resolvedRunGit)
   const collected = new Map<string, ReturnType<typeof resolveFeedItems>[number]>()
 
   // F1: **전량 워크(count 기반 조기 종료 금지)**.
@@ -78,8 +57,8 @@ export function collectFeedItems(
   //   바뀐다. 조회는 더 이상 이 함수를 타지 않는다(커서 워크가 필요한 만큼만 훑는다). 이 함수의
   //   호출자는 parseVault이고, 그 소비자는 생성기와 하네스의 inspectVault다.
   //   둘 다 **히스토리 전량**을 사용한다:
-  //     · 문서 집행은 미해석 feed 커밋을 checkFeedResolution으로 전수 검사한다.
-  //     · 생성기는 200건 윈도우를 자르기 **전에** 전량을 알아야 억제·생존 판정이 창 밖에서도 맞다.
+  //     · 문서 집행은 문서를 싣지 못해 드랍된 feed 커밋을 전수 보고한다.
+  //     · 생성기는 200건 윈도우를 자르기 **전에** 전량을 알아야 억제가 창 밖에서도 맞다.
   //   즉 전량 워크는 비용 최적화의 미착수가 아니라 **판정의 전제**다. 조기 종료를 넣지 마라.
   const commits = revListFeedCandidates(resolvedRunGit)
   for (const item of resolveFeedItems(commits, context)) {
@@ -90,57 +69,30 @@ export function collectFeedItems(
 }
 
 /**
- * 커서 워크가 주입받는 해석기를 만든다. HEAD 가시성 상태와 문서 이력은 한 워크의 배치들이 공유한다.
+ * 커서 워크가 주입받는 해석기를 만든다. 문서 이력과 경로별 id 는 한 워크의 배치들이 공유한다.
  *
- * @returns 커밋 해시 배열을 **워크 순서 그대로** 받아 살아남은 item
+ * @returns 커밋 해시 배열을 **워크 순서 그대로** 받아 문서를 싣는 item
  */
 export function makeFeedItemResolver(
   vaultDir: string,
-  { env, headState, runGit }: FeedWalkOptions = {},
+  { runGit }: FeedWalkOptions = {},
 ): FeedItemResolver {
   const resolvedRunGit = runGit ?? makeGitRunner(vaultDir)
-  let prepared: ReturnType<typeof buildResolveContext> | null = null
-  const ensure = () => (prepared ??= buildResolveContext(vaultDir, resolvedRunGit, env, headState))
+  const { context } = buildResolveContext(resolvedRunGit)
 
   return (shas) => {
     if (shas.length === 0) return []
     const commits = readCommitRecords(resolvedRunGit, shas)
-    return resolveFeedItems(commits, ensure().context)
+    return resolveFeedItems(commits, context)
   }
 }
 
-/** 전량 수집과 커서 조회는 같은 문서 해석·가시성 상태를 사용한다. */
-function buildResolveContext(
-  vaultDir: string,
-  resolvedRunGit: RunGit,
-  env: string | undefined,
-  injectedHeadState: FeedHeadState | undefined,
-) {
-  // 가시성은 parseVault 와 같은 기준으로 판단한다. dev 에서만 draft 가 보인다.
-  const excludeDrafts = env !== 'dev'
-  const headState = injectedHeadState ?? loadHeadDocState(vaultDir, env ?? 'prod')
-  const headDocs = headState.headDocs
-  const visibleHeadDocs = excludeDrafts ? headDocs.filter((doc) => !doc.draft) : headDocs
-  const headIds = new Set(visibleHeadDocs.map((doc) => doc.id))
-  const allHeadIds = new Set(headDocs.map((doc) => doc.id))
-  const invalidIds = new Set(headState.invalidDocs.map((doc) => doc.frontmatter.id))
-  const stats: FeedWalkStats = {
-    invalidExcludedRefs: [],
-    prunedDocRefs: 0,
-    prunedFeeds: 0,
-    unpublishedFeedCommits: [],
-    unresolvedPaths: [],
-    warnings: [],
-  }
+/** 전량 수집과 커서 조회는 같은 방식으로 문서 id 를 읽는다. 해석은 git 이력만 읽는다. */
+function buildResolveContext(resolvedRunGit: RunGit) {
+  const stats: FeedWalkStats = { unpublishedFeedCommits: [], warnings: [] }
 
   return {
-    context: {
-      allHeadIds,
-      headIds,
-      invalidIds,
-      resolveFeedDocIds: makeFeedDocIdResolver(resolvedRunGit),
-      stats,
-    },
+    context: { resolveFeedDocIds: makeFeedDocIdResolver(resolvedRunGit), stats },
     stats,
   }
 }
@@ -177,34 +129,25 @@ function readCommitRecords(runGit: RunGitText, shas: readonly string[]) {
   return parseCommitRecords(raw)
 }
 
+/**
+ * 피드 커밋이 건드린 경로에서 읽은 문서 id 를 그대로 싣는다. 문서의 상태(draft·삭제·검사 제외)는
+ * 보지 않는다 — 그 판단은 summary 를 가진 소비자의 몫이다. 같은 id 는 한 번만 싣고, id 를 읽지
+ * 못한 참조는 뺀다. 실을 id 가 하나도 없으면 중요도와 무관하게 피드를 건너뛴다.
+ */
 function resolveFeedItems(commits: readonly GitCommitRecord[], context: FeedResolveContext) {
-  const stats = context.stats
   const feedCommits = commits
-    .map((commit) => ({ commit, post: parseCommitForFeed(commit, stats) }))
+    .map((commit) => ({ commit, post: parseCommitForFeed(commit, context.stats) }))
     .filter((entry): entry is ParsedFeedEntry => entry.post !== null)
 
   const refsByCommit = context.resolveFeedDocIds(feedCommits.map(({ commit }) => commit.hash))
 
   const items = []
   for (const { commit, post } of feedCommits) {
-    const docs = (refsByCommit.get(commit.hash) ?? []).map(({ id, path }) =>
-      resolveDocRef(id, { path, sha: commit.hash }, context),
-    )
-    const survival = judgeFeedSurvival({ importance: post.importance, refs: docs })
-    // id 가 없는 참조도 합산해야 드랍된 피드와 걷힌 참조가 통계에 남는다.
-    const prunedRefs =
-      survival.counters.deleted +
-      survival.counters.draftExcluded +
-      survival.counters.invalidExcluded +
-      survival.counters.unresolved
-    stats.prunedDocRefs += prunedRefs
-    if (!survival.feedSurvives) {
-      if (prunedRefs > 0) stats.prunedFeeds += 1
-      continue
-    }
+    const docs = uniqueDocIds(refsByCommit.get(commit.hash) ?? [])
+    if (docs.length === 0) continue
     items.push({
       body: post.articleBody,
-      docs: survival.docs,
+      docs,
       id: commit.hash.slice(0, 12),
       importance: post.importance,
       keywords: post.keywords,
@@ -215,18 +158,8 @@ function resolveFeedItems(commits: readonly GitCommitRecord[], context: FeedReso
   return items
 }
 
-function resolveDocRef(
-  id: string | null,
-  ref: FeedPathReference,
-  { allHeadIds, headIds, invalidIds, stats }: FeedResolveContext,
-): FeedSurvivalRef {
-  // 읽을 id 가 없는 참조는 생존 판정에서 계상한다. 빌드를 중단하는 unresolvedPaths 는 비워 둔다.
-  if (id === null) return { id: null, reason: 'unresolved' }
-  if (invalidIds.has(id)) {
-    stats.invalidExcludedRefs.push(ref)
-    return { id: null, reason: 'invalid-excluded' }
-  }
-  return allHeadIds.has(id) && !headIds.has(id)
-    ? { id: null, reason: 'draft-excluded' }
-    : { id, reason: null }
+function uniqueDocIds(refs: readonly { id: string | null }[]) {
+  const ids = new Set<string>()
+  for (const { id } of refs) if (id !== null) ids.add(id)
+  return [...ids].map((id) => ({ id }))
 }

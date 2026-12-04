@@ -38,10 +38,9 @@ function seedEnvVault(wikiRoot: string) {
   return vault
 }
 
-describe('env parity — dev·prod 가 실제로 갈린다 (EP1·EP2)', () => {
-  it('EP1: dev 는 draft 를 포함해 피드 2건 · prune 0 · warning 0', () => {
-    // EP2 의 **대조군** — 두 수치가 env 에 따라 실제로 갈리는지를 보여 "항상 0" 또는 "항상 prune"
-    // 구현을 배제한다.
+describe('env parity — summary 는 환경으로 갈리고 피드는 갈리지 않는다 (EP1·EP2)', () => {
+  it('EP1: dev 는 draft 를 포함해 문서 2건 · 피드 2건 · warning 0', () => {
+    // EP2 의 **대조군** — summary 가 env 에 따라 실제로 갈리는지를 보여 "항상 prod 처럼 숨김" 구현을 배제한다.
     const vault = seedEnvVault('wiki')
     try {
       const result = parsePayloads({ env: 'dev', vault })
@@ -49,26 +48,28 @@ describe('env parity — dev·prod 가 실제로 갈린다 (EP1·EP2)', () => {
       expect(result.summary.docs).toHaveLength(2)
       expect(result.feeds.items).toHaveLength(2)
       expect(titlesOf(result.feeds.items)).toEqual(['draft 소식', '공개 소식'])
-      expect(result.stats.prunedDocRefs).toBe(0)
-      expect(result.stats.prunedFeeds).toBe(0)
       expect(result.stats.warnings).toEqual([])
     } finally {
       cleanup(vault)
     }
   })
 
-  it('EP2: prod 는 draft 피드를 **설명된 prune** 으로 떨군다(warning 이 아니다)', () => {
-    // `everWikiPaths` 구성의 핵심 가드. `pathIndex.keys()` 만으로 만들면 draft 경로가 문서 후보에서
-    // 빠져 그 피드가 "문서 0개" warning 으로 떨어진다 — `warnings` `[]` 가 그것을 잡는다.
+  it('EP2: prod 의 summary 에는 draft 문서가 없고, 피드는 dev 와 같아 draft id 를 그대로 싣는다(warning 이 아니다)', () => {
+    // 피드는 draft 를 걷지 않는다. 숨기는 일은 소비자가 피드의 문서 id 를 summary(prod) 와 대조해서 한다.
+    //   그 대조가 성립하려면 draft id 가 피드에는 있고 summary(prod) 에는 없어야 한다.
     const vault = seedEnvVault('wiki')
     try {
       const result = parsePayloads({ env: 'prod', vault })
+      const dev = parsePayloads({ env: 'dev', vault })
 
-      expect(result.summary.docs).toHaveLength(1)
-      expect(result.feeds.items).toHaveLength(1)
-      expect(titlesOf(result.feeds.items)).toEqual(['공개 소식'])
-      expect(result.stats.prunedDocRefs).toBe(1)
-      expect(result.stats.prunedFeeds).toBe(1)
+      expect(result.summary.docs.map((doc) => doc.id)).toEqual([ID_A])
+      expect(result.feeds.items).toEqual(dev.feeds.items)
+      expect(
+        result.feeds.items.map(({ docs, title }) => [title, docs.map(({ id }) => id)]),
+      ).toEqual([
+        ['draft 소식', [ID_B]],
+        ['공개 소식', [ID_A]],
+      ])
       expect(result.stats.warnings).toEqual([])
     } finally {
       cleanup(vault)
@@ -77,30 +78,23 @@ describe('env parity — dev·prod 가 실제로 갈린다 (EP1·EP2)', () => {
 })
 
 describe('env parity × 루트 이관의 교차 (EP3)', () => {
-  it('EP3: 이관한 vault 의 prod 수치가 미이관 vault(EP2)와 동일하다', () => {
+  it('EP3: 이관한 vault 의 prod 결과가 미이관 vault(EP2)와 동일하다', () => {
     // 이관 전 경로의 id 를 읽지 못하면(경로의 마지막 존재 커밋에서 id 를 읽는다) **여기서만** red 다:
-    // 이관 전 경로로 기록된 draft 피드가 "설명되지 않은 참조"가 되어 빌드를 죽인다.
+    // 이관 전 경로로 기록된 draft 피드가 id 를 싣지 못해 피드째 드랍된다.
     const vault = seedEnvVault('vault/wiki')
     try {
       git(vault, ['mv', 'vault/wiki', 'wiki'])
       commitAt(vault, 'chore: 문서 루트 이관', '2026-06-01T00:00:00Z')
 
-      // 이관 전 경로의 id 해석이 깨져도 prod 수치는 같으므로, dev 에서 피드가 정확한 id 를 싣는지 먼저 확인한다.
-      const devResult = parsePayloads({ env: 'dev', vault })
+      const result = parsePayloads({ env: 'prod', vault })
+
+      expect(result.summary.docs.map((doc) => doc.id)).toEqual([ID_A])
       expect(
-        devResult.feeds.items.map(({ docs, title }) => [title, docs.map(({ id }) => id)]),
+        result.feeds.items.map(({ docs, title }) => [title, docs.map(({ id }) => id)]),
       ).toEqual([
         ['draft 소식', [ID_B]],
         ['공개 소식', [ID_A]],
       ])
-
-      const result = parsePayloads({ env: 'prod', vault })
-
-      expect(result.summary.docs).toHaveLength(1)
-      expect(result.feeds.items).toHaveLength(1)
-      expect(titlesOf(result.feeds.items)).toEqual(['공개 소식'])
-      expect(result.stats.prunedDocRefs).toBe(1)
-      expect(result.stats.prunedFeeds).toBe(1)
       expect(result.stats.warnings).toEqual([])
     } finally {
       cleanup(vault)

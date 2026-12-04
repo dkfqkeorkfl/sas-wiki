@@ -2,7 +2,7 @@
 //
 // **프로덕션 경로는 이것을 부르지 않는다**(테스트 전용 참조 구현).
 // `deepDocGate` 가면이 사라지며 얕은 티어 프로덕션 호출자가 0이 됐고(D-I), 이 함수는 항상 이제
-// **깊은 티어**로만 판정한다(`collectFeedItems` → `loadHeadDocState` 가 항상 `runGit` 을 문다).
+// **깊은 티어**로만 판정한다.
 // 전체 파싱 없이 피드만 훑고 싶은 테스트를 위한 참조 구현으로 남는다.
 //
 // vitest.config.ts 는 `scripts/**/*.test.ts` 를 수집하므로 test-utils 의 일반 `.ts` 는 수집하지 않는다.
@@ -16,9 +16,8 @@ import type { FeedWalkOptions, FeedWalkStats } from '../lib/gitWalk.ts'
 import type { IgnoreEntry } from '../lib/ignore.ts'
 import type { FeedItem } from '../lib/payloads.ts'
 
-export interface WalkFeedsOptions extends Omit<FeedWalkOptions, 'env'> {
+export interface WalkFeedsOptions extends FeedWalkOptions {
   count?: number | null | undefined
-  env?: string | undefined
 }
 
 interface FeedMetadata {
@@ -33,13 +32,10 @@ export interface WalkFeedItems extends Array<FeedItem>, FeedMetadata {}
 
 const DEFAULT_FEED_LIMIT = 50
 
-export function walkFeeds(
-  vault: string,
-  { count, env, headState, runGit }: WalkFeedsOptions = {},
-): WalkFeedItems {
+export function walkFeeds(vault: string, { count, runGit }: WalkFeedsOptions = {}): WalkFeedItems {
   const vaultDir = path.resolve(vault)
   const ignoreEntries = loadIgnoreFeeds(vaultDir)
-  const collected = collectFeedItems(vaultDir, { env, headState, runGit })
+  const collected = collectFeedItems(vaultDir, { runGit })
   const items = limitFeeds(collected.items, ignoreEntries, count)
   assertFeedMetadata(items, collected.stats)
   return items

@@ -17,7 +17,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { feeds } from '../feeds.ts'
@@ -416,26 +415,4 @@ describe('억제 목록은 해석 결과와 무관하게 피드 id 로 뺀다', 
     expect.soft(refsOf(paged), '커서 조회').toEqual(expected)
     expect(refsOf(generated.payload.items), 'feeds 생성기').toEqual(expected)
   })
-})
-
-describe('피드 해석 통계', () => {
-  // temporary(task): 판정을 걷어내며 지운 참조 통계 4종이 해석 결과에 남지 않았는지 확인한다.
-  //   해석 통계를 쓰는 하네스·테스트가 남은 두 필드 기준으로 개정되면 지운다.
-  it(
-    '전량 워크의 통계는 미발행 feed 커밋과 경고 두 필드만 가진다',
-    changeDetectorTest({
-      reason:
-        '참조를 걸러 내던 판정이 사라지면 걸러 낸 참조의 개수·경로 통계도 근거를 잃는다. 남은 필드가 다시 늘면 하네스 리포트와 집행이 사라진 판정에 기대게 되므로 키 집합을 고정한다.',
-    }),
-    () => {
-      writeDoc(vault, 'concept/공개', { id: ID_PUBLIC })
-      commit(vault, 'chore: 공개 문서 작성')
-      docFeedCommit(vault, '문서 소식', [{ id: ID_PUBLIC, rel: 'concept/공개' }])
-
-      const { items, stats } = collect(vault)
-
-      expect(items).toHaveLength(1)
-      expect(Object.keys(stats).toSorted()).toEqual(['unpublishedFeedCommits', 'warnings'])
-    },
-  )
 })

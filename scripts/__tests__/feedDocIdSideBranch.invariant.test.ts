@@ -31,7 +31,7 @@ it('사이드 브랜치의 피드가 문서를 지우고 같은 브랜치에서 
   git(vault, ['merge', '--no-ff', '--no-gpg-sign', '-m', 'chore: 사이드 병합', 'side'])
 
   const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  const { items } = collectFeedItems(vault, { env: 'dev', runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   const item = items.find(({ id }) => id === removal.slice(0, 12))
   expect(item?.docs.map((doc) => doc.id)).toEqual(['OLD'])
 })

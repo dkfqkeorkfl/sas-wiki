@@ -4,10 +4,6 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { FEED_REF_REASONS } from '#scripts/lib/feedSurvival'
-
-import { checkFeedResolution } from '../documentInvariants.ts'
-
 import { parseVault } from '#scripts/lib/parseVault'
 import { collectHeadDocuments } from '#scripts/lib/headState'
 import { makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
@@ -145,35 +141,36 @@ describe('제외 전파 — 유령 노드 금지', () => {
   })
 })
 
-describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
-  it('PG3: 제외 문서를 가리킨 피드가 **생존**하고 그 `docs` 가 `[]` 다 (D-B)', () => {
+describe('제외 전파 — 피드는 읽은 id 를 그대로 싣는다', () => {
+  it('PG3: 제외 문서를 가리킨 피드가 **생존**하고 그 `docs` 가 제외 문서의 id 를 싣는다 (D-B)', () => {
     const { wire } = mustParse(polluted.vault, 'dev')
 
     // 앵커: 부재가 아니라 **존재**를 먼저 본다 — 이 케이스의 주장은 "살아 있다" 이다.
     expect(titlesOf(wire.items)).toContain(TWIN_FEED_TITLE)
     expect(titlesOf(wire.items)).toContain(CONTROL_FEED_TITLE)
 
+    // 피드는 문서 상태(제외)를 판정하지 않는다 — 읽은 id 를 그대로 싣고, 숨기는 일은 summary 가 맡는다.
     const twin = wire.items.find((item) => item.title === TWIN_FEED_TITLE)
     assertObjectRecord(twin)
-    expect(twin.docs).toEqual([])
+    expect(twin.docs).toEqual([{ id: ID_DUP }])
+    expect(idsOf(wire.docs)).not.toContain(ID_DUP)
   })
 
-  it('PG4: 그 참조가 `invalidExcludedRefs` 로 관측된다', () => {
-    // ★ 오분류 탐지. `draft-excluded` 로 뭉개면 피드가 드랍돼 PG3 가 red 지만, `deleted` 로 뭉개면
-    //   결론(생존·docs [])이 같아 **PG3·PG5 가 미발동**한다(CX7). 사유를 구분하는 관측 채널은
-    //   이것뿐이다 — 없으면 "왜 비었는가" 를 영원히 알 수 없다.
-    const { stats } = mustParse(polluted.vault, 'dev')
+  it('PG4: 피드가 실은 id 가 `stats.excluded` 의 진단(경로·사유)과 id 로 이어진다', () => {
+    // 피드 참조에서 제외 진단을 찾을 수 있어야 "왜 이 참조가 summary 에 없는가" 를 설명할 수 있다.
+    //   이전의 `invalidExcludedRefs` 가 하던 관측을, 피드가 실은 id 와 제외 진단의 id 를 맞대는 것으로 대신한다.
+    const { stats, wire } = mustParse(polluted.vault, 'dev')
 
-    expect(stats.invalidExcludedRefs).toHaveLength(1)
-    expect(stats.invalidExcludedRefs[0]).toEqual({
-      path: TWIN_A_PATH,
-      sha: polluted.twinFeedSha,
-    })
-    expect(stats.unresolvedPaths).toEqual([]) // 사유를 unresolved 로 흘려보내지 않았다
+    const twin = wire.items.find((item) => item.title === TWIN_FEED_TITLE)
+    assertObjectRecord(twin)
+    const carried = readFirst(twin.docs).id
+    const diagnostics = stats.excluded.filter((entry) => entry.id === carried)
+
+    expect(diagnostics.map((entry) => entry.path).toSorted()).toEqual([TWIN_A_PATH, TWIN_B_PATH])
+    expect(diagnostics.map((entry) => entry.reasonCode)).toEqual(['DUPLICATE_ID', 'DUPLICATE_ID'])
   })
 
-  it('PG5: `env:"prod"` 에서도 같은 피드 집합이 나온다 (제외는 env 무관)', () => {
-    // D-B: `invalid-excluded` 의 생존 판정은 `deleted` 와 동일하다 — draft 와 달리 env 를 타지 않는다.
+  it('PG5: `env:"prod"` 에서도 같은 피드 집합이 나온다 (피드는 env 를 타지 않는다)', () => {
     const dev = mustParse(polluted.vault, 'dev')
     const prod = mustParse(polluted.vault, 'prod')
 
@@ -181,41 +178,27 @@ describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
       [CONTROL_FEED_TITLE, TWIN_FEED_TITLE].toSorted(),
     )
     expect(titlesOf(prod.wire.items).toSorted()).toEqual(titlesOf(dev.wire.items).toSorted())
-  })
-
-  it('PG6: 제외 사유를 `unresolved` 로 뭉개지 않는다 — 피드 해석 게이트가 통과한다 (pair)', () => {
-    // 사유를 unresolved 로 흘리면 게이트가 **다른 이유로** 죽어 "잘 돌아가는 것처럼" 보인다
-    //   (validate 는 여전히 exit 1 이지만 메시지가 "해석되지 않은 참조" 로 잘못 나온다).
-    const { stats } = mustParse(polluted.vault, 'dev')
-
-    expect(stats.unresolvedPaths).toEqual([])
-    expect(() => {
-      checkFeedResolution(stats)
-    }).not.toThrow()
+    expect(prod.wire.items).toEqual(dev.wire.items)
   })
 })
 
 describe('제외 전파 — 진단 좌표 보존', () => {
   it('PG7: stray 문서(id 를 읽을 수 없는 문서)만 가리킨 피드는 드랍되고 제외 진단은 남는다', () => {
-    // frontmatter 가 없는 문서는 마지막 존재 커밋에서도 id 를 읽을 수 없어, 피드 참조가 id 없음(unresolved)이
-    //   된다. 문서가 남지 않은 피드는 드랍되고(`prunedFeeds` 1), 참조는 `invalidExcludedRefs`·`unresolvedPaths`
-    //   어느 쪽에도 기록되지 않는다. 문서 쪽 진단(`excluded` 의 NO_FRONTMATTER 와 경로)은 그대로 남는다.
+    // frontmatter 가 없는 문서는 마지막 존재 커밋에서도 id 를 읽을 수 없어, 문서 id 가 0건인 피드는
+    //   드랍된다. 문서 쪽 진단(`excluded` 의 NO_FRONTMATTER 와 경로)은 그대로 남는다.
     const stray = seedStrayVault()
     tmps.push(stray.vault)
 
     const { stats, wire } = mustParse(stray.vault, 'dev')
 
     expect(wire.items).toEqual([])
-    expect(stats.prunedFeeds).toBe(1)
-    expect(stats.invalidExcludedRefs).toEqual([])
-    expect(stats.unresolvedPaths).toEqual([])
     expect(stats.excluded.map((entry) => entry.reasonCode)).toEqual(['NO_FRONTMATTER'])
     expect(readFirst(stats.excluded).path).toBe(STRAY_PATH)
   })
 })
 
 describe('제외 전파 — 과잉 제외 가드 (PG8 · 대조군 vault)', () => {
-  it('PG8: 오염 0건 vault 에서는 `stats.excluded` 가 비고 items·prune 이 베이스라인 그대로다', () => {
+  it('PG8: 오염 0건 vault 에서는 `stats.excluded` 가 비고 items 가 베이스라인 그대로다', () => {
     // ★ 제외 모델이 **정상 문서를 갉아먹지 않는다**. §8.1 실 vault 판정(항목 1·2)의 헤르메틱 대응물이다
     //   — 실 vault 수치가 흔들리면 "PG8 이 왜 통과했는가" 를 함께 조사하라.
     const clean = seedCleanVault()
@@ -226,21 +209,7 @@ describe('제외 전파 — 과잉 제외 가드 (PG8 · 대조군 vault)', () =
     expect(idsOf(wire.docs)).toContain(ID_A) // 앵커: 픽스처가 비지 않았다
     expect(wire.docs).toHaveLength(3)
     expect(titlesOf(wire.items)).toEqual([CONTROL_FEED_TITLE])
-    expect(stats.prunedDocRefs).toBe(0)
-    expect(stats.prunedFeeds).toBe(0)
-    expect(stats.unresolvedPaths).toEqual([])
+    expect(readFirst(wire.items).docs).toEqual([{ id: ID_A }])
     expect(stats.excluded).toEqual([])
-    expect(stats.invalidExcludedRefs).toEqual([])
-  })
-})
-
-describe('사유 상수 트립와이어', () => {
-  it('PG9: `FEED_REF_REASONS` 가 리터럴 4값과 정렬 일치한다', () => {
-    // 픽스처의 기대값을 상수에서 유도하지 않되, 상수 자체는 검사해야 한다. 그 대가로
-    //   **여기 한 곳**에서만 코드와 리터럴을 맞댄다 — 코드가 사유를 늘렸는데 상수를 안 늘리면(또는
-    //   반대면) 다른 스펙이 조용히 통과하기 전에 여기서 먼저 잡힌다.
-    expect([...FEED_REF_REASONS].toSorted()).toEqual(
-      ['deleted', 'draft-excluded', 'invalid-excluded', 'unresolved'].toSorted(),
-    )
   })
 })

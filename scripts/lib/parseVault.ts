@@ -66,7 +66,7 @@ export function parseVault(
   }: {
     items: CollectedFeedItems['items']
     stats: ParsedVault['stats']
-  } = collectFeedItems(vaultDir, { env, headState, runGit })
+  } = collectFeedItems(vaultDir, { runGit })
   stats.excluded = headState.excluded
 
   return {

@@ -1,23 +1,23 @@
 // @vitest-environment node
 //
-// 재시도 대기와 git 실패 전파 계약 (AG1~AG4)
+// 재시도 대기와 git 실패 전파 계약 (AG1~AG3·AG5)
 //
 // 두 결함은 독립이지만 성질이 같다: **조용한 잘못**이다.
 //   · `atomic.ts` 의 재시도 대기는 **busy-wait** 를 피해야 한다. CPU 를 태우는 것도 문제지만, 진짜
 //     문제는 "의존성 0 유지" 를 이유로 그 형태가 정당화돼 왔다는 것이다. `Atomics.wait` 는 **내장**이라
 //     의존성을 늘리지 않고 같은 일을 한다.
 //   · `git.ts` 의 `tryGit` 이 **모든 예외를 `''` 로 흡수**하면 고장난 git 이
-//     "삭제된 적 없음" 으로 둔갑하고, 피드 사유가 `deleted` → `unresolved` 로 뒤집혀 **fail-closed
-//     드랍**이 된다. 산출물의 오분류는 서빙 전체에 퍼진다.
+//     "값이 없음" 으로 둔갑한다. 이력 무결성 검사가 고장을 정상으로 오판하면 산출물 전체가 틀어진다.
 //
 // 케이스별 검증 대상:
 //   · AG1 — `atomic.ts` 에 `while (Date.now() < until)` 형태의 busy-wait 가 없어야 한다.
 //   · AG2b — 대기는 `Atomics.wait` 로 관측한다(sleep 을 통째로
 //     제거한 구현을 AG1 은 못 잡는다 — 문자열은 여전히 0회라 green 이다).
-//   · AG3·AG4 — `tryGit` 이 알려진 양성 실패 외의 실패를 전파해야 한다.
+//   · AG3 — `tryGit` 이 알려진 양성 실패 외의 실패를 전파해야 한다.
+//   · AG5 — 커밋 0건 vault 는 양성 상태이고, 임의 실패는 여전히 전파한다.
 //   · AG2 — **pair**(오늘도 green). 재시도 분류 자체는 이미 옳다 — 그것이 사라지지 않았음을 문다.
 //
-// 관측 층: 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG4). 소스 텍스트를 읽는 AG1 은
+// 관측 층: 주입 seam 을 통한 거동(AG2·AG2b·AG3) · 실 git tmp vault(AG5). 소스 텍스트를 읽는 AG1 은
 //   `atomicGit.errors.source-scan.test.ts` 에 있다.
 // 오류 코드·git argv·기대 문자열은 **리터럴**이다. 흡수/거부 양쪽 arm 을 함께 둔다.
 import fs, { existsSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -27,19 +27,8 @@ import path from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import { writeFileAtomic } from '../atomic.ts'
-import {
-  anyMarkdown,
-  checkHistoryIntegrity,
-  collectEverDeletedDocPaths,
-  makeGitRunner,
-} from '../git.ts'
-import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
-
-const ID_A = '0192a000-0000-7000-8000-0000000000aa'
-const ID_B = '0192b000-0000-7000-8000-0000000000bb'
-const REL_KEEP = 'company/유지문서'
-const REL_DROP = 'company/삭제문서'
-const DROP_PATH = 'wiki/company/삭제문서.md'
+import { checkHistoryIntegrity, makeGitRunner } from '../git.ts'
+import { cleanup, git, initVault } from '#scripts/test-utils/tmpGitVault'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -314,40 +303,12 @@ describe('tryGit 은 알려진 양성 실패만 흡수한다 (AG3)', () => {
   })
 })
 
-describe('git 실패의 서빙 귀결 (AG4)', () => {
-  it('AG4: 고장난 러너에서 `collectEverDeletedDocPaths` 가 **에러**를 낸다(빈 Set 아님)', () => {
-    // 흡수된 실패가 "삭제된 적 없음" 으로 둔갑해 피드 사유가 `deleted` →
-    //   `unresolved` 로 뒤집히고 **fail-closed 드랍**이 된다. 조용한 빈 결과가 서빙을 바꾼다.
-    const vault = initVault()
-    tmps.push(vault)
-    writeDoc(vault, REL_KEEP, { body: '## 정의\n\n유지되는 문서다.\n', id: ID_A })
-    writeDoc(vault, REL_DROP, {
-      body: '## 정의\n\n환율 헤지 비율과 결제 통화별 만기 구조를 표로 남긴다.\n',
-      id: ID_B,
-    })
-    commit(vault, 'chore: 문서 2건 생성')
-    git(vault, ['rm', '-q', DROP_PATH])
-    commit(vault, 'chore: 문서 1건 삭제')
-
-    // 앵커: 정상 러너는 **실제 삭제 경로**를 담는다(항상 비어서 통과하는 것을 배제).
-    const healthy = collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown })
-    expect([...healthy]).toContain(DROP_PATH)
-
-    expect(() => collectEverDeletedDocPaths(broken, { isDocPath: anyMarkdown })).toThrow(/fatal/u)
-  })
-})
-
 describe('AG5 — 커밋 0건 vault 는 **고장이 아니다** (F-20 좁힘의 과잉 교정 가드)', () => {
-  // ★ 이 케이스가 왜 뒤늦게 생겼나: F-20 이 `tryGit` 의 흡수 범위를 `config --get` 하나로 좁혔는데,
-  //   **같은 phase 가 얕은 티어를 없애면서**(D-I) `collectDeletedDocEvents`·`collectEverDeletedDocPaths`
-  //   가 서빙 경로에서도 항상 돌게 됐다. 예전엔 그 블록이 스킵돼 드러나지 않았고, catch-all 이 이
-  //   케이스를 우연히 덮고 있었다. 둘이 겹치자 **커밋 0건 vault 에서 `parseVault` 전체가 죽었다**
-  //   (리뷰 실측 → 메인 재현). 766개 테스트 중 아무것도 이 조합을 밟지 않았다.
-  //
-  //   "삭제 이력이 없다" 는 **참인 상태**이지 고장이 아니다. 좁히기 자체는 옳았고 경계가 한 칸
-  //   틀렸을 뿐이라, 넓히는 방향은 이 한 가지 조건에서 멈춘다 — 짝 단언(AG3·AG4)이 임의 실패는
-  //   여전히 rethrow 임을 계속 문다.
-  it('AG5: 커밋 0건 vault 에서 삭제 이력 조회가 빈 결과다 (임의 실패는 여전히 throw)', () => {
+  // ★ F-20 이 `tryGit` 의 흡수 범위를 `config --get` 하나로 좁혔을 때, 커밋 0건 vault 에서 이력 조회가
+  //   통째로 죽는 경계 오류가 있었다. "읽을 이력이 없다" 는 **참인 상태**이지 고장이 아니다. 좁히기
+  //   자체는 옳았고 경계가 한 칸 틀렸을 뿐이라, 넓히는 방향은 이 한 가지 조건에서 멈춘다 — 짝 단언
+  //   (AG3 과 아래 `broken`)이 임의 실패는 여전히 rethrow 임을 계속 문다.
+  it('AG5: 커밋 0건 vault 에서 이력 무결성 검사가 정상 값이다 (임의 실패는 여전히 throw)', () => {
     const vault = initVault() // `git init` 만 — 커밋 0건
     tmps.push(vault)
 
@@ -355,11 +316,12 @@ describe('AG5 — 커밋 0건 vault 는 **고장이 아니다** (F-20 좁힘의 
     expect(existsSync(path.join(vault, '.git'))).toBe(true)
     expect(() => git(vault, ['rev-parse', 'HEAD'])).toThrow()
 
-    expect([
-      ...collectEverDeletedDocPaths(makeGitRunner(vault), { isDocPath: anyMarkdown }),
-    ]).toEqual([])
+    expect(checkHistoryIntegrity(makeGitRunner(vault))).toEqual({
+      partialFilter: '',
+      shallow: false,
+    })
 
     // 짝: 넓힌 것은 "커밋 없음" 하나뿐이다 — 진짜 고장은 그대로 던진다.
-    expect(() => collectEverDeletedDocPaths(broken, { isDocPath: anyMarkdown })).toThrow(/fatal/u)
+    expect(() => checkHistoryIntegrity(broken)).toThrow(/fatal/u)
   })
 })

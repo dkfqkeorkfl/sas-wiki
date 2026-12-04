@@ -214,30 +214,31 @@ describe('빈 prod 빌드 — 전 문서 draft → 0문서 우아 처리', () =>
 // ────────────────────────────────────────────────────────────────────────────
 // D. prod 누출 0 — id 기반 구조 단언(정본) + "draft" 필드 grep(보강)
 // ────────────────────────────────────────────────────────────────────────────
-describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재(보강)', () => {
+describe('prod summary 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재(보강)', () => {
   let ctx: IndexedContext
   let cleanupVault = ''
 
   beforeAll(() => {
-    const docs: KeyedSeedDoc[] = [
-      { key: 'keep', rel: 'concept/keep' },
-      { draft: true, key: 'secret', rel: 'concept/secret' },
-    ]
-    cleanupVault = seedVault(docs)
-    const ids: Record<string, string | undefined> = {}
-    for (const doc of docs) ids[doc.key] = doc.id
-    ctx = { ids, prodResult: parsePayloads({ env: 'prod', vault: cleanupVault }) }
+    const vault = initVault()
+    const ids: Record<string, string | undefined> = {
+      keep: writeWikiDoc(vault, 'concept/keep'),
+    }
+    commit(vault, 'chore: keep 생성')
+    ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
+    commit(vault, 'chore: secret 생성')
+    // draft 문서를 가리키는 실제 `feed:` 커밋 — 피드 payload 에 draft 문서 id 가 실리는 상태를 만든다.
+    appendDoc(vault, 'concept/secret', '비공개 소식이 추가됐다.')
+    commit(vault, 'feed: secret 소식\n\n본문.\n\nKeywords: 소식\nImportance: normal')
+    cleanupVault = vault
+    ctx = { ids, prodResult: parsePayloads({ env: 'prod', vault }) }
   })
 
   afterAll(() => {
     cleanup(cleanupVault)
   })
 
-  it('secret(draft) id 가 직렬화 prod payload(summary·feeds) 어디에도 없다 (정본 구조 단언)', () => {
-    const serialized = JSON.stringify({
-      feeds: ctx.prodResult.feeds,
-      summary: ctx.prodResult.summary,
-    })
+  it('secret(draft) id 가 직렬화 prod summary 어디에도 없다 (정본 구조 단언 · 피드는 id 를 싣고 숨김은 summary 가 맡는다)', () => {
+    const serialized = JSON.stringify({ summary: ctx.prodResult.summary })
 
     expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.secret)
     expect(serialized).not.toContain(ctx.ids.secret)
@@ -246,6 +247,15 @@ describe('prod 누출 0 — draft 문서 id 부재(정본) + draft 필드 부재
   })
 
   it('prod payload 에 "draft" 필드 토큰이 없다 (보강 grep — pick 화이트리스트라 현행도 green, 미래 회귀 방어)', () => {
+    // 앵커: draft 문서를 가리키는 피드가 실제로 있고 id 를 싣는다 — 피드가 비어 있어 공허하게 통과하지 않는다.
+    expect(feedRefsId(ctx.prodResult, ctx.ids.secret)).toBe(true)
+    const secretItem = ctx.prodResult.feeds.items.find((item) =>
+      item.docs.some((doc) => doc.id === ctx.ids.secret),
+    )
+    if (secretItem === undefined) throw new Error('draft 문서를 가리키는 피드 항목이 없다')
+    expect(Object.hasOwn(secretItem, 'draft')).toBe(false)
+    expect(secretItem.docs.every((doc) => !Object.hasOwn(doc, 'draft'))).toBe(true)
+
     const serialized = JSON.stringify({
       feeds: ctx.prodResult.feeds,
       summary: ctx.prodResult.summary,
@@ -292,11 +302,11 @@ describe('disable + draft 동시 — prod 완전 배제(제외 우선순위)', (
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// F. draft 문서를 가리킨 feed: 커밋 — prod 는 prune(unresolved 아님) / dev 는 노출
-//    통합 feed 해석 경로: draft 배제 문서의 과거 feed 는 삭제와 동급으로 prune 돼
-//    checkFeedResolution 을 통과해야 한다(빈/부분 prod 빌드가 중단되지 않음).
+// F. draft 문서를 가리킨 feed: 커밋 — 피드는 환경과 무관하게 draft 문서 id 를 싣는다
+//    피드는 문서 상태를 판정하지 않는다. summary(prod) 에는 draft 문서가 없으므로 소비자가 피드의
+//    문서 id 를 summary 와 대조해 숨긴다.
 // ────────────────────────────────────────────────────────────────────────────
-describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', () => {
+describe('draft feed — 피드는 id 를 싣고 summary(prod) 는 문서를 숨긴다 (통합 feed 해석)', () => {
   let ctx: DualContext
   let cleanupVault = ''
 
@@ -308,7 +318,7 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
     commit(vault, 'chore: keep 생성')
     ids.secret = writeWikiDoc(vault, 'concept/secret', { draft: true })
     commit(vault, 'chore: secret 생성')
-    // feed: 커밋이 draft(secret)를 건드린다 → prod 에서 이 feed 는 prune 대상이다.
+    // feed: 커밋이 draft(secret)를 건드린다.
     appendDoc(vault, 'concept/secret', '비공개 소식이 추가됐다.')
     commit(vault, 'feed: secret 소식\n\n본문.\n\nKeywords: 소식\nImportance: normal')
     cleanupVault = vault
@@ -321,23 +331,23 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
     cleanup(cleanupVault)
   })
 
-  it('prod: draft(secret)를 가리킨 feed 는 prune 되고 unresolved=0 (build 중단 없음)', () => {
-    expect(ctx.prodResult.stats.unresolvedPaths).toEqual([])
-    expect(ctx.prodResult.stats.prunedFeeds).toBeGreaterThan(0)
-    expect(feedRefsId(ctx.prodResult, ctx.ids.secret)).toBe(false)
+  it('prod: draft(secret)를 가리킨 feed 도 secret id 를 싣고, summary(prod) 에는 secret 이 없다', () => {
+    expect(feedRefsId(ctx.prodResult, ctx.ids.secret)).toBe(true)
+    expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.secret)
   })
 
-  it('dev: 같은 feed 가 secret 을 정상 참조한다', () => {
+  it('dev: 같은 feed 가 secret 을 정상 참조하고 summary(dev) 에도 secret 이 있다', () => {
     expect(feedRefsId(ctx.devResult, ctx.ids.secret)).toBe(true)
+    expect(docIds(ctx.devResult)).toContain(ctx.ids.secret)
   })
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// G. 이동한 draft 의 **과거경로** feed — 이동 직전 커밋에서 읽은 id 로 정상 배제
+// G. 이동한 draft 의 **과거경로** feed — 이동 직전 커밋에서 읽은 id 를 싣는다
 //    git mv 는 옛 경로의 삭제(D)와 새 경로의 추가(A)로 읽힌다. 옛 경로의 id 는 이동 직전 커밋에서
-//    읽히므로 이 과거경로 feed 를 draft 배제로 분류한다. id 를 못 읽어 미해석이 되는 회귀를 잡는다.
+//    읽히므로 이 과거경로 feed 가 draft 문서의 id 를 싣는다. id 를 못 읽어 피드째 드랍되는 회귀를 잡는다.
 // ────────────────────────────────────────────────────────────────────────────
-describe('이동한 draft feed — 과거경로도 prune (이동 직전 id)', () => {
+describe('이동한 draft feed — 과거경로도 이동 직전 id 를 싣는다', () => {
   let ctx: ProdContext
   let devResult: VaultPayloads
   let movableId: string | undefined
@@ -369,16 +379,16 @@ describe('이동한 draft feed — 과거경로도 prune (이동 직전 id)', ()
     expect(feedRefsId(devResult, movableId)).toBe(true)
   })
 
-  it('prod: 과거경로(concept/movable) feed 가 unresolved 없이 prune 된다', () => {
-    expect(ctx.prodResult.stats.unresolvedPaths).toEqual([])
-    expect(ctx.prodResult.stats.prunedFeeds).toBeGreaterThan(0)
+  it('prod: 과거경로(concept/movable) feed 도 같은 id 를 싣고, summary(prod) 에는 그 문서가 없다', () => {
+    expect(feedRefsId(ctx.prodResult, movableId)).toBe(true)
+    expect(docIds(ctx.prodResult)).not.toContain(movableId)
   })
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// H. draft+public 혼합 feed — prod 는 피드를 **유지**하되 draft docRef 만 per-ref prune
+// H. draft+public 혼합 feed — 피드는 환경과 무관하게 두 id 를 모두 싣는다
 // ────────────────────────────────────────────────────────────────────────────
-describe('draft+public 혼합 feed — per-ref prune', () => {
+describe('draft+public 혼합 feed — 두 id 를 모두 싣는다', () => {
   let ctx: DualContext
   let cleanupVault = ''
 
@@ -409,11 +419,12 @@ describe('draft+public 혼합 feed — per-ref prune', () => {
     return item ? item.docs.map((doc) => doc.id) : []
   }
 
-  it('prod: 피드는 남되 pub 만 참조하고 secret(draft)는 per-ref prune 된다', () => {
+  it('prod: 피드는 pub·secret 둘 다 참조하고, summary(prod) 에는 pub 만 있다', () => {
     const ids = feedDocIds(ctx.prodResult)
     expect(ids).toContain(ctx.ids.pub)
-    expect(ids).not.toContain(ctx.ids.secret)
-    expect(ctx.prodResult.stats.unresolvedPaths).toEqual([])
+    expect(ids).toContain(ctx.ids.secret)
+    expect(docIds(ctx.prodResult)).toContain(ctx.ids.pub)
+    expect(docIds(ctx.prodResult)).not.toContain(ctx.ids.secret)
   })
 
   it('dev: 같은 피드가 pub·secret 둘 다 참조한다', () => {

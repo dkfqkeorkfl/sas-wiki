@@ -5,29 +5,15 @@
 //   문서 검사가 따로 막을 근거가 없다. 커밋 훅의 불변성 판단에서도 지운 뒤 다시 만든 문서는 "처음
 //   등록"이다. 살아 있는 두 문서가 같은 id 를 가지면(DUPLICATE_ID) 둘 다, 등록된 id 를 다른 값으로
 //   바꾸면(ID_TAMPERED) 그 문서를 계속 제외한다.
-import { fileURLToPath } from 'node:url'
-
-import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 
-import { loadSchema } from '#scripts/lib/schemaValidator'
-import {
-  assertSchemaObject,
-  assertStringArray,
-  readSchemaProperty,
-} from '#scripts/test-utils/payloadBuilders'
 import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 
 import { inspectVault } from '../documentIntegrity.ts'
-import { REASON_CODES } from '../documentState.ts'
 
 const ID_REUSED = '0193b000-0000-7000-8000-0000000000a1'
 const ID_SHARED = '0193b000-0000-7000-8000-0000000000b2'
 const ID_CHANGED = '0193b000-0000-7000-8000-0000000000c3'
-
-const REPORT_SCHEMA = fileURLToPath(
-  new URL('../../../scripts/schema/wiki-validation-report.schema.json', import.meta.url),
-)
 
 interface Inspection {
   error: unknown
@@ -115,27 +101,4 @@ describe('삭제된 문서의 id 재사용', () => {
       cleanup(vault)
     }
   })
-
-  // temporary(task): 삭제 id 재사용 게이트를 지우면서 사유 코드가 코드와 리포트 스키마에서 함께
-  //   빠졌는지 확인한다. 사유 코드 목록 전체를 대조하는 기존 계약 테스트가 남은 사유 코드 기준으로
-  //   개정되면 지운다.
-  it(
-    'DELETED_ID_REUSE 사유 코드가 코드 상수와 리포트 스키마 enum 어디에도 없다',
-    changeDetectorTest({
-      reason:
-        '사유 코드가 코드나 스키마 한쪽에만 남으면 리포트가 자기 스키마를 어기거나, 더는 발생하지 않는 사유를 소비자가 계속 처리하게 된다. 게이트를 지운 뒤 두 곳에서 함께 사라졌는지 고정한다.',
-    }),
-    () => {
-      const schema = loadSchema(REPORT_SCHEMA)
-      assertSchemaObject(schema)
-      const item = readSchemaProperty(schema, 'excluded').items
-      assertSchemaObject(item)
-      const schemaEnum = readSchemaProperty(item, 'reasonCode').enum
-      assertStringArray(schemaEnum)
-
-      expect(schemaEnum).toContain('DUPLICATE_ID')
-      expect(schemaEnum).not.toContain('DELETED_ID_REUSE')
-      expect(REASON_CODES).not.toContain('DELETED_ID_REUSE')
-    },
-  )
 })

@@ -13,7 +13,6 @@
 import { getCommitDocStatuses, underWikiPrefix } from '#scripts/lib/git'
 
 import type { GitCommitRecord, GitDocStatus, RunGitText } from '#scripts/lib/git'
-import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type {
   FeedsPayload,
   SummaryDoc,
@@ -28,10 +27,6 @@ interface ConventionViolation {
   added: GitDocStatus[]
   commit: Pick<GitCommitRecord, 'hash' | 'subject'>
   deleted: GitDocStatus[]
-}
-
-interface FeedResolutionStats {
-  unresolvedPaths?: Readonly<FeedWalkStats['unresolvedPaths']> | null | undefined
 }
 
 /**
@@ -57,19 +52,6 @@ export function checkCommitConventions(
     if (added.length > 0 && deleted.length > 0) violations.push({ added, commit, deleted })
   }
   if (violations.length > 0) fail(formatConventionViolations(violations))
-}
-
-/** 역인덱스도 삭제 이력도 설명 못 한 feed 경로는 데이터 결함이다. */
-export function checkFeedResolution(stats: FeedResolutionStats): void {
-  if (!stats.unresolvedPaths || stats.unresolvedPaths.length === 0) return
-  const detail = stats.unresolvedPaths
-    .map((entry) => `  - ${entry.sha.slice(0, 12)} ${entry.path}`)
-    .join('\n')
-  fail(
-    `해석되지 않은 feed 문서 참조 ${String(stats.unresolvedPaths.length)}건 — 빌드를 중단한다:\n` +
-      detail +
-      '\n  → feed 커밋이 가리킨 경로를 현재 문서 역인덱스에서 찾지 못했고, 삭제 이력으로도 설명되지 않는다.',
-  )
 }
 
 /** 정상이면 void, 위반이면 구체 메시지와 함께 throw. */

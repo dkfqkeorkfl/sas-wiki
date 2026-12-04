@@ -275,13 +275,13 @@ describe('실 vault ② rename (커밋 11 ↔ 12) — 조용한 유실의 본진
     expect(Object.keys(ref)).toEqual(['id'])
   })
 
-  it('해석 실패 경로가 0건이다(집계기가 실제로 센다는 증거는 feed.test #13)', () => {
-    // vacuous 방지: "0건"만 두면 집계기가 고장나도(항상 빈 배열) 통과한다 →
-    // 해석이 **실제로 일어났다**는 하한을 같은 블록에 짝지운다.
+  it('해석 실패로 빠진 피드가 없다(드랍 보고는 하네스의 `dropped-feed` 가 맡는다)', () => {
+    // vacuous 방지: "0건"만 두면 보고가 고장나도(항상 빈 배열) 통과한다 →
+    // 해석이 **실제로 일어났다**는 하한과 피드마다 문서 id 가 실렸다는 단언을 같은 블록에 짝지운다.
     const resolved = ctx.result.feeds.items.flatMap((item) => item.docs)
 
     expect(resolved.length).toBeGreaterThanOrEqual(6)
-    expect(ctx.result.stats.unresolvedPaths).toEqual([])
+    expect(ctx.result.feeds.items.every((item) => item.docs.length > 0)).toBe(true)
   })
 })
 
@@ -292,9 +292,8 @@ describe('실 vault ③ 삭제 문서의 피드 참조 (커밋 15 ↔ 16)', () =
     ])
   })
 
-  it('해석한 삭제 문서 참조는 걷기 건수에 포함되지 않는다', () => {
-    expect(ctx.result.stats.prunedDocRefs).toBe(0)
-    expect(ctx.result.stats.prunedFeeds).toBe(0)
+  it('삭제 문서를 가리킨 피드도 드랍되지 않고 문서 id 를 싣는다', () => {
+    expect(feedOf('폐기예정 메모 관련 소식').docs).toHaveLength(1)
   })
 
   it('발행 6건이 모두 남는다', () => {
@@ -365,6 +364,15 @@ describe('실 vault ⑤ 다중 문서 (커밋 9)', () => {
       'title',
       'ts',
     ])
+  })
+})
+
+describe('실 vault ⑤′ 승인 피드의 문서 참조', () => {
+  it('HBM3E 양산 승인 피드는 삼성전자 문서 하나만 가리킨다(summary 의 삼성전자 id 와 같다)', () => {
+    // 문서 id 는 summary 에서 유도한다 — 리터럴로 다시 적지 않으므로 id 값이 바뀌어도 관계만 본다.
+    const samsungId = docOf(SAMSUNG).id
+
+    expect(feedOf('삼성전자, HBM3E 12단 양산 승인').docs).toEqual([{ id: samsungId }])
   })
 })
 

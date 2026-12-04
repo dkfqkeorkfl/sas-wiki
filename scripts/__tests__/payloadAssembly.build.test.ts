@@ -249,8 +249,6 @@ describe('build.smoke — 삭제·prune·재생성', () => {
     const deletedFeed = ctx.result.feeds.items.find((item) => item.title === '폐기문서 관련 소식')
     if (deletedFeed === undefined) throw new Error('폐기문서 관련 소식 피드가 없다')
     expect(deletedFeed.docs).toEqual([{ id: ctx.ids.deleted }])
-    expect(ctx.result.stats.prunedFeeds).toBe(0)
-    expect(ctx.result.stats.prunedDocRefs).toBe(0)
   })
 
   it('경로가 재사용·삭제돼도, 그 경로를 떠난 문서의 과거 피드는 살아남는다', () => {

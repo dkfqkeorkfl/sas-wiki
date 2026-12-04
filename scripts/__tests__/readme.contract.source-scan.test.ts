@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
-import { constStringArray } from '../test-utils/sourceSyntax.ts'
 import {
   assertSchemaObject,
   assertString,
@@ -91,7 +90,7 @@ function documentedArtifactPaths(scope: DocScope) {
       .map((token) => token.replace(/\.$/, '')),
   ).toSorted()
 }
-const EN_MARKERS = ['feed-ref-reasons', 'importance', 'exit-codes']
+const EN_MARKERS = ['importance', 'exit-codes']
 
 const envelope = (importance: string) => ({
   env: 'dev',
@@ -113,26 +112,6 @@ const envelope = (importance: string) => ({
 })
 
 const EN_ENUM_CONTRACTS = [
-  {
-    documented: (scope: DocScope) =>
-      unique(captures(scopeText(scope), /`([a-z]+(?:-[a-z]+)*)`/g)).filter(
-        (token) => token.includes('-') || token === 'deleted' || token === 'unresolved',
-      ),
-    expected: ['deleted', 'draft-excluded', 'invalid-excluded', 'unresolved'],
-    fromCode: () => {
-      const fromSource = constStringArray(
-        readSource('scripts/lib/feedSurvival.ts'),
-        'FEED_REF_REASONS',
-      )
-      // 앵커: `invalid-excluded` 가 포함된다 — fail-open 사유의 이름이 사라지면 극성 서술이 무너진다.
-      expect(fromSource).toContain('invalid-excluded')
-      return fromSource
-    },
-    id: 'EN4',
-    locators: ['`deleted`', '`draft-excluded`', '`invalid-excluded`', '`unresolved`'],
-    marker: 'feed-ref-reasons',
-    title: 'README 피드 참조 생존 사유 == `FEED_REF_REASONS` 4종 순서 (양방향)',
-  },
   {
     documented: (scope: DocScope) =>
       unique(captures(scopeText(scope), /`(normal|highlight|breaking|fix)`/g)),
@@ -304,8 +283,8 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 })
 describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () => {
-  it('EN0: 열거 마커 3종이 전부 실재하고 각 구간이 비어 있지 않다', () => {
-    // feed-ref-reasons·importance·exit-codes 세 구간을 모두 확인한다. 하나만 보면 나머지 둘의
+  it('EN0: 열거 마커 2종이 전부 실재하고 각 구간이 비어 있지 않다', () => {
+    // importance·exit-codes 두 구간을 모두 확인한다. 하나만 보면 나머지 하나의
     // 누락이 빈 집합으로 통과한다(PT0 과 동형).
     const { extractMarkerBlock } = markdownHelpers()
     const missing = EN_MARKERS.filter((name) => extractMarkerBlock(README, name) === null)

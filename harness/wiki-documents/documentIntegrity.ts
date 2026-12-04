@@ -17,18 +17,14 @@ import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
 import { buildFeeds, buildSummary } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
-import {
-  checkCommitConventions,
-  checkFeedResolution,
-  checkInvariants,
-} from './documentInvariants.ts'
+import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
 import { buildReport, writeReport } from './documentReport.ts'
 import { findDroppedFeeds } from './droppedFeeds.ts'
 
 import type { Env } from '#scripts/lib/cliEnv'
 import type { DerivedVault } from '#scripts/lib/derive'
-import type { RunGit } from '#scripts/lib/git'
 import type { FeedWalkStats } from '#scripts/lib/gitWalk'
+import type { RunGit } from '#scripts/lib/git'
 import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scripts/lib/headState'
 import type { ParsedVault } from '#scripts/lib/parseVault'
 import type { FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
@@ -123,11 +119,8 @@ export function inspectVault({
   const reportPayload = buildReport({
     env,
     excluded: stats.excluded,
-    invalidExcludedRefs: stats.invalidExcludedRefs,
-    prunedFeeds: stats.prunedFeeds,
     sourceCommit: wire.sourceCommit,
     total: headState.visibleDocs.length + stats.excluded.length,
-    unresolvedPaths: stats.unresolvedPaths,
   })
   const report =
     reportDir === undefined
@@ -138,13 +131,12 @@ export function inspectVault({
 
   try {
     checkCommitConventions(commits, runGit, WIKI_PREFIX)
-    gateExcluded(stats.excluded, stats.invalidExcludedRefs)
+    gateExcluded(stats.excluded)
     stats.deadlinks = gateDeadlinks(
       collectDeadlinks(headState.visibleDocs, context.derived),
       deadlinks,
       vaultDir,
     )
-    checkFeedResolution(stats)
     const ignore = loadIgnoreFeeds(vaultDir, schemaDir)
     const allFeedIds = new Set(feedCommits.map((commit) => commit.hash.slice(0, 12)))
     // 산출물에서 빠진 피드는 보고만 한다. 억제(applyIgnoreFeeds) 이전의 wire.items 로 세므로
@@ -279,21 +271,12 @@ function formatDeadlinks(deadlinks: readonly Deadlink[], vaultDir: string, heade
   return `${header}:\n${detail}`
 }
 
-function gateExcluded(
-  excluded: readonly HeadDocExclusion[],
-  invalidRefs: Readonly<FeedWalkStats['invalidExcludedRefs']>,
-) {
+function gateExcluded(excluded: readonly HeadDocExclusion[]) {
   if (excluded.length === 0) return
   const detail = excluded
     .map((entry) => `  - ${entry.path}: ${entry.reasonCode} ${entry.message}`)
     .join('\n')
-  const refs = invalidRefs
-    .map((entry) => `    - ${entry.sha.slice(0, 12)} ${entry.path}`)
-    .join('\n')
-  const refDetail = refs === '' ? '' : `\n  이 문서를 가리킨 feed 커밋:\n${refs}`
-  throw new Error(
-    `문서 제외 ${String(excluded.length)}건이 허용치 0건을 초과했습니다:\n${detail}${refDetail}`,
-  )
+  throw new Error(`문서 제외 ${String(excluded.length)}건이 허용치 0건을 초과했습니다:\n${detail}`)
 }
 
 function validatePayloads(payloads: Record<string, unknown>, schemaDir: string) {

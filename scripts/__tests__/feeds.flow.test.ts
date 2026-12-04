@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// 페이지 경계·집합 계약 (WA4~WA8·WA10) · 생존 판정 경로(JS1·JS2) ·
+// 페이지 경계·집합 계약 (WA4~WA8·WA10) · 문서 id 해석 경로(JS1·JS2) ·
 //                    캐시·라이브 조회의 등가 불변식(QX1·QX2)
 //
 // ★ **집합 계층**은 페이지 전체의 무유실을 검사한다. 개수 단독으로는 아무것도 못 문다 —
@@ -17,7 +17,7 @@
 //   · WA4~WA8·WA10 — `feeds` 가 아티팩트만 읽는다면 캐시가 없는 tmp vault
 //     에서 exit 1 이고, 캐시가 있어도 `--after` 가 **JSON 커서**라 12-hex 문자열을 못 받는다.
 //   · JS1 — 워크 1회 실행 자체가 성립하지 않는다(같은 사유).
-//   · JS2 — 라이브 워크가 없으니 생존 판정이 조회 경로에서 돌지 않는다.
+//   · JS2 — 라이브 워크가 없으니 문서 id 해석이 조회 경로에서 돌지 않는다.
 //   · QX1·QX2 — `--ignore` 가 **Unknown option** 이고 아티팩트에 `nextCursor` 가 없다.
 //
 // 기대 id 집합은 **테스트가 시딩한 커밋 해시**다(구현이 계산한 `nextCursor` 와 독립한 축).
@@ -311,12 +311,12 @@ describe('억제는 명시 인자로만 걸린다 (IW6)', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// JS — `judgeFeedSurvival` 경로 유지 (N2 — **능동 요구**)
+// JS — 문서 id 해석 경로 유지 (N2 — **능동 요구**)
 // ────────────────────────────────────────────────────────────────────────────
 
-describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
+describe('문서 id 해석 경로 유지 (JS1·JS2 · N2)', () => {
   it(
-    'JS1: 커서 워크 1회 실행이 `lib/feedSurvival.ts` 를 **실제로 로드**한다',
+    'JS1: 커서 워크 1회 실행이 `lib/feedDocIds.ts` 를 **실제로 로드**한다',
     { timeout: WALK_TIMEOUT },
     () => {
       // "무엇을 열었는가" 의 유일한 결정적 채널은 실행 계측(`NODE_V8_COVERAGE`)이다.
@@ -334,7 +334,7 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       assertItemsPayload(page)
       expect(page.items.length).toBeGreaterThan(0)
 
-      expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedSurvival.ts'))).toBe(true)
+      expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedDocIds.ts'))).toBe(true)
       // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 2종은 **0회**여야 한다.
       for (const forbidden of ['/lib/derive.ts', '/node_modules/']) {
         const hits = run.loadedUrls.filter((url) => url.includes(forbidden))
@@ -344,17 +344,14 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
   )
 
   it(
-    'JS2: 삭제 문서 참조 feed 는 삭제 직전 id 로 살고 · draft 참조는 prod 제외 / dev 포함',
+    'JS2: 삭제·draft 문서를 가리킨 feed 도 문서 id 를 실은 채 양쪽 env 에 모두 나온다',
     { timeout: WALK_TIMEOUT },
     () => {
       // ★★ 로드 관측(JS1)만으로는 부족하다 — **import 만 하고 안 부르는** 구현을 이 케이스가 잡는다.
       //
-      // ★ 삭제된 문서를 가리키는 feed 를 페이지에서 제외하는 것은 생존 판정의 계약과 다르다. 삭제된
-      //   문서의 id 는 삭제 직전 커밋에서 읽히므로 그 참조는 id 를 실은 채 **생존**한다(어느 쪽도
-      //   `judgeFeedSurvival` 이 참조를 걷어내는 사유가 아니다 · `scripts/lib/__tests__/gitWalk.test.ts`
-      //   GW6 · `scripts/lib/__tests__/feedSurvival.test.ts` 가 그 극성을 pin 한다). 「삭제 직전 id 를
-      //   실은 채 살아남는다」는 `judgeFeedSurvival` 의 결과 `docs` 를 **쓰지 않으면** 재현할 수 없는
-      //   상태이고, draft 축이 제외 방향을 계속 문다.
+      // ★ 피드는 문서 상태를 판정하지 않는다. 삭제된 문서의 id 는 삭제 직전 커밋에서, draft 문서의 id 는
+      //   그대로 읽혀 응답에 실린다(`scripts/lib/__tests__/gitWalk.test.ts` GW6·GW17 이 같은 극성을 pin 한다).
+      //   draft 를 숨기는 일은 소비자가 summary(prod) 와 id 를 대조해서 한다.
       const seeded = seedSurvivalVault()
       tmps.push(seeded.vault)
 
@@ -368,17 +365,20 @@ describe('생존 판정 경로 유지 (JS1·JS2 · N2)', () => {
       if (normal === undefined) throw new Error('정상 문서 피드 항목이 없다')
       expect(normal.docs.length).toBeGreaterThan(0)
 
-      // 삭제된 문서만 가리키는 feed 는 **살아남고 삭제 직전 id 를 싣는다**(양쪽 env 동일).
+      // 각 feed 는 **살아남고 읽은 문서 id 를 싣는다**(양쪽 env 동일).
       for (const page of [dev, prod]) {
-        const orphan = page.items.find((item) => item.id === seeded.deletedFeed)
-        expect(orphan, '삭제 문서 feed 가 통째로 사라졌다').toBeDefined()
-        if (orphan === undefined) throw new Error('삭제 문서 피드 항목이 없다')
-        expect(orphan.docs, '삭제된 문서의 id 가 응답에 없다').toEqual([{ id: ID_DELETED }])
+        const expected = [
+          [seeded.deletedFeed, ID_DELETED, '삭제 문서'],
+          [seeded.draftFeed, ID_DRAFT, 'draft 문서'],
+        ] as const
+        for (const [feedId, docId, label] of expected) {
+          const item = page.items.find((entry) => entry.id === feedId)
+          expect(item, `${label} feed 가 통째로 사라졌다`).toBeDefined()
+          if (item === undefined) throw new Error(`${label} 피드 항목이 없다`)
+          expect(item.docs, `${label}의 id 가 응답에 없다`).toEqual([{ id: docId }])
+        }
       }
-
-      // draft 참조는 dev 에서만 보인다(fail-closed 방향) — 이 축이 **제외**를 문다.
-      expect(idsOf(dev), 'dev 에 draft feed 가 없다').toContain(seeded.draftFeed)
-      expect(idsOf(prod), 'prod 로 draft feed 가 샜다').not.toContain(seeded.draftFeed)
+      expect(idsOf(prod)).toEqual(idsOf(dev))
     },
   )
 })

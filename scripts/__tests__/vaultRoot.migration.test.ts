@@ -106,7 +106,7 @@ describe('이관 등가 — 서빙 경로 walkFeeds (MV1)', () => {
   it('MV1: 이관 이전 `feed:` 커밋 3건이 살아 있고 문서 연결이 그대로다', () => {
     const { vault } = seedMigratedVault()
     try {
-      const items = walkFeeds(vault, { count: 50, env: 'dev' })
+      const items = walkFeeds(vault, { count: 50 })
 
       // 카운트 하한을 먼저 확인해 빈 픽스처의 공허 통과를 막는다.
       expect(items).toHaveLength(3)
@@ -134,9 +134,7 @@ describe('이관 등가 — 검증 경로 parsePayloads (MV2·MV3)', () => {
       expect(
         result.feeds.items.map((item) => item.docs.map((doc) => doc.id).toSorted(comparePaths)),
       ).toEqual([[ID_A, ID_B], [ID_B], [ID_A]])
-      // 조용히 prune 으로 삼키거나 unresolved 로 흘리는 통과를 배제한다.
-      expect(result.stats.unresolvedPaths).toEqual([])
-      expect(result.stats.prunedDocRefs).toBe(0)
+      // 문서 id 목록을 정확히 비교하므로 참조가 조용히 걷히는 통과도 배제된다.
     } finally {
       cleanup(vault)
     }
@@ -189,8 +187,8 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
     const { vault: migrated } = seedMigratedVault()
     const native = seedNativeVault()
     try {
-      const migratedTuples = tuplesOf(walkFeeds(migrated, { count: 50, env: 'dev' }))
-      const nativeTuples = tuplesOf(walkFeeds(native, { count: 50, env: 'dev' }))
+      const migratedTuples = tuplesOf(walkFeeds(migrated, { count: 50 }))
+      const nativeTuples = tuplesOf(walkFeeds(native, { count: 50 }))
 
       // 양쪽 카운트 하한을 먼저 확인해 빈 배열끼리 비교하는 공허 통과를 막는다.
       expect(migratedTuples).toHaveLength(3)
@@ -203,7 +201,7 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
 })
 
 describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL2)', () => {
-  it('DL1: 이관 전에 삭제된 문서의 피드는 삭제 직전 id 를 싣는다(unresolved 도 prune 도 아니다)', () => {
+  it('DL1: 이관 전에 삭제된 문서의 피드는 삭제 직전 id 를 싣는다(드랍되지 않는다)', () => {
     // 이관 전 경로(`vault/wiki/concept/폐기예정.md`)는 현재 prefix 밖이다. id 해석이 현재 prefix 로 좁혀지면
     // 그 경로의 id 를 읽지 못해 피드가 드랍되거나 미해석으로 남는다. 경로의 삭제 직전 커밋에서 id 를 읽는다.
     const vault = seedDeletionVault()
@@ -215,17 +213,14 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
       const deletedFeed = result.feeds.items.find((item) => item.title === '폐기 소식')
       if (deletedFeed === undefined) throw new Error('폐기 소식 피드가 없다')
       expect(deletedFeed.docs).toEqual([{ id: ID_B }])
-      expect(result.stats.unresolvedPaths).toEqual([])
-      // 정확 일치(하한 아님) — 삭제를 prune 으로 세지 않는다.
-      expect(result.stats.prunedDocRefs).toBe(0)
-      expect(result.stats.prunedFeeds).toBe(0)
+      // 정확 일치(하한 아님) — 피드 2건이 모두 남아 삭제가 피드를 걷어 내지 않는다.
     } finally {
       cleanup(vault)
     }
   })
 
-  it('DL2: 살아 있는 문서의 피드는 prune 되지 않는다(경로 단위 시간-무관 집합의 고전적 오류)', () => {
-    // 삭제 이력만으로 현재 살아 있는 문서까지 prune 하는 과잉 구현을 잡는다.
+  it('DL2: 살아 있는 문서의 피드는 드랍되지 않는다(경로 단위 시간-무관 집합의 고전적 오류)', () => {
+    // 삭제 이력만으로 현재 살아 있는 문서의 참조까지 끊는 과잉 구현을 잡는다.
     const vault = seedDeletionVault()
     try {
       const result = parsePayloads({ env: 'dev', vault })

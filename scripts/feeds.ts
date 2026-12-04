@@ -100,7 +100,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
   // 러너가 둘인 것이 계약이다(`scripts/lib/feedCursor.ts` 의 `LIVE_WALK_TIMEOUT_MS` 「적용 범위」 참조):
   //   · `walkGit`    — 워크 자신의 호출(가용성 확인·커서 검증·배치 워크). `LIVE_WALK_TIMEOUT_MS` spawn 타임아웃이 붙는다.
   //   · `resolveGit` — 문서 해석 계층. 비용 분포가 자릿수로 달라 `walkGit` 과 **같은 값의** 촘촘한
-  //     상한은 걸지 않는다 — 그 계층은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑어 정상 범위에서도
+  //     상한은 걸지 않는다 — 그 계층은 첫 부모 줄의 이력을 훑고 blob 을 읽어 정상 범위에서도
   //     초 단위로 걸리고(부하 상태의 실측이 초 단위대 — 아래 주석), `walkGit` 값을 그대로 물리면 정상
   //     가변비용이 타임아웃으로 오탐된다. 그러나 "촘촘한 상한을 안 건다"가 "상한이 없어도 된다"는
   //     아니다 — git 프로세스가 완전히 멈추는 것(예: 자격증명 프롬프트 대기·막힌 네트워크 fetch)은
@@ -122,7 +122,7 @@ function computeFeeds(vault: string, env: string, window: FeedsWindow) {
     count: window.count,
     doc: window.doc,
     ignoreEntries: loadIgnoreEntries(vaultDir, window.ignore),
-    resolveItems: makeFeedItemResolver(vaultDir, { env, runGit: resolveGit }),
+    resolveItems: makeFeedItemResolver(vaultDir, { runGit: resolveGit }),
     runGit: walkGit,
   })
 

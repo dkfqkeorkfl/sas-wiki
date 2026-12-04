@@ -75,6 +75,37 @@ function lastDocId(runGit: RunGitText, file: string, range: string): string | nu
   return typeof id === 'string' ? id : null
 }
 
+/**
+ * 피드가 실은 문서 id 와 오라클(`feedDocIdOracle`)이 Git 에서 다시 계산한 id 를 피드마다 맞대
+ * 어긋난 피드의 진단 문장을 돌려준다. 피드 집합(어느 피드가 남는가)과 피드별 id 집합이 모두 같으면 빈 배열이다.
+ * 기대값을 데이터로 다시 적지 않으므로 예제 내용이 바뀌어도 규칙이 지켜지는 한 통과한다.
+ */
+export function feedDocIdMismatches(
+  items: readonly { docs: readonly { id: string }[]; id: string; title: string }[],
+  oracle: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const mismatches: string[] = []
+  const carried = new Set(items.map((item) => item.id))
+  for (const feedId of oracle.keys()) {
+    if (!carried.has(feedId)) mismatches.push(`오라클이 실을 피드 ${feedId} 가 응답에 없다`)
+  }
+  for (const item of items) {
+    const expected = oracle.get(item.id)
+    if (expected === undefined) {
+      mismatches.push(`피드 ${item.id} "${item.title}" 은 오라클에 실을 문서가 없는데 응답에 있다`)
+      continue
+    }
+    const actualIds = item.docs.map((doc) => doc.id).toSorted()
+    const expectedIds = [...expected].toSorted()
+    if (actualIds.join(',') !== expectedIds.join(',')) {
+      mismatches.push(
+        `피드 ${item.id} "${item.title}" 의 문서 id [${actualIds.join(', ')}] 가 오라클 [${expectedIds.join(', ')}] 과 다르다`,
+      )
+    }
+  }
+  return mismatches
+}
+
 /** 피드와 경로마다 Git을 다시 조회해 dev에서 살아남는 피드의 id를 순서대로 계산한다. */
 export function feedDocIdOracle(runGit: RunGitText): Map<string, string[]> {
   const rows = runGit([

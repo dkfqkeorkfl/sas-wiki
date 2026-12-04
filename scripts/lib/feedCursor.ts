@@ -107,7 +107,7 @@ const CURSOR_RE = /^[0-9a-f]{12}$/u
 export const CURSOR_LENGTH = 12
 
 /**
- * D12 오버샘플 배수 — 1차 배치는 `count × 2`. `feed:` 필터·생존 판정·억제로 걸러질 몫을 감안한
+ * D12 오버샘플 배수 — 1차 배치는 `count × 2`. `feed:` 필터·문서 없는 피드 드랍·억제로 걸러질 몫을 감안한
  * 값이며 설계 §3-3 ②의 "×2~3" 구간 **하한**이다.
  *
  * ★ 하한을 고른 이유: 이 배수는 **버리는 몫**이다. 상단(×3)을 쓰면 1차에서 이미 채워지는 흔한
@@ -155,10 +155,10 @@ const MAX_BATCHES = 2
  *   주입되는 `resolveItems`(문서 해석 계층)의 git 호출에는 **걸지 않는다.** 두 층의 비용 분포가
  *   자릿수로 다르기 때문이다 — 워크 자신의 호출은 `--version`·`rev-parse --verify`·
  *   `rev-list --max-count=<n>` 셋뿐이고 배치가 2회로 상한돼 있어 5초는 실측(216ms) 대비 23배
- *   마진이지만, 문서 해석은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑는 계층이라 **같은 일을 하는
+ *   마진이지만, 문서 해석은 첫 부모 이력과 경로별 blob 을 훑는 계층이라 **같은 일을 하는
  *   `scripts/summary.ts` 가 이 리포에서 25~31초**를 쓴다(`scripts/__tests__/cli.contract.test.ts` 의 `REAL_REPO_SPAWN_TIMEOUT`
  *   실측표). 그 계층에 개별 호출 5초 상한을 걸면 게이트가 아니라 **부하 의존 flakiness** 가 된다
- *   (전 스위트 동시 실행에서 `collectDeletedDocEvents` 가 실제로 ETIMEDOUT 했다 — 실측).
+ *   (전 스위트 동시 실행에서 이력 전수 조회가 실제로 ETIMEDOUT 했다 — 실측).
  *   ⇒ 전체 조회의 상한은 이 상수가 아니라 **배치 2회(D23)** 와 서버의 `SCRIPT_TIMEOUT_MS` 가 진다.
  */
 export const LIVE_WALK_TIMEOUT_MS = 5000
@@ -214,7 +214,7 @@ export function resolveCursorCommit(
  *      ★ 두 어휘가 다른 것이 계약이다: skip 을 시작점에도 걸면 HEAD 커밋 자신이 페이지에서
  *      빠져 **가장 최신 피드가 조용히 사라진다**(§7 무유실 논거가 깨진다).
  *   ② `git rev-list --max-count=<n> [--skip=<k>] --end-of-options <시작점>` 1회.
- *   ③④ `resolveItems` 가 `feed:` 필터 + 생존 판정(`judgeFeedSurvival`)을 지고, 여기서 억제
+ *   ③④ `resolveItems` 가 `feed:` 필터 + 문서 id 해석(문서가 없는 피드 드랍)을 지고, 여기서 억제
  *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
  *   ⑤ `count` 를 채웠으면 종료. 못 채웠으면 **한 번만 더**(×4) 조회한다.
  *
@@ -222,8 +222,8 @@ export function resolveCursorCommit(
  *
  * @param vaultDir git vault repository root
  * @param options
- *   `resolveItems` 는 커밋 해시 배열을 **워크 순서 그대로** 받아 살아남은 feed item 을 돌려준다
- *   (③④ 중 ③). 주입인 이유는 그 해석기가 HEAD 문서 상태·경로 역인덱스를 들고 있어 이 파일의
+ *   `resolveItems` 는 커밋 해시 배열을 **워크 순서 그대로** 받아 문서를 싣는 feed item 을 돌려준다
+ *   (③④ 중 ③). 주입인 이유는 그 해석기가 문서 이력과 경로별 id 를 들고 있어 이 파일의
  *   책임(배치·커서)과 층이 다르기 때문이다. `timeoutMs` 는 러너를 직접 주입하지 않을 때만 쓰인다.
  *
  *   ★ **`count` 미지정 = 상한 없음**(= 커서 위치부터 히스토리 끝까지 1회 워크). 「조용한 기본값」이

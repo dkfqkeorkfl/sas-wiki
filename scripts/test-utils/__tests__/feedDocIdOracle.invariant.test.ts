@@ -12,7 +12,7 @@ import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../tmpGit
 
 function collectedDocs(vault: string) {
   const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  const { items } = collectFeedItems(vault, { env: 'dev', runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   return docIdsByFeed(items)
 }
 

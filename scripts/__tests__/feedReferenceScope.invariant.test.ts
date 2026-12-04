@@ -59,9 +59,6 @@ describe('CN3 — id 없는 위키 밖 문서 참조', () => {
       if (item === undefined) throw new Error('정리 소식 피드가 없다')
       expect(item.title).toBe('정리 소식')
       expect(item.docs.map((doc) => doc.id)).toEqual([ID_A])
-      expect(result.stats.unresolvedPaths).toEqual([])
-      expect(result.stats.prunedDocRefs).toBe(2)
-      expect(result.stats.prunedFeeds).toBe(1)
     } finally {
       cleanup(vault)
     }

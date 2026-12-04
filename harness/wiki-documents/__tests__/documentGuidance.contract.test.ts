@@ -41,15 +41,7 @@ function outputLabels(text: string) {
   visit(source)
   return labels(parts.join('\n'))
 }
-const warningLabels = [
-  'deadlink',
-  'dropped-feed',
-  'excluded',
-  'invalid-excluded-ref',
-  'unpublished-feed',
-  'unresolved',
-  'warning',
-]
+const warningLabels = ['deadlink', 'dropped-feed', 'excluded', 'unpublished-feed', 'warning']
 
 function block(name: string) {
   const start = `<!-- contract:${name} -->`
@@ -81,7 +73,6 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
       'DUPLICATE_PATH',
       'DUPLICATE_ID',
       'ID_TAMPERED',
-      'DELETED_ID_REUSE',
     ]
     const [declarations = ''] = state.split('export function', 1)
     expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
@@ -109,7 +100,7 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     const start = guard.indexOf('`[wiki] docs=')
     expect(start).toBeGreaterThan(0)
     const output = guard.slice(start, guard.indexOf('\n      )', start))
-    const expected = ['docs', 'feeds', 'prune', 'prunedFeeds', 'unresolved', 'dropped', 'warnings']
+    const expected = ['docs', 'feeds', 'dropped', 'warnings']
     expect(captures(output, /(\w+)=\$\{/g)).toEqual(expected)
     const example = readme.split('\n').find((line) => line.startsWith('[wiki] docs='))
     expect(example).toBeDefined()

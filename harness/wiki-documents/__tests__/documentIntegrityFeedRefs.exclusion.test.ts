@@ -8,18 +8,11 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { makeGitRunner } from '#scripts/lib/git'
 import { collectHeadDocuments } from '#scripts/lib/headState'
 import { parseVault } from '#scripts/lib/parseVault'
-import { loadSchema } from '#scripts/lib/schemaValidator'
-import {
-  assertSchemaObject,
-  parseObjectJson,
-  readSchemaRequired,
-} from '#scripts/test-utils/payloadBuilders'
 import {
   cleanup,
   commit,
@@ -37,7 +30,6 @@ const ID_SHARED = '0193c000-0000-7000-8000-0000000000b2'
 const ID_INVALID = '0193c000-0000-7000-8000-0000000000c3'
 
 const SCHEMA_DIR = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
-const REMOVED_REPORT_FIELDS = ['invalidExcludedRefs', 'prunedFeeds', 'unresolvedPaths']
 
 let vault: string
 let reportDir: string
@@ -87,8 +79,8 @@ function inspectWithReport() {
   inspectVault({ env: 'dev', reportDir, vault })
 }
 
-function readReport(extension: 'json' | 'txt') {
-  return readFileSync(path.join(reportDir, `wiki-validation-report.dev.${extension}`), 'utf8')
+function readTextReport() {
+  return readFileSync(path.join(reportDir, 'wiki-validation-report.dev.txt'), 'utf8')
 }
 
 describe('제외된 문서를 가리킨 피드', () => {
@@ -119,36 +111,7 @@ describe('제외된 문서를 가리킨 피드', () => {
     seedExcludedDocs()
 
     expect(inspectWithReport).toThrow(/wiki\/concept\/위반\.md: SCHEMA_VIOLATION/u)
-    expect(readReport('txt')).toContain('- SCHEMA_VIOLATION wiki/concept/위반.md')
-    expect(readReport('txt')).toContain('- DUPLICATE_ID wiki/concept/원본.md')
+    expect(readTextReport()).toContain('- SCHEMA_VIOLATION wiki/concept/위반.md')
+    expect(readTextReport()).toContain('- DUPLICATE_ID wiki/concept/원본.md')
   })
-
-  // temporary(task): 피드 참조를 걷어 내던 판정을 지우면서 그 통계 필드가 리포트 스키마와 실제
-  //   리포트(JSON·TXT)에서 함께 빠졌는지 확인한다. 리포트 필드 전체를 대조하는 기존 계약 테스트가
-  //   남은 필드 기준으로 개정되면 지운다.
-  it(
-    '검사 리포트에 걷어 낸 피드 참조의 통계 필드가 없다',
-    changeDetectorTest({
-      reason:
-        '리포트 스키마는 추가 필드를 거부하므로 필드를 코드와 스키마 한쪽에서만 지우면 리포트가 자기 스키마를 어긴다. 판정이 사라진 뒤에도 남은 통계는 언제나 0 이라 읽는 사람을 오도한다. 세 곳에서 함께 사라졌는지 고정한다.',
-    }),
-    () => {
-      seedExcludedDocs()
-      const schema = loadSchema(path.join(SCHEMA_DIR, 'wiki-validation-report.schema.json'))
-      assertSchemaObject(schema)
-
-      expect(inspectWithReport).toThrow(/SCHEMA_VIOLATION/u)
-      const reportKeys = Object.keys(parseObjectJson(readReport('json')))
-
-      expect(reportKeys).toContain('excluded')
-      for (const field of REMOVED_REPORT_FIELDS) {
-        expect
-          .soft(Object.keys(schema.properties ?? {}), `스키마 properties: ${field}`)
-          .not.toContain(field)
-        expect.soft(readSchemaRequired(schema), `스키마 required: ${field}`).not.toContain(field)
-        expect.soft(reportKeys, `리포트 JSON: ${field}`).not.toContain(field)
-        expect.soft(readReport('txt'), `리포트 TXT: ${field}`).not.toContain(`${field}=`)
-      }
-    },
-  )
 })

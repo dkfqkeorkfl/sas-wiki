@@ -100,7 +100,7 @@ describe('walkFeeds — 병합 커밋 내성 (MG1)', () => {
     // **0줄**이라 병합 항목의 docs 가 비고, `docs.length === 0` 이면 항목이 통째로 드랍된다(10→9건).
     const vault = seedMergeVault('feed: 병합 소식')
     try {
-      const items = walkFeeds(vault, { count: 99, env: 'dev' })
+      const items = walkFeeds(vault, { count: 99 })
       const merged = items.find((item) => item.title === '병합 소식')
 
       // 카운트 하한을 **먼저** 통과시킨다(픽스처가 비면 아래 부재/존재 단언이 공허해진다).
@@ -171,7 +171,7 @@ describe('walkFeeds — 비-feed 병합은 피드가 아니다 (MG3 짝 가드)'
     // 총 건수 유지 단언이 짝이라 "전부 버려서 0건"으로는 통과할 수 없다.
     const vault = seedMergeVault('Merge branch topic')
     try {
-      const items = walkFeeds(vault, { count: 99, env: 'dev' })
+      const items = walkFeeds(vault, { count: 99 })
 
       expect(items).toHaveLength(9)
       expect(titlesOf(items).filter((title) => title.includes('Merge'))).toEqual([])

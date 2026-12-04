@@ -12,7 +12,6 @@ import type { RunGit } from './git.ts'
 
 interface FeedDocRef {
   id: string | null
-  path: string
 }
 
 interface MarkdownChange {
@@ -40,6 +39,12 @@ interface FirstParentHistory {
 
 const STATUS_LINE = /^([AMDT])\t(.+)$/u
 const BLOB_HEADER = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) blob (\d+)$/u
+
+// `cat-file --batch` 는 요청한 blob 의 본문 전체를 stdout 으로 낸다. 러너의 stdout 버퍼 상한
+//   (`makeGitRunner` 의 `maxBuffer`, 64 MiB)을 넘으면 호출이 실패하므로 한 번에 요청하는 참조 수를
+//   제한한다. 256 개면 문서 한 건이 평균 256 KiB 까지 커져도 상한에 닿지 않는다. 이를 넘는 문서가
+//   몰려 상한을 넘으면 호출이 오류로 끝나 조용히 틀린 id 를 내지는 않는다(바이트 단위 분할은 하지 않는다).
+export const BLOB_BATCH_LIMIT = 256
 
 function markdownChanges(raw: string, command: string) {
   const changes: MarkdownChange[] = []
@@ -135,11 +140,21 @@ function readPathCommits(
 
 function readBlobIds(runGit: RunGit, refs: readonly string[]) {
   const ids = new Map<string, string | null>()
-  if (refs.length === 0) return ids
+  // 실패한 요청을 특정할 수 있는 경우(참조가 하나뿐인 요청)는 분할 여부와 무관하게 전체 요청 기준이다.
+  const single = refs.length === 1
+  for (let start = 0; start < refs.length; start += BLOB_BATCH_LIMIT) {
+    const batch = readBlobBatch(runGit, refs.slice(start, start + BLOB_BATCH_LIMIT), single)
+    for (const [ref, id] of batch) ids.set(ref, id)
+  }
+  return ids
+}
+
+function readBlobBatch(runGit: RunGit, refs: readonly string[], single: boolean) {
+  const ids = new Map<string, string | null>()
 
   // Unix 파일명에 개행이 있으면 줄 단위 요청에서 별개 객체로 잘리므로 NUL 구분자를 쓴다.
   const delimiter = refs.some((ref) => ref.includes('\n')) ? '\0' : '\n'
-  const output = readBatch(runGit, refs, delimiter)
+  const output = readBatch(runGit, refs, delimiter, single)
   const delimiterByte = delimiter.codePointAt(0)
   let offset = 0
   for (const ref of refs) {
@@ -165,7 +180,12 @@ function readBlobIds(runGit: RunGit, refs: readonly string[]) {
   return ids
 }
 
-function readBatch(runGit: RunGit, refs: readonly string[], delimiter: string): Buffer {
+function readBatch(
+  runGit: RunGit,
+  refs: readonly string[],
+  delimiter: string,
+  single: boolean,
+): Buffer {
   try {
     return runGit(['cat-file', '--batch', ...(delimiter === '\0' ? ['-Z'] : [])], {
       encoding: null,
@@ -174,11 +194,11 @@ function readBatch(runGit: RunGit, refs: readonly string[], delimiter: string): 
   } catch (error: unknown) {
     const stderr = isGitFailure(error) ? error.stderr : undefined
     const message = Buffer.isBuffer(stderr) ? stderr.toString('utf8') : stderr
-    const [ref, second] = refs
+    const [ref] = refs
     // 실패한 요청을 특정할 수 있을 때만 경로 부재를 빈 참조로 처리한다.
     if (
       ref !== undefined &&
-      second === undefined &&
+      single &&
       typeof message === 'string' &&
       /^fatal: path '[\s\S]*' (?:does not exist in|exists on disk, but not in)/mu.test(message)
     ) {
@@ -258,7 +278,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
   function refsForFirstParentCommit(index: FirstParentHistory, { paths, position }: CommitEntry) {
     return paths.map((path) => {
       const base = basePosition(index, index.byPath.get(path)?.deletions ?? [], position)
-      return { path, ref: refAtPosition(index, path, base) }
+      return refAtPosition(index, path, base)
     })
   }
 
@@ -272,7 +292,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
         deletedByFeed.has(path) && side.parent !== null
           ? side.parent
           : (index.commits[sideBasePosition(runGit, index, side.range, queryPath(path))] ?? 'HEAD')
-      return { path, ref: refAtRevision(path, base) }
+      return refAtRevision(path, base)
     })
   }
 
@@ -289,7 +309,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     const refsByCommit = feedCommits.map((sha) => [sha, refsForCommit(index, sha)] as const)
     const pending = new Set<string>()
     for (const [, refs] of refsByCommit) {
-      for (const { ref } of refs) {
+      for (const ref of refs) {
         if (ref !== null && !idsByRef.has(ref)) pending.add(ref)
       }
     }
@@ -299,10 +319,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     return new Map(
       refsByCommit.map(([sha, refs]) => [
         sha,
-        refs.map(({ path, ref }) => ({
-          id: ref === null ? null : (idsByRef.get(ref) ?? null),
-          path,
-        })),
+        refs.map((ref) => ({ id: ref === null ? null : (idsByRef.get(ref) ?? null) })),
       ]),
     )
   }

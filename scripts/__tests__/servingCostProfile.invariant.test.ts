@@ -62,7 +62,7 @@ const PARSE_VAULT = '/lib/parseVault.ts'
 const GIT_WALK = '/lib/gitWalk.ts'
 const GENERATOR = '/lib/generator.ts'
 const CLI_ENV = '/lib/cliEnv.ts'
-const HEAD_STATE = '/lib/headState.ts'
+const FEED_DOC_IDS = '/lib/feedDocIds.ts'
 const NODE_MODULES = '/node_modules/'
 
 const tmps: string[] = []
@@ -239,7 +239,7 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
   it('PU1: `feeds.ts`·`wiki.ts` 조회 실행이 `lib/generator.ts` 를 **로드하지 않는다**', () => {
     // ★★ **「승계」가 아니라 「대체」다 — 앵커 강도가 바뀌었음을 명시한다.**
     //
-    //    지키던 것 → 지키게 된 것: 「`feeds.ts`·`wiki.ts` 모두가 `cliEnv.ts`·`headState.ts` 두 실재
+    //    지키던 것 → 지키게 된 것: 「`feeds.ts`·`wiki.ts` 모두가 `cliEnv.ts`·`feedDocIds.ts` 두 실재
     //    모듈을 담는다」 → **「`feeds.ts` 는 기존 두 앵커를 그대로 담고, `wiki.ts` 는 유일한 의존성
     //    `parse.ts` 를 담는다」**. `wiki.ts` 의 비공허성 보증은 `parse.ts` 한 줄뿐이라 기존 강도로
     //    읽으면 안 된다. 이 양성 앵커가 빈 로드 로그와 생성기 부재를 구분한다.
@@ -251,7 +251,7 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
     expect(hitFeeds.loadedUrls.length, 'feeds.ts').toBeGreaterThan(0)
     expect(countUrls(hitFeeds, CLI_ENV), 'feeds.ts').toBeGreaterThan(0)
-    expect(countUrls(hitFeeds, HEAD_STATE), 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, FEED_DOC_IDS), 'feeds.ts').toBeGreaterThan(0)
     expect(countUrls(hitFeeds, GENERATOR), 'feeds.ts 가 생성기를 로드한다').toBe(0)
 
     expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)

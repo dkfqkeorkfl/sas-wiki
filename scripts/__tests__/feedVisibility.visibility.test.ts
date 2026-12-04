@@ -1,19 +1,20 @@
 // @vitest-environment node
 //
-// (전역) prod 누출 가드 (LK1·LK2)
+// (전역) draft 문서 노출 계약 가드 (LK1·LK2)
 //
-// 가드를 검증하는 가드다. 다른 케이스를 전부 통과시키면서도 draft 판정 범위를 잘못 읽어 prod 에
-//   draft 피드를 열어 버리는 구현을 여기서 잡는다.
+// 가드를 검증하는 가드다. 피드는 환경을 모르고 draft 문서를 가리킨 피드도 그 문서의 id 를 싣는다.
+//   예제(draft) 뉴스를 상용에서 숨기는 일은 소비자가 피드의 문서 id 를 summary(prod) 와 대조해서
+//   하므로, 이 가드는 (1) 피드가 draft 문서 id 를 실제로 싣는다 (2) 그 id 가 summary(prod) 에는 없고
+//   summary(dev) 에는 있다 — 두 전제가 모두 성립하는지 본다. 어느 한쪽이 깨지면 소비자는 숨길 수 없다.
 //
 // 왜 두 겹인가: **헤르메틱(LK1)은 *규칙*의 성질을, 실 vault(LK2)는 *예제 데이터*의 성질을 잡는다.**
 //   둘 다 필요하다 — 규칙이 맞아도 예제가 새면 상용에 뉴스가 뜨고, 예제가 안 새도 규칙이 틀리면
 //   미래 데이터가 샌다.
 //
 // 케이스별 검증 대상:
-//   LK1 — 현행에서도 prod 0건이다(전량 draft → 전량 resolve 실패). **오분류하면 3건이 된다**(CX2·CX4).
-//         이 케이스는 그 오분류를 검출한다.
-//   LK2 — 기대 dev **4** / prod **0(신원 고정)**. id 를 읽을 수 없는 2건은 양쪽 env 에서 드랍된다.
-//         오분류하면 prod 가 **4건**이 되어 예제 뉴스가 상용으로 샌다(D-A 의 최후 방어선).
+//   LK1 — 전량 draft vault 의 피드 3건이 각자 draft 문서 id 를 싣고, summary(prod) 에는 문서가 없다.
+//   LK2 — 실 vault 의 피드는 환경과 무관하게 같은 4건(draft 유래)이다. 그 문서 id 는 summary(prod) 에
+//         **하나도** 없다. id 를 읽을 수 없는 2건은 피드째 드랍된다.
 //   레거시 접두사 부재는 테스트 파일 텍스트를 읽는 `legacySweep.source-scan.test.ts` 가 전역으로 지킨다.
 //
 // **개수만 세지 않는다**: 신원 단언이라야 "1건이긴 한데 엉뚱한 1건" 을 잡는다.
@@ -22,6 +23,9 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { makeGitRunner } from '../lib/git.ts'
+import { parseVault } from '../lib/parseVault.ts'
+import { feedDocIdMismatches, feedDocIdOracle } from '../test-utils/feedDocIdOracle.ts'
 import { ID_A, ID_B, ID_C, T1, T2, T3 } from '../test-utils/survivalVault.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import type { FeedItem } from '../lib/payloads.ts'
@@ -33,8 +37,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
+const feedDocIds = (items: readonly FeedItem[]) =>
+  items.flatMap((item) => item.docs.map((doc) => doc.id))
 
-/** 실 vault 의 draft 문서를 가리키며 id 가 읽히는 `feed:` 커밋 4건 — dev 에만 있고 prod 에 **하나도** 나와선 안 된다. */
+/** 실 vault 의 draft 문서를 가리키며 id 가 읽히는 `feed:` 커밋 4건 — 그 id 는 summary(prod) 에 **하나도** 없어야 한다. */
 const DRAFT_BACKED_TITLES = [
   '삼성전자 거래소 정보 정정',
   '온디바이스 AI, 스마트폰 탑재 확대',
@@ -43,16 +49,16 @@ const DRAFT_BACKED_TITLES = [
 ]
 
 /**
- * 실 vault 에서 가리킨 경로의 id 를 읽을 수 없어 **두 env 모두에서 드랍**되는 `feed:` 커밋 2건.
+ * 실 vault 에서 가리킨 경로의 id 를 읽을 수 없어 **피드째 드랍**되는 `feed:` 커밋 2건.
  * HBM4 로드맵은 id 부여 이전에 만들어져 옮겨진 문서를, 폐기예정 메모는 id 가 한 번도 없던 삭제 문서를 가리킨다.
- * 연결이 0건이 되어 피드째 사라지므로 prod 로 나갈 수 없다(그 id 가 draft 였는지와 무관하다).
+ * 실을 문서 id 가 0건이라 피드에 나오지 않는다.
  */
 const UNRESOLVED_TITLES = ['HBM4 로드맵 갱신', '폐기예정 메모 관련 소식']
 
-describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
-  it('LK1: 전량 draft vault 는 dev 에서 3건이고 prod 에서 0건이다', () => {
-    // 오분류(pathIndex 를 draft 제외로 두는 회귀 = CX2, 또는 draft-excluded 분기 삭제 = CX4)면
-    //   prod 가 **3건**이 된다 — D9 오독의 최소 재현이다.
+describe('draft 문서 노출 계약 — 헤르메틱 (LK1)', () => {
+  it('LK1: 전량 draft vault 의 피드 3건은 draft id 를 싣고 summary(prod) 에는 문서가 없다', () => {
+    // 피드는 draft 를 걷어 내지 않는다(예전 prod 는 3건을 모두 걷어 0건이었다). 대신 소비자가 이 id 를
+    //   summary(prod) 와 대조하면 3건이 전부 숨는다.
     const vault = initVault()
     try {
       writeDoc(vault, 'dev/실험1', { id: ID_A, wikiRoot: 'wiki' })
@@ -66,13 +72,21 @@ describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
       writeDoc(vault, 'dev/실험3', { body: '## 정의\n\n갱신3.\n', id: ID_C, wikiRoot: 'wiki' })
       feedCommit(vault, { date: T3, subject: '실험3 소식' })
 
-      // ★ 위험 실재 앵커: dev 대조군이 **먼저**다 — 3건이 실제로 만들어졌음을 증명하지 않으면
-      //   "prod 0건" 은 "픽스처가 비어 있었다" 와 구분되지 않는다(WCV4 형).
-      expect(titlesOf(walkFeeds(vault, { count: 50, env: 'dev' })).toSorted()).toEqual(
-        ['실험1 소식', '실험2 소식', '실험3 소식'].toSorted(),
-      )
+      const items = walkFeeds(vault, { count: 50 })
 
-      expect(walkFeeds(vault, { count: 50, env: 'prod' })).toEqual([])
+      // ★ 위험 실재 앵커: 피드 3건과 각자의 id 가 **먼저**다 — 픽스처가 비어 있었다면 아래 "summary(prod)
+      //   에 없다" 는 공허하게 참이 된다(WCV4 형).
+      expect(Object.fromEntries(items.map((item) => [item.title, feedDocIds([item])]))).toEqual({
+        '실험1 소식': [ID_A],
+        '실험2 소식': [ID_B],
+        '실험3 소식': [ID_C],
+      })
+      expect(parseVault(vault, 'prod').wire.docs).toEqual([])
+      expect(
+        parseVault(vault, 'dev')
+          .wire.docs.map((doc) => doc.id)
+          .toSorted(),
+      ).toEqual([ID_A, ID_B, ID_C].toSorted())
     } finally {
       cleanup(vault)
     }
@@ -112,42 +126,53 @@ function withSafeDirectory<T>(run: () => T) {
 // 180초를 배정한다. 동기 Git 호출의 강제 중단을 보장하는 변경은 아니며 신원·누출 단언은 유지한다.
 const REAL_VAULT_WALK_TIMEOUT = 180_000
 
-/** dev 기대 건수 — **리터럴로 박지 않고 신원 목록에서 유도**한다(vault 히스토리 하드결합 금지). */
-const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length // draft 유래 4(id 미해석 2건은 dev 에서도 드랍)
+/** 피드 기대 건수 — **리터럴로 박지 않고 신원 목록에서 유도**한다(vault 히스토리 하드결합 금지). */
+const EXPECTED_FEED_COUNT = DRAFT_BACKED_TITLES.length // draft 유래 4(id 미해석 2건은 피드째 드랍)
 
-describe('prod 누출 가드 — 실 vault 신원 고정 (LK2)', () => {
+describe('draft 문서 노출 계약 — 실 vault 신원 고정 (LK2)', () => {
   it(
-    'LK2: dev 는 draft 유래 신원 전건 · prod 는 **정확히 0건**이며 draft 유래는 전부 부재하고 id 미해석 2건은 양쪽에서 드랍된다',
+    'LK2: 피드는 환경과 무관하게 draft 유래 신원 4건이고, 그 문서 id 는 summary(prod) 에 하나도 없다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       const { dev, prod } = withSafeDirectory(() => ({
-        dev: walkFeeds(REPO_ROOT, { count: 50, env: 'dev' }),
-        prod: walkFeeds(REPO_ROOT, { count: 50, env: 'prod' }),
+        dev: parseVault(REPO_ROOT, 'dev'),
+        prod: parseVault(REPO_ROOT, 'prod'),
       }))
 
-      // ★ 앵커: dev 건수가 신원 목록과 맞아야 한다(픽스처=실 vault 가 비지 않았다). 진단 메시지가
-      //   "예제 vault 내용이 바뀌었다"와 "prod 로 누출됐다"를 갈라 준다 — 이 앵커가 잡는 것은 전자다.
+      // ★ 앵커: 건수가 신원 목록과 맞아야 한다(픽스처=실 vault 가 비지 않았다). 진단 메시지가
+      //   "예제 vault 내용이 바뀌었다"와 "누출됐다"를 갈라 준다 — 이 앵커가 잡는 것은 전자다.
       expect(
-        dev,
-        `dev 건수가 신원 목록(${String(EXPECTED_DEV_COUNT)}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
-      ).toHaveLength(EXPECTED_DEV_COUNT)
+        prod.wire.items,
+        `피드 건수가 신원 목록(${String(EXPECTED_FEED_COUNT)}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
+      ).toHaveLength(EXPECTED_FEED_COUNT)
       for (const title of DRAFT_BACKED_TITLES) {
         expect(
-          titlesOf(dev),
-          `draft 유래 신원 "${title}" 이 dev 에 없다 — 예제 vault 내용이 바뀌었을 수 있다`,
+          titlesOf(prod.wire.items),
+          `draft 유래 신원 "${title}" 이 피드에 없다 — 예제 vault 내용이 바뀌었을 수 있다`,
         ).toContain(title)
       }
-      // id 를 읽을 수 없는 피드는 dev 에서도 연결이 0건이라 드랍된다(prod 만의 동작이 아니다).
+      // id 를 읽을 수 없는 피드는 실을 문서가 0건이라 드랍된다.
       for (const title of UNRESOLVED_TITLES) {
-        expect(titlesOf(dev), `id 미해석 신원 "${title}" 이 dev 에 남았다`).not.toContain(title)
-      }
-
-      // 개수 → **신원**으로 승격. 오분류면 prod 가 dev 와 같은 개수가 되고 예제 뉴스가 상용으로 샌다.
-      expect(titlesOf(prod), 'prod 에 피드가 남았다 — prod 로 누출됐을 수 있다').toEqual([])
-      for (const title of [...DRAFT_BACKED_TITLES, ...UNRESOLVED_TITLES]) {
-        expect(titlesOf(prod), `draft 유래 신원 "${title}" 이 prod 로 누출됐다`).not.toContain(
+        expect(titlesOf(prod.wire.items), `id 미해석 신원 "${title}" 이 남았다`).not.toContain(
           title,
         )
+      }
+      // 피드는 환경을 모른다 — 두 환경의 피드가 같다.
+      expect(prod.wire.items).toEqual(dev.wire.items)
+
+      // ★ 피드 id → 문서 id 대응: Git 이력에서 독립으로 다시 계산한 오라클과 피드마다 맞댄다.
+      //   제목·소속만 보면 한 피드의 참조를 다른 draft 문서 id 로 바꿔도 통과한다.
+      const oracle = withSafeDirectory(() => feedDocIdOracle(makeGitRunner(REPO_ROOT)))
+      expect(feedDocIdMismatches(prod.wire.items, oracle)).toEqual([])
+      // 앵커: 오라클이 비어 있어 공허하게 통과하지 않는다.
+      expect(oracle.size).toBe(EXPECTED_FEED_COUNT)
+
+      // 개수 → **신원**으로 승격. summary(prod) 에 draft 문서가 섞이면 소비자가 숨길 근거가 사라진다.
+      const devDocIds = new Set(dev.wire.docs.map((doc) => doc.id))
+      const prodDocIds = new Set(prod.wire.docs.map((doc) => doc.id))
+      for (const id of feedDocIds(prod.wire.items)) {
+        expect(devDocIds.has(id), `draft 문서 ${id} 가 summary(dev) 에 없다`).toBe(true)
+        expect(prodDocIds.has(id), `draft 문서 ${id} 가 summary(prod) 로 누출됐다`).toBe(false)
       }
     },
   )

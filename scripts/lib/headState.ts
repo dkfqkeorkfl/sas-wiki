@@ -31,24 +31,12 @@ export interface HeadDocExclusion {
   reasonCode: string
 }
 
-interface HeadDocRef {
-  filePath: string
-  id: string
-}
-
-interface HeadDoc extends HeadDocRef {
-  draft: boolean
-}
-
 export interface HeadDocState extends HeadDocumentSnapshot {
   excluded: readonly HeadDocExclusion[]
-  headDocs: HeadDoc[]
-  invalidDocs: HeadDocument[]
-  invalidRefs: HeadDocRef[]
   visibleDocs: HeadDocument[]
 }
 
-/** 문서와 피드가 공유하는 현재 위키 루트. */
+/** 현재 위키 루트. */
 export const WIKI_PREFIX = 'wiki/'
 
 /** 파일 수집과 원문 파싱. 작성 규칙과 ID 이력을 감사하지 않는다. */
@@ -77,7 +65,7 @@ export function collectHeadDocuments(vaultDir: string): CollectedHeadDocuments {
   return { files, parsedDocs, strayDocPaths }
 }
 
-/** 제외 목록과 피드 해석이 공유하는 리포 상대 POSIX 경로. */
+/** 제외 목록이 쓰는 리포 상대 POSIX 경로. */
 export function docPath(doc: Pick<HeadDocument, 'relPath'>, wikiPrefix = WIKI_PREFIX): string {
   return `${wikiPrefix}${doc.relPath}.md`.split(path.sep).join('/')
 }
@@ -93,24 +81,7 @@ export function createHeadDocState(
   const invalidSet = new Set(invalidDocs)
   const candidates = env === 'dev' ? parsedDocs : parsedDocs.filter((doc) => !isDraft(doc))
   const visibleDocs = candidates.filter((doc) => !invalidSet.has(doc))
-  const invalidRefs = invalidDocs
-    .map((doc) => ({ filePath: docPath(doc), id: doc.frontmatter.id }))
-    .filter((doc): doc is HeadDocRef => typeof doc.id === 'string')
-  const headDocs = parsedDocs
-    .filter((doc) => !invalidSet.has(doc))
-    .flatMap((doc) => {
-      const id = doc.frontmatter.id ?? doc.relPath
-      return typeof id === 'string' ? { draft: isDraft(doc), filePath: docPath(doc), id } : []
-    })
-  return {
-    excluded,
-    headDocs,
-    invalidDocs,
-    invalidRefs,
-    parsedDocs,
-    strayDocPaths,
-    visibleDocs,
-  }
+  return { excluded, parsedDocs, strayDocPaths, visibleDocs }
 }
 
 export function loadHeadDocState(vaultDir: string, env: string): HeadDocState {

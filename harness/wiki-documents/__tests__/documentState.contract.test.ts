@@ -15,12 +15,11 @@ const REASON_CODES_LITERAL = [
   'DUPLICATE_PATH',
   'DUPLICATE_ID',
   'ID_TAMPERED',
-  'DELETED_ID_REUSE',
 ]
 
 describe('문서 검사 계약 회귀', () => {
-  it('PL3: `REASON_CODES`(코드) · wiki-validation-report.schema.json enum · 리터럴 7값이 일치한다', () => {
-    // ★ 리터럴 기대값과 코드·스키마를 맞대는 두 자리 중 하나(다른 하나는 PG9). 한쪽만 넓히면 리포트가 조용히 자기
+  it('PL3: `REASON_CODES`(코드) · wiki-validation-report.schema.json enum · 리터럴 6값이 일치한다', () => {
+    // ★ 리터럴 기대값과 코드·스키마를 맞대는 두 자리 중 하나(다른 하나는 가시성 검사의 사유 코드 순서 pin). 한쪽만 넓히면 리포트가 조용히 자기
     //   스키마를 어기고, 그 리포트를 읽는 사람은 사유가 왜 비었는지 영원히 모른다.
     const reportSchemaPath = new URL(
       '../../../scripts/schema/wiki-validation-report.schema.json',

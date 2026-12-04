@@ -231,7 +231,7 @@ describe('collectFeedItems — 같은 payload 가 gitWalk 경로도 흔들지 �
       expectSeamPresent()
       const { shas, vault } = seedVault(payload)
 
-      const { items } = collectFeedItems(vault, { env: 'dev' })
+      const { items } = collectFeedItems(vault)
       const titles = items.map((item) => item.title)
 
       // 앵커: 정상 feed 3건이 실제로 나온다(픽스처가 피드를 만들긴 했는지 먼저 증명).
@@ -321,7 +321,7 @@ describe('body 원문은 탭까지 보존된다 (RF7 · 🟢회귀 pin)', () => 
     if (record === undefined) throw new Error('커밋 레코드가 없다')
     expect(record.body, 'collectGitLog body 의 탭').toBe(`${TAB_BODY}\n\nImportance: normal`)
 
-    const { items } = collectFeedItems(vault, { env: 'dev' })
+    const { items } = collectFeedItems(vault)
     expect(
       items.map((item) => item.title),
       'feed title',
@@ -346,7 +346,7 @@ describe('정상 vault 에서 두 경로가 같은 커밋을 가리킨다 (RF8 �
       'log hash 40-hex 형태',
     ).toEqual(records.map(() => true))
 
-    const { items } = collectFeedItems(vault, { env: 'dev' })
+    const { items } = collectFeedItems(vault)
     const logPrefixes = new Set(records.map((record) => record.hash.slice(0, 12)))
 
     expect(items.map((item) => item.id).toSorted(), 'feed id 집합').toEqual(

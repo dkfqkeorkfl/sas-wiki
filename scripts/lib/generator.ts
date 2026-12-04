@@ -122,7 +122,7 @@ export async function runFeedsGenerator({
   const { parsed, sourceCommit } = await parseVaultAt(vaultDir, env, runGit)
   // ★ 해석기를 **다시 돌리지 않는다.** `parseVault` 가 이미 `collectFeedItems`(전량 워크)로 모든
   //   `feed:` 커밋을 해석해 뒀고(`wire.items`), 그것이 `resolveItems` 가 낼 값 **그 자체**다 —
-  //   같은 HEAD·같은 생존 판정이므로 다시 부르면 HEAD 문서 상태와 경로 역인덱스를 통째로 재구성하는
+  //   같은 HEAD·같은 문서 id 해석이므로 다시 부르면 첫 부모 이력 색인과 경로별 id 를 통째로 다시 읽는
   //   비용만 낸다. 커서 워크에는 **순서·경계·`nextCursor`** 만 맡긴다(그것이 이 함수가 워크를 부르는
   //   유일한 이유다 — 캐시와 라이브 응답이 같은 페이지를 내려면 두 경로의 페이지 계산이 같아야 한다).
   // ★ `parsed.context.runGit` 은 메모이즈된 러너다. 같은 리포는 한 파싱 안에서 변하지 않으므로 배치

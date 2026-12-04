@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest'
 import {
   anyMarkdown,
   checkHistoryIntegrity,
-  collectEverDeletedDocPaths,
   collectGitLog,
   getCommitDocStatuses,
   getFileCommitDates,
@@ -283,20 +282,6 @@ describe('getFileCommitDates — id 는 가장 최근 A(생성) 커밋', () => {
       hash: null,
       updated: null,
     })
-  })
-})
-
-describe('collectEverDeletedDocPaths — HEAD 재생성 여부와 무관한 삭제 이력', () => {
-  const DELETED_LOG = [`D\t${SCRAP}`, `D\twiki/tech/HBM.md`, 'D\tREADME.md'].join('\n')
-
-  it('삭제 후 같은 경로에 재생성된 markdown 문서도 삭제 이력으로 남긴다', () => {
-    const deleted = collectEverDeletedDocPaths(() => DELETED_LOG, { isDocPath: anyMarkdown })
-
-    expect(deleted.has(SCRAP)).toBe(true)
-    expect(deleted.has(HBM_NOW)).toBe(true)
-    // 삭제 수집은 **히스토리 계층**이라 prefix 를 걸 수 없다. "위키 문서인가"는 이후
-    // `everWikiPaths` 게이트가 판정한다.
-    expect(deleted.has('README.md')).toBe(true)
   })
 })
 

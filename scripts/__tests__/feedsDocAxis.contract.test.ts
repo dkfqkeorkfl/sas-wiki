@@ -44,7 +44,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { runFeedsCli } from '../test-utils/cursorVault.ts'
-import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { assertFeedIdsPayload, assertString } from '../test-utils/payloadBuilders.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
 
@@ -140,9 +140,9 @@ describe('문서 축 — 그 문서를 가리키는 항목만 남는다 (D1)', (
   })
 })
 
-describe('문서 축 — `docs: []` 항목은 어떤 문서에도 매칭되지 않는다 (D2 · 엣지)', () => {
-  it('D2: 문서를 하나도 건드리지 않은 `feed:` 커밋은 문서 축 결과에서 빠진다', async () => {
-    // 문서를 하나도 건드리지 않은 피드의 `docs: []` 를 시딩한다.
+describe('문서 축 — 문서를 싣지 못한 항목은 피드에 남지 않는다 (D2 · 엣지)', () => {
+  it('D2: 문서를 하나도 건드리지 않은 `feed:` 커밋은 피드에서 드랍되어 문서 축에도 나오지 않는다', async () => {
+    // 문서를 하나도 건드리지 않은 `feed:` 커밋을 시딩한다. 문서 id 가 0건이면 중요도와 무관하게 드랍된다.
     const vault = newVault()
     putDoc(vault, REL_A, ID_A, '에이 초판.')
     commit(vault, 'chore: 문서 1건 생성')
@@ -152,18 +152,17 @@ describe('문서 축 — `docs: []` 항목은 어떤 문서에도 매칭되지 �
       rel: REL_A,
       subject: 'A 소식 1',
     })
-    // 마크다운이 아닌 파일만 건드리는 `feed:` 커밋 → `anyMarkdown` 필터에 하나도 안 걸려 `docs: []`.
+    // 마크다운이 아닌 파일만 건드리는 `feed:` 커밋 → `anyMarkdown` 필터에 하나도 안 걸려 문서 id 가 0건.
     mkdirSync(path.join(vault, 'assets'), { recursive: true })
     writeFileSync(path.join(vault, 'assets', 'note.txt'), '문서가 아닌 파일이다.\n', 'utf8')
     const fNoDoc = feedCommit(vault, { subject: '문서 없는 소식' }).slice(0, 12)
 
     const all = await feeds(vault, 'dev', { count: 10 })
-    // 앵커 ⓐ(오늘도 green): 그 항목이 **실재**하고 ⓑ 그 `docs` 가 **정말 비어 있다**.
-    //   두 줄이 없으면 아래 부재 단언은 「애초에 없어서 통과」와 구분되지 않는다.
-    expect(idsOf(all)).toEqual([fNoDoc, fa1])
-    const noDoc = all.items.find((item) => item.id === fNoDoc)
-    if (noDoc === undefined) throw new Error('문서 없는 피드 항목이 없다')
-    expect(noDoc.docs).toEqual([])
+    // 앵커: 그 커밋이 **실재하고 `feed:` 로 발행됐다** — 「애초에 없어서 통과」를 배제한다.
+    expect(git(vault, ['log', '-1', '--format=%s']).startsWith('feed:')).toBe(true)
+    expect(git(vault, ['rev-parse', 'HEAD']).startsWith(fNoDoc)).toBe(true)
+    // 대조군 `fa1` 은 남고, 문서 없는 항목만 빠진다.
+    expect(idsOf(all)).toEqual([fa1])
 
     expect(idsOf(await feeds(vault, 'dev', { count: 10, doc: ID_A }))).toEqual([fa1])
   })
@@ -172,15 +171,11 @@ describe('문서 축 — `docs: []` 항목은 어떤 문서에도 매칭되지 �
 describe('문서 축 — 여러 문서를 가리키는 항목도 축마다 1건이다 (D3 · 엣지)', () => {
   // ─────────────────────────────────────────────────────────────────────────────────────────
   // 🔴 D3 의 「한 항목이 **같은 id** 를 두 번 → 1번만」인 상태는 **이 저장소에서 시딩할 수
-  //    없다.** 착수 시 실측으로 확인한 구조적 사유 3중:
-  //      ① `judgeFeedSurvival` 이 항목 단위로 doc id 를 **무조건 dedup**
+  //    없다.** 착수 시 실측으로 확인한 구조적 사유:
+  //      ① 피드 해석기가 항목 단위로 doc id 를 **무조건 dedup**
   //         한다 ⇒ `items[].docs` 에 같은 id 가 두 번 실리는 출력이 존재할 수 없다.
-  //      ② `resolveDocRef` 는 한 status 당 **최대 1건**의 ref 만 돌려준다
-  //         (`refsForStatus` 가 3형태를 시도하되 첫 해석에서 return).
-  //      ③ 그래서 남은 길은 「한 커밋이 같은 문서를 두 경로로 건드리기」(rename 미검출 D+A)인데,
-  //         그것은 문서 게이트가 **`DELETED_ID_REUSE`** 로 배제한다(실측 문면: _"삭제된 문서의 id
-  //         재사용: … wiki/company/문서에이.md -> wiki/concept/이사한문서에이.md"_) ⇒ 그 문서가
-  //         headIds 에서 빠져 항목의 `docs` 가 오히려 **`[]`** 가 된다(중복은커녕 0건이다).
+  //      ② 한 커밋이 같은 문서를 두 경로로 건드리는 경우(rename 미검출 D+A)도 같은 dedup 으로 합쳐져
+  //         한 id 로 실린다.
   //    ⇒ 원문 그대로 쓰면 **관측 불가능한 세계관을 시딩하는 공허한 케이스**가 된다. 그래서 같은
   //      의도(「문서 축은 항목을 참조 단위로 fan-out 하지 않는다 · 축은 항목을 소비하지 않는다」)를
   //      **실데이터에 실재하는 형태**로 검사한다 —

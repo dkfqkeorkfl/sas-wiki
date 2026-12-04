@@ -340,7 +340,7 @@ export const DOC_B = { id: '0192b000-0000-7000-8000-0000000000bb', path: 'tech/H
 
 export const GENERATED_AT = '2023-11-14T22:13:20.000Z'
 
-/** 어디에도 없는 문서 id(유효 UUIDv7) — 불변식 1·3·4 의 위반 주입용 */
+/** 어디에도 없는 문서 id(유효 UUIDv7) — 불변식 3·4 의 위반 주입용 */
 export const GHOST_ID = '0192f000-0000-7000-8000-0000000000ff'
 
 /** summary·feeds 공통 sourceCommit(40 hex) — 불변식 7 의 기준값. */
@@ -459,7 +459,7 @@ export function aWorld(): WorldFixture {
   const feeds = aFeeds()
     .withItem(aFeedItem())
     .withItem(
-      // disable 문서를 가리키는 피드 — **정상**이다(불변식 1 이 disable 을 포함한다).
+      // disable 문서를 가리키는 피드 — **정상**이다(피드는 문서 상태를 판정하지 않고 id 만 싣는다).
       aFeedItem().with({
         docs: [{ id: DOC_D.id }],
         id: 'f2f2f2f2f2f2',

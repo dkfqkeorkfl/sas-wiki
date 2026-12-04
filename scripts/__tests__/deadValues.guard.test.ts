@@ -82,12 +82,9 @@ const REPORT_ENVELOPE = {
   env: 'dev',
   excluded: [],
   generatedAt: GENERATED_AT,
-  invalidExcludedRefs: [],
-  prunedFeeds: 0,
   schemaVersion: SCHEMA_VERSION,
   sourceCommit: SOURCE_COMMIT,
   summary: { excluded: 0, included: 0, total: 0 },
-  unresolvedPaths: [],
 }
 
 /** 객체에서 키 하나를 뺀 사본. */
