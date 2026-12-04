@@ -4,17 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { checkAnchorExists } from '#scripts/lib/derive'
 import { parseCommitForFeed } from '#scripts/lib/feed'
 import { applyIgnoreFeeds, loadIgnoreFeeds, reportIgnoreHygiene } from '#scripts/lib/ignore'
-import {
-  checkGitAvailable,
-  collectGitLog,
-  GIT_HISTORY_TIMEOUT_MS,
-  makeGitRunner,
-  memoizeGitRunner,
-} from '#scripts/lib/git'
+import { collectGitLog } from '#scripts/lib/git'
 import { collectHeadDocuments, WIKI_PREFIX } from '#scripts/lib/headState'
 import { extractWikilinks } from '#scripts/lib/parse'
-import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
-import { buildFeeds, buildSummary, latestItemTimestamp } from '#scripts/lib/payloads'
+import { openHistory } from '#scripts/lib/gitWalk'
+import { parseVault } from '#scripts/lib/parseVault'
+import { buildFeedsPage, buildSummary } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
 import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
@@ -100,15 +95,7 @@ export function inspectVault({
 }: InspectVaultOptions): InspectedVault {
   const vaultDir = path.resolve(vault)
   const schemaDir = schema ? path.resolve(schema) : SCHEMA_DIR
-  const runGit = memoizeGitRunner(
-    injectedRunGit ??
-      makeGitRunner(vaultDir, {
-        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }),
-  )
-  checkGitAvailable(runGit)
-  assertHistoryIntegrity(runGit, vaultDir)
+  const { runGit } = openHistory(vaultDir, injectedRunGit)
   const snapshot = injectedSnapshot ?? collectHeadDocuments(vaultDir)
   const headState = auditHeadDocState(snapshot, env, { runGit, schemaDir })
   const { context, stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
@@ -152,14 +139,11 @@ export function inspectVault({
     })
     // count로 잘리기 전 전체 피드의 스키마·불변식을 검사한다.
     const feedItems = applyIgnoreFeeds(wire.items, ignore)
-    const feeds = {
-      ...buildFeeds({
-        generatedAt: latestItemTimestamp(feedItems),
-        items: feedItems,
-        sourceCommit: wire.sourceCommit,
-      }),
+    const feeds = buildFeedsPage({
+      items: feedItems,
       nextCursor: null,
-    }
+      sourceCommit: wire.sourceCommit,
+    })
     validatePayloads({ feeds, summary }, schemaDir)
     checkInvariants(summary, feeds)
     for (const stale of reportIgnoreHygiene(ignore, allFeedIds)) {

@@ -8,12 +8,13 @@
 //     docs: derive 의 summary 레코드. **잉여 키가 섞여 들어와도 봉투에는 계약 키만 싣는다**
 //           (active 10키 / disable 4키) — payloads 가 wire 경계이므로 투영은 여기서 강제한다.
 //   buildFeeds({ items, sourceCommit, generatedAt })  → §5.2 봉투, 환경(env)을 싣지 않는다 (정렬은 scripts/lib/feed.ts 소관)
+//   buildFeedsPage({ items, nextCursor, sourceCommit }) → 페이지 봉투(5키). generatedAt 은 items 에서 계산한다
 //
 // 결정성 seam: `generatedAt` 은 **주입**받는다 — payloads 는 시계를 직접 읽지 않는다
 //   (SOURCE_DATE_EPOCH 계산은 scripts/lib/parseVault.ts 의 deriveGeneratedAt 소관). 여기서 Date.now() 를 부르면 재빌드가 흔들린다.
 import { describe, expect, it } from 'vitest'
 
-import { buildFeeds, buildSummary, latestItemTimestamp } from '../payloads.ts'
+import { buildFeeds, buildFeedsPage, buildSummary, latestItemTimestamp } from '../payloads.ts'
 import type { SummaryDoc } from '../payloads.ts'
 import {
   aDisableStub,
@@ -157,6 +158,36 @@ describe('buildFeeds', () => {
     }
 
     expect(buildFeeds(input)).not.toHaveProperty('env')
+  })
+})
+
+describe('buildFeedsPage', () => {
+  it('봉투 5키를 싣고 `generatedAt` 을 받은 items 의 가장 늦은 ts 에서 계산한다', () => {
+    const items = [
+      aFeedItem().with({ ts: '2026-05-01T00:00:00Z' }).build(),
+      aFeedItem().with({ ts: '2026-06-01T00:00:00Z' }).build(),
+    ]
+
+    const page = buildFeedsPage({ items, nextCursor: 'abcdef012345', sourceCommit: SOURCE_COMMIT })
+
+    expect(Object.keys(page).toSorted()).toEqual([
+      'generatedAt',
+      'items',
+      'nextCursor',
+      'schemaVersion',
+      'sourceCommit',
+    ])
+    expect(page.generatedAt).toBe('2026-06-01T00:00:00.000Z')
+    expect(page.items).toEqual(items)
+    expect(page.nextCursor).toBe('abcdef012345')
+    expect(page.sourceCommit).toBe(SOURCE_COMMIT)
+  })
+
+  it('항목이 없으면 epoch 이고 히스토리 끝(`null`) 커서를 그대로 싣는다', () => {
+    const page = buildFeedsPage({ items: [], nextCursor: null, sourceCommit: SOURCE_COMMIT })
+
+    expect(page.generatedAt).toBe('1970-01-01T00:00:00.000Z')
+    expect(page.nextCursor).toBeNull()
   })
 })
 

@@ -35,8 +35,8 @@ describe('공유 기능 결과에 대한 전체 집행 연결', () => {
     vi.resetModules()
     vi.doMock('#scripts/lib/payloads', () => ({
       ...payloads,
-      buildFeeds(input: Parameters<typeof Payloads.buildFeeds>[0]) {
-        return { ...payloads.buildFeeds(input), unexpected: true }
+      buildFeedsPage(input: Parameters<typeof Payloads.buildFeedsPage>[0]) {
+        return { ...payloads.buildFeedsPage(input), unexpected: true }
       },
     }))
     const broken = await import('../documentIntegrity.ts')

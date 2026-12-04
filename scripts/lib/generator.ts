@@ -15,7 +15,7 @@ import { writeFileAtomic } from './atomic.ts'
 import { CURSOR_LENGTH, walkCursorPage } from './feedCursor.ts'
 import { GIT_HISTORY_TIMEOUT_MS, makeGitRunner, memoizeGitRunner } from './git.ts'
 import { loadIgnoreFeedsAt } from './ignore.ts'
-import { buildFeeds, buildSummary, latestItemTimestamp } from './payloads.ts'
+import { buildFeedsPage, buildSummary } from './payloads.ts'
 
 import type { Env } from './cliEnv.ts'
 import type { RunGit } from './git.ts'
@@ -54,7 +54,7 @@ export interface FeedsGeneratorResult {
  * summary 산출물을 계산하고, `artifactPath` 가 있을 때만 발행한다.
  *
  * 신선도 판정은 지운 값을 다른 값으로 대체하지 않는다. 약화된 판정을 남기면 어떤 산출물도 항상
- * fresh 처럼 보이므로 "발동 불가능한 방어층"이 된다. 쓰기 순서는
+ * fresh 처럼 보이므로 "발동 불가능한 방어층"이 된다. 이 함수는 summary 아티팩트만 쓴다 —
  * feeds 아티팩트는 `runFeedsGenerator` / `scripts/feeds.ts --out` 이 소유하고, 검사 보고서는 하네스가
  * 집행 시 쓴다. 이 파일은 형제 경로를 파생하지 않는다.
  *
@@ -100,7 +100,7 @@ export async function runSummaryGenerator({
  * 같아진다(`scripts/feeds.ts` 헤더의 "모드 개념이 없다" 의 귀결).
  *
  * ★ feeds 는 실행 환경을 모른다. 그래서 환경으로 draft 문서를 가르는 `parseVault` 대신 환경 없는
- * `parseFeedHistory` 를 쓴다. `generatedAt` 은 라이브 응답과 같은 정의 — 응답에 실린(억제 후) 항목
+ * `loadFeedHistory` 를 쓴다. `generatedAt` 은 라이브 응답과 같은 정의 — 응답에 실린(억제 후) 항목
  * `ts` 의 최댓값이다. `SOURCE_DATE_EPOCH` 나 문서 갱신 시각은 읽지 않는다. summary 와 같은 세대인지는
  * `sourceCommit` 으로 판별한다.
  *
@@ -120,9 +120,9 @@ export async function runFeedsGenerator({
   const vaultDir = path.resolve(vault)
   const git = makeGeneratorGitRunner(vaultDir, runGit)
   const sourceCommit = git(['rev-parse', 'HEAD']).trim()
-  const { parseFeedHistory } = await import('./parseVault.ts')
-  const history = parseFeedHistory(vaultDir, { runGit: git })
-  // ★ 해석기를 **다시 돌리지 않는다.** `parseFeedHistory` 가 이미 `collectFeedItems`(전량 워크)로 모든
+  const { loadFeedHistory } = await import('./gitWalk.ts')
+  const history = loadFeedHistory(vaultDir, { runGit: git })
+  // ★ 해석기를 **다시 돌리지 않는다.** `loadFeedHistory` 가 이미 `collectFeedItems`(전량 워크)로 모든
   //   `feed:` 커밋을 해석해 뒀고(`history.items`), 그것이 `resolveItems` 가 낼 값 **그 자체**다 —
   //   같은 HEAD·같은 문서 id 해석이므로 다시 부르면 첫 부모 이력 색인과 경로별 id 를 통째로 다시 읽는
   //   비용만 낸다. 커서 워크에는 **순서·경계·`nextCursor`** 만 맡긴다(그것이 이 함수가 워크를 부르는
@@ -143,25 +143,19 @@ export async function runFeedsGenerator({
         .filter((item) => item !== undefined),
     runGit: walkGit,
   })
-  const payload = {
-    ...buildFeeds({
-      generatedAt: latestItemTimestamp(items),
-      items,
-      sourceCommit: history.sourceCommit,
-    }),
-    nextCursor,
-  }
+  const payload = buildFeedsPage({ items, nextCursor, sourceCommit: history.sourceCommit })
 
   writeFileAtomic(artifactPath, `${JSON.stringify(payload)}\n`)
   return { artifactPath, payload, sourceCommit }
 }
 
 /**
- * 두 생성기가 공유하는 도입부 — HEAD 해시를 읽고 vault 를 파싱한다.
+ * summary 생성기의 도입부 — HEAD 해시를 읽고 vault 를 파싱한다.
  *
  * ★ 여기서 비로소 파싱·파생 툴체인을 연다(위 헤더 주석 참조). 이 함수 안에는 조기 반환 분기가
  *   없다 — 일단 호출되면 예외 없이 끝까지 진행한다. 비용을 피하는 유일한 경로는 이 함수 자체를
  *   호출하지 않는 것이다(정적 import 였다면 호출 여부와 무관하게 로드 시점에 항상 비용을 냈을 것이다).
+ *   feeds 생성기는 이 툴체인을 열지 않는다(`loadFeedHistory`).
  */
 async function parseVaultAt(vault: string, env: Env, runGit: RunGit | undefined) {
   const vaultDir = path.resolve(vault)

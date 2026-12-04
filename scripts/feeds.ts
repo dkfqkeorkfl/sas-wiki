@@ -34,7 +34,7 @@ import {
 } from './lib/git.ts'
 import { makeFeedItemResolver } from './lib/gitWalk.ts'
 import { loadIgnoreFeedsAt } from './lib/ignore.ts'
-import { buildFeeds, latestItemTimestamp } from './lib/payloads.ts'
+import { buildFeedsPage } from './lib/payloads.ts'
 
 import type { FeedsPagePayload } from './lib/payloads.ts'
 
@@ -52,7 +52,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
  * 문서 해석 계층(`resolveGit`)의 **백스톱** spawn 타임아웃(ms) — 완전 hang 만 잡는다.
  *
  * `walkGit` 의 `LIVE_WALK_TIMEOUT_MS`(5000ms)를 그대로 물리지 않는 이유는 두 계층의 비용 분포가
- * 자릿수로 다르기 때문이다: `resolveGit` 은 HEAD 문서 상태·삭제 이력·경로 역인덱스를 훑어 부하
+ * 자릿수로 다르기 때문이다: `resolveGit` 은 첫 부모 이력과 경로별 blob 을 훑어 부하
  * 상태에서 초 단위(같은 일을 하는 CLI 가 이 리포에서 실측 25~31초)가 정상이다. 5000ms 를 그대로
  * 쓰면 정상 부하가 타임아웃으로 오탐된다.
  *
@@ -121,16 +121,13 @@ function computeFeeds(vault: string, window: FeedsWindow) {
     runGit: walkGit,
   })
 
-  return {
-    ...buildFeeds({
-      // 서빙 시점 집계 — **억제 후**(= 응답에 실리는) item ts 의 max 다. 억제된 항목의 ts 는 응답
-      //   어디에도 남지 않는다(CWE-204 클로즈 · FC7).
-      generatedAt: latestItemTimestamp(items),
-      items,
-      sourceCommit: walkGit(['rev-parse', 'HEAD']).trim(),
-    }),
+  // `generatedAt` 은 **억제 후**(= 응답에 실리는) item ts 의 max 다. 억제된 항목의 ts 는 응답 어디에도
+  //   남지 않는다(CWE-204 클로즈 · FC7). 봉투가 `items` 에서 직접 계산한다.
+  return buildFeedsPage({
+    items,
     nextCursor,
-  }
+    sourceCommit: walkGit(['rev-parse', 'HEAD']).trim(),
+  })
 }
 
 /**

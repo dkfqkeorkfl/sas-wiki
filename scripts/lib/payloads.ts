@@ -69,6 +69,12 @@ interface FeedsInput {
   sourceCommit: string | null
 }
 
+interface FeedsPageInput {
+  items: readonly FeedItem[]
+  nextCursor: string | null
+  sourceCommit: string | null
+}
+
 interface SummaryInput {
   docs: readonly SummaryDoc[]
   env: Env
@@ -125,13 +131,32 @@ const DISABLE_STUB_KEYS = [
  * ★ 응답과 아티팩트는 같은 봉투를 쓴다. 억제는 `--ignore` 한 곳에서 걸리고 캐시 빌드도 그것을
  *   적용하므로 아티팩트도 억제 **후**다. 그래서 함수를 나눌 이유가 없다.
  *
- * ★ **`nextCursor` 는 여기 없다** — 호출부가 얹는다(층 ①·③ 은 5키, 이 층은 4키). 커서는 「무엇을
- * 담았는가」가 아니라 「어디서 이어받는가」라 봉투 조립이 아니라 **페이지 계산**의 산출이다.
+ * ★ **`nextCursor` 는 여기 없다**(층 ①·③ 은 5키, 이 층은 4키). 커서는 「무엇을 담았는가」가 아니라
+ * 「어디서 이어받는가」라 봉투가 아니라 **페이지 계산**의 산출이다. 페이지로 내보낼 때는 `buildFeedsPage` 가
+ * 커서를 얹으며 `generatedAt` 도 거기서 계산한다.
  *
  * 담기는 항목은 **이미 걸러진** 것뿐이다(자르는 것은 호출부다 — 여기서 자르면 필터가 조용히 틀어진다).
  */
 export function buildFeeds({ generatedAt, items, sourceCommit }: FeedsInput): FeedsPayload {
   return { generatedAt, items, schemaVersion: SCHEMA_VERSION, sourceCommit }
+}
+
+/**
+ * feeds **페이지** 봉투 — 응답·`--out` 아티팩트·하네스 집행이 공유하는 5키 조립의 단일 자리다.
+ *
+ * `generatedAt` 을 입력으로 받지 않고 `items` 에서 직접 계산한다. 호출부가 억제 **전** 배열이나 다른 시각을
+ * 넘겨 억제된 피드의 `ts` 가 새는 일을 타입으로 막기 위해서다(`latestItemTimestamp` 참조). 그래서 `items` 는
+ * 호출부가 억제·자르기를 마친 **응답에 실릴 그대로**여야 한다. `nextCursor` 는 페이지 계산의 산출이라 호출부가 준다.
+ */
+export function buildFeedsPage({
+  items,
+  nextCursor,
+  sourceCommit,
+}: FeedsPageInput): FeedsPagePayload {
+  return {
+    ...buildFeeds({ generatedAt: latestItemTimestamp(items), items, sourceCommit }),
+    nextCursor,
+  }
 }
 
 /** 0건 페이지의 `generatedAt` 기준선 — 벽시계를 읽지 않는다(결정적 재빌드). */
@@ -141,7 +166,7 @@ const EPOCH = '1970-01-01T00:00:00.000Z'
  * feeds `generatedAt` — 응답에 실린(억제 후) 항목 `ts` 의 최댓값. 항목이 없으면 epoch.
  *
  * 억제한 피드의 `ts` 는 응답 어디에도 남지 않는다(CWE-204 — 억제한 사실과 시각이 관측되면 안 된다).
- * 라이브 응답(`scripts/feeds.ts`)과 `--out` 아티팩트(`scripts/lib/generator.ts`)가 이 함수를 같이 쓴다.
+ * 라이브 응답·`--out` 아티팩트·하네스 집행이 `buildFeedsPage` 를 거쳐 이 함수를 같이 쓴다.
  */
 export function latestItemTimestamp(items: readonly FeedItem[]) {
   let latest = -Infinity
