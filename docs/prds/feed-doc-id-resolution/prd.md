@@ -149,14 +149,14 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                      | Description                                                                                                 | Status  | Parallel | Depends | PRP Plan |
-| --- | -------------------------- | ----------------------------------------------------------------------------------------------------------- | ------- | -------- | ------- | -------- |
-| 1   | 기준선 고정                | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음) | pending | -        | -       | -        |
-| 2   | 하네스 완화                | 불변식 1·해석 실패·`DELETED_ID_REUSE`·통계 필드 변경안을 `/tmp` 에 준비하고 사용자가 적용                   | pending | -        | 1       | -        |
-| 3   | id 해석 교체               | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 테스트 먼저          | pending | -        | 2       | -        |
-| 4   | 가시성·env 책임 이동       | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 정리, 억제 고정 테스트      | pending | -        | 3       | -        |
-| 5   | README·스키마·계약 정합    | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 리포트 스키마, 빌드 스크립트·CI 호출   | pending | -        | 4       | -        |
-| 6   | 검증·성능 측정·소비자 전달 | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                           | pending | -        | 5       | -        |
+| #   | Phase                      | Description                                                                                                 | Status      | Parallel | Depends | PRP Plan                             |
+| --- | -------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | ------------------------------------ |
+| 1   | 기준선 고정                | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음) | in-progress | -        | -       | [plan](./P1.baseline-freeze/plan.md) |
+| 2   | 하네스 완화                | 불변식 1·해석 실패·`DELETED_ID_REUSE`·통계 필드 변경안을 `/tmp` 에 준비하고 사용자가 적용                   | pending     | -        | 1       | -                                    |
+| 3   | id 해석 교체               | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 테스트 먼저          | pending     | -        | 2       | -                                    |
+| 4   | 가시성·env 책임 이동       | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 정리, 억제 고정 테스트      | pending     | -        | 3       | -                                    |
+| 5   | README·스키마·계약 정합    | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 리포트 스키마, 빌드 스크립트·CI 호출   | pending     | -        | 4       | -                                    |
+| 6   | 검증·성능 측정·소비자 전달 | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                           | pending     | -        | 5       | -                                    |
 
 ### Phase Details
 
