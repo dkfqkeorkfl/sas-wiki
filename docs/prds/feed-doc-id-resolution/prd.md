@@ -66,9 +66,9 @@ P1(기준선 고정) 결과 `P1.baseline-freeze/findings.md` 로 갱신했다. �
 - [ ] 실데이터 vault 에서 id 부여 이전 피드가 이동된 문서를 가리키는 경우의 영향 (D07). 합성 재현(S7)만 했다.
 - [x] Node 구현에서의 실제 시간 → 변경 전 `count=100` 이 사본에서 1.6~~2.3초, 새 방식 추정 총시간은 약 0.34~~0.39초(예제 vault). 실제 총시간은 P6 이 잰다 (D16).
 - [x] 불변식 1(피드 id ⊂ summary id)을 어떻게 완화하는가 → 사용자가 **A(폐기, 대체 검사 없음)** 로 결정했다. id 대조는 소비자가 summary 로 하고, id 를 잘못 읽는 버그는 P3 시나리오 테스트가 잡는다 (D17).
-- [ ] feeds 의 `generatedAt` 을 `env` 없이 어떻게 정의하는가 — summary 와의 일치 검사(`ci.yml:89`, FA12)와 결합돼 있다 (P3·P4 plan 전, D26).
+- [x] feeds 의 `generatedAt` 을 `env` 없이 어떻게 정의하는가 → 응답 item `ts` 의 최댓값(억제 후)으로 정한다. 두 산출물의 같은 세대 판별은 `sourceCommit` 이 맡으므로 `ci.yml:89` 의 `generatedAt` 일치 검사는 P4 에서 정리한다. 이 결정은 P3 plan 에서 했고 구현은 P4 다 (D26).
 - [ ] P4 를 둘로 나눌 것인가 — 뒤집히는 기존 단언이 PRD 초안(약 20개)의 두 배 이상이다 (P4 plan 때).
-- [ ] 개인 설정 `diff.relative=true` 에 대비한 `--no-relative` 고정 여부, 오류 분류·경로 파싱 요구(findings §4.4)의 반영 (P3 plan 때).
+- [x] 개인 설정 `diff.relative=true` 에 대비한 `--no-relative` 고정 여부, 오류 분류·경로 파싱 요구(findings §4.4)의 반영 → `--no-relative` 를 고정하고 나머지도 P3 plan 의 Task 2·3 에 반영했다 (D22, P3 plan).
 
 ---
 
@@ -155,14 +155,14 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                       | Description                                                                                                                          | Status   | Parallel | Depends | PRP Plan                                |
-| --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------- | --------------------------------------- |
-| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                          | complete | -        | -       | [plan](./P1.baseline-freeze/plan.md)    |
-| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                  | complete | -        | 1       | [plan](./P2.harness-relaxation/plan.md) |
-| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드는 빈 값으로 유지, 테스트 먼저       | pending  | -        | 2       | -                                       |
-| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트 | pending  | -        | 3       | -                                       |
-| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                           | pending  | -        | 4       | -                                       |
-| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                    | pending  | -        | 5       | -                                       |
+| #   | Phase                       | Description                                                                                                                                                                                              | Status      | Parallel | Depends | PRP Plan                                |
+| --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | --------------------------------------- |
+| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                                                                                              | complete    | -        | -       | [plan](./P1.baseline-freeze/plan.md)    |
+| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                                                                                      | complete    | -        | 1       | [plan](./P2.harness-relaxation/plan.md) |
+| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드 유지(`unresolvedPaths` 만 항상 빈 값, `prunedDocRefs`·`prunedFeeds` 는 P4 까지 유지 — D27), 테스트 먼저 | in-progress | -        | 2       | [plan](./P3.id-resolution/plan.md)      |
+| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트                                                                     | pending     | -        | 3       | -                                       |
+| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                                                                                               | pending     | -        | 4       | -                                       |
+| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                                                                                        | pending     | -        | 5       | -                                       |
 
 ### Phase Details
 
@@ -191,7 +191,7 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 - **Goal**: 장부 없이 경로별로 기준 커밋(피드 이후 첫 삭제 직전, 없으면 HEAD)까지의 마지막 존재 커밋에서 id 를 읽는다.
 - **Scope**: `resolveDocRef` 교체, `buildPathIndex` 의 피드용 사용 제거(`getFileHistory` 는 유지), 커서·전량 워크의 공유 확인, git 옵션 고정(`--root` 포함)·경로별 메모이즈, 구현 방식 확정(P1 권장: 이력 1회 훑기 계열 V2b, 피드가 건드린 경로 목록의 산출 방식 변화와 rename 처리를 테스트로 확인), 시나리오 1~6·10·11 테스트와 병합·반복 삭제·S8(피드 커밋 자신이 삭제 커밋)·`log.showRoot=false` 테스트를 먼저 작성. `feedPathReuse.invariant` 의 기대를 새 동작으로 바꾼다.
 - **P1 에서 넘어온 요구**: 오류 분류(정상 부재만 "id 없음"으로, 나머지 git 실패는 throw), 경로 목록 파싱(`-z` 또는 `core.quotepath=false`, A/M/D/T 처리), `--no-relative` 고정 여부, 시드 저장소(`createExampleVault()`, 6건 유지)와 실제 HEAD 이력(4건)의 차이를 분리한 테스트 기대(`findings.md` §4.4·§5).
-- **통계 필드는 이 phase 에서 지우지 않는다**: 하네스가 `FeedWalkStats`(`unresolvedPaths`·`invalidExcludedRefs` 등)를 타입으로 import 하므로, 필드는 두고 항상 빈 값(`prunedDocRefs`·`prunedFeeds` 0, 목록 `[]`)으로 채운다. `collectDeletedDocEvents`·`readIdAtDeletion`·`collectEverDeletedDocPaths` 의 하네스 소비자는 P4 에서 걷으므로 그때까지 지우지 않는다.
+- **통계 필드는 이 phase 에서 지우지 않는다**: 하네스가 `FeedWalkStats`(`unresolvedPaths`·`invalidExcludedRefs` 등)를 타입으로 import 하므로, 필드는 두고 `unresolvedPaths` 만 항상 `[]` 로 채운다. `prunedDocRefs`·`prunedFeeds` 는 P4 에서 가시성 판정을 걷을 때까지 draft·invalid 걷기를 계속 센다(D27). `collectDeletedDocEvents`·`readIdAtDeletion` 의 하네스 소비자는 P4 에서 걷으므로 그때까지 지우지 않는다. `collectEverDeletedDocPaths` 는 소비자(하네스 포함)가 0 이면 P3 에서 제거하고, 있으면 P4 까지 둔다(P3 plan Task 1 결정 규칙).
 - **결정 필요**: feeds 의 `generatedAt` 정의(D26). 현재 값은 `parseVault(env)` 에서 나오며 `ci.yml:89`·FA12 가 summary 와의 일치를 요구한다.
 - **Success signal**: `count=100` 시간이 목표 이내이고 결과가 계약 §6 의 기대와 일치한다.
 
@@ -224,23 +224,24 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 
 결정별 이유·근거·버린 대안은 `decisions.md` 가 정본이다. 아래는 확정된 결정의 요약이다.
 
-| Decision                 | Choice                                               | Alternatives                                       | Rationale                                                        |
-| ------------------------ | ---------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------- |
-| D01 `--count` 의미       | 바꾸지 않는다 (이슈 #9 종료)                         | `--doc` 이 건수를 채우도록 변경                    | 설계상 제약                                                      |
-| D02 판정 책임            | draft·삭제 판정은 summary, 피드는 id 만 싣는다       | 현행(피드가 판정)                                  | 판정을 한 곳으로                                                 |
-| D03 draft 카드 숨김      | 소비자가 summary 와 대조해 숨긴다                    | CLI 가 숨김, 둘 다                                 | `--env` 제거(D23)로 CLI 는 환경을 모른다                         |
-| D04·D22 id 해석          | 경로의 마지막 존재 커밋에서 id 읽기 (옵션 고정)      | 장부 병렬화, 이력 일괄 조회, 피드 시점 읽기 병행   | 장부 80% 제거, 규칙 단순화                                       |
-| D06 `--follow`·`show -M` | 피드 해석에서 쓰지 않는다                            | 유지                                               | 이동+id 없음 케이스가 드물다                                     |
-| D07 id 없던 시절+이동    | "연결 없음"                                          | `--follow` 로 추적                                 | 예제(테스트) 한정                                                |
-| D08 같은 경로 재생성     | 경로의 상태를 따른다 (구체 규칙은 D24)               | 새 문서로 취급                                     | 사용자 결정                                                      |
-| D24 경로 재사용          | 피드(자신 포함) 이후 첫 삭제 직전을 기준으로 id 읽기 | 최신 문서에 연결(ㄱ), 금지 검사, 피드 시점 id 우선 | 옛 피드는 옛 문서에, 새 피드는 새 문서에. 문제 시 ㄱ 로 복귀     |
-| D13 스키마               | `schemaVersion` 1 유지, `docs` `minItems: 1`         | 2 로 상향                                          | 배포된 적 없음(태그 0개)                                         |
-| D14 재사용 금지 검사     | 이번 작업에서 제거                                   | 후속 분리                                          | 막을 대상이 사라졌다. `DUPLICATE_ID` 등은 유지                   |
-| D19 브랜치               | 현재 HEAD 에서 `feat/feed-doc-id-resolution`         | -                                                  | 사용자 지시                                                      |
-| D21 0건 피드             | 유효하지 않은 피드로 드랍 (모든 중요도)              | 기사 전용 피드 생존                                | 연결을 잃은 피드의 노출 방지. README 규칙을 깬다                 |
-| D23 `--env`              | `feeds` 에서 `--env`·`env` 제거                      | 유지                                               | 판정이 summary 로 옮겨가 용도가 사라졌다                         |
-| D25 하네스 변경 순서     | P2 는 추가·허용 확대만, 제거는 P4 에 한 묶음         | P2 에서 필드·`DELETED_ID_REUSE` 도 제거            | 필드·코드를 테스트·스키마가 함께 고정해 먼저 지우면 충돌한다     |
-| D26 `generatedAt`        | 미결 (P3·P4 plan 전 결정)                            | env 무관 값으로 변경 / 별도 파싱 구조 유지         | summary 와의 일치 검사(`ci.yml:89`, FA12)가 `env` 에 결합돼 있다 |
+| Decision                 | Choice                                               | Alternatives                                       | Rationale                                                         |
+| ------------------------ | ---------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
+| D01 `--count` 의미       | 바꾸지 않는다 (이슈 #9 종료)                         | `--doc` 이 건수를 채우도록 변경                    | 설계상 제약                                                       |
+| D02 판정 책임            | draft·삭제 판정은 summary, 피드는 id 만 싣는다       | 현행(피드가 판정)                                  | 판정을 한 곳으로                                                  |
+| D03 draft 카드 숨김      | 소비자가 summary 와 대조해 숨긴다                    | CLI 가 숨김, 둘 다                                 | `--env` 제거(D23)로 CLI 는 환경을 모른다                          |
+| D04·D22 id 해석          | 경로의 마지막 존재 커밋에서 id 읽기 (옵션 고정)      | 장부 병렬화, 이력 일괄 조회, 피드 시점 읽기 병행   | 장부 80% 제거, 규칙 단순화                                        |
+| D06 `--follow`·`show -M` | 피드 해석에서 쓰지 않는다                            | 유지                                               | 이동+id 없음 케이스가 드물다                                      |
+| D07 id 없던 시절+이동    | "연결 없음"                                          | `--follow` 로 추적                                 | 예제(테스트) 한정                                                 |
+| D08 같은 경로 재생성     | 경로의 상태를 따른다 (구체 규칙은 D24)               | 새 문서로 취급                                     | 사용자 결정                                                       |
+| D24 경로 재사용          | 피드(자신 포함) 이후 첫 삭제 직전을 기준으로 id 읽기 | 최신 문서에 연결(ㄱ), 금지 검사, 피드 시점 id 우선 | 옛 피드는 옛 문서에, 새 피드는 새 문서에. 문제 시 ㄱ 로 복귀      |
+| D13 스키마               | `schemaVersion` 1 유지, `docs` `minItems: 1`         | 2 로 상향                                          | 배포된 적 없음(태그 0개)                                          |
+| D14 재사용 금지 검사     | 이번 작업에서 제거                                   | 후속 분리                                          | 막을 대상이 사라졌다. `DUPLICATE_ID` 등은 유지                    |
+| D19 브랜치               | 현재 HEAD 에서 `feat/feed-doc-id-resolution`         | -                                                  | 사용자 지시                                                       |
+| D21 0건 피드             | 유효하지 않은 피드로 드랍 (모든 중요도)              | 기사 전용 피드 생존                                | 연결을 잃은 피드의 노출 방지. README 규칙을 깬다                  |
+| D23 `--env`              | `feeds` 에서 `--env`·`env` 제거                      | 유지                                               | 판정이 summary 로 옮겨가 용도가 사라졌다                          |
+| D25 하네스 변경 순서     | P2 는 추가·허용 확대만, 제거는 P4 에 한 묶음         | P2 에서 필드·`DELETED_ID_REUSE` 도 제거            | 필드·코드를 테스트·스키마가 함께 고정해 먼저 지우면 충돌한다      |
+| D26 `generatedAt`        | 응답 item `ts` 최댓값 (구현은 P4)                    | 별도 파싱 구조 유지                                | 세대 판별은 `sourceCommit` 이 맡아 일치 검사가 중복 신호다        |
+| D27 P3 범위 경계         | 가시성(draft·invalid) 판정은 P4 까지 유지            | P3 에서 함께 제거                                  | P4 의 단언 개정과 섞이지 않게 한다. 성공 신호가 가시성과 독립이다 |
 
 권장안대로 진행하기로 한 항목(D10 생존 사유 4종 제거, D11 예제 피드 미추가, D12 통계 필드 폐기, D15 2배치 유지, D16 성능 목표 0.5초, D17 하네스 선행, D18 좁은 리서치, D20 억제 유지)과 폐기·흡수된 항목(D05 폐기, D09 → D21)은 `decisions.md` 에 있다.
 
