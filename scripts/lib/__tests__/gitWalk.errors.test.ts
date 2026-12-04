@@ -88,12 +88,7 @@ function collectWithCatFile(
   })
   return collectFeedItems('/unused', {
     env: 'dev',
-    headState: {
-      headDocs: [],
-      invalidDocs: [],
-      invalidRefs: [],
-      strayDocPaths: new Set<string>(),
-    },
+    headState: { headDocs: [], invalidDocs: [] },
     runGit,
   })
 }

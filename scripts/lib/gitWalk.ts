@@ -9,10 +9,12 @@ import type { FeedSurvivalRef } from './feedSurvival.ts'
 import type { GitCommitRecord, RunGit, RunGitText } from './git.ts'
 import type { HeadDocState } from './headState.ts'
 
+/** 피드 해석이 HEAD 문서 상태에서 읽는 부분. 가시성 판정에 문서 목록과 제외 문서만 쓴다. */
+type FeedHeadState = Pick<HeadDocState, 'headDocs' | 'invalidDocs'>
+
 export interface FeedWalkOptions {
   env?: string | undefined
-  headState?:
-    Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined
+  headState?: FeedHeadState | undefined
   runGit?: RunGit | undefined
 }
 
@@ -112,8 +114,7 @@ function buildResolveContext(
   vaultDir: string,
   resolvedRunGit: RunGit,
   env: string | undefined,
-  injectedHeadState:
-    Pick<HeadDocState, 'headDocs' | 'invalidDocs' | 'invalidRefs' | 'strayDocPaths'> | undefined,
+  injectedHeadState: FeedHeadState | undefined,
 ) {
   // 가시성은 parseVault 와 같은 기준으로 판단한다. dev 에서만 draft 가 보인다.
   const excludeDrafts = env !== 'dev'

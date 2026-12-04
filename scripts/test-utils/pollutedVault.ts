@@ -31,7 +31,6 @@ export interface PollutedVault extends CleanVault {
 }
 
 export interface StrayVault {
-  strayFeedSha: string
   vault: string
 }
 
@@ -177,8 +176,8 @@ export function seedPollutedVault(): PollutedVault {
 /**
  * **STRAY-BASE** — frontmatter 없는 `.md` 를 `feed:` 커밋이 수정한다.
  *
- * "어느 커밋이 깨진 문서를 참조하는가" 의 진단 좌표(`{ path, sha }`)가 제외 모델로 옮겨가면서도
- * 살아남는지(PG7 · F5)를 보는 입력이다.
+ * 문서가 id 를 읽을 수 없는 문서(stray)를 가리킨 피드가 드랍되고 제외 진단은 남는지(PG7)를 보는
+ * 입력이다.
  */
 export function seedStrayVault(): StrayVault {
   const vault = initVault()
@@ -187,8 +186,8 @@ export function seedStrayVault(): StrayVault {
   commit(vault, 'chore: 초기 문서 1건 + 메모 1건')
 
   writeStrayFile(vault, '메모를 고쳤다. 여전히 frontmatter 가 없다.')
-  const strayFeedSha = feedCommit(vault, { date: T3, subject: STRAY_FEED_TITLE })
-  return { strayFeedSha, vault }
+  feedCommit(vault, { date: T3, subject: STRAY_FEED_TITLE })
+  return { vault }
 }
 
 /**

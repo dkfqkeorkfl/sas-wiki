@@ -1,14 +1,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { makeGitRunner } from '../lib/git.ts'
 import { collectFeedItems } from '../lib/gitWalk.ts'
-
-const isolatedGitEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_SYSTEM: '/dev/null',
-}
+import { isolatedGitEnv } from '../test-utils/feedDocIdScenarios.ts'
+import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 
 let vault: string
 

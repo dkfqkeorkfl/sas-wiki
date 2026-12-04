@@ -17,6 +17,8 @@ const REPORT_SCHEMA = fileURLToPath(
 const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 const REL_A = 'company/삼성전자'
 const STRAY_PATH = 'wiki/concept/메모장.md'
+const DUP_REL = 'company/복제'
+const DUP_PATH = 'wiki/company/복제.md'
 const tmps: string[] = []
 afterAll(() => {
   cleanup(...tmps)
@@ -45,6 +47,20 @@ describe('문서 검사 계약 회귀', () => {
       feedCommit(vault, {
         date: '2026-05-01T00:00:00Z',
         subject: '메모장 소식',
+      })
+      // 같은 id 를 쓴 복제 문서 — 두 문서가 함께 DUPLICATE_ID 로 제외된다. 이 문서를 가리킨 피드는
+      //   생존하되(fail-open) 그 참조의 `{path, sha}` 가 리포트로 전달돼야 한다.
+      writeDoc(vault, DUP_REL, { id: ID_A, title: '복제', type: 'company' })
+      commit(vault, 'chore: 같은 id 의 복제 문서')
+      writeDoc(vault, DUP_REL, {
+        body: '## 정의\n\n복제본을 고쳤다.\n',
+        id: ID_A,
+        title: '복제',
+        type: 'company',
+      })
+      const dupFeedSha = feedCommit(vault, {
+        date: '2026-05-02T00:00:00Z',
+        subject: '복제 문서 소식',
       })
 
       // PL11: 리포트는 **생성기 발행물에 포함되지 않고**
@@ -76,10 +92,12 @@ describe('문서 검사 계약 회귀', () => {
       const report = parseObjectJson(readFileSync(reportJson, 'utf8'))
       assertObjectArray(report.unresolvedPaths)
 
-      expect(report.prunedFeeds).toBeGreaterThan(0)
+      // 메모장 피드 하나만 드랍된다(복제 문서 피드는 fail-open 으로 생존).
+      expect(report.prunedFeeds).toBe(1)
       // id 를 읽지 못한 참조는 피드 드랍으로 드러나고 경로 목록에는 기록하지 않는다.
       expect(report.unresolvedPaths).toEqual([])
-      expect(report.invalidExcludedRefs).toEqual([])
+      // id 가 있는 제외 문서를 가리킨 참조는 좌표가 리포트까지 전달된다.
+      expect(report.invalidExcludedRefs).toEqual([{ path: DUP_PATH, sha: dupFeedSha }])
 
       // 실제로 기록한 리포트를 스키마가 수용하고, 선언하지 않은 키는 거절한다. 스키마가 strict
       //   (`additionalProperties:false`)라 리포트와 스키마가 어긋나면 이 대조가 실패한다.

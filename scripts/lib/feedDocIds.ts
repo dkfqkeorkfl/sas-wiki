@@ -15,37 +15,53 @@ interface FeedDocRef {
   path: string
 }
 
+interface MarkdownChange {
+  path: string
+  status: string
+}
+
+/** 경로 하나가 첫 부모 줄에서 삭제·기록된 위치(줄 안 순번, 오름차순). */
 interface PathHistory {
   deletions: number[]
   writes: number[]
+}
+
+interface CommitEntry {
+  paths: string[]
+  position: number
+}
+
+/** 첫 부모 줄을 오래된 순으로 한 번 훑어 얻은 색인. */
+interface FirstParentHistory {
+  byCommit: Map<string, CommitEntry>
+  byPath: Map<string, PathHistory>
+  commits: string[]
 }
 
 const STATUS_LINE = /^([AMDT])\t(.+)$/u
 const BLOB_HEADER = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) blob (\d+)$/u
 
 function markdownChanges(raw: string, command: string) {
-  const changes = []
+  const changes: MarkdownChange[] = []
   for (const line of raw.split('\n')) {
     const match = STATUS_LINE.exec(line)
     if (!match) continue
-    const [, status, quotedPath = ''] = match
+    const [, status = '', quotedPath = ''] = match
     const path = unquoteGitPath(quotedPath, command)
     if (anyMarkdown(path)) changes.push({ path, status })
   }
   return changes
 }
 
-function readFirstParentHistory(runGit: RunGit) {
-  const raw = runGit([
-    ...FEED_PATH_GIT_OPTIONS,
-    'log',
-    ...FEED_HISTORY_DIFF_OPTIONS,
-    '--name-status',
-    '--format=%x00%H',
-    'HEAD',
-  ])
+/** 개인 Git 설정에 결과가 흔들리지 않도록 고정 옵션을 붙여 이력 명령(log·show)을 실행한다. */
+function runFeedHistoryGit(runGit: RunGit, command: 'log' | 'show', args: readonly string[]) {
+  return runGit([...FEED_PATH_GIT_OPTIONS, command, ...FEED_HISTORY_DIFF_OPTIONS, ...args])
+}
+
+function readFirstParentHistory(runGit: RunGit): FirstParentHistory {
+  const raw = runFeedHistoryGit(runGit, 'log', ['--name-status', '--format=%x00%H', 'HEAD'])
   const commits: string[] = []
-  const byCommit = new Map<string, { paths: string[]; position: number }>()
+  const byCommit = new Map<string, CommitEntry>()
   const byPath = new Map<string, PathHistory>()
 
   // 시간 대신 첫 부모 줄의 순서로 삭제·기록 시점을 비교한다. 커밋 시각은 순서를 보장하지 않는다.
@@ -85,10 +101,7 @@ function firstAtOrAfter(events: readonly number[], position: number) {
 }
 
 function readSideCommit(runGit: RunGit, sha: string) {
-  const raw = runGit([
-    ...FEED_PATH_GIT_OPTIONS,
-    'show',
-    ...FEED_HISTORY_DIFF_OPTIONS,
+  const raw = runFeedHistoryGit(runGit, 'show', [
     '--name-status',
     '--format=%P',
     '--end-of-options',
@@ -109,10 +122,7 @@ function readPathCommits(
   path: string,
   filters: readonly string[],
 ) {
-  return runGit([
-    ...FEED_PATH_GIT_OPTIONS,
-    'log',
-    ...FEED_HISTORY_DIFF_OPTIONS,
+  return runFeedHistoryGit(runGit, 'log', [
     '--no-patch',
     '--format=%H',
     ...filters,
@@ -154,6 +164,7 @@ function readBlobIds(runGit: RunGit, refs: readonly string[]) {
     throw new Error('git cat-file --batch 응답에 추가 데이터가 있습니다')
   return ids
 }
+
 function readBatch(runGit: RunGit, refs: readonly string[], delimiter: string): Buffer {
   try {
     return runGit(['cat-file', '--batch', ...(delimiter === '\0' ? ['-Z'] : [])], {
@@ -177,8 +188,7 @@ function readBatch(runGit: RunGit, refs: readonly string[], delimiter: string): 
   }
 }
 
-type FirstParentHistory = ReturnType<typeof readFirstParentHistory>
-
+/** 첫 부모 줄에서 `feedPosition` 이후 첫 삭제 직전의 위치. 삭제가 없으면 줄의 끝(HEAD)이다. */
 function basePosition(
   index: FirstParentHistory,
   deletions: readonly number[],
@@ -201,6 +211,7 @@ function sideBasePosition(runGit: RunGit, index: FirstParentHistory, range: stri
   return deletedAt.position - 1
 }
 
+/** `base` 위치까지의 마지막 기록 커밋. */
 function lastWrite(index: FirstParentHistory, writes: readonly number[], base: number) {
   const last = writes[firstAtOrAfter(writes, base + 1) - 1]
   return last === undefined ? undefined : index.commits[last]
@@ -219,29 +230,39 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     return '../'.repeat(cwdPrefix.split('/').length - 1) + path
   }
 
-  // base 가 숫자면 첫 부모 줄의 위치, 문자열이면 줄 밖 피드가 쓰는 리비전이다.
-  function refForPath(index: FirstParentHistory, path: string, base: number | string) {
-    const baseSha = typeof base === 'string' ? base : (index.commits[base] ?? 'HEAD')
+  /** 기준 커밋 `baseSha` 까지 경로의 마지막 존재 커밋을 `<커밋>:<경로>` 참조로 돌려준다. 같은 (기준, 경로) 는 한 번만 찾는다. */
+  function memoizedRef(baseSha: string, path: string, findLastPresent: () => string | undefined) {
     const key = baseSha + ':' + path
     const cached = refByBase.get(key)
     if (cached !== undefined) return cached
-    const present =
-      typeof base === 'string'
-        ? readPathCommits(runGit, baseSha, queryPath(path), ['--diff-filter=AMT', '-1'])
-        : lastWrite(index, index.byPath.get(path)?.writes ?? [], base)
+    const present = findLastPresent()
     const ref = present ? present + ':' + path : null
     refByBase.set(key, ref)
     return ref
   }
 
-  function refsForCommit(index: FirstParentHistory, sha: string) {
-    const entry = index.byCommit.get(sha)
-    if (entry !== undefined) {
-      return entry.paths.map((path) => {
-        const base = basePosition(index, index.byPath.get(path)?.deletions ?? [], entry.position)
-        return { path, ref: refForPath(index, path, base) }
-      })
-    }
+  /** 첫 부모 줄의 `position` 을 기준으로 한다. 색인이 메모리에 있어 Git 을 부르지 않는다. */
+  function refAtPosition(index: FirstParentHistory, path: string, position: number) {
+    return memoizedRef(index.commits[position] ?? 'HEAD', path, () =>
+      lastWrite(index, index.byPath.get(path)?.writes ?? [], position),
+    )
+  }
+
+  /** 첫 부모 줄 밖의 리비전을 기준으로 한다. 경로마다 Git 에 묻는다. */
+  function refAtRevision(path: string, revision: string) {
+    return memoizedRef(revision, path, () =>
+      readPathCommits(runGit, revision, queryPath(path), ['--diff-filter=AMT', '-1']),
+    )
+  }
+
+  function refsForFirstParentCommit(index: FirstParentHistory, { paths, position }: CommitEntry) {
+    return paths.map((path) => {
+      const base = basePosition(index, index.byPath.get(path)?.deletions ?? [], position)
+      return { path, ref: refAtPosition(index, path, base) }
+    })
+  }
+
+  function refsForSideCommit(index: FirstParentHistory, sha: string) {
     const side = readSideCommit(runGit, sha)
     const deletedByFeed = new Set(
       side.changes.filter(({ status }) => status === 'D').map(({ path }) => path),
@@ -251,8 +272,15 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
         deletedByFeed.has(path) && side.parent !== null
           ? side.parent
           : (index.commits[sideBasePosition(runGit, index, side.range, queryPath(path))] ?? 'HEAD')
-      return { path, ref: refForPath(index, path, base) }
+      return { path, ref: refAtRevision(path, base) }
     })
+  }
+
+  function refsForCommit(index: FirstParentHistory, sha: string) {
+    const entry = index.byCommit.get(sha)
+    return entry === undefined
+      ? refsForSideCommit(index, sha)
+      : refsForFirstParentCommit(index, entry)
   }
 
   return function resolveFeedDocIds(feedCommits: readonly string[]): Map<string, FeedDocRef[]> {

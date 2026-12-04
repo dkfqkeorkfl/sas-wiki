@@ -8,7 +8,11 @@ import { walkCursorPage } from '../lib/feedCursor.ts'
 import { defineGitRunner, makeGitRunner } from '../lib/git.ts'
 import { collectFeedItems, makeFeedItemResolver } from '../lib/gitWalk.ts'
 import { extractFrontmatterField } from '../lib/parse.ts'
-import { feedDocIdScenarios } from '../test-utils/feedDocIdScenarios.ts'
+import {
+  docIdsByFeed,
+  feedDocIdScenarios,
+  isolatedGitEnv,
+} from '../test-utils/feedDocIdScenarios.ts'
 import { makeGitCountShim } from '../test-utils/gitCountShim.ts'
 import { createExampleVault } from '../test-utils/seedExampleVault.ts'
 import {
@@ -23,11 +27,6 @@ import {
 import type { RunGit } from '../lib/git.ts'
 
 const dev = { env: 'dev' }
-const isolatedGitEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_SYSTEM: '/dev/null',
-}
 const scenarioCases = Object.values(feedDocIdScenarios).filter(
   (scenario) => scenario !== feedDocIdScenarios.quotedPath,
 )
@@ -46,15 +45,11 @@ afterEach(() => {
   cleanup(vault, ...extraDirs)
 })
 
-function docsByFeed(items: FeedItems): Map<string, string[]> {
-  return new Map(items.map(({ id, docs }) => [id, docs.map((doc) => doc.id)]))
-}
-
 function docsFor(
   items: FeedItems,
   feeds: readonly { ids: readonly string[] | null; sha: string }[],
 ) {
-  const actual = docsByFeed(items)
+  const actual = docIdsByFeed(items)
   return feeds.map(({ sha }) => actual.get(sha.slice(0, 12)) ?? null)
 }
 
@@ -87,8 +82,8 @@ it.each([
   const configured = collectFeedItems(vault, { ...dev, runGit }).items
 
   expect
-    .soft(docsByFeed(configured))
-    .toEqual(docsByFeed(collectFeedItems(vault, { ...dev, runGit: ordinary }).items))
+    .soft(docIdsByFeed(configured))
+    .toEqual(docIdsByFeed(collectFeedItems(vault, { ...dev, runGit: ordinary }).items))
   expect(docsFor(configured, expected)).toEqual(expected.map(({ ids }) => ids))
 })
 
@@ -137,7 +132,7 @@ it('선택한 커밋에서 경로가 없다는 응답은 id 없는 참조로 처
   const { reads, runGit } = withBlobFailure(null)
   const { items } = collectFeedItems(vault, { ...dev, runGit })
   expect(reads).not.toHaveLength(0)
-  expect(docsByFeed(items).has(sha.slice(0, 12))).toBe(false)
+  expect(docIdsByFeed(items).has(sha.slice(0, 12))).toBe(false)
 })
 
 it.each([
@@ -167,7 +162,7 @@ it.each([8, 32])('피드와 무관한 HEAD 문서 %i개에서도 Git 호출 상�
   extraDirs.push(shim.root)
   const runGit = makeGitRunner(vault, { env: shim.env(isolatedGitEnv) })
   const { items } = collectFeedItems(vault, { ...dev, runGit })
-  expect(docsByFeed(items).get(sha.slice(0, 12))).toEqual(['LEGACY'])
+  expect(docIdsByFeed(items).get(sha.slice(0, 12))).toEqual(['LEGACY'])
   const calls = shim.read()
   expect
     .soft(calls.filter((args) => args.includes('log') && args.includes('--follow')))
@@ -199,8 +194,8 @@ it('경로 재사용 이력에서 커서 페이지 전체와 전량 워크의 �
     after = page.nextCursor ?? undefined
   }
   expect(after).toBeUndefined()
-  expect([...docsByFeed(paged)]).toEqual([
-    ...docsByFeed(collectFeedItems(vault, { ...dev, runGit }).items),
+  expect([...docIdsByFeed(paged)]).toEqual([
+    ...docIdsByFeed(collectFeedItems(vault, { ...dev, runGit }).items),
   ])
 })
 

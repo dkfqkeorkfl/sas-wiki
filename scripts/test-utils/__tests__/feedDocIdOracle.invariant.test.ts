@@ -7,26 +7,20 @@ import { expect, it } from 'vitest'
 import { getCommitDocStatuses, makeGitRunner } from '#scripts/lib/git'
 import { collectFeedItems } from '#scripts/lib/gitWalk'
 import { feedDocIdOracle, oracleFeedDocPaths } from '../feedDocIdOracle.ts'
-import { feedDocIdScenarios } from '../feedDocIdScenarios.ts'
+import { docIdsByFeed, feedDocIdScenarios, isolatedGitEnv } from '../feedDocIdScenarios.ts'
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../tmpGitVault.ts'
 
-const gitEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_SYSTEM: '/dev/null',
-}
-
 function collectedDocs(vault: string) {
-  const runGit = makeGitRunner(vault, { env: gitEnv })
+  const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
   const { items } = collectFeedItems(vault, { env: 'dev', runGit })
-  return new Map(items.map(({ id, docs }) => [id, docs.map((doc) => doc.id)]))
+  return docIdsByFeed(items)
 }
 
 it.each(Object.values(feedDocIdScenarios))('오라클 동치 · $name', (scenario) => {
   const vault = initVault()
   try {
     const seeded = scenario.seed(vault)
-    const runGit = makeGitRunner(vault, { env: gitEnv })
+    const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
     const expected = feedDocIdOracle(runGit)
     expect(seeded.map(({ sha }) => expected.get(sha.slice(0, 12)) ?? null)).toEqual(
       seeded.map(({ ids }) => ids),
@@ -80,7 +74,7 @@ it('문서 36개에 이동·삭제·재생성이 섞인 피드 이력 전체가 
   const vault = initVault()
   try {
     const moves = seedMixedHistory(vault)
-    const runGit = makeGitRunner(vault, { env: gitEnv })
+    const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
     const expected = feedDocIdOracle(runGit)
     const actual = collectedDocs(vault)
 
@@ -101,6 +95,6 @@ it('문서 36개에 이동·삭제·재생성이 섞인 피드 이력 전체가 
 
 it('현재 저장소 HEAD 이력에서 오라클과 전량 워크의 피드 및 칩 순서가 일치한다', () => {
   const vault = fileURLToPath(new URL('../../../', import.meta.url))
-  const runGit = makeGitRunner(vault, { env: gitEnv })
+  const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
   expect([...collectedDocs(vault)]).toEqual([...feedDocIdOracle(runGit)])
 }, 60_000)

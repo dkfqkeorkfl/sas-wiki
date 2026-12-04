@@ -56,7 +56,7 @@ function lastDocId(runGit: RunGitText, file: string, range: string): string | nu
     ...HISTORY_OPTIONS,
     '--no-patch',
     '-1',
-    '--diff-filter=AM',
+    '--diff-filter=AMT',
     '--format=%H',
     base,
     '--',

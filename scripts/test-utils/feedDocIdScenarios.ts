@@ -3,6 +3,18 @@ import path from 'node:path'
 
 import { commit, feedCommit, git, writeDoc } from './tmpGitVault.ts'
 
+/** 개인·시스템 Git 설정이 피드 해석에 섞이지 않게 하는 자식 프로세스 환경. */
+export const isolatedGitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_SYSTEM: '/dev/null',
+}
+
+/** 피드 id(12자) → 그 피드가 싣는 문서 id 목록. 칩 순서까지 비교하려고 Map 으로 둔다. */
+export function docIdsByFeed(items: readonly { docs: readonly { id: string }[]; id: string }[]) {
+  return new Map(items.map(({ id, docs }) => [id, docs.map((doc) => doc.id)]))
+}
+
 interface FeedExpectation {
   sha: string
   ids: readonly string[] | null
