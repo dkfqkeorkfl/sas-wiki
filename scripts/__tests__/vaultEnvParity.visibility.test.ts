@@ -78,12 +78,21 @@ describe('env parity — dev·prod 가 실제로 갈린다 (EP1·EP2)', () => {
 
 describe('env parity × 루트 이관의 교차 (EP3)', () => {
   it('EP3: 이관한 vault 의 prod 수치가 미이관 vault(EP2)와 동일하다', () => {
-    // draft 문서의 좌표가 rename 계보(`buildPathIndex(headDocs)`)를 포함하지 않으면 **여기서만** red 다:
+    // 이관 전 경로의 id 를 읽지 못하면(경로의 마지막 존재 커밋에서 id 를 읽는다) **여기서만** red 다:
     // 이관 전 경로로 기록된 draft 피드가 "설명되지 않은 참조"가 되어 빌드를 죽인다.
     const vault = seedEnvVault('vault/wiki')
     try {
       git(vault, ['mv', 'vault/wiki', 'wiki'])
       commitAt(vault, 'chore: 문서 루트 이관', '2026-06-01T00:00:00Z')
+
+      // 이관 전 경로의 id 해석이 깨져도 prod 수치는 같으므로, dev 에서 피드가 정확한 id 를 싣는지 먼저 확인한다.
+      const devResult = parsePayloads({ env: 'dev', vault })
+      expect(
+        devResult.feeds.items.map(({ docs, title }) => [title, docs.map(({ id }) => id)]),
+      ).toEqual([
+        ['draft 소식', [ID_B]],
+        ['공개 소식', [ID_A]],
+      ])
 
       const result = parsePayloads({ env: 'prod', vault })
 

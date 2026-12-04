@@ -89,7 +89,7 @@ describe('R8 피드 전환 회귀 0 — DocRef 가 UUIDv7 문서를 가리킨다
   })
 
   it('모든 feed docRef.id 가 실제 summary 문서 id 로 해석된다(prune/dangling 0)', () => {
-    // buildPathIndex 가 UUIDv7 문서 id 로도 과거 경로와 현재 문서의 참조 무결성을 유지한다.
+    // 피드 참조는 과거 경로에서도 문서 id 로 해석되어 현재 문서와의 참조 무결성을 유지한다.
     const docIds = new Set(ctx.result.summary.docs.map((doc) => doc.id))
     const refIds = ctx.result.feeds.items.flatMap((item) => item.docs.map((ref) => ref.id))
 

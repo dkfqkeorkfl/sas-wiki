@@ -203,9 +203,9 @@ describe('이관 등가 — rename 재탐지 · 미이관 대조군 (MV4·MV5)',
 })
 
 describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL2)', () => {
-  it('DL1: 이관 전에 삭제된 문서의 피드는 unresolved 가 아니라 prune 이다', () => {
-    // 삭제 수집이 현재 prefix 로 좁혀지면 이관 전 삭제 경로(`vault/wiki/concept/폐기예정.md`)를
-    // 찾지 못해 그 피드가 unresolved 가 되고 **빌드가 죽는다**(fail-loud 게이트).
+  it('DL1: 이관 전에 삭제된 문서의 피드는 삭제 직전 id 를 싣는다(unresolved 도 prune 도 아니다)', () => {
+    // 이관 전 경로(`vault/wiki/concept/폐기예정.md`)는 현재 prefix 밖이다. id 해석이 현재 prefix 로 좁혀지면
+    // 그 경로의 id 를 읽지 못해 피드가 드랍되거나 미해석으로 남는다. 경로의 삭제 직전 커밋에서 id 를 읽는다.
     const vault = seedDeletionVault()
     try {
       const result = parsePayloads({ env: 'dev', vault })
@@ -214,10 +214,10 @@ describe('삭제 이력 — 이관 전 경로의 삭제를 설명한다 (DL1·DL
       expect(titlesOf(result.feeds.items)).toEqual(['폐기 소식', '생존 소식'])
       const deletedFeed = result.feeds.items.find((item) => item.title === '폐기 소식')
       if (deletedFeed === undefined) throw new Error('폐기 소식 피드가 없다')
-      expect(deletedFeed.docs).toEqual([])
+      expect(deletedFeed.docs).toEqual([{ id: ID_B }])
       expect(result.stats.unresolvedPaths).toEqual([])
-      // 정확 일치(하한 아님) — "전부 prune 해서 통과"를 막는다.
-      expect(result.stats.prunedDocRefs).toBe(1)
+      // 정확 일치(하한 아님) — 삭제를 prune 으로 세지 않는다.
+      expect(result.stats.prunedDocRefs).toBe(0)
       expect(result.stats.prunedFeeds).toBe(0)
     } finally {
       cleanup(vault)

@@ -26,7 +26,7 @@
 //   만들긴 했는지를 증명하지 않으면 부재 단언은 공허하다(WCV4 전례).
 import { describe, expect, it } from 'vitest'
 
-import { ID_A, ID_B, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
+import { ID_A, ID_B, ID_C, T2, seedSurvivalVault } from '#scripts/test-utils/survivalVault'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import type { FeedItem } from '../payloads.ts'
@@ -35,8 +35,8 @@ const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 const docIdsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs.map((doc) => doc.id)
 
-describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (RR1)', () => {
-  it('RR1: dev 는 3건이고 폐기 소식의 docs 가 []다(제목만 살고 연결이 전멸하는 것도 아니다)', () => {
+describe('walkFeeds — 삭제된 문서의 피드는 삭제 직전 id 를 싣고 남는다 (RR1)', () => {
+  it('RR1: dev 는 3건이고 폐기 소식의 docs 는 삭제 직전 id(ID_C) 다(연결이 끊기지도, 피드가 드랍되지도 않는다)', () => {
     const vault = seedSurvivalVault()
     try {
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
@@ -44,7 +44,7 @@ describe('walkFeeds — 삭제 사유는 연결만 끊고 피드는 남긴다 (R
       // 앵커: 개수가 먼저다. 3건이 아니면 아래 항목별 단언이 무엇을 보고 있는지 알 수 없다.
       expect(items).toHaveLength(3)
       expect(titlesOf(items)).toEqual(['폐기 소식', '실험 소식', '공개 소식'])
-      expect(docIdsOf(items, '폐기 소식')).toEqual([]) // D9 — 삭제는 연결만 끊는다
+      expect(docIdsOf(items, '폐기 소식')).toEqual([ID_C]) // 삭제된 문서도 삭제 직전 id 로 연결한다
       expect(docIdsOf(items, '실험 소식')).toEqual([ID_B])
       expect(docIdsOf(items, '공개 소식')).toEqual([ID_A])
     } finally {
@@ -71,13 +71,13 @@ describe('walkFeeds — prod 는 삭제(생존)와 draft 배제(미노출)를 �
     }
   })
 
-  it('RR3: 같은 "빈 docs" 라도 하나는 살고 하나는 죽는다(사유 구분의 최종 관측점 · pair)', () => {
-    // 오분류하면 둘 다 살거나(누출) 둘 다 죽는다(D9 소멸) — 이 짝이 그 두 실패를 동시에 배제한다.
+  it('RR3: 삭제 문서의 피드는 id 를 싣고 살고, draft 배제 피드는 죽는다(사유 구분의 최종 관측점 · pair)', () => {
+    // 오분류하면 둘 다 살거나(누출) 삭제 문서의 피드까지 죽는다 — 이 짝이 그 두 실패를 동시에 배제한다.
     const vault = seedSurvivalVault()
     try {
       const items = walkFeeds(vault, { count: 50, env: 'prod' })
 
-      expect(docIdsOf(items, '폐기 소식')).toEqual([]) // 삭제 → 생존하되 연결 0
+      expect(docIdsOf(items, '폐기 소식')).toEqual([ID_C]) // 삭제 → 삭제 직전 id 로 생존
       expect(docIdsOf(items, '공개 소식')).toEqual([ID_A]) // 정상 → 연결 유지
       expect(docIdsOf(items, '실험 소식')).toBeUndefined() // draft 배제 → 피드 자체가 없다
     } finally {

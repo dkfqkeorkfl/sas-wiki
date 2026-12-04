@@ -12,8 +12,8 @@
 // 케이스별 검증 대상:
 //   LK1 — 현행에서도 prod 0건이다(전량 draft → 전량 resolve 실패). **오분류하면 3건이 된다**(CX2·CX4).
 //         이 케이스는 그 오분류를 검출한다.
-//   LK2 — 기대 dev **6** / prod **1(신원 고정)**.
-//         오분류하면 prod 가 **6건**이 되어 예제 뉴스 5건이 상용으로 샌다(D-A 의 최후 방어선).
+//   LK2 — 기대 dev **4** / prod **0(신원 고정)**. id 를 읽을 수 없는 2건은 양쪽 env 에서 드랍된다.
+//         오분류하면 prod 가 **4건**이 되어 예제 뉴스가 상용으로 샌다(D-A 의 최후 방어선).
 //   레거시 접두사 부재는 테스트 파일 텍스트를 읽는 `legacySweep.source-scan.test.ts` 가 전역으로 지킨다.
 //
 // **개수만 세지 않는다**: 신원 단언이라야 "1건이긴 한데 엉뚱한 1건" 을 잡는다.
@@ -34,17 +34,20 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-/** 실 vault 의 draft 문서를 가리키는 `feed:` 커밋 5건 — prod 에 **하나도** 나와선 안 된다(§2.5 실측). */
+/** 실 vault 의 draft 문서를 가리키며 id 가 읽히는 `feed:` 커밋 4건 — dev 에만 있고 prod 에 **하나도** 나와선 안 된다. */
 const DRAFT_BACKED_TITLES = [
   '삼성전자 거래소 정보 정정',
   '온디바이스 AI, 스마트폰 탑재 확대',
-  'HBM4 로드맵 갱신',
   'SK하이닉스·삼성전자, HBM 공급 계약 체결',
   '삼성전자, HBM3E 12단 양산 승인',
 ]
 
-/** 실 vault 에서 **유일하게** prod 로 나가야 하는 피드 — 참조 문서가 draft 가 아니라 **삭제**됐다. */
-const DELETED_BACKED_TITLE = '폐기예정 메모 관련 소식'
+/**
+ * 실 vault 에서 가리킨 경로의 id 를 읽을 수 없어 **두 env 모두에서 드랍**되는 `feed:` 커밋 2건.
+ * HBM4 로드맵은 id 부여 이전에 만들어져 옮겨진 문서를, 폐기예정 메모는 id 가 한 번도 없던 삭제 문서를 가리킨다.
+ * 연결이 0건이 되어 피드째 사라지므로 prod 로 나갈 수 없다(그 id 가 draft 였는지와 무관하다).
+ */
+const UNRESOLVED_TITLES = ['HBM4 로드맵 갱신', '폐기예정 메모 관련 소식']
 
 describe('prod 누출 가드 — 헤르메틱 (LK1)', () => {
   it('LK1: 전량 draft vault 는 dev 에서 3건이고 prod 에서 0건이다', () => {
@@ -110,11 +113,11 @@ function withSafeDirectory<T>(run: () => T) {
 const REAL_VAULT_WALK_TIMEOUT = 180_000
 
 /** dev 기대 건수 — **리터럴로 박지 않고 신원 목록에서 유도**한다(vault 히스토리 하드결합 금지). */
-const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length + 1 // draft 유래 5 + 삭제 유래 1
+const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length // draft 유래 4(id 미해석 2건은 dev 에서도 드랍)
 
 describe('prod 누출 가드 — 실 vault 신원 고정 (LK2)', () => {
   it(
-    'LK2: dev 는 신원 목록 전건 · prod 는 **정확히 1건**이고 그 1건이 삭제 유래이며 draft 유래는 전부 부재다',
+    'LK2: dev 는 draft 유래 신원 전건 · prod 는 **정확히 0건**이며 draft 유래는 전부 부재하고 id 미해석 2건은 양쪽에서 드랍된다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       const { dev, prod } = withSafeDirectory(() => ({
@@ -128,26 +131,20 @@ describe('prod 누출 가드 — 실 vault 신원 고정 (LK2)', () => {
         dev,
         `dev 건수가 신원 목록(${String(EXPECTED_DEV_COUNT)}건)과 다르다 — 예제 vault 내용이 바뀌었을 수 있다`,
       ).toHaveLength(EXPECTED_DEV_COUNT)
-      expect(
-        titlesOf(dev),
-        '삭제 유래 신원이 dev 에 없다 — 예제 vault 내용이 바뀌었을 수 있다',
-      ).toContain(DELETED_BACKED_TITLE)
       for (const title of DRAFT_BACKED_TITLES) {
         expect(
           titlesOf(dev),
           `draft 유래 신원 "${title}" 이 dev 에 없다 — 예제 vault 내용이 바뀌었을 수 있다`,
         ).toContain(title)
       }
+      // id 를 읽을 수 없는 피드는 dev 에서도 연결이 0건이라 드랍된다(prod 만의 동작이 아니다).
+      for (const title of UNRESOLVED_TITLES) {
+        expect(titlesOf(dev), `id 미해석 신원 "${title}" 이 dev 에 남았다`).not.toContain(title)
+      }
 
       // 개수 → **신원**으로 승격. 오분류면 prod 가 dev 와 같은 개수가 되고 예제 뉴스가 상용으로 샌다.
-      expect(
-        titlesOf(prod),
-        'prod 가 삭제 유래 1건 그대로가 아니다 — prod 로 누출됐을 수 있다',
-      ).toEqual([DELETED_BACKED_TITLE])
-      const [first] = prod
-      if (first === undefined) throw new Error('상용 피드 항목이 없다')
-      expect(first.docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(문서는 draft 였던 적이 없다)
-      for (const title of DRAFT_BACKED_TITLES) {
+      expect(titlesOf(prod), 'prod 에 피드가 남았다 — prod 로 누출됐을 수 있다').toEqual([])
+      for (const title of [...DRAFT_BACKED_TITLES, ...UNRESOLVED_TITLES]) {
         expect(titlesOf(prod), `draft 유래 신원 "${title}" 이 prod 로 누출됐다`).not.toContain(
           title,
         )

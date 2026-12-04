@@ -285,13 +285,15 @@ describe('실 vault ② rename (커밋 11 ↔ 12) — 조용한 유실의 본진
   })
 })
 
-describe('실 vault ③ prune (커밋 15 ↔ 16)', () => {
-  it('삭제된 문서만 가리키던 피드는 docs[] 없이 살아남는다', () => {
-    expect(feedOf('폐기예정 메모 관련 소식').docs).toEqual([])
+describe('실 vault ③ 삭제 문서의 피드 참조 (커밋 15 ↔ 16)', () => {
+  it('삭제된 문서만 가리키던 피드는 삭제 직전 id 를 싣는다', () => {
+    expect(feedOf('폐기예정 메모 관련 소식').docs).toEqual([
+      { id: '0192e100-0000-7000-8000-000000000006' },
+    ])
   })
 
-  it('prune 건수가 stats 에 남는다(조용한 삭제 금지)', () => {
-    expect(ctx.result.stats.prunedDocRefs).toBe(1)
+  it('해석한 삭제 문서 참조는 걷기 건수에 포함되지 않는다', () => {
+    expect(ctx.result.stats.prunedDocRefs).toBe(0)
     expect(ctx.result.stats.prunedFeeds).toBe(0)
   })
 

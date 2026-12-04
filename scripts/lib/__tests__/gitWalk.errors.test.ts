@@ -7,17 +7,16 @@
 // 왜 이 3건인가 — 셋 다 **조용한 데이터 유실**의 자리다:
 //   RX1 경로 재사용   : 경로만 보고 끊으면 **살아 있는 문서의 과거 뉴스가 통째로 사라진다**
 //   RX2 disable       : 비활성은 삭제가 아니다. 끊으면 문서 화면의 히스토리가 빈다
-//   RX3 unresolved    : 형태가 `{path, sha}` 에서 어긋나면 진단이 `undefined undefined` 가 되고,
-//                       진단 문자열의 내용은 타입체커가 못 잡는다. 유일한 게이트 소비자는 `checkFeedResolution` 이다
+//   RX3 unresolved    : id 를 읽을 수 없는 참조(frontmatter 가 한 번도 없던 문서 등)는 그 피드의 유일한
+//                       연결이면 피드가 드랍된다. 게이트용 `unresolvedPaths` 에는 어떤 사유로도 기록하지 않는다
 //
 // 자기참조 공허성 금지: 경로·id·사유는 전부 **리터럴**이다. 프로덕션 상수(`WIKI_PREFIX` 등)를
 //   import 해 입력이나 기대값을 만들지 않는다.
 import { describe, expect, it } from 'vitest'
 
-import { makeGitRunner } from '../git.ts'
+import { defineGitRunner, makeGitRunner } from '../git.ts'
 import { collectFeedItems } from '../gitWalk.ts'
 import type { FeedItem } from '../payloads.ts'
-import type { RunGitText } from '../git.ts'
 import { walkFeeds } from '#scripts/test-utils/walkFeeds'
 import { seedStrayVault } from '#scripts/test-utils/pollutedVault'
 import {
@@ -42,26 +41,51 @@ const ID_VICTIM = '0192e000-0000-7000-8000-0000000000e1'
 const ID_DELETED = '0192e000-0000-7000-8000-0000000000e2'
 const T1 = '2026-03-01T00:00:00Z'
 const T2 = '2026-03-02T00:00:00Z'
+const T3 = '2026-03-03T00:00:00Z'
 
 const docsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs
 
-/** blob 조회 오류만 주입한다. HEAD 상태·커밋·삭제 이력은 각각 별도 입력이다. */
-function collectWithBlobFailure(filePath: string, failure: unknown, { deleted = false } = {}) {
-  const sha = 'a'.repeat(40)
-  const runGit = (args: readonly string[]) => {
+const FEED_SHA = 'a'.repeat(40)
+const DELETE_SHA = 'b'.repeat(40)
+
+/** `git log --name-status` 의 한 커밋 레코드(`%x00%H` 머리 + 상태줄). */
+function logRecord(sha: string, status: 'A' | 'D', filePaths: readonly string[]) {
+  const lines = filePaths.map((filePath) => status + '\t' + filePath)
+  return `\u{0}${sha}\n\n${lines.join('\n')}\n`
+}
+
+/** `cat-file --batch` 에 stdin 으로 준 요청 줄(참조) 목록. */
+function requestedRefs(input: string | NodeJS.ArrayBufferView | undefined) {
+  const text =
+    typeof input === 'string' || input === undefined
+      ? (input ?? '')
+      : Buffer.from(input.buffer, input.byteOffset, input.byteLength).toString('utf8')
+  return text.split('\n').filter(Boolean)
+}
+
+// blob 일괄 조회(`cat-file --batch`)의 응답만 주입한다. 피드 후보·첫 부모 이력은 각각 별도 입력이다.
+// `filePaths` 가 가리키는 문서는 피드 커밋에서 추가되고, `deleted` 면 이후 커밋에서 삭제된다
+// (그래도 읽을 blob 은 삭제 직전 커밋의 것이다). `catFile` 이 던지면 그 실패가 그대로 전파되는지 본다.
+function collectWithCatFile(
+  filePaths: readonly string[],
+  catFile: (refs: readonly string[]) => Buffer,
+  { deleted = false } = {},
+) {
+  const runGit = defineGitRunner((args, options) => {
+    let response: string | Buffer
     if (args[0] === 'rev-list') {
-      return `${sha}\u{0}2026-03-01T00:00:00Z\u{0}feed: 참조 소식\u{0}본문.\n\nImportance: normal\u{0}\n`
+      response = `${FEED_SHA}\u{0}2026-03-01T00:00:00Z\u{0}feed: 참조 소식\u{0}본문.\n\nImportance: normal\u{0}\n`
+    } else if (args.includes('log') && args.includes('--name-status')) {
+      const feed = logRecord(FEED_SHA, 'A', filePaths)
+      response = deleted ? logRecord(DELETE_SHA, 'D', filePaths) + feed : feed
+    } else if (args.includes('--batch')) {
+      response = catFile(requestedRefs(options.input))
+    } else {
+      throw new Error(`예상하지 않은 git 조회: ${args.join(' ')}`)
     }
-    if (args.includes('show') && args.includes('--name-status')) {
-      return `${deleted ? 'D' : 'A'}\t${filePath}\n`
-    }
-    if (args.includes('show')) throw failure
-    if (args.includes('log') && args.includes('--diff-filter=D')) {
-      return deleted ? `D\t${filePath}\n` : ''
-    }
-    throw new Error(`예상하지 않은 git 조회: ${args.join(' ')}`)
-  }
+    return response
+  })
   return collectFeedItems('/unused', {
     env: 'dev',
     headState: {
@@ -74,22 +98,34 @@ function collectWithBlobFailure(filePath: string, failure: unknown, { deleted = 
   })
 }
 
+const refOf = (filePath: string) => `${FEED_SHA}:${filePath}`
+
+function failWith(failure: Error): () => never {
+  return () => {
+    throw failure
+  }
+}
+
 describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', () => {
   it.each(['does not exist in', 'exists on disk, but not in', 'invalid object name'])(
     '파일명에 %s 가 있어도 I/O 실패를 전파한다',
     (phrase) => {
       const filePath = `wiki/${phrase}.md`
+      // 실 execFileSync 오류처럼 메시지에 명령 인자(파일명)와 stderr 가 함께 실린다.
+      const stderr = 'fatal: unable to read sha1 file: Input/output error\n'
       const failure: BlobFixtureError = new Error(
-        `Command failed: git show ${'a'.repeat(40)}:${filePath}`,
+        `Command failed: git cat-file --batch\n${refOf(filePath)}\n${stderr}`,
       )
-      failure.stderr = 'fatal: unable to read sha1 file: Input/output error\n'
-      expect(() => collectWithBlobFailure(filePath, failure)).toThrow(/Input\/output error/u)
+      failure.stderr = stderr
+      expect(() => collectWithCatFile([filePath], failWith(failure))).toThrow(
+        /Input\/output error/u,
+      )
     },
   )
 
   it('stderr 없는 오류는 메시지가 부재처럼 보여도 전파한다', () => {
-    const failure = new Error('Command failed: git show HEAD:wiki/does not exist in.md')
-    expect(() => collectWithBlobFailure('wiki/does not exist in.md', failure)).toThrow(
+    const failure = new Error('Command failed: git cat-file --batch wiki/does not exist in.md')
+    expect(() => collectWithCatFile(['wiki/does not exist in.md'], failWith(failure))).toThrow(
       failure.message,
     )
   })
@@ -97,40 +133,78 @@ describe('blob 부재 판정 — 명령 인자는 오류 본문이 아니다', (
   it.each([
     "fatal: path 'wiki/gone.md' does not exist in 'HEAD'",
     "fatal: path 'wiki/gone.md' exists on disk, but not in 'HEAD'",
-    "fatal: invalid object name 'HEAD^'",
-  ])('실제 stderr 의 정상 부재는 null 로 해석한다: %s', (stderr) => {
-    const failure: BlobFixtureError = new Error('Command failed: git show HEAD:wiki/gone.md')
+  ])('단일 요청 실패의 실제 stderr 정상 부재는 id 없음으로 해석한다: %s', (stderr) => {
+    const failure: BlobFixtureError = new Error('Command failed: git cat-file --batch')
     failure.stderr = stderr
-    const { items, stats } = collectWithBlobFailure('wiki/gone.md', failure, { deleted: true })
-    expect(items).toHaveLength(1)
-    const [item] = items
-    if (item === undefined) throw new Error('피드 항목이 없다')
-    expect(item.docs).toEqual([])
+    const { items, stats } = collectWithCatFile(['wiki/gone.md'], failWith(failure), {
+      deleted: true,
+    })
+    // id 를 읽지 못한 유일한 참조라 피드는 드랍된다. 던지지 않고 통계에 남는다.
+    expect(items).toEqual([])
+    expect(stats.prunedFeeds).toBe(1)
+    expect(stats.prunedDocRefs).toBe(1)
     expect(stats.unresolvedPaths).toEqual([])
+  })
+
+  it('Buffer 로 오는 stderr 의 정상 부재도 같은 부재로 해석한다(encoding null 실패 형태)', () => {
+    const failure: Error & { stderr?: unknown } = new Error('Command failed')
+    failure.stderr = Buffer.from("fatal: path 'wiki/gone.md' does not exist in 'HEAD'\n")
+    const { items, stats } = collectWithCatFile(['wiki/gone.md'], failWith(failure))
+    expect(items).toEqual([])
+    expect(stats.prunedDocRefs).toBe(1)
+  })
+
+  it("'invalid object name' 은 정상 부재가 아니다(이미 고른 커밋이 없다는 뜻이라 전파한다)", () => {
+    const failure: BlobFixtureError = new Error('Command failed: git cat-file --batch')
+    failure.stderr = "fatal: invalid object name 'HEAD^'"
+    expect(() => collectWithCatFile(['wiki/gone.md'], failWith(failure))).toThrow(
+      'Command failed: git cat-file --batch',
+    )
+  })
+
+  it('요청이 둘 이상이면 어느 참조의 부재인지 특정할 수 없어 부재 stderr 도 전파한다', () => {
+    const failure: BlobFixtureError = new Error('Command failed: git cat-file --batch')
+    failure.stderr = "fatal: path 'wiki/a.md' does not exist in 'HEAD'"
+    expect(() => collectWithCatFile(['wiki/a.md', 'wiki/b.md'], failWith(failure))).toThrow(
+      'Command failed: git cat-file --batch',
+    )
   })
 })
 
-describe('unresolved 진단 — stray 가 아닌 미해석 참조는 게이트에 기록하지 않는다', () => {
-  it('프루닝은 세되 `unresolvedPaths` 는 비워 둔다(기록하면 평범한 커밋이 빌드를 죽인다)', () => {
+describe('unresolved 진단 — id 를 읽지 못한 참조는 게이트에 기록하지 않는다', () => {
+  it('cat-file 의 `missing` 응답은 id 없음이다: 피드는 드랍되고 `unresolvedPaths` 는 비워 둔다', () => {
     const filePath = 'wiki/unresolved.md'
-    const failure: BlobFixtureError = new Error('Command failed: git show')
-    failure.stderr = "fatal: path 'wiki/unresolved.md' does not exist in 'HEAD'"
-    const { items, stats } = collectWithBlobFailure(filePath, failure)
+    const { items, stats } = collectWithCatFile([filePath], () =>
+      Buffer.from(`${refOf(filePath)} missing\n`),
+    )
 
     expect(items).toEqual([])
     expect(stats.prunedFeeds).toBe(1)
     expect(stats.prunedDocRefs).toBe(1)
     expect(stats.unresolvedPaths).toEqual([])
   })
+
+  it('frontmatter 에 id 가 없는 blob 도 id 없음이다(기록하면 평범한 커밋이 빌드를 죽인다)', () => {
+    const filePath = 'wiki/no-id.md'
+    const body = '## 본문\n'
+    const { items, stats } = collectWithCatFile([filePath], () =>
+      Buffer.from(`${'1'.repeat(40)} blob ${String(Buffer.byteLength(body))}\n${body}\n`),
+    )
+
+    expect(items).toEqual([])
+    expect(stats.prunedFeeds).toBe(1)
+    expect(stats.unresolvedPaths).toEqual([])
+  })
 })
 
 describe('walkFeeds — 삭제된 경로와 재사용된 경로를 가른다 (RX1 · pair)', () => {
-  it('RX1: 계보가 푸는 옛 경로는 살아 있는 문서로 해석하고, 계보가 없는 삭제 경로만 끊는다', () => {
+  it('RX1: 재사용된 경로의 피드는 그 시점 문서의 id 를 싣고, 삭제된 문서의 피드는 삭제 직전 id 를 싣는다', () => {
     // 문서 A 가 x 에 있다가 y 로 이동한 뒤 **다른** 문서 B 가 빈 x 를 재사용했다가 삭제된다.
-    //   → x 는 "한 번이라도 삭제된 경로" 집합에 들어간다. 그러나 과거 피드의 diff 가 가리키는 x 는
-    //     **그 시점의 A** 이고 A 는 y 로 살아 있다.
-    // 짝(C)이 앵커다: 계보 없이 삭제된 z 를 가리키는 피드는 **실제로** 끊긴다 — 이 vault 에서 prune
-    //   기계가 살아 있음을 증명한다. 앵커가 없으면 "아무것도 prune 하지 않는 구현" 도 통과한다.
+    //   → x 는 "한 번이라도 삭제된 경로" 집합에 들어간다. 그러나 A 의 과거 피드가 가리키는 x 는
+    //     **그 시점의 A** 이므로 이동 직전 id(ID_MOVED) 를, B 가 x 를 쓰는 동안의 피드는 B 의 id
+    //     (ID_REUSER) 를 싣는다. 어느 쪽도 다른 문서의 id 로 흘러가면 안 된다.
+    // C 는 이동 없이 삭제된 z 의 문서다. 삭제된 문서도 끊지 않고 **삭제 직전 id** 를 싣는다. 삭제를
+    //   더 이상 prune 사유로 세지 않으므로 prunedDocRefs 는 0 이다(가시성 판정은 별개).
     const vault = initVault()
     try {
       writeDoc(vault, 'concept/x', { id: ID_MOVED, wikiRoot: 'wiki' })
@@ -148,6 +222,12 @@ describe('walkFeeds — 삭제된 경로와 재사용된 경로를 가른다 (RX
 
       writeDoc(vault, 'concept/x', { id: ID_REUSER, wikiRoot: 'wiki' })
       commit(vault, 'chore: B 가 x 재사용')
+      writeDoc(vault, 'concept/x', {
+        body: '## 정의\n\nB 갱신.\n',
+        id: ID_REUSER,
+        wikiRoot: 'wiki',
+      })
+      feedCommit(vault, { date: T3, subject: 'B 소식' })
       git(vault, ['rm', '-q', 'wiki/concept/x.md'])
       commit(vault, 'chore: B 삭제')
       git(vault, ['rm', '-q', 'wiki/concept/z.md'])
@@ -155,10 +235,12 @@ describe('walkFeeds — 삭제된 경로와 재사용된 경로를 가른다 (RX
 
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
 
-      expect(items).toHaveLength(2) // 앵커: 두 피드 다 살아 있다(사유 무관 생존)
-      expect(docsOf(items, 'C 소식')).toEqual([]) // 앵커: 계보 없는 삭제는 실제로 끊긴다
-      expect(docsOf(items, 'A 과거 경로 소식')).toEqual([{ id: ID_MOVED }])
-      expect(items.stats.prunedDocRefs).toBe(1) // C 것 1건뿐 — A 가 새면 2가 된다
+      expect(items).toHaveLength(3) // 앵커: 세 피드 다 살아 있다
+      expect(docsOf(items, 'C 소식')).toEqual([{ id: ID_GONE }]) // 삭제 직전 id
+      expect(docsOf(items, 'A 과거 경로 소식')).toEqual([{ id: ID_MOVED }]) // B 의 id 로 새지 않는다
+      expect(docsOf(items, 'B 소식')).toEqual([{ id: ID_REUSER }]) // A 의 id 로 새지 않는다
+      expect(items.stats.prunedDocRefs).toBe(0)
+      expect(items.stats.unresolvedPaths).toEqual([])
     } finally {
       cleanup(vault)
     }
@@ -194,33 +276,31 @@ describe('walkFeeds — disable 문서 참조 유지 (RX2)', () => {
 })
 
 describe('walkFeeds — unresolved 진단의 형태와 게이트 (RX3)', () => {
-  it('RX3: stray 문서 참조는 `{ path, sha }` 로 집계되고 `checkFeedResolution` 이 그것으로 throw 한다', () => {
-    // ★ `unresolvedPaths` 는 유일한 게이트 소비자(`harness/wiki-documents/documentInvariants.ts`)를 갖는다. 형태가 바뀌면 진단
-    //   메시지가 `undefined undefined` 로 깨지고, 진단 문자열의 내용은 스키마도 타입체커도 못 잡는다.
-    const { strayFeedSha, vault } = seedStrayVault()
+  it('RX3: id 를 읽을 수 없는 stray 문서 참조는 `unresolvedPaths` 에 기록되지 않고 그 피드는 드랍된다', () => {
+    // stray 문서(frontmatter 없는 .md)는 어느 커밋에서도 id 를 읽을 수 없다. 유일한 연결이므로 피드는
+    //   드랍되고(통계에는 남는다), 빌드를 중단시키는 게이트 목록 `unresolvedPaths` 는 비어 있다.
+    const { vault } = seedStrayVault()
     try {
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
 
-      expect(items.stats.unresolvedPaths).toEqual([
-        { path: 'wiki/concept/메모장.md', sha: strayFeedSha },
-      ])
-      const [unresolved] = items.stats.unresolvedPaths
-      if (unresolved === undefined) throw new Error('미해석 참조가 없다')
-      expect(unresolved.sha).toMatch(/^[0-9a-f]{40}$/)
+      expect(items.map((item) => item.title)).not.toContain('메모장 소식')
+      expect(items).toHaveLength(0)
+      expect(items.stats.unresolvedPaths).toEqual([])
+      expect(items.stats.prunedFeeds).toBe(1)
+      expect(items.stats.prunedDocRefs).toBe(1)
     } finally {
       cleanup(vault)
     }
   })
 })
 
-// RX4·RX5 — `scripts/lib/gitWalk.ts` `readBlobId`(`resolveDocRef` 의 blob 조회 계층)가 "이 참조는 정말로
+// RX4·RX5 — `scripts/lib/feedDocIds.ts` 의 blob 조회 계층(`cat-file --batch`)이 "이 참조는 정말로
 //   없다"(benign)와 "조회 자체가 실패했다"(권한·I/O·타임아웃 등)를 가르는지 겨냥한 적대적 프로브다.
-//   개선 전에는 `git show` 의 **어떤** 실패든 조용히 "id 없음"으로 삼켜 그 status 가 이유 없이
-//   `unresolved`/`deleted` 로 접혔다 — vault 가 실제로 신뢰할 수 없는 상태(권한 상실 등)여도 관측되지
+//   조회 실패를 조용히 "id 없음"으로 삼키면 그 참조가 이유 없이 `unresolved` 로 접혔다 — vault 가 실제로 신뢰할 수 없는 상태(권한 상실 등)여도 관측되지
 //   않았다. RX4 는 그 결함을 겨냥하고(실 커밋 존재 참조에 실패를 주입), RX5 는 **정말로** 존재하지
 //   않는 참조(삭제된 문서)가 여전히 조용히 넘어가는지 확인한다(과잉 rethrow 로 정상 흐름을 깨지 않았는가).
 describe('walkFeeds — blob 조회 실패는 "id 없음"으로 삼켜지지 않는다 (RX4)', () => {
-  it('RX4: 실제로 존재하는 참조에서 git show 가 비-benign 실패를 내면 조용히 넘어가지 않고 throw 한다', () => {
+  it('RX4: 실제로 존재하는 참조의 일괄 blob 조회가 비-benign 실패를 내면 조용히 넘어가지 않고 throw 한다', () => {
     const vault = initVault()
     try {
       // 생성 커밋과 feed 커밋을 **분리**한다 — 같은 sha 로 합치면 id 변경 판별(head-state 구성)의
@@ -234,12 +314,14 @@ describe('walkFeeds — blob 조회 실패는 "id 없음"으로 삼켜지지 않
       })
       const feedSha = feedCommit(vault, { date: T1, subject: '피해자 소식' })
       const failingRef = `${feedSha}:wiki/concept/피해자.md`
-      const failingArgs = ['-c', 'core.quotepath=false', 'show', failingRef].join(',')
 
       const real = makeGitRunner(vault)
-      const hostileRunGit: RunGitText = (args, options) => {
-        if (args.join(',') === failingArgs) {
-          const error: BlobFixtureError = new Error(`Command failed: git show ${failingRef}`)
+      // 이 참조를 요청하는 일괄 조회(`cat-file --batch`)만 실패시킨다. 다른 조회(HEAD 상태 구성 등)는 실 git 이다.
+      const hostileRunGit = defineGitRunner((args, options) => {
+        if (args.includes('--batch') && requestedRefs(options.input).includes(failingRef)) {
+          const error: BlobFixtureError = new Error(
+            `Command failed: git cat-file --batch ${failingRef}`,
+          )
           // 실 git 이 정상 부재에 쓰는 어휘(`does not exist in`·`invalid object name` 등)를 **일부러
           //   피한다** — 이 실패가 "정말로 없다"가 아니라 "조회할 수 없었다"임을 못박는다.
           error.stderr = 'fatal: unable to read sha1 file(권한/I·O 실패 시뮬레이션)\n'
@@ -247,7 +329,7 @@ describe('walkFeeds — blob 조회 실패는 "id 없음"으로 삼켜지지 않
           throw error
         }
         return real(args, options)
-      }
+      })
 
       expect(
         () => walkFeeds(vault, { count: 50, env: 'dev', runGit: hostileRunGit }),
@@ -271,6 +353,9 @@ describe('walkFeeds — 정말로 존재하지 않는 참조는 계속 조용히
       // 앵커: 이 vault 가 실제로 feed 를 만들었다(픽스처가 비어서 무조건 통과하는 것을 배제).
       const items = walkFeeds(vault, { count: 50, env: 'dev' })
       expect(items.map((item) => item.title)).toContain('삭제 소식')
+      // 피드 커밋이 문서를 삭제해도 삭제 직전(생성 커밋)의 id 를 싣는다.
+      expect(docsOf(items, '삭제 소식')).toEqual([{ id: ID_DELETED }])
+      expect(items.stats.prunedDocRefs).toBe(0)
     } finally {
       cleanup(vault)
     }

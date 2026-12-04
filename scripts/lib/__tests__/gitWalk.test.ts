@@ -125,11 +125,11 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () 
     }
   })
 
-  // 삭제된 문서를 참조해도 피드는 남기고 연결만 끊는다(RR1·RR3).
-  // **왜 바뀌었나(D9)**: 뉴스는 문서의 부속물이 아니라 그 자체로 기록이다. 문서가 지워지면 **그 연결만**
-  //   끊고 피드는 남긴다. 사유가 `deleted` 인 참조는 **env 와 무관하게** 이 판정을 받는다(D-A 표 2행).
-  //   `draft-excluded`(prod 미노출)와 헷갈리면 안 된다 — 그쪽은 D2 fail-closed 로 계속 막는다.
-  it('GW6: 참조 문서가 HEAD 에서 삭제돼도 피드는 살고 연결만 끊긴다(docs: []) · 에러 없음', () => {
+  // 삭제된 문서를 참조해도 피드는 남고, 연결은 삭제 직전 id 로 유지된다(RR1·RR3).
+  // 뉴스는 문서의 부속물이 아니라 그 자체로 기록이다. 문서가 지워져도 피드가 가리킨 경로의 id 는 삭제 직전
+  //   커밋의 frontmatter 에서 읽을 수 있으므로 그 id 를 싣는다. `draft-excluded`(prod 미노출)와 헷갈리면
+  //   안 된다 — 그쪽은 fail-closed 로 계속 막는다.
+  it('GW6: 참조 문서가 HEAD 에서 삭제돼도 피드는 살고 삭제 직전 id 를 싣는다 · 에러 없음', () => {
     const vault = initVault()
     try {
       seedDoc(vault, 'company/생존', ID_A)
@@ -145,7 +145,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () 
       expect(titlesOf(items)).toContain('생존 소식')
       expect(orphan).toBeDefined() // 피드 생존 — 카드가 통째로 사라지지 않는다
       if (orphan === undefined) throw new Error('삭제될 소식 피드가 없다')
-      expect(orphan.docs).toEqual([]) // 연결만 끊긴다("살아 있는 연결" 이 남으면 죽은 링크가 된다)
+      expect(orphan.docs).toEqual([{ id: ID_B }]) // 삭제 직전 id(다른 문서의 id 로 새지 않는다)
       const survivor = items.find((item) => item.title === '생존 소식')
       if (survivor === undefined) throw new Error('생존 소식 피드가 없다')
       expect(survivor.docs.map((doc) => doc.id)).toEqual([ID_A])
@@ -237,12 +237,10 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
 })
 
 describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', () => {
-  it('GW15: id 부여 이전에 만들어진 피드도 buildPathIndex 폴백으로 현재 id 로 resolve 된다(소실 0)', () => {
-    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점
-    //   blob frontmatter 에 id 가 없다(pre-D1). readBlobId(고속경로)는 그 blob 에서 null →
-    //   buildPathIndex(경로→현재 id · rename 추적) 폴백이 없으면 이 피드가 통째로 prune 돼 실 vault 에서
-    //   feeds 가 빈다(빌드 경로는 buildPathIndex 로 resolve 해 5건이 나오는데 walkFeeds 만 0건이던 결함).
-    //   폴백이 빌드 경로와 동치로 살려야 한다.
+  it('GW15: id 부여 이전에 만들어진 피드도 경로의 마지막 존재 커밋에서 읽은 id 로 resolve 된다(소실 0)', () => {
+    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점 blob frontmatter 에 id 가 없다(pre-D1).
+    //   id 는 피드 시점이 아니라 경로의 마지막 존재 커밋(여기서는 id 를 부여한 커밋)에서 읽으므로
+    //   그 피드도 현재 id 로 연결된다. 피드 시점 blob 만 읽으면 이 피드가 통째로 드랍돼 feeds 가 빈다.
     const vault = initVault()
     try {
       // id 없이 생성(pre-id 생성 blob) — tmp-git-vault writeDoc 은 id 생략 시 pre-id 문서를 만든다.
@@ -258,7 +256,7 @@ describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', ()
       const items = walkFeeds(vault, { count: 10 })
       const feed = items.find((item) => item.title === 'pre-D1 소식')
 
-      expect(feed).toBeDefined() // 폴백으로 살아남는다(prune 되지 않는다)
+      expect(feed).toBeDefined() // 살아남는다(드랍되지 않는다)
       if (feed === undefined) throw new Error('아이디 부여 전 소식 피드가 없다')
       expect(feed.id).toBe(feedHash.slice(0, 12))
       expect(feed.docs.map((doc) => doc.id)).toEqual([ID_A]) // 당시 blob 엔 id 없었지만 현재 id 로 resolve

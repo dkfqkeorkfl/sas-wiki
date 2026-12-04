@@ -106,10 +106,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { force: true, recursive: true })
 })
 
-describe('parsePayloads — feed 참조의 explained prune', () => {
-  it('삭제된 옛 문서 경로에 새 문서가 살아 있어도 옛 feed 는 unresolved 가 아니라 prune 된다', () => {
+describe('parsePayloads — 재사용된 경로의 피드 참조', () => {
+  it('삭제된 옛 문서 경로에 새 문서가 살아 있어도 옛 피드는 옛 id 를 유지한다', () => {
     const { vault } = makeVault()
-    writeDoc(vault, '옛문서')
+    const oldId = writeDoc(vault, '옛문서')
     commit(vault, 'chore: 옛문서 생성')
     appendDoc(vault, 'company/x', '퇴역 전 마지막 소식을 남긴다.')
     commit(vault, 'feed: 옛문서 마지막 소식\n\n본문.\n\nKeywords: 퇴역')
@@ -121,9 +121,11 @@ describe('parsePayloads — feed 참조의 explained prune', () => {
     const result = parsePayloads({ vault })
 
     expect(result.feeds.items).toEqual(
-      expect.arrayContaining([expect.objectContaining({ docs: [], title: '옛문서 마지막 소식' })]),
+      expect.arrayContaining([
+        expect.objectContaining({ docs: [{ id: oldId }], title: '옛문서 마지막 소식' }),
+      ]),
     )
-    expect(result.stats.prunedDocRefs).toBeGreaterThanOrEqual(1)
+    expect(result.stats.prunedDocRefs).toBe(0)
     expect(result.stats.prunedFeeds).toBe(0)
     expect(result.stats.unresolvedPaths).toEqual([])
   })

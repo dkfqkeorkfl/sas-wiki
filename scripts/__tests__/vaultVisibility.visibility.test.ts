@@ -333,20 +333,21 @@ describe('draft feed 필터 — prod prune / dev 노출 (통합 feed 해석)', (
 })
 
 // ────────────────────────────────────────────────────────────────────────────
-// G. 이동한 draft 의 **과거경로** feed — rename-aware 역인덱스 좌표로 prune
-//    순수 git mv(R)라 concept/movable 은 삭제(D)가 아니다 → everDeletedPaths 에 없다.
-//    buildPathIndex(--follow) 가 rename 좌표를 담기에 이 과거경로 feed 를
-//    정상 배제로 분류한다. 좌표가 누락되어 unresolved 로 빌드가 중단되는 회귀를 잡는다.
+// G. 이동한 draft 의 **과거경로** feed — 이동 직전 커밋에서 읽은 id 로 정상 배제
+//    git mv 는 옛 경로의 삭제(D)와 새 경로의 추가(A)로 읽힌다. 옛 경로의 id 는 이동 직전 커밋에서
+//    읽히므로 이 과거경로 feed 를 draft 배제로 분류한다. id 를 못 읽어 미해석이 되는 회귀를 잡는다.
 // ────────────────────────────────────────────────────────────────────────────
-describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () => {
+describe('이동한 draft feed — 과거경로도 prune (이동 직전 id)', () => {
   let ctx: ProdContext
+  let devResult: VaultPayloads
+  let movableId: string | undefined
   let cleanupVault = ''
 
   beforeAll(() => {
     const vault = initVault()
     writeWikiDoc(vault, 'concept/keep')
     commit(vault, 'chore: keep 생성')
-    writeWikiDoc(vault, 'concept/movable', { draft: true })
+    movableId = writeWikiDoc(vault, 'concept/movable', { draft: true })
     commit(vault, 'chore: movable 생성')
     appendDoc(vault, 'concept/movable', '이동 전 소식.') // feed at 과거경로 concept/movable
     commit(vault, 'feed: movable 소식\n\n본문.\n\nKeywords: 소식\nImportance: normal')
@@ -357,10 +358,15 @@ describe('이동한 draft feed — 과거경로도 prune (rename 좌표)', () =>
     commit(vault, 'chore: movable 을 tech/ 로 이동')
     cleanupVault = vault
     ctx = { prodResult: parsePayloads({ env: 'prod', vault }) }
+    devResult = parsePayloads({ env: 'dev', vault })
   })
 
   afterAll(() => {
     cleanup(cleanupVault)
+  })
+
+  it('dev: 과거경로 feed 가 이동 직전 id 를 싣는다(해석이 깨지면 prod 수치만으로는 못 잡는다)', () => {
+    expect(feedRefsId(devResult, movableId)).toBe(true)
   })
 
   it('prod: 과거경로(concept/movable) feed 가 unresolved 없이 prune 된다', () => {

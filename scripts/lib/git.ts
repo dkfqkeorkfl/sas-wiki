@@ -41,11 +41,6 @@ export interface GitFailure {
   message?: unknown
 }
 
-export interface PathIndexDocument {
-  filePath: string
-  id: string
-}
-
 export type DocPathPredicate = (filePath: string) => boolean
 
 export interface DocPathOptions {
@@ -140,6 +135,21 @@ const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/
 // 어긋난다 — 모든 경로 조회 호출에 붙인다.
 const QUOTEPATH_OFF = ['-c', 'core.quotepath=false']
 
+export const FEED_PATH_GIT_OPTIONS = [
+  ...QUOTEPATH_OFF,
+  '-c',
+  'log.follow=false',
+  '--literal-pathspecs',
+]
+export const FEED_HISTORY_DIFF_OPTIONS = [
+  '--first-parent',
+  '--diff-merges=first-parent',
+  '--no-renames',
+  '--root',
+  '--no-relative',
+  '--no-show-signature',
+]
+
 // `%x00` 은 git `Documentation/pretty-formats.adoc` 이 규정한 바이트 값 placeholder 다. 모든 필드
 // 사이에 이것을 두면 **저자가 쓰는 커밋 텍스트가 레코드 구분자가 되지 못한다** — 커밋 메시지에 담을
 // 수 있는 제어문자(US·RS·TAB 등)를 구분자로 쓰면 body 한 줄로 경계를 밀어 `hash` 자리를 탈취할 수
@@ -160,31 +170,6 @@ export const underWikiPrefix =
   (wikiPrefix: string): DocPathPredicate =>
   (filePath) =>
     filePath.startsWith(wikiPrefix) && filePath.endsWith('.md')
-
-/**
- * (커밋, 당시경로) → 현재 문서 id 역인덱스.
- *
- * 피드 커밋의 diff 경로는 **그 커밋 당시의 경로**다. 문서가 이후 이동했다면 현재 경로로는 절대
- * 조회되지 않는다 — 이 역인덱스가 없으면 이동한 문서의 과거 피드가 **에러 없이 사라진다**.
- *
- * @param docs HEAD 문서(리포 상대 posix 경로 + 문서 id)
- * @returns `${sha}:${당시경로}` → docId
- */
-export function buildPathIndex(
-  docs: readonly PathIndexDocument[],
-  runGit: RunGitText,
-): Map<string, string> {
-  const index = new Map<string, string>()
-  for (const doc of docs) {
-    for (const entry of getFileHistory(runGit, doc.filePath)) {
-      index.set(`${entry.sha}:${entry.pathAtCommit}`, doc.id)
-      // rename(R) 의 옛 경로는 **같은 문서**다 → 색인한다. copy(C) 의 원본은 지금도 살아 있는
-      // **다른 문서**이므로 색인하면 그 문서의 커밋을 엉뚱한 id 로 해석하게 된다.
-      if (entry.status === 'R' && entry.oldPath) index.set(`${entry.sha}:${entry.oldPath}`, doc.id)
-    }
-  }
-  return index
-}
 
 export function checkGitAvailable(runGit: RunGitText): boolean {
   try {
@@ -246,7 +231,7 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
   return { partialFilter, shallow }
 }
 
-/** 과거에 한 번이라도 삭제된 vault 문서 경로. HEAD 재생성 여부와 무관하게 feed prune 설명에 쓴다. */
+/** 과거에 한 번이라도 삭제된 문서 경로를 모은다. 이후 같은 경로에 생성된 문서도 집합에 남는다. */
 export function collectEverDeletedDocPaths(
   runGit: RunGitText,
   { isDocPath }: DocPathOptions,
@@ -903,7 +888,7 @@ const GIT_PATH_ESCAPES: Readonly<Record<string, number>> = {
 }
 
 /** git 의 C 식 경로 따옴표를 푼다(`quote.c` `unquote_c_style`: `\\a` 류 이스케이프와 3자리 8진 바이트). */
-function unquoteGitPath(text: string, command: string) {
+export function unquoteGitPath(text: string, command: string): string {
   if (!text.startsWith('"')) return text
   const invalidPath = () =>
     new Error(`${command} 출력의 인용 경로를 해석할 수 없습니다: ${text.slice(0, 120)}`)

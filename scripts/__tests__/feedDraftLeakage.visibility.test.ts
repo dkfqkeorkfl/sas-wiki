@@ -18,7 +18,7 @@
 //         전 문서를 판정하면 스키마 위반 draft 문서가 `allHeadIds` 에서 빠지고
 //         그 피드 사유가 `draft-excluded`(prod 미노출) → **`invalid-excluded`(env 무관 생존)** 로
 //         뒤집혀 prod 가 **1건**이 된다 = 예제 뉴스가 상용으로 새는 상태.
-//   FDL2·FDL3 — 누출 방어선(dev 6 · prod 1)이 유지되는지 본다.
+//   FDL2·FDL3 — 누출 방어선(dev 4 · prod 0)이 유지되는지 본다.
 //
 // 개수만 세지 않는다: **신원**을 본다. "1건이긴 한데 엉뚱한 1건" 을 잡으려면
 //   title 을 봐야 한다.
@@ -38,17 +38,20 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 
 const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 
-/** 실 vault 의 draft 문서를 가리키는 `feed:` 커밋 5건 — prod 에 **하나도** 나와선 안 된다(§2.5 실측). */
+/** 실 vault 의 draft 문서를 가리키며 id 가 읽히는 `feed:` 커밋 4건 — dev 에만 있고 prod 에 **하나도** 나와선 안 된다. */
 const DRAFT_BACKED_TITLES = [
   '삼성전자 거래소 정보 정정',
   '온디바이스 AI, 스마트폰 탑재 확대',
-  'HBM4 로드맵 갱신',
   'SK하이닉스·삼성전자, HBM 공급 계약 체결',
   '삼성전자, HBM3E 12단 양산 승인',
 ]
 
-/** 실 vault 에서 **유일하게** prod 로 나가야 하는 피드 — 참조 문서가 draft 가 아니라 **삭제**됐다. */
-const DELETED_BACKED_TITLE = '폐기예정 메모 관련 소식'
+/**
+ * 실 vault 에서 가리킨 경로의 id 를 읽을 수 없어 **두 env 모두에서 드랍**되는 `feed:` 커밋 2건.
+ * HBM4 로드맵은 id 부여 이전에 만들어져 옮겨진 문서를, 폐기예정 메모는 id 가 한 번도 없던 삭제 문서를 가리킨다.
+ * 연결이 0건이 되어 피드째 사라지므로 prod 로 나갈 수 없다(그 id 가 draft 였는지와 무관하다).
+ */
+const UNRESOLVED_TITLES = ['HBM4 로드맵 갱신', '폐기예정 메모 관련 소식']
 
 const tmps: string[] = []
 afterAll(() => {
@@ -115,11 +118,11 @@ const REAL_VAULT_WALK_TIMEOUT = 180_000
  * 기능 브랜치에서 이 실 vault 의 커밋 개수 자체가 달라져도, 신원 목록(위 상수)이 바뀌지 않는 한
  * 이 기대값은 함께 움직인다.
  */
-const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length + 1 // draft 유래 5 + 삭제 유래 1
+const EXPECTED_DEV_COUNT = DRAFT_BACKED_TITLES.length // draft 유래 4(id 미해석 2건은 dev 에서도 드랍)
 
 describe('제외 누출 가드 — 실 vault 신원 고정 (FDL2·FDL3 · pin)', () => {
   it(
-    'FDL2: dev 는 신원 목록 전건 · prod 는 **정확히 1건**이며 그 1건이 삭제 유래이고 docs 가 비어 있다',
+    'FDL2: dev 는 draft 유래 신원 전건 · prod 는 **정확히 0건**이며 id 미해석 2건은 양쪽 env 에서 드랍된다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       const { dev, prod } = withSafeDirectory(() => ({
@@ -135,25 +138,23 @@ describe('제외 누출 가드 — 실 vault 신원 고정 (FDL2·FDL3 · pin)',
       ).toHaveLength(EXPECTED_DEV_COUNT)
       expect(
         titlesOf(dev),
-        '삭제 유래 신원이 dev 에 없다 — 예제 vault 내용이 바뀌었을 수 있다',
-      ).toContain(DELETED_BACKED_TITLE)
+        'dev 가 draft 유래 신원 목록 그대로가 아니다 — 예제 vault 내용이 바뀌었을 수 있다',
+      ).toEqual(expect.arrayContaining(DRAFT_BACKED_TITLES))
+      // id 를 읽을 수 없는 피드는 dev 에서도 연결이 0건이라 드랍된다.
+      for (const title of UNRESOLVED_TITLES) {
+        expect(titlesOf(dev), `id 미해석 신원 "${title}" 이 dev 에 남았다`).not.toContain(title)
+      }
 
-      expect(
-        titlesOf(prod),
-        'prod 가 삭제 유래 1건 그대로가 아니다 — prod 로 누출됐을 수 있다',
-      ).toEqual([DELETED_BACKED_TITLE])
-      const [item] = prod
-      if (item === undefined) throw new Error('prod 피드 항목이 필요하다')
-      expect(item.docs, 'D9 위반 — 삭제 유래 feed 가 문서 연결을 여전히 갖고 있다').toEqual([]) // D9 — 삭제는 연결만 끊는다(그 문서는 draft 였던 적이 없다)
+      expect(titlesOf(prod), 'prod 에 피드가 남았다 — prod 로 누출됐을 수 있다').toEqual([])
     },
   )
 
   it(
-    'FDL3: 실 vault prod 결과에 draft 유래 5건이 **전부 부재**하다',
+    'FDL3: 실 vault prod 결과에 draft 유래 4건이 **전부 부재**하다',
     { timeout: REAL_VAULT_WALK_TIMEOUT },
     () => {
       // ★ 오분류(사유를 `invalid-excluded`·`deleted` 로 뭉갬)면 prod 가 신원 목록 전건이 되어 예제
-      //   뉴스 5건이 상용으로 샌다. 앵커는 dev 신원 목록 전건이다 — 부재 단언 앞에 그 피드들이
+      //   뉴스 4건이 상용으로 샌다. 앵커는 dev 신원 목록 전건이다 — 부재 단언 앞에 그 피드들이
       //   실재함을 먼저 세운다.
       const { dev, prod } = withSafeDirectory(() => ({
         dev: walkFeeds(REPO_ROOT, { count: 50, env: 'dev' }),

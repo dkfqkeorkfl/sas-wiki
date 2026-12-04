@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest'
 
 import { parsePayloads } from '../test-utils/vaultPayloads.ts'
 
-import { ID_A, T1, T2, seedSurvivalVault } from '../test-utils/survivalVault.ts'
+import { ID_A, ID_C, T1, T2, T3, seedSurvivalVault } from '../test-utils/survivalVault.ts'
 
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import type { FeedItem } from '../lib/payloads.ts'
 
+const T4 = '2026-01-04T00:00:00Z'
 const ID_D = '0192d000-0000-7000-8000-0000000000dd'
 // fix 피드가 가리키는 문서(삭제됨)
 const ID_E = '0192e000-0000-7000-8000-0000000000ee'
@@ -70,15 +71,15 @@ function commitWithMessageFile(vault: string, message: string, date: string) {
 }
 
 describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2)', () => {
-  it('BE1: dev 3건 · 폐기 소식 docs [] · prunedDocRefs 1 · prunedFeeds **정확히 0**', () => {
+  it('BE1: dev 3건 · 폐기 소식은 삭제 직전 id 유지 · 참조와 피드 걷기 0건', () => {
     const vault = seedSurvivalVault()
     try {
       const { feeds, stats } = parsePayloads({ env: 'dev', vault })
 
       expect(feeds.items).toHaveLength(3) // 앵커: 개수가 먼저다
       expect(titlesOf(feeds.items)).toEqual(['폐기 소식', '실험 소식', '공개 소식'])
-      expect(docIdsOf(feeds.items, '폐기 소식')).toEqual([])
-      expect(stats.prunedDocRefs).toBe(1) // 참조는 걷힌다(요약 줄 의미 보존)
+      expect(docIdsOf(feeds.items, '폐기 소식')).toEqual([ID_C])
+      expect(stats.prunedDocRefs).toBe(0)
       // 정확 일치로 확인해 prune 으로 계상하면서 통과시키는 조용한 skip 회귀를 잡는다.
       expect(stats.prunedFeeds).toBe(0)
     } finally {
@@ -94,6 +95,7 @@ describe('parsePayloads — 검증 경로의 사유별 생존 (BE1·BE2)', () =>
 
       expect(feeds.items).toHaveLength(2)
       expect(titlesOf(feeds.items)).toEqual(['폐기 소식', '공개 소식'])
+      expect(docIdsOf(feeds.items, '폐기 소식')).toEqual([ID_C])
       expect(titlesOf(feeds.items)).not.toContain('실험 소식')
       expect(stats.prunedFeeds).toBe(1) // draft 배제로 미노출된 1건만
       // ★ 두 빌더 동치 — 같은 vault 이므로 feedId 까지 같아야 한다(D-E 가 규칙을 한 곳에 뒀다는 증거).
@@ -231,9 +233,11 @@ describe('parsePayloads — 발행 실패의 침묵 제거 (PS2·PS3·PS4·PS5 �
   })
 })
 
-describe('parsePayloads — importance: fix 의 D9 예외 (IM4)', () => {
-  it('IM4: 참조가 전멸한 fix 피드는 드랍되고, 같은 픽스처의 normal 피드는 생존한다', () => {
+describe('parsePayloads — importance: fix 의 문서 0건 예외 (IM4)', () => {
+  it('IM4: 삭제된 문서를 가리킨 fix 는 삭제 직전 id 로 살고, 문서가 0건인 fix 만 드랍된다(normal 은 생존)', () => {
     // SV6·SV7 의 실 git 통합 대응. **짝 비교**라 "fix 는 항상 드랍"·"항상 생존" 둘 다 배제된다.
+    // 삭제된 문서도 삭제 직전 id 를 실으므로, 삭제만으로는 fix 의 연결이 0건이 되지 않는다. 연결이 0건이
+    //   되는 경우는 vault 문서를 하나도 건드리지 않은 피드(markdown 이 아닌 파일만 바꾼 커밋)다.
     const vault = initVault()
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
@@ -257,14 +261,25 @@ describe('parsePayloads — importance: fix 의 D9 예외 (IM4)', () => {
       git(vault, ['rm', '-q', 'wiki/concept/정정대상.md', 'wiki/concept/일반대상.md'])
       commit(vault, 'chore: 대상 문서 2건 삭제')
 
+      // 문서를 건드리지 않는 피드 한 쌍(짝) — 연결이 0건이다.
+      writeFileSync(path.join(vault, 'notes.txt'), '문서가 아닌 파일.\n')
+      const noDocFix = feedCommit(vault, { date: T3, importance: 'fix', subject: '문서 없는 정정' })
+      writeFileSync(path.join(vault, 'notes.txt'), '문서가 아닌 파일, 갱신.\n')
+      feedCommit(vault, { date: T4, importance: 'normal', subject: '문서 없는 소식' })
+
       // ★ 위험 실재 앵커: 그 커밋이 정말 `Importance: fix` 트레일러를 달고 만들어졌다.
-      expect(git(vault, ['log', '--format=%s%n%b'])).toContain('Importance: fix')
+      const noDocFixMessage = git(vault, ['show', '-s', '--format=%s%n%b', noDocFix])
+      expect(noDocFixMessage).toContain('문서 없는 정정')
+      expect(noDocFixMessage).toContain('Importance: fix')
 
       const { feeds } = parsePayloads({ env: 'dev', vault })
 
-      expect(titlesOf(feeds.items)).toContain('일반 소식') // normal + 0 docs → 생존(D9)
-      expect(docIdsOf(feeds.items, '일반 소식')).toEqual([])
-      expect(titlesOf(feeds.items)).not.toContain('정정 알림') // fix + 0 docs → 드랍(D9 예외)
+      // 삭제된 문서를 가리킨 피드는 fix·normal 모두 삭제 직전 id 와 함께 산다.
+      expect(docIdsOf(feeds.items, '정정 알림')).toEqual([ID_D])
+      expect(docIdsOf(feeds.items, '일반 소식')).toEqual([ID_E])
+      // 문서 0건: normal 은 생존, fix 는 드랍(D9 예외).
+      expect(docIdsOf(feeds.items, '문서 없는 소식')).toEqual([])
+      expect(titlesOf(feeds.items)).not.toContain('문서 없는 정정')
     } finally {
       cleanup(vault)
     }

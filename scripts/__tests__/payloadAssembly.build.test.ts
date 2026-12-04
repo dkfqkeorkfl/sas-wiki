@@ -132,14 +132,14 @@ beforeEach(() => {
   commit(vault, 'chore: 부활문서 문서 생성')
 
   // 3 · 삭제될 문서
-  writeDoc(vault, 'misc/del-me', '폐기문서')
+  ids.deleted = writeDoc(vault, 'misc/del-me', '폐기문서')
   commit(vault, 'chore: 폐기문서 문서 생성')
 
   // 4 · feed — 살아남는 피드(anchor = 바뀐 섹션)
   appendDoc(vault, 'concept/foo', 'HBM4 양산 로드맵을 공개했다.')
   commit(vault, 'feed: 삼성전자 HBM4 로드맵 공개\n\n본문.\n\nKeywords: HBM\nImportance: breaking')
 
-  // 5 · feed — 대상 문서가 곧 삭제되어 **prune 될** 피드
+  // 5 · feed — 곧 삭제될 문서에 관한 소식
   appendDoc(vault, 'misc/del-me', '정리 대상으로 분류됐다.')
   commit(vault, 'feed: 폐기문서 관련 소식\n\n본문.\n\nKeywords: 정리\nImportance: normal')
 
@@ -147,7 +147,7 @@ beforeEach(() => {
   git(vault, ['rm', '-q', 'wiki/concept/reborn.md'])
   commit(vault, 'chore: 부활문서 삭제')
 
-  // 7 · chore — 삭제(→ 5번 피드가 prune 된다)
+  // 7 · chore — 폐기문서 삭제
   git(vault, ['rm', '-q', 'wiki/misc/del-me.md'])
   commit(vault, 'chore: 폐기문서 삭제')
 
@@ -240,7 +240,7 @@ describe('build.smoke — 삭제·prune·재생성', () => {
     expect(paths).not.toContain('misc/del-me')
   })
 
-  it('삭제된 문서만 가리키던 피드는 docs[] 없이 살아남고 건수가 남는다', () => {
+  it('삭제된 문서만 가리키던 피드는 삭제 직전 id 를 유지한다', () => {
     expect(ctx.result.feeds.items.map((item) => item.title)).toEqual([
       '이사간문서 신제품 공개',
       '폐기문서 관련 소식',
@@ -248,9 +248,9 @@ describe('build.smoke — 삭제·prune·재생성', () => {
     ])
     const deletedFeed = ctx.result.feeds.items.find((item) => item.title === '폐기문서 관련 소식')
     if (deletedFeed === undefined) throw new Error('폐기문서 관련 소식 피드가 없다')
-    expect(deletedFeed.docs).toEqual([])
+    expect(deletedFeed.docs).toEqual([{ id: ctx.ids.deleted }])
     expect(ctx.result.stats.prunedFeeds).toBe(0)
-    expect(ctx.result.stats.prunedDocRefs).toBe(1)
+    expect(ctx.result.stats.prunedDocRefs).toBe(0)
   })
 
   it('경로가 재사용·삭제돼도, 그 경로를 떠난 문서의 과거 피드는 살아남는다', () => {
