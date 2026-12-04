@@ -196,16 +196,19 @@ describe('제외 전파 — 피드는 살고 연결만 끊긴다', () => {
 })
 
 describe('제외 전파 — 진단 좌표 보존', () => {
-  it('PG7: stray 문서를 가리킨 피드의 `{path, sha}` 가 `invalidExcludedRefs` 에 남는다', () => {
-    // ★ 진단의 `{path, sha}` 를 남겨야 한다. PG7 은 두 좌표를
-    //   단언한다. 제외 모델로 옮기면서 이 채널을 안 만들면 **sha 가 증발**해 "어느 커밋이 깨진 문서를
-    //   참조하는가" 를 잃는다(R2 Spark 붕괴 조건: 관측 채널이 없으면 불량이 흔적 없이 사라진다).
+  it('PG7: stray 문서(id 를 읽을 수 없는 문서)만 가리킨 피드는 드랍되고 제외 진단은 남는다', () => {
+    // frontmatter 가 없는 문서는 마지막 존재 커밋에서도 id 를 읽을 수 없어, 피드 참조가 id 없음(unresolved)이
+    //   된다. 문서가 남지 않은 피드는 드랍되고(`prunedFeeds` 1), 참조는 `invalidExcludedRefs`·`unresolvedPaths`
+    //   어느 쪽에도 기록되지 않는다. 문서 쪽 진단(`excluded` 의 NO_FRONTMATTER 와 경로)은 그대로 남는다.
     const stray = seedStrayVault()
     tmps.push(stray.vault)
 
-    const { stats } = mustParse(stray.vault, 'dev')
+    const { stats, wire } = mustParse(stray.vault, 'dev')
 
-    expect(stats.invalidExcludedRefs).toEqual([{ path: STRAY_PATH, sha: stray.strayFeedSha }])
+    expect(wire.items).toEqual([])
+    expect(stats.prunedFeeds).toBe(1)
+    expect(stats.invalidExcludedRefs).toEqual([])
+    expect(stats.unresolvedPaths).toEqual([])
     expect(stats.excluded.map((entry) => entry.reasonCode)).toEqual(['NO_FRONTMATTER'])
     expect(readFirst(stats.excluded).path).toBe(STRAY_PATH)
   })

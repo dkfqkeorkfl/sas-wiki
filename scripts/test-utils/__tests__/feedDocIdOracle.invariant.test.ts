@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, it } from 'vitest'
 
-import { getCommitDocStatuses, makeGitRunner } from '../lib/git.ts'
-import { collectFeedItems } from '../lib/gitWalk.ts'
-import { feedDocIdOracle, oracleFeedDocPaths } from '../test-utils/feedDocIdOracle.ts'
-import { feedDocIdScenarios } from '../test-utils/feedDocIdScenarios.ts'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
+import { getCommitDocStatuses, makeGitRunner } from '#scripts/lib/git'
+import { collectFeedItems } from '#scripts/lib/gitWalk'
+import { feedDocIdOracle, oracleFeedDocPaths } from '../feedDocIdOracle.ts'
+import { feedDocIdScenarios } from '../feedDocIdScenarios.ts'
+import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../tmpGitVault.ts'
 
 const gitEnv = {
   ...process.env,
@@ -100,7 +100,7 @@ it('문서 36개에 이동·삭제·재생성이 섞인 피드 이력 전체가 
 })
 
 it('현재 저장소 HEAD 이력에서 오라클과 전량 워크의 피드 및 칩 순서가 일치한다', () => {
-  const vault = fileURLToPath(new URL('../../', import.meta.url))
+  const vault = fileURLToPath(new URL('../../../', import.meta.url))
   const runGit = makeGitRunner(vault, { env: gitEnv })
   expect([...collectedDocs(vault)]).toEqual([...feedDocIdOracle(runGit)])
 }, 60_000)
