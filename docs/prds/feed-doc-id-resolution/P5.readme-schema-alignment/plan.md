@@ -363,3 +363,11 @@ EXPECT: 회귀 없음. 뮤테이션은 PR 직전에만 돌린다(메모리 방�
 **README 편집 제약**: ① `summary-payload`·`feeds-payload` 마커 안에 `"schemaVersion"`·`"importance"` 를 담은 코드블록을 새로 넣지 않는다. ② 마커 안에 첫 칸이 백틱 식별자인 표 행을 더하지 않는다(`docs[]` 표는 `id` 행만). ③ README 에서 영문 낱말 `anchor` 를 쓰지 않는다. ④ 「계약 버전의 의미」에 `첫 소비자가 붙는 시점에` 를 쓰지 않는다. ⑤ 스키마 개수는 `N종` 으로 쓸 때 6. ⑥ `reason-codes` 마커 안에 백틱 대문자 토큰을 더하지 않는다.
 
 **plan 보정**: Task 5 에 추가 — `:413`·`:808` 의 검증 주체·시점 정정, `:249` 의 `--count` 상한 10000 추가(LZ8 은 `필수` 만 요구하므로 안전), 커서 예시 1페이지는 "예제 vault 기준" 한 줄 덧붙임 또는 유지. 범위 밖(별도 가벼운 정리 커밋): `feed.test.ts:31-33`·`documentEnforcement.test.ts:53,56` 의 낡은 픽스처 키(`prunedFeeds`·`unresolvedPaths`·`invalidExcludedRefs`).
+
+## 실행 결과 (Task 2~7)
+
+- **RED(`072c9ad`)**: 4파일 7건 실패(모두 미구현)·292건 통과. **GREEN(`37bb4b5`)**: 검증기 `validateMinItems`, `feeds.schema.json` `docs` `minItems: 1`·설명, README 서술. GREEN mini 감사 7건(README·스키마 설명 정확성)을 같은 커밋에서 고쳤다.
+- **REFACTOR(`fe5f87c`)**: 임시 잠금 테스트 제거(근거: 코드와 대조할 값이 없는 운영 규칙), README 대조 테스트의 중복 헬퍼 통합, 결정 번호·절 참조 주석 제거. 범위 밖 정리(`4b9adb5`): 테스트 픽스처에 남은 옛 통계 키 삭제.
+- **phase 마지막 감사**: **mini** 선택(코드 변경이 검증기 한 함수·스키마 한 곳, 공용 구조·설정 변경 없음), `--regression unit-integration`. 결과 Medium 2·Low 5 — `$ref` 병치 가드 틈, `build` 가 prod 만 갱신하는 점(dev 는 `build-dev`), 사이드 브랜치 설명 정정, `nextCursor` 설명, 테스트 중복·상한 상수·빈 샘플 목록. 모두 `cc66b0b` 에서 고쳤다.
+- **회귀**: `pnpm run test` 142파일 2010건, `test:harness` 59파일 841건, `typecheck`·`knip`·`dup:report`·`prettier` 통과.
+- **plan 정정**: 스키마 검증 위치 전제를 바로잡았다(생성 시점 없음, 문서 집행·CI 가 검증). 결정은 decisions.md D37.

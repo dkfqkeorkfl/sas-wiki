@@ -306,7 +306,7 @@
 | P2    | 하네스 변경과 README·결속 테스트 정합 완료(적용됨): 불변식 1 폐기와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가 — 추가·허용 확대만 (변경 전 코드도 통과, D25)                                                                                                      | P1   |
 | P3    | 마지막 존재 커밋에서 id 를 읽는다(적용됨): `count=100` 0.25초(변경 전 2.1초), `log --follow` 0회, 이 저장소 이력의 결과가 §6 의 기대와 일치(dev 4건·prod 0건)                                                                                                                    | P2   |
 | P4    | 피드가 draft·삭제·환경을 판정하지 않는다(적용됨). 문서 0건 피드를 드랍한다. `DELETED_ID_REUSE` 검사·리포트 통계 필드·`checkFeedResolution`·`feedSurvival.ts` 가 없다. `feeds` 에 `--env`·`env` 가 없고 `generatedAt` 은 응답 item `ts` 최댓값이다 (D21, D23, D26, D14, D12, D25) | P3   |
-| P5    | README·스키마·`contract.json` 이 새 동작과 일치                                                                                                                                                                                                                                  | P4   |
+| P5    | README·스키마·`contract.json` 이 새 동작과 일치한다(적용됨): 검증기가 `minItems` 를 처리하고 `feeds` 의 `docs` 는 `minItems: 1`, `$ref` 옆 검증 키워드는 가드가 거부한다. 출력 스키마는 생성 시점에 검증하지 않고 문서 집행 테스트·CI 가 strict 로 검증한다 (D13, D35, D36, D37) | P4   |
 | P6    | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항                                                                                                                                                                                                                     | P5   |
 
 > ★ P2 가 P3 보다 앞서는 이유와, 하네스가 이 순서를 요구하는 근거는 D17 에 있다.
