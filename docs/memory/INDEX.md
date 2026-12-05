@@ -23,8 +23,8 @@ updated: 2026-12-05
 
 - 주석에 남은 임시 문서 식별자 정리 [[comment-temp-doc-references]]
 - 보류한 공용 하네스 검사·확장·도구 전환을 다시 볼 조건 [[deferred-harness-adoptions]]
-- 피드 누락·잘못된 문서 연결·페이지 불일치를 진단할 때 확인할 이력 경계 [[feed-history-limits]]
-- summary의 전량 피드 수집과 억제 목록 경로 처리 정리 조건 [[feed-generation-maintenance]]
+- 피드 누락·잘못된 문서 연결·페이지 불일치를 진단할 때 확인할 이력 경계와 Git 요건 [[feed-history-limits]]
+- 피드 조회·생성의 이력 크기 비례 비용, 구현 정리 후보, 산출물에 실리는 원문 [[feed-generation-maintenance]]
 - 손상된 커밋의 feeds 날짜 출력 확인 [[feeds-invalid-commit-date]]
 - 수용한 사본 보고서 회수·작업자 수 검사 위험 [[accepted-harness-risks]]
 - 제품 테스트 보강, 자식 프로세스 계측과 커버리지 하한 재검토 [[product-coverage-floor]]

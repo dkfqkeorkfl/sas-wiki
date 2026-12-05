@@ -1,12 +1,30 @@
 ---
-title: summary의 피드 수집과 억제 목록 경로 처리 정리
+title: 피드 조회·생성 경로의 비용과 구현 정리
 tags: [follow-up, feeds, summary, refactoring]
 status: waiting
-trigger: summary 생성 비용을 줄이거나 feeds의 억제 목록 옵션을 손볼 때
+trigger: summary·feeds 생성 비용을 줄이거나 피드 조회·억제·문서 집행 코드를 손볼 때
 decided: 2026-12-05
+updated: 2026-12-05
 ---
 
-# summary의 피드 수집과 억제 목록 경로 처리 정리
+# 피드 조회·생성 경로의 비용과 구현 정리
+
+## 이력 크기에 비례하는 비용
 
 - summary 응답과 산출물 생성에서 `parseVault`가 피드 이력을 전량 읽는다. 공개 summary가 사용하는 값은 문서, 태그, 트리, 세대 정보와 갱신 시각이다. summary 생성 비용을 줄일 때 이 경로에서 피드 수집을 분리할 수 있는지 확인한다. 문서 집행은 전체 피드를 검사하고 `dropped-feed`를 보고하므로 그 경로의 결과와 진단을 함께 대조한다. [summary 응답](../../../scripts/lib/summaryEndpoint.ts), [summary 생성](../../../scripts/lib/generator.ts), [공통 파싱](../../../scripts/lib/parseVault.ts), [문서 집행](../../../harness/wiki-documents/documentIntegrity.ts)
+- 라이브 조회는 페이지에 피드 후보가 하나라도 있으면 HEAD의 첫 부모 이력 전체를 `git log --name-status`로 한 번 읽어 색인을 만든다. 이 비용은 `--count`와 무관하게 이력 크기에 비례한다. 이 출력은 나눠 읽지 않으므로 Git 러너의 stdout 버퍼 상한(64 MiB)을 넘으면 조회가 실패한다. 실데이터 규모에서의 시간과 출력 크기는 측정하지 않았다(미검증). [첫 부모 이력 색인](../../../scripts/lib/feedDocIds.ts), [Git 러너](../../../scripts/lib/git.ts)
+- `--out`은 커서 창을 계산하기 전에 이력의 모든 `feed:` 커밋을 해석한다. 전량 수집 함수의 주석은 억제를 창 밖까지 맞추고 문서 집행이 드랍된 피드를 전수 보고하려면 전량이 필요하다고 밝힌다. 생성 비용이 문제가 되면 이 전제가 `--out`에도 필요한지부터 확인한다. [산출물 생성](../../../scripts/lib/generator.ts), [전량 수집](../../../scripts/lib/gitWalk.ts)
+
+## 구현 정리 후보
+
+우선순위는 낮다. 해당 코드를 손볼 때 함께 본다.
+
 - 라이브 조회와 `--out`에서 억제 목록을 읽는 파일 경로를 각각 푼다. 파일 읽기와 스키마 검증은 `loadIgnoreFeedsAt`을 공유한다. 억제 옵션을 손볼 때 경로 해석도 이 모듈에서 공유할 수 있는지 확인한다. 상대 경로는 vault 기준이고 절대 경로는 그대로 사용하며, 옵션을 생략하면 억제를 적용하지 않는 동작을 양쪽에서 대조한다. [라이브 조회](../../../scripts/feeds.ts), [산출물 생성](../../../scripts/lib/generator.ts), [억제 목록 처리](../../../scripts/lib/ignore.ts)
+- `--out`은 HEAD를 두 번 읽는다. 생성기가 `rev-parse HEAD`로 읽은 값은 반환값에, 이력을 열 때 읽은 값은 페이로드에 들어간다. 그 사이 HEAD가 움직일 때의 영향은 [[feed-history-limits]]에 있다. [산출물 생성](../../../scripts/lib/generator.ts), [이력 열기](../../../scripts/lib/gitWalk.ts)
+- 문서 집행은 `parseVault`가 피드를 파싱한 뒤 드랍·억제 집계용으로 커밋 로그를 다시 읽어 `parseCommitForFeed`로 다시 파싱한다. [문서 집행](../../../harness/wiki-documents/documentIntegrity.ts)
+- `dropped-feed` 진단은 문서 집행 테스트에서 `inspectVault`가 성공한 뒤에 출력된다. 커밋 규약, 문서 제외, 데드링크, 스키마, 불변식 검사 중 하나가 실패하면 드랍된 피드 목록을 볼 수 없다. [문서 집행 테스트](../../../harness/enforce/__tests__/wikiDocuments.guard.test.ts)
+- 드랍 집계는 억제를 적용하기 전의 항목과 대조한다. 그래서 억제 목록에 있으면서 문서 id도 읽지 못한 피드는 드랍으로 보고되고, 진단 출력에 커밋 원문 제목이 남는다. 검사 보고서 파일에는 드랍 목록이 들어가지 않는다. [문서 집행](../../../harness/wiki-documents/documentIntegrity.ts), [드랍 집계](../../../harness/wiki-documents/droppedFeeds.ts)
+
+## 산출물에 실리는 원문
+
+CI가 올리는 prod feeds 산출물에는 draft 문서를 가리키는 피드의 제목과 본문도 들어 있다. 피드는 draft를 판정하지 않고, 숨김은 소비자가 prod summary와 문서 id를 대조해 맡는다([[upstream-consumer-migration]]). secretlint는 빌드 전에 작업 트리를 검사하며 `cache/`는 gitignore 대상이다. 그래서 산출물에 실리는 과거 커밋 메시지 원문은 시크릿 검사를 거치지 않는다. 산출물의 공개 범위를 넓히거나 릴리스 자동화를 붙일 때 이 점을 확인한다. [CI 워크플로](../../../.github/workflows/ci.yml), [README 「누가 이걸 소비하나」](../../../README.md)
