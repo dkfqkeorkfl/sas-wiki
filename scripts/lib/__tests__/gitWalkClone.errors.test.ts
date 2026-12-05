@@ -7,8 +7,9 @@
 //
 // 피드 생성 경로(`loadFeedHistory`)로 시험한다. summary 도 같은 도입부를 거친다.
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { defineGitRunner, makeGitRunner } from '../git.ts'
 import { collectFeedItems, loadFeedHistory } from '../gitWalk.ts'
@@ -44,7 +45,7 @@ function cloneOf(source: string, options: readonly string[]) {
   const parent = makeOut()
   tmps.push(parent)
   const clone = path.join(parent, 'clone')
-  git(parent, ['clone', '-q', ...options, `file://${source}`, clone])
+  git(parent, ['clone', '-q', ...options, pathToFileURL(source).href, clone])
   return clone
 }
 
@@ -78,6 +79,11 @@ describe('클론 요건 — 히스토리가 빠진 클론은 응답 전에 실�
 })
 
 describe('커밋이 없는 저장소 — 읽을 이력이 없다는 참인 상태다', () => {
+  // 이력 부재 판정이 Git 의 영어 오류 문구를 읽는다. 기본 러너가 상속하는 로캘을 번역 없는 C 로 고정한다.
+  beforeEach(() => {
+    vi.stubEnv('LC_ALL', 'C')
+  })
+
   it('피드는 빈 목록이고 세대 식별자는 없다', () => {
     const vault = initVault()
     tmps.push(vault)

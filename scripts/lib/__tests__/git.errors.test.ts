@@ -8,7 +8,9 @@ import {
   makeGitRunner,
   parseCommitRecords,
 } from '../git.ts'
-import { cleanup, initVault } from '#scripts/test-utils/tmpGitVault'
+import { cleanup, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
+
+const DOC_ID = '0192a100-0000-7000-8000-0000000000b1'
 
 const failures = [
   { name: '문자열', value: 'fatal: bad revision HEAD', isFailure: false },
@@ -48,10 +50,25 @@ describe('parseCommitRecords — 마지막 레코드 뒤에는 git 이 붙이는
 })
 
 /** 이력 부재와 무관한 git 실패 — 권한 오류처럼 원인을 그대로 알려야 하는 실패다. */
-function failingRunner(message: string) {
+function gitFailure(stderr: string) {
+  return Object.assign(new Error('Command failed: git'), { status: 128, stderr })
+}
+
+/** 미리 만든 실패를 그대로 던지는 러너. */
+function failingRunner(failure: Error) {
   return () => {
-    throw Object.assign(new Error(message), { status: 128, stderr: message })
+    throw failure
   }
+}
+
+/** 동작이 던진 값을 돌려준다. 던지지 않으면 그 사실로 실패한다. */
+function thrownBy(action: () => unknown): unknown {
+  try {
+    action()
+  } catch (error: unknown) {
+    return error
+  }
+  throw new Error('예외가 나지 않았다')
 }
 
 describe('이력 조회 — 이력 부재만 빈 결과로 읽고 그 밖의 실패는 전파한다', () => {
@@ -60,22 +77,27 @@ describe('이력 조회 — 이력 부재만 빈 결과로 읽고 그 밖의 실
     cleanup(...tmps.splice(0))
   })
 
-  it('getFileHistory 는 커밋이 없는 저장소의 문서에 빈 이력을 낸다', () => {
+  it('getFileHistory 는 커밋이 없는 저장소에 있는 문서에 빈 이력을 낸다', () => {
     const vault = initVault()
     tmps.push(vault)
+    // 문서는 작업 트리와 인덱스에 있지만 커밋은 아직 없다. 파일 부재가 아니라 이력 부재로 빈 결과가 나와야 한다.
+    writeDoc(vault, 'new', { id: DOC_ID })
+    git(vault, ['add', '-A'])
+    // 이력 부재 판정이 Git 의 영어 오류 문구를 읽으므로 번역되지 않은 메시지로 실행한다.
+    const runGit = makeGitRunner(vault, { env: { ...process.env, LC_ALL: 'C' } })
 
-    expect(getFileHistory(makeGitRunner(vault), 'wiki/new.md')).toEqual([])
+    expect(getFileHistory(runGit, 'wiki/new.md')).toEqual([])
   })
 
-  it('getFileHistory 는 이력 부재가 아닌 실패를 그대로 던진다', () => {
-    const runGit = failingRunner("fatal: unable to access '.git/objects': Permission denied")
+  it('getFileHistory 는 이력 부재가 아닌 실패를 같은 오류 객체로 던진다', () => {
+    const failure = gitFailure("fatal: unable to access '.git/objects': Permission denied")
 
-    expect(() => getFileHistory(runGit, 'wiki/doc.md')).toThrow(/Permission denied/u)
+    expect(thrownBy(() => getFileHistory(failingRunner(failure), 'wiki/doc.md'))).toBe(failure)
   })
 
-  it('collectGitLog 는 이력 부재가 아닌 실패를 그대로 던진다', () => {
-    const runGit = failingRunner('fatal: not a git repository (or any of the parent directories)')
+  it('collectGitLog 는 이력 부재가 아닌 실패를 같은 오류 객체로 던진다', () => {
+    const failure = gitFailure('fatal: not a git repository (or any of the parent directories)')
 
-    expect(() => collectGitLog(runGit)).toThrow(/not a git repository/u)
+    expect(thrownBy(() => collectGitLog(failingRunner(failure)))).toBe(failure)
   })
 })
