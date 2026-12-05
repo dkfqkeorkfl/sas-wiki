@@ -334,8 +334,11 @@ Task 9 전에 한다(`harness/wiki-documents` 테스트를 고친다). 배경: �
 - **IMPLEMENT**: W1 `node -v`·`pnpm -v`(engines `>=24.15.0`, pnpm 12.16.1), W2 `pnpm install`(husky·`file:harness/common-ts`), W3 `stat -f -c %T .` 는 D2 로 항목 삭제, W4 `pnpm run typecheck`·`lint:strict` 시간, W5 `pnpm test`·`test:harness`(D1 으로 `spawn vitest ENOENT` 예상 — stderr 의 `common-ts/copy` 결과 줄 확인), W6 `test:coverage`(제자리라 `logs/coverage` 직접 생성), W7 제자리에서 `/tmp/sas-wiki/test` 를 만들지 않는지, W8 pre-commit(문서 1건)·pre-push 시간. 알려진 위험 R1 `GIT_CONFIG_GLOBAL=/dev/null`(`scripts/__tests__/exampleVault.identity.test.ts:27-30`), R2 `sh` 로 훅을 띄우는 테스트(`gitHooks.contract.test.ts` 의 `spawnSync('sh', …)`), R3 uuid. 같은 요청에서 부모 저장소가 `scripts/*.ts` 경로로 옮겼는지 묻는다(`.mjs` 껍데기 삭제 조건).
 - **GOTCHA**: W5 실패가 확인되면 상류 이슈 여부(플랫폼 중립 문장)를 사용자와 정한다. 실행하지 않은 항목은 미검증으로 PRD 에 남긴다.
 - **VALIDATE**: 결과 표.
+- **결과**: 사용자 결정(2026-12-03)으로 호스트 검증을 생략했다. PRD 에 미검증으로 기록한다.
 
 ### Task 12: REFACTOR·phase 감사·PRD 반영
+
+- **결과**: 별도 REFACTOR 단계와 phase 전체 full 감사는 사용자 결정(2026-12-03)으로 생략하고, 변경 단위 mini 감사 두 차례(Medium 이상 처리)로 대체했다. PRD 반영(Status complete·결과·Decisions Log·Open Questions)은 끝냈다.
 
 - `sas-prp-task` 절차대로 REFACTOR(Phase 7 커밋들이 바꾼 파일), 규모가 넓으면 full 감사 + `--regression unit-integration`, PRD 반영(Status complete, 결과, Decisions Log D1~D5, Open Questions 체크, Technical Risks 의 「서브모듈 유지로 출처가 둘」·「v9fs stat 판별 실패」 행 갱신, Task 8 에서 정한 후속 기록 위치). Task 9 이후라 `harness/` 수정이 필요하면 blocked-edit-fallback.
 

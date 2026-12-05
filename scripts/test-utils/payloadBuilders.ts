@@ -261,7 +261,7 @@ export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras
 
 type BuilderExtra<T extends object> = (value: T, ...args: never[]) => object
 
-export interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
+interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
   items: unknown[]
 }
 
@@ -319,7 +319,7 @@ function assertSummaryFixture(value: SummaryFixture): asserts value is WorldFixt
   assertSummaryTree(value.tree)
 }
 
-export function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
+function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
   assertObjectArray(value.items)
   for (const item of value.items) {
     for (const field of ['body', 'id', 'importance', 'title', 'ts']) assertString(item[field])
@@ -340,7 +340,7 @@ export const DOC_B = { id: '0192b000-0000-7000-8000-0000000000bb', path: 'tech/H
 
 export const GENERATED_AT = '2023-11-14T22:13:20.000Z'
 
-/** 어디에도 없는 문서 id(유효 UUIDv7) — 불변식 1·3·4 의 위반 주입용 */
+/** 어디에도 없는 문서 id(유효 UUIDv7) — 불변식 3·4 의 위반 주입용 */
 export const GHOST_ID = '0192f000-0000-7000-8000-0000000000ff'
 
 /** summary·feeds 공통 sourceCommit(40 hex) — 불변식 7 의 기준값. */
@@ -393,15 +393,14 @@ export function aFeedItem(): Builder<FeedItem, FeedItemBuilderExtras> {
   })
 }
 
-/** feeds 페이지 봉투 — **6키**다(`env` · `nextCursor` 포함). */
+/** feeds 페이지 봉투 — **5키**다(`nextCursor` 포함, 환경을 싣지 않는다). */
 export function aFeeds(): Builder<FeedsPagePayload, FeedsBuilderExtras> {
   return builder<FeedsPagePayload, FeedsBuilderExtras>(
     {
-      // wire 응답과 아티팩트가 같은 형태이고, `env` 가 캐시 최소 검증의 유일한 판별축이다.
-      env: 'dev',
+      // wire 응답과 아티팩트가 같은 형태다. feeds 는 환경을 모른다.
       generatedAt: GENERATED_AT,
       items: [],
-      // `null` 은 「히스토리 끝」이며 required 6종에 포함된다.
+      // `null` 은 「히스토리 끝」이며 required 5종에 포함된다.
       nextCursor: null,
       // 계약 번호는 독립적인 리터럴로 둔다.
       schemaVersion: 1,
@@ -459,7 +458,7 @@ export function aWorld(): WorldFixture {
   const feeds = aFeeds()
     .withItem(aFeedItem())
     .withItem(
-      // disable 문서를 가리키는 피드 — **정상**이다(불변식 1 이 disable 을 포함한다).
+      // disable 문서를 가리키는 피드 — **정상**이다(피드는 문서 상태를 판정하지 않고 id 만 싣는다).
       aFeedItem().with({
         docs: [{ id: DOC_D.id }],
         id: 'f2f2f2f2f2f2',

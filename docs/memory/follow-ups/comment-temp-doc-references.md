@@ -4,30 +4,50 @@ tags: [follow-up, comments, refactoring]
 status: open
 trigger: 없음(다음 리팩토링 때)
 decided: 2026-11-20
+updated: 2026-12-05
 ---
 
 # 임시 문서 식별자가 남은 주석 정리
 
 ## 할 일
 
-주석·테스트 이름에 PRD·plan·리서치 같은 임시 문서의 식별자(결정 번호 `D48`·`(D-B)`, 사례 번호 `CX-E`·`GW12`·`B7`, 「설계 §3-3」 같은 절 번호)가 남아 있다. 그 문서들은 작업이 끝나면 보관되므로, 식별자만으로는 주석을 읽는 사람이 배경을 알 수 없다. 식별자가 가리키던 배경을 주석 문장으로 옮기고 식별자를 지운다.
+주석과 테스트 이름에 작업이 끝나면 보관하는 문서의 결정·절·작업 번호가 남아 있다. 주석을 읽는 자리에서 코드가 필요한 이유를 알 수 있도록 배경을 문장으로 풀어 쓴 뒤, 그 문서를 찾는 데 쓰던 표기를 뺀다.
 
-## 알려진 위치
+남은 표기는 대부분 특정 작업 단계에 묶인 서술이다. 고치려면 보관 문서에서 당시 배경을 복원해 지금 코드에 맞는지 확인한 뒤 직접 적어야 한다. 확인 없이 표기만 지우거나 짐작으로 바꿔 쓰면 잘못된 설명이 생긴다.
 
-| 위치                                                                                                         | 남은 식별자                                                  |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| `scripts/test-utils/driftedVault.ts`                                                                         | `B7`·`B8`                                                    |
-| `scripts/lib/generator.ts`, `scripts/lib/parseVault.ts`                                                      | `(D-B)`                                                      |
-| `scripts/__tests__/feeds.contract.test.ts`                                                                   | `CX-E`, describe 제목의 `D48`                                |
-| `scripts/__tests__/feeds.flow.test.ts`                                                                       | 「GW12 대체」·「GW16 대체」                                  |
-| `scripts/lib/feedCursor.ts`                                                                                  | `D10`·`D12`·`D23`·`D51`, 「설계 §3-3」·「§8-②」·「§11-3」 등 |
-| `scripts/schema/feeds.schema.json` 의 `description`                                                          | 「설계 §3-3」·`D7`·`D8`·`D20`·`D22`                          |
-| `scripts/__tests__/feedsDocAxis.contract.test.ts`, `packageScripts.build.test.ts`                            | 각각 `D15`·`D16`, `D3`                                       |
-| `scripts/__tests__/legacySweep.source-scan.test.ts`, `deadValues.guard.test.ts`, `summary.errors.test.ts` 등 | `(D-B)`·`D48`                                                |
+프로젝트 주석 금지 패턴이 이미 막는 임시 문서 표기는 넷이다. 문서 이름 `plan.md`·`research.md`·`prd.md`, 단어 `PRD`, `tdd`·`tdd.md` 뒤에 `§`가 오는 절 표기, `규범` 뒤에 대문자 한 글자가 오는 규범 식별자다. 아래 검색이 찾는 일반 결정 번호(`D` 뒤 두 자리), 그 밖의 `§` 절 번호, `Task` 번호 형태를 막는 포괄 규칙은 없다. 그래서 남은 표기가 집행을 통과한다. [주석 금지 패턴](../../../harness/enforce/comment-restrictions.project.json)
 
-표는 확인된 예시이고 전수 목록이 아니다. 시작할 때 `git grep -n -E '\(D-B\)|\bD[0-9]+\b|§|\bGW[0-9]+|\bCX-[A-Z]|\bB[0-9]+\b'` 같은 검색으로 다시 모은다.
+## 남은 위치
+
+2026-12-05 `git diff main...HEAD --name-only`의 파일(`docs/prds/` 제외)에서 `\bD[0-9]{2}\b`, `§[0-9]`, `PRD`, `plan\.md`, `Task [0-9]`를 검색해 셌다. 사례 ID, JSON Schema·RFC 절 번호, README 본문은 뺐다. 주석과 테스트 이름에 39줄(19개 파일), 테스트 실패 메시지에 2줄(`artifact.test.ts`, `documentState.exclusion.test.ts`)이 남았다. 아래 표의 줄 수는 두 경우를 합한 41줄이다.
+
+| 위치                                                                                | 줄 수 |
+| ----------------------------------------------------------------------------------- | ----: |
+| `scripts/lib/gitWalk.ts`                                                            |     2 |
+| `scripts/lib/payloads.ts`                                                           |     1 |
+| `harness/wiki-documents/documentInvariants.ts`                                      |     1 |
+| `scripts/test-utils/cursorVault.ts`                                                 |     3 |
+| `harness/wiki-documents/__tests__/documentInvariants.test.ts`                       |     3 |
+| `harness/wiki-documents/__tests__/documentIntegrityConventionScope.commits.test.ts` |     1 |
+| `harness/wiki-documents/__tests__/documentState.exclusion.test.ts`                  |     2 |
+| `scripts/lib/__tests__/artifact.test.ts`                                            |     1 |
+| `scripts/lib/__tests__/git.contract.test.ts`                                        |     2 |
+| `scripts/__tests__/concurrentWriters.build.test.ts`                                 |     2 |
+| `scripts/__tests__/deadValues.guard.test.ts`                                        |     2 |
+| `scripts/__tests__/feeds.contract.test.ts`                                          |     1 |
+| `scripts/__tests__/feeds.options.test.ts`                                           |     1 |
+| `scripts/__tests__/feeds.test.ts`                                                   |     1 |
+| `scripts/__tests__/feedsDocAxis.contract.test.ts`                                   |     1 |
+| `scripts/__tests__/feedVisibility.visibility.test.ts`                               |     2 |
+| `scripts/__tests__/readmePayloadShape.contract.source-scan.test.ts`                 |     4 |
+| `scripts/__tests__/servingCostProfile.invariant.test.ts`                            |     4 |
+| `scripts/__tests__/summary.suppression.test.ts`                                     |     4 |
+| `scripts/__tests__/summaryArtifactSet.build.test.ts`                                |     3 |
+
+브랜치 diff 밖에도 같은 표기가 있다. 이전 표에 있던 `scripts/__tests__/legacySweep.source-scan.test.ts`(3줄)와 `scripts/__tests__/summary.errors.test.ts`(5줄)가 그 예다. `scripts/lib/feedCursor.ts`, `scripts/lib/ignore.ts`, `harness/wiki-documents/droppedFeeds.ts`, `scripts/__tests__/feeds.flow.test.ts`, `scripts/test-utils/driftedVault.ts`, `scripts/__tests__/packageScripts.build.test.ts`에는 같은 검색으로 남은 표기가 없다.
+
+작업을 시작할 때 `scripts/`와 `harness/`에서 같은 정규식으로 다시 검색한다. 표는 위 범위에서 센 결과다.
 
 ## 주의
 
-- `feedsDocAxis.contract.test.ts` 의 「D1~D8」은 임시 문서의 결정 번호가 아니라 그 테스트의 사례 ID 다. 사례 ID 는 사례 ID 원장이 관리하므로 지우지 않는다.
-- `feeds.schema.json` 의 `description` 은 공개 계약 문구다. 바꾸기 전에 사용자 확인을 받는다.
+- `feedsDocAxis.contract.test.ts`의 테스트 이름과 주석에서는 사례 ID 원장에 등록된 항목을 유지한다.

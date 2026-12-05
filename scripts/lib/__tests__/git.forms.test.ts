@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   anyMarkdown,
-  collectDeletedDocEvents,
-  collectEverDeletedDocPaths,
   getCommitDocStatuses,
   getFileHistory,
   makeGitRunner,
@@ -57,22 +55,6 @@ describe.each(NAMES)('git — 특수 경로 %j 원문 보존', (name) => {
     })
   })
 
-  it('과거 삭제 경로 집합에 원 경로를 남긴다', () => {
-    withHistory(name, ({ newPath, runGit }) => {
-      expect(collectEverDeletedDocPaths(runGit, { isDocPath: anyMarkdown })).toEqual(
-        new Set([newPath]),
-      )
-    })
-  })
-
-  it('삭제 이벤트에 원 경로와 삭제 커밋을 남긴다', () => {
-    withHistory(name, ({ deleted, newPath, runGit }) => {
-      expect(collectDeletedDocEvents(runGit, { isDocPath: anyMarkdown })).toEqual([
-        { path: newPath, sha: deleted },
-      ])
-    })
-  })
-
   it('파일 이력의 당시 경로와 이동 전 경로를 복원한다', () => {
     withHistory(name, ({ added, deleted, newPath, oldPath, renamed, runGit }) => {
       const history = getFileHistory(runGit, newPath)
@@ -113,14 +95,7 @@ describe('git — 잘못된 인용 경로를 거절한다', () => {
     expect(parse).toThrow(quoted)
   })
 
-  it('잘못된 경로는 삭제 목록과 파일 이력에서도 오류로 전파된다', () => {
-    const deletion = 'abc\nD\t"wiki/bad\\q.md"\n'
-    expect(() => collectDeletedDocEvents(() => deletion, { isDocPath: anyMarkdown })).toThrow(
-      'git log --diff-filter=D --name-status',
-    )
-    expect(() => collectEverDeletedDocPaths(() => deletion, { isDocPath: anyMarkdown })).toThrow(
-      'git log --diff-filter=D --name-status',
-    )
+  it('잘못된 경로는 파일 이력에서도 오류로 전파된다', () => {
     expect(() =>
       getFileHistory(() => 'abc\t2026-01-01T00:00:00Z\nA\t"wiki/bad\\q.md"\n', 'wiki/file.md'),
     ).toThrow('git log --follow --name-status')

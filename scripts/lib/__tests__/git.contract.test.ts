@@ -96,7 +96,7 @@ describe('픽스처 위치·레거시 (PR5)', () => {
 
     // 부재 단언 앞에 **존재** 단언. 모듈이 통째로 비면 부재는 공허하게 참이 된다.
     expect(exported).toContain('getCommitDocStatuses')
-    expect(exported).toContain('collectEverDeletedDocPaths')
+    expect(exported).toContain('collectGitLog')
     expect(exported).not.toContain('isWikiDocPath')
   })
 })

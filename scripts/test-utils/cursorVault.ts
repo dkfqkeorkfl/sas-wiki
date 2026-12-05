@@ -43,7 +43,6 @@ export interface FeedVault {
 export interface FeedsCliOptions {
   after?: string | undefined
   count?: number | string | undefined
-  env?: string | undefined
   extraArgs?: readonly string[] | undefined
   ignore?: string | undefined
   out?: string | undefined
@@ -122,8 +121,8 @@ function childEnv(extra: NodeJS.ProcessEnv = {}) {
  * `feed:` 커밋 N 건을 가진 tmp git vault 를 만든다.
  *
  * 각 feed 커밋 직전에 문서 본문을 갱신하므로 그 커밋은 **살아 있는 문서 1건을 가리킨다**
- * (`judgeFeedSurvival` 이 생존 판정 — N2). 문서는 처음부터 frontmatter `id` 를 갖는다(post-D1
- * 고속경로) — pre-D1 폴백 경로를 타면 시딩 비용이 커지고 이 파일의 주제가 흐려진다.
+ * (문서 id 를 읽지 못한 피드는 드랍되므로). 문서는 처음부터 frontmatter `id` 를 갖는다 — 피드 발행
+ * 당시 id 가 없고 나중에 등록되는 경로까지 시딩하면 시딩 비용이 커지고 이 파일의 주제가 흐려진다.
  *
  * @returns `feedIds` 는 **최신순**(0 번이 가장 최근 커밋)이며 **테스트가 시딩으로 얻은 축**이다 —
  *   구현이 계산한 `nextCursor`·`items[].id` 와 **독립**이라 대조축으로 쓸 수 있다.
@@ -178,8 +177,8 @@ const DEFAULT_SPAWN_TIMEOUT_MS = 120_000
  *
  */
 export function runFeedsCli(vault: string, options: FeedsCliOptions = {}): FeedsCliResult {
-  const { after, count, env = 'dev', extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
-  const args = ['--vault', vault, '--env', env]
+  const { after, count, extraArgs = [], ignore, out, spawnEnv, timeoutMs } = options
+  const args = ['--vault', vault]
   if (count !== undefined) args.push(`--count=${String(count)}`)
   if (after !== undefined) args.push(`--after=${after}`)
   if (ignore !== undefined) args.push('--ignore', ignore)
@@ -269,8 +268,6 @@ function isFeedsPagePayload(value: unknown): value is FeedsPagePayload {
   return (
     typeof value === 'object' &&
     value !== null &&
-    'env' in value &&
-    (value.env === 'dev' || value.env === 'prod') &&
     'schemaVersion' in value &&
     typeof value.schemaVersion === 'number' &&
     'generatedAt' in value &&

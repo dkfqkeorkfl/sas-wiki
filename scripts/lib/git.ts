@@ -2,12 +2,16 @@ import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 
-import { DOC_ID_FIELD } from './docId.ts'
 import { extractFrontmatterField, findFrontmatterFieldLine } from './parse.ts'
 
 export interface GitRunOptions {
   encoding?: BufferEncoding | 'buffer' | null | undefined
   input?: string | NodeJS.ArrayBufferView | undefined
+  /**
+   * `true` 면 메모이즈 러너가 이 질의의 결과를 보관하지 않고 매번 실행한다. 한 번 읽고 버리는 큰 응답
+   * (blob 본문 일괄 조회)이 실행 내내 메모리에 남는 것을 막는다. 러너 구현은 이 값을 Git 에 넘기지 않는다.
+   */
+  uncached?: boolean | undefined
 }
 
 export interface GitTextOptions extends GitRunOptions {
@@ -41,11 +45,6 @@ export interface GitFailure {
   message?: unknown
 }
 
-export interface PathIndexDocument {
-  filePath: string
-  id: string
-}
-
 export type DocPathPredicate = (filePath: string) => boolean
 
 export interface DocPathOptions {
@@ -55,11 +54,6 @@ export interface DocPathOptions {
 export interface GitHistoryIntegrity {
   partialFilter: string
   shallow: boolean
-}
-
-export interface DeletedDocEvent {
-  path: string
-  sha: string
 }
 
 export interface GitCommitRecord {
@@ -128,9 +122,21 @@ export function isGitFailure(error: unknown): error is GitFailure {
   return (typeof error === 'object' && error !== null) || typeof error === 'function'
 }
 
+/**
+ * 러너의 stdout 버퍼 상한(`maxBuffer`)을 넘어 실패했는가. 동기 실행은 `ENOBUFS`, 비동기 실행은
+ * `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` 코드를 쓴다. 그 밖의 Git 실패(종료 코드·stderr)와 구분한다.
+ */
+export function isMaxBufferFailure(error: unknown): boolean {
+  return (
+    isGitFailure(error) &&
+    (error.code === 'ENOBUFS' || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+  )
+}
+
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
 // 커밋 헤더줄(`<hash>\t<date>`)은 소문자 hex 로 시작하므로 이 패턴에 걸리지 않는다.
-const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/
+// `s` 플래그: `.` 이 U+2028·U+2029 를 건너뛰지 않게 한다. `core.quotepath=false` 에서 두 문자는 인용 없이 나온다.
+const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/s
 
 // 상태줄의 경로는 `core.quotepath=false` 여도 `"`·`\\`·제어문자·탭·개행이 들어 있으면 git 이 C 식으로
 // 따옴표를 쳐 내보낸다(`"wiki/a\"b.md"`). 탭 분리는 인용 안의 탭이 `\t` 로 이스케이프되어 있어 안전하다.
@@ -139,6 +145,24 @@ const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/
 // 한글 경로가 octal escape(`"wiki/company/\354\202\274…"`)로 나오면 역인덱스 키가 통째로
 // 어긋난다 — 모든 경로 조회 호출에 붙인다.
 const QUOTEPATH_OFF = ['-c', 'core.quotepath=false']
+
+export const FEED_PATH_GIT_OPTIONS = [
+  ...QUOTEPATH_OFF,
+  '-c',
+  'log.follow=false',
+  '--literal-pathspecs',
+]
+// `-O/dev/null` 은 개인 설정 `diff.orderFile` 이 바꾸는 변경 경로 순서를 기본 순서로 되돌린다
+//   (순서 파일이 없는 경로여도 읽지 않는다). 피드의 문서 칩 순서가 설정에 따라 달라지지 않게 한다.
+export const FEED_HISTORY_DIFF_OPTIONS = [
+  '--first-parent',
+  '--diff-merges=first-parent',
+  '--no-renames',
+  '--root',
+  '--no-relative',
+  '--no-show-signature',
+  '-O/dev/null',
+]
 
 // `%x00` 은 git `Documentation/pretty-formats.adoc` 이 규정한 바이트 값 placeholder 다. 모든 필드
 // 사이에 이것을 두면 **저자가 쓰는 커밋 텍스트가 레코드 구분자가 되지 못한다** — 커밋 메시지에 담을
@@ -160,31 +184,6 @@ export const underWikiPrefix =
   (wikiPrefix: string): DocPathPredicate =>
   (filePath) =>
     filePath.startsWith(wikiPrefix) && filePath.endsWith('.md')
-
-/**
- * (커밋, 당시경로) → 현재 문서 id 역인덱스.
- *
- * 피드 커밋의 diff 경로는 **그 커밋 당시의 경로**다. 문서가 이후 이동했다면 현재 경로로는 절대
- * 조회되지 않는다 — 이 역인덱스가 없으면 이동한 문서의 과거 피드가 **에러 없이 사라진다**.
- *
- * @param docs HEAD 문서(리포 상대 posix 경로 + 문서 id)
- * @returns `${sha}:${당시경로}` → docId
- */
-export function buildPathIndex(
-  docs: readonly PathIndexDocument[],
-  runGit: RunGitText,
-): Map<string, string> {
-  const index = new Map<string, string>()
-  for (const doc of docs) {
-    for (const entry of getFileHistory(runGit, doc.filePath)) {
-      index.set(`${entry.sha}:${entry.pathAtCommit}`, doc.id)
-      // rename(R) 의 옛 경로는 **같은 문서**다 → 색인한다. copy(C) 의 원본은 지금도 살아 있는
-      // **다른 문서**이므로 색인하면 그 문서의 커밋을 엉뚱한 id 로 해석하게 된다.
-      if (entry.status === 'R' && entry.oldPath) index.set(`${entry.sha}:${entry.oldPath}`, doc.id)
-    }
-  }
-  return index
-}
 
 export function checkGitAvailable(runGit: RunGitText): boolean {
   try {
@@ -244,101 +243,6 @@ export function checkHistoryIntegrity(runGit: RunGitText): GitHistoryIntegrity {
     partialFilter = filter ?? promisorFilter
   }
   return { partialFilter, shallow }
-}
-
-/** 과거에 한 번이라도 삭제된 vault 문서 경로. HEAD 재생성 여부와 무관하게 feed prune 설명에 쓴다. */
-export function collectEverDeletedDocPaths(
-  runGit: RunGitText,
-  { isDocPath }: DocPathOptions,
-): Set<string> {
-  const raw = tryGit(runGit, [
-    ...QUOTEPATH_OFF,
-    'log',
-    '--diff-filter=D',
-    '--name-status',
-    '--format=',
-  ])
-  const deleted = new Set<string>()
-  for (const line of raw.split(/\r?\n/)) {
-    const match = STATUS_LINE_RE.exec(line)
-    if (match?.[1] !== 'D') continue
-    const rawPaths = match[2] ?? ''
-    const filePath = unquoteGitPath(
-      rawPaths.split('\t').at(-1) ?? '',
-      'git log --diff-filter=D --name-status',
-    )
-    if (!isDocPath(filePath)) continue
-    deleted.add(filePath)
-  }
-  return deleted
-}
-
-/**
- * 문서 **삭제 이벤트** 목록 — `{ path, sha }`(그 문서가 지워진 커밋). 한 경로가 여러 번 살고
- * 죽었다면 이벤트도 여러 건이다.
- *
- * `--find-renames` 를 **명시**한다. 이동은 삭제가 아니므로 `R` 로 잡혀 여기 들어오면 안 되는데,
- * `diff.renames=false` 는 사용자가 로컬에 설정할 수 있는 값이라 config 에 맡기면 게이트의 의미가
- * 그 사람 환경에 따라 달라진다(정당한 `git mv` 가 삭제로 보인다). 커맨드라인 플래그가 config 를
- * 이기므로 여기서 못박는다 — `getFileHistory` 가 이미 같은 이유로 같은 플래그를 쓴다.
- */
-export function collectDeletedDocEvents(
-  runGit: RunGitText,
-  { isDocPath }: DocPathOptions,
-): DeletedDocEvent[] {
-  const raw = tryGit(runGit, [
-    ...QUOTEPATH_OFF,
-    'log',
-    '--diff-filter=D',
-    '--find-renames',
-    '--name-status',
-    '--format=%H',
-  ])
-  const events: DeletedDocEvent[] = []
-  let sha: string | null = null
-  for (const line of raw.split(/\r?\n/)) {
-    if (line.trim() === '') continue
-    const match = STATUS_LINE_RE.exec(line)
-    if (!match) {
-      sha = line.trim()
-      continue
-    }
-    if (sha === null || match[1] !== 'D') continue
-    const rawPaths = match[2] ?? ''
-    const filePath = unquoteGitPath(
-      rawPaths.split('\t').at(-1) ?? '',
-      'git log --diff-filter=D --name-status',
-    )
-    if (!isDocPath(filePath)) continue
-    events.push({ path: filePath, sha })
-  }
-  return events
-}
-
-/**
- * 삭제 **직전** blob 의 frontmatter id — 즉 *지워진 그 문서* 의 id.
- *
- * 현재 경로의 이력(`getFileHistory` · blame)으로 읽으면 안 된다: 둘 다 문서가 생긴 커밋에서 끊기므로
- * **삭제 후 재생성된 경로에서는 새 문서의 id** 를 본다(의도된 동작 — 재생성은 새 문서다). 삭제된
- * 쪽의 id 를 알아야 하는 이 게이트에는 정반대 값이다.
- *
- * @returns id. frontmatter·id 가 없으면 null(pre-id era).
- */
-export function readIdAtDeletion(
-  runGit: RunGitText,
-  { path: relFilePath, sha }: DeletedDocEvent,
-): unknown {
-  let blob: string
-  try {
-    blob = runGit([...QUOTEPATH_OFF, 'show', `${sha}^:${relFilePath}`])
-  } catch (error: unknown) {
-    // 조회 실패를 null(=pre-id era = 면제)로 삼키면 게이트가 조용히 꺼진다 — 멈춘다(H6 와 같은 규칙).
-    const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`삭제 직전 blob 을 읽지 못했습니다(${relFilePath} @ ${sha}^): ${message}`, {
-      cause: error,
-    })
-  }
-  return extractFrontmatterField(blob, DOC_ID_FIELD) ?? null
 }
 
 export function collectGitLog(runGit: RunGitText): GitCommitRecord[] {
@@ -803,6 +707,7 @@ export function memoizeGitRunner<Result extends string | Buffer>(
 ): GitQuery<Result> {
   const cache = new Map<string, Result>()
   function run(args: readonly string[], options: GitRunOptions = {}) {
+    if (options.uncached === true) return runGit(args, options)
     // encoding 생략은 utf8 문자열이고 null 은 Buffer 라서 같은 키로 묶으면 안 된다.
     const encoding = options.encoding === undefined ? 'utf8' : options.encoding
     const key = JSON.stringify([args, options.input ?? null, encoding])
@@ -903,7 +808,7 @@ const GIT_PATH_ESCAPES: Readonly<Record<string, number>> = {
 }
 
 /** git 의 C 식 경로 따옴표를 푼다(`quote.c` `unquote_c_style`: `\\a` 류 이스케이프와 3자리 8진 바이트). */
-function unquoteGitPath(text: string, command: string) {
+export function unquoteGitPath(text: string, command: string): string {
   if (!text.startsWith('"')) return text
   const invalidPath = () =>
     new Error(`${command} 출력의 인용 경로를 해석할 수 없습니다: ${text.slice(0, 120)}`)
@@ -969,23 +874,17 @@ function isCreation(entry: Pick<GitFileHistoryEntry, 'status'>) {
 /**
  * `config --get` 이 "값이 없다" 로 끝내는 실패인가 — exit 1 · stderr 없음이 그 계약이다.
  *
- * F-20: 예전엔 `tryGit` 이 **모든** 예외를 흡수했다. 그러면 고장난 git 러너의 실패가 "삭제된 적
- * 없음" 으로 둔갑해 피드 사유가 `deleted` → `unresolved` 로 뒤집히고 fail-closed 드랍이 된다
- * (AG4). 여기서 흡수 범위를 이 한 가지 알려진 양성 실패로만 좁힌다.
+ * F-20: 예전엔 `tryGit` 이 **모든** 예외를 흡수했다. 그러면 고장난 git 러너의 실패가 "값이
+ * 없음" 으로 둔갑한다(AG4). 여기서 흡수 범위를 이 한 가지 알려진 양성 실패로만 좁힌다.
  */
 function isBenignConfigMiss(args: readonly string[], error: unknown) {
   return args[0] === 'config' && isGitFailure(error) && error.status === 1 && !error.stderr
 }
 
 /**
- * **아직 커밋이 없는 리포**도 양성 실패다 — "삭제 이력이 없다" 가 참인 상태이지 고장이 아니다.
- *
- * 이 조건이 빠져 있었다(리뷰 실측): F-20 이 흡수 범위를 `config --get` 하나로 좁혔는데, 같은 phase 가
- * 얕은 티어를 없애면서(D-I) `collectDeletedDocEvents`·`collectEverDeletedDocPaths` 가 **서빙 경로에서도
- * 항상** 돌게 됐다. 예전엔 얕은 티어라 그 블록이 스킵돼 문제가 드러나지 않았고, `tryGit` 의 catch-all
- * 이 이 케이스를 우연히 덮고 있었다. 둘이 겹치면서 커밋 0건 vault 에서 `parseVault` 전체가 죽는다
- * (재현 확인). 형제 함수들(`collectGitLog:160`·`getFileHistory:247`·`revListFeedCandidates`)은 전부
- * 자체 try/catch 로 같은 패턴을 이미 막고 있었다 — 여기만 그 방어가 없었다.
+ * **아직 커밋이 없는 리포**도 양성 실패다 — 읽을 이력이 없다는 것이 참인 상태이지 고장이 아니다.
+ * 형제 함수들(`collectGitLog`·`getFileHistory`·`revListFeedCandidates`)도 자체 try/catch 로 같은
+ * 패턴을 막고 있다.
  *
  * **범위는 여전히 좁다**: 고장난 러너·권한 오류·잘못된 인자는 그대로 던진다(F-20 의 취지 유지).
  */

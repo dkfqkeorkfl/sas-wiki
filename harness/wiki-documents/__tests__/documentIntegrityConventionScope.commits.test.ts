@@ -268,7 +268,6 @@ describe('오탐 방지 — 평범한 커밋이 빌드를 죽이지 않는다', 
 
       expect(result.feeds.items).toHaveLength(1)
       expect(readFirst(result.feeds.items).docs.map((doc) => doc.id)).toEqual([ID_A])
-      expect(result.stats.unresolvedPaths).toEqual([])
     } finally {
       cleanup(vault)
     }

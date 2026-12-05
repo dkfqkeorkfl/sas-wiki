@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { collectHeadDocuments } from '#scripts/lib/headState'
+import { collectHeadDocuments, docPath } from '#scripts/lib/headState'
 import { makeGitRunner } from '#scripts/lib/git'
 import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { auditHeadDocState, REASON_CODES } from '../documentState.ts'
@@ -34,7 +34,7 @@ describe('draft와 공개 문서의 ID 충돌', () => {
           'DUPLICATE_ID',
         ])
         expect(state.excluded.every((entry) => entry.message.includes(id))).toBe(true)
-        expect(state.headDocs).toEqual([])
+        expect(state.visibleDocs).toEqual([])
         expect(() => inspectVault({ vault, env })).toThrow(/DUPLICATE_ID[\s\S]*wiki\/dev\/초안.md/)
       } finally {
         cleanup(vault)
@@ -55,10 +55,13 @@ describe('draft와 공개 문서의 ID 충돌', () => {
           runGit: makeGitRunner(vault),
         })
         expect(state.excluded).toEqual([])
-        expect(state.headDocs.map((doc) => doc.filePath).toSorted()).toEqual([
+        expect(state.parsedDocs.map((doc) => docPath(doc)).toSorted()).toEqual([
           'wiki/company/공개.md',
           'wiki/dev/초안.md',
         ])
+        expect(state.visibleDocs.map((doc) => docPath(doc)).toSorted()).toEqual(
+          env === 'dev' ? ['wiki/company/공개.md', 'wiki/dev/초안.md'] : ['wiki/company/공개.md'],
+        )
         expect(
           inspectVault({ vault, env })
             .summary.docs.map((doc) => doc.id)
@@ -89,7 +92,6 @@ describe('draft와 공개 문서의 ID 충돌', () => {
       'DUPLICATE_PATH',
       'DUPLICATE_ID',
       'ID_TAMPERED',
-      'DELETED_ID_REUSE',
     ])
   })
 })

@@ -64,6 +64,7 @@ function installFixtureHook(vault: string, bin: string) {
     'documentInvariants.ts',
     'documentIntegrity.ts',
     'documentReport.ts',
+    'droppedFeeds.ts',
   ]) {
     copyFileSync(path.join(repo, domain, name), path.join(vault, domain, name))
   }

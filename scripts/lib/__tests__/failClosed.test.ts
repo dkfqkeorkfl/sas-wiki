@@ -89,7 +89,7 @@ describe('H4 isDraft — 오탈자 draft 플래그는 공개가 아니다', () =
 })
 
 // ───────────────────────────────────────────────────────────────────────────────
-// H3 walkFeeds — env 는 'dev' 만 전량. 그 외 **무엇이든** prod 로 취급(fail-closed)
+// H3 walkFeeds — 피드는 문서 상태를 판정하지 않는다. 숨김은 summary(환경별)가 소유한다
 // ───────────────────────────────────────────────────────────────────────────────
 /** draft 문서 하나만 건드리는 피드 커밋을 심은 vault. */
 function seedDraftOnlyFeed() {
@@ -101,38 +101,29 @@ function seedDraftOnlyFeed() {
   return vault
 }
 
-describe('H3 walkFeeds — dev 가 아닌 env 는 전부 draft 를 숨긴다', () => {
-  // scripts/lib/gitWalk.ts 는 `loadHeadDocs(dir, env === 'prod')` 로 판정했다 — 'staging'·''·'production'
-  //   같은 값이면 excludeDrafts=false 가 되어 draft 참조 피드가 그대로 나갔다. summary/wiki 쪽
-  //   scripts/lib/parseVault.ts 는 `env === 'dev'` 기준이라 **두 경로의 극성이 반대**였다.
-  it.each(['prod', 'production', 'staging', 'PROD', '', 'Dev'])(
-    'env=%s 는 draft 참조 피드를 노출하지 않는다',
-    (env) => {
-      const vault = seedDraftOnlyFeed()
-      try {
-        const items = walkFeeds(vault, { env })
-        expect(items.map((item) => item.title)).not.toContain('비밀 문서 초안 작성')
-      } finally {
-        cleanup(vault)
-      }
-    },
-  )
-
-  it('env 미지정도 draft 를 숨긴다 (미지정 = prod)', () => {
+describe('H3 walkFeeds — draft 문서를 가리킨 피드는 id 를 싣고, 숨김은 summary 가 맡는다', () => {
+  // 예전에는 피드가 환경(`env`)으로 draft 참조를 걷어 summary 와 극성이 어긋날 위험이 있었다. 이제
+  //   피드는 환경을 모르고 읽은 id 를 그대로 싣는다. draft 를 감추는 안전 방향(미지정 = prod)은
+  //   summary 쪽 `parseVault` 가 지키고, 소비자는 피드의 문서 id 를 summary 와 대조해 숨긴다.
+  it('피드는 draft 문서의 id 를 그대로 싣는다', () => {
     const vault = seedDraftOnlyFeed()
     try {
-      expect(walkFeeds(vault, {}).map((item) => item.title)).not.toContain('비밀 문서 초안 작성')
+      const secret = walkFeeds(vault).find((item) => item.title === '비밀 문서 초안 작성')
+
+      expect(secret?.docs).toEqual([{ id: UUIDV7_DRAFT }])
     } finally {
       cleanup(vault)
     }
   })
 
-  it('env=dev 만 draft 참조 피드를 포함한다 (반대 방향도 고정)', () => {
+  it('같은 draft id 가 summary(prod)에는 없고 summary(dev)에는 있어 소비자가 대조해 숨길 수 있다', () => {
     const vault = seedDraftOnlyFeed()
     try {
-      expect(walkFeeds(vault, { env: 'dev' }).map((item) => item.title)).toContain(
-        '비밀 문서 초안 작성',
-      )
+      const prodIds = parseVault(vault, 'prod').wire.docs.map((doc) => doc.id)
+      const devIds = parseVault(vault, 'dev').wire.docs.map((doc) => doc.id)
+
+      expect(prodIds).toEqual([UUIDV7_PUBLIC])
+      expect(devIds).toContain(UUIDV7_DRAFT)
     } finally {
       cleanup(vault)
     }

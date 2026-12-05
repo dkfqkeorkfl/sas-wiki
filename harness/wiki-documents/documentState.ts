@@ -3,12 +3,7 @@ import path from 'node:path'
 import { DOC_ID_FIELD, findDuplicateIds, isDocId, judgeDocId } from '#scripts/lib/docId'
 import { isDraft } from '#scripts/lib/draft'
 import { createHeadDocState, docPath, WIKI_PREFIX } from '#scripts/lib/headState'
-import {
-  anyMarkdown,
-  collectDeletedDocEvents,
-  readFrontmatterFieldChange,
-  readIdAtDeletion,
-} from '#scripts/lib/git'
+import { readFrontmatterFieldChange } from '#scripts/lib/git'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 
 import type { Env } from '#scripts/lib/cliEnv'
@@ -29,7 +24,6 @@ export const REASON_CODES = [
   'DUPLICATE_PATH',
   'DUPLICATE_ID',
   'ID_TAMPERED',
-  'DELETED_ID_REUSE',
 ] as const
 
 export type ReasonCode = (typeof REASON_CODES)[number]
@@ -83,7 +77,6 @@ export function judgeDocs<Doc extends JudgeDocument>(
 
   if (hasGitRunner(ctx)) {
     checkTamperedDocIds(docs, issues, wikiPrefix, ctx)
-    checkDeletedDocIdReuse(docs, issues, wikiPrefix, ctx)
   }
 
   const excluded: DocumentExclusion[] = Array.from(ctx.strayPaths ?? [], (strayPath) => ({
@@ -196,52 +189,6 @@ function checkTamperedDocIds<Doc extends JudgeDocument>(
         doc,
         'ID_TAMPERED',
         `id 변경: 원래 id(${String(before)}) ≠ 현재 id(${String(after)})`,
-      )
-    }
-  }
-}
-
-function collectLivePathById<Doc extends JudgeDocument>(
-  docs: readonly Doc[],
-  issues: Map<Doc, DocumentIssue>,
-  wikiPrefix: string,
-) {
-  return new Map<string, string>(
-    docs
-      .filter((doc) => !issues.has(doc) && typeof doc.frontmatter?.id === 'string')
-      .map((doc) => {
-        const { frontmatter } = doc
-        if (
-          frontmatter === null ||
-          frontmatter === undefined ||
-          typeof frontmatter.id !== 'string'
-        ) {
-          throw new Error('현재 문서의 문자열 id가 없습니다.')
-        }
-        return [frontmatter.id, docPath(doc, wikiPrefix)]
-      }),
-  )
-}
-
-function checkDeletedDocIdReuse<Doc extends JudgeDocument>(
-  docs: readonly Doc[],
-  issues: Map<Doc, DocumentIssue>,
-  wikiPrefix: string,
-  ctx: GitJudgeContext,
-) {
-  const livePathById = collectLivePathById(docs, issues, wikiPrefix)
-  const deletedEvents = collectDeletedDocEvents(ctx.runGit, { isDocPath: anyMarkdown })
-  for (const event of deletedEvents) {
-    const deletedId = readIdAtDeletion(ctx.runGit, event)
-    if (deletedId === null || typeof deletedId !== 'string' || !livePathById.has(deletedId))
-      continue
-    const doc = docs.find((candidate) => candidate.frontmatter?.id === deletedId)
-    if (doc && !issues.has(doc)) {
-      setIssue(
-        issues,
-        doc,
-        'DELETED_ID_REUSE',
-        `삭제된 문서의 id 재사용: ${deletedId} ${event.path} -> ${String(livePathById.get(deletedId))}`,
       )
     }
   }

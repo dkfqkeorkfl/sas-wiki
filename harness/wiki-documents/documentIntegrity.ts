@@ -4,34 +4,27 @@ import { fileURLToPath } from 'node:url'
 import { checkAnchorExists } from '#scripts/lib/derive'
 import { parseCommitForFeed } from '#scripts/lib/feed'
 import { applyIgnoreFeeds, loadIgnoreFeeds, reportIgnoreHygiene } from '#scripts/lib/ignore'
-import {
-  checkGitAvailable,
-  collectGitLog,
-  GIT_HISTORY_TIMEOUT_MS,
-  makeGitRunner,
-  memoizeGitRunner,
-} from '#scripts/lib/git'
+import { collectGitLog } from '#scripts/lib/git'
 import { collectHeadDocuments, WIKI_PREFIX } from '#scripts/lib/headState'
 import { extractWikilinks } from '#scripts/lib/parse'
-import { assertHistoryIntegrity, parseVault } from '#scripts/lib/parseVault'
-import { buildFeeds, buildSummary } from '#scripts/lib/payloads'
+import { openHistory } from '#scripts/lib/gitWalk'
+import { parseVault } from '#scripts/lib/parseVault'
+import { buildFeedsPage, buildSummary } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
-import {
-  checkCommitConventions,
-  checkFeedResolution,
-  checkInvariants,
-} from './documentInvariants.ts'
+import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
 import { buildReport, writeReport } from './documentReport.ts'
+import { findDroppedFeeds } from './droppedFeeds.ts'
 
 import type { Env } from '#scripts/lib/cliEnv'
 import type { DerivedVault } from '#scripts/lib/derive'
-import type { RunGit } from '#scripts/lib/git'
 import type { FeedWalkStats } from '#scripts/lib/gitWalk'
+import type { RunGit } from '#scripts/lib/git'
 import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scripts/lib/headState'
 import type { ParsedVault } from '#scripts/lib/parseVault'
 import type { FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport } from './documentReport.ts'
+import type { DroppedFeed } from './droppedFeeds.ts'
 
 type DeadlinkSeverity = 'warn' | 'error' | 'ignore'
 
@@ -49,11 +42,13 @@ interface CollectedDeadlinks {
 
 interface InspectionProgressStats extends FeedWalkStats {
   deadlinks?: Deadlink[] | undefined
+  droppedFeeds?: readonly DroppedFeed[] | undefined
   excluded?: readonly HeadDocExclusion[] | undefined
 }
 
 export interface InspectionStats extends InspectionProgressStats {
   deadlinks: Deadlink[]
+  droppedFeeds: readonly DroppedFeed[]
   excluded: readonly HeadDocExclusion[]
 }
 
@@ -100,29 +95,19 @@ export function inspectVault({
 }: InspectVaultOptions): InspectedVault {
   const vaultDir = path.resolve(vault)
   const schemaDir = schema ? path.resolve(schema) : SCHEMA_DIR
-  const runGit = memoizeGitRunner(
-    injectedRunGit ??
-      makeGitRunner(vaultDir, {
-        timeoutMs: GIT_HISTORY_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }),
-  )
-  checkGitAvailable(runGit)
-  assertHistoryIntegrity(runGit, vaultDir)
+  const { runGit } = openHistory(vaultDir, injectedRunGit)
   const snapshot = injectedSnapshot ?? collectHeadDocuments(vaultDir)
   const headState = auditHeadDocState(snapshot, env, { runGit, schemaDir })
   const { context, stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
     parseVault(vaultDir, env, { runGit, headState })
   assertExcludedStats(stats)
   const commits = collectGitLog(runGit)
+  const feedCommits = commits.filter((commit) => parseCommitForFeed(commit) !== null)
   const reportPayload = buildReport({
     env,
     excluded: stats.excluded,
-    invalidExcludedRefs: stats.invalidExcludedRefs,
-    prunedFeeds: stats.prunedFeeds,
     sourceCommit: wire.sourceCommit,
     total: headState.visibleDocs.length + stats.excluded.length,
-    unresolvedPaths: stats.unresolvedPaths,
   })
   const report =
     reportDir === undefined
@@ -133,19 +118,17 @@ export function inspectVault({
 
   try {
     checkCommitConventions(commits, runGit, WIKI_PREFIX)
-    gateExcluded(stats.excluded, stats.invalidExcludedRefs)
+    gateExcluded(stats.excluded)
     stats.deadlinks = gateDeadlinks(
       collectDeadlinks(headState.visibleDocs, context.derived),
       deadlinks,
       vaultDir,
     )
-    checkFeedResolution(stats)
     const ignore = loadIgnoreFeeds(vaultDir, schemaDir)
-    const allFeedIds = new Set(
-      commits
-        .filter((commit) => parseCommitForFeed(commit) !== null)
-        .map((commit) => commit.hash.slice(0, 12)),
-    )
+    const allFeedIds = new Set(feedCommits.map((commit) => commit.hash.slice(0, 12)))
+    // 산출물에서 빠진 피드는 보고만 한다. 억제(applyIgnoreFeeds) 이전의 wire.items 로 세므로
+    // ignore-feeds 로 숨긴 피드는 빠진 것으로 세지 않는다.
+    stats.droppedFeeds = findDroppedFeeds(feedCommits, new Set(wire.items.map((item) => item.id)))
     const summary = buildSummary({
       docs: wire.docs,
       env,
@@ -154,16 +137,13 @@ export function inspectVault({
       tags: wire.tags,
       tree: wire.tree,
     })
-    // count로 잘리기 전 전체 피드의 스키마·불변식을 검사한다.
-    const feeds = {
-      ...buildFeeds({
-        env,
-        generatedAt: wire.generatedAt,
-        items: applyIgnoreFeeds(wire.items, ignore),
-        sourceCommit: wire.sourceCommit,
-      }),
+    // 억제를 적용한 뒤 count로 잘리기 전의 전체 피드를 스키마·불변식으로 검사한다.
+    const feedItems = applyIgnoreFeeds(wire.items, ignore)
+    const feeds = buildFeedsPage({
+      items: feedItems,
       nextCursor: null,
-    }
+      sourceCommit: wire.sourceCommit,
+    })
     validatePayloads({ feeds, summary }, schemaDir)
     checkInvariants(summary, feeds)
     for (const stale of reportIgnoreHygiene(ignore, allFeedIds)) {
@@ -189,6 +169,7 @@ function assertExcludedStats(
 function assertInspectionStats(stats: InspectionProgressStats): asserts stats is InspectionStats {
   assertExcludedStats(stats)
   if (stats.deadlinks === undefined) throw new Error('데드링크 검사 결과가 없습니다.')
+  if (stats.droppedFeeds === undefined) throw new Error('빠진 피드 보고 결과가 없습니다.')
 }
 
 function collectDeadlinks(parsedDocs: readonly HeadDocument[], derived: DerivedVault) {
@@ -274,21 +255,12 @@ function formatDeadlinks(deadlinks: readonly Deadlink[], vaultDir: string, heade
   return `${header}:\n${detail}`
 }
 
-function gateExcluded(
-  excluded: readonly HeadDocExclusion[],
-  invalidRefs: Readonly<FeedWalkStats['invalidExcludedRefs']>,
-) {
+function gateExcluded(excluded: readonly HeadDocExclusion[]) {
   if (excluded.length === 0) return
   const detail = excluded
     .map((entry) => `  - ${entry.path}: ${entry.reasonCode} ${entry.message}`)
     .join('\n')
-  const refs = invalidRefs
-    .map((entry) => `    - ${entry.sha.slice(0, 12)} ${entry.path}`)
-    .join('\n')
-  const refDetail = refs === '' ? '' : `\n  이 문서를 가리킨 feed 커밋:\n${refs}`
-  throw new Error(
-    `문서 제외 ${String(excluded.length)}건이 허용치 0건을 초과했습니다:\n${detail}${refDetail}`,
-  )
+  throw new Error(`문서 제외 ${String(excluded.length)}건이 허용치 0건을 초과했습니다:\n${detail}`)
 }
 
 function validatePayloads(payloads: Record<string, unknown>, schemaDir: string) {

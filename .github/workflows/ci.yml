@@ -78,15 +78,17 @@ jobs:
           import { loadSchema, validateItem } from './scripts/lib/schemaValidator.ts'
           const expectedSha = process.env.GITHUB_SHA ?? ''
           assert.match(expectedSha, /^[0-9a-f]{40}$/, 'GITHUB_SHA must identify the tested commit')
-          const payloads = ['summary', 'feeds'].map(kind => {
+          // summary 는 환경을 싣고 대조한다. feeds 는 환경을 모르므로 환경을 기대하지 않는다.
+          const expectations = { summary: { env: 'prod', schemaVersion: SCHEMA_VERSION }, feeds: { schemaVersion: SCHEMA_VERSION } }
+          for (const kind of ['summary', 'feeds']) {
             const file = `cache/${kind}.prod.json`
-            const result = readArtifact({ expect: { env: 'prod', schemaVersion: SCHEMA_VERSION }, path: file })
+            const result = readArtifact({ expect: expectations[kind], path: file })
             assert.ok(result.fresh, `${file}: ${result.reason}`)
             assert.equal(result.payload.sourceCommit, expectedSha, `${file}: sourceCommit`)
             assert.deepEqual(validateItem(result.payload, loadSchema(`scripts/schema/${kind}.schema.json`), file), [], file)
-            return result.payload
-          })
-          assert.equal(payloads[0].generatedAt, payloads[1].generatedAt, 'prod artifact generatedAt mismatch')
+          }
+          // 두 산출물이 같은 세대인지는 위에서 각각의 sourceCommit 이 같은 GITHUB_SHA 와 일치하는 것으로 정해진다.
+          // feeds 의 generatedAt 은 응답 항목 ts 의 최댓값이라 summary 의 generatedAt 과 같을 필요가 없다.
           console.log(`[wiki] prod artifact pair sourceCommit=${expectedSha}`)
           NODE
 

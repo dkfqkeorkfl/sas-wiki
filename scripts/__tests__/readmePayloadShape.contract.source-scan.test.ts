@@ -386,19 +386,20 @@ describe('결속 — feeds 반환값 (FP)', () => {
   it('FP1: 봉투 예시의 top-level 키 == `feeds.schema.json` 계약 (양방향)', () => {
     const schema = readSchema('feeds.schema.json')
     expect(readSchemaRequired(schema).toSorted()).toEqual([
-      'env',
       'generatedAt',
       'items',
       'nextCursor',
       'schemaVersion',
       'sourceCommit',
     ])
+    // feeds 는 환경을 모른다 — 스키마에 `env` 가 선언돼 있지 않다.
+    expect(Object.keys(readSchemaProperties(schema))).not.toContain('env')
     expect(Object.keys(readSchemaProperties(schema))).toContain('nextCursor')
 
     const scope = docScope('feeds-payload')
     const documented = sorted(Object.keys(exampleObject(scope, 'feeds-payload', '"schemaVersion"')))
 
-    expect(documented, '봉투 예시가 `nextCursor` 를 보여줘야 한다(required 6종)').toContain(
+    expect(documented, '봉투 예시가 `nextCursor` 를 보여줘야 한다(required 5종)').toContain(
       'nextCursor',
     )
     const diff = keyDiff(documented, schema)
@@ -581,9 +582,10 @@ describe('불변식 번호 상호참조 (IV)', () => {
       .map((line) => /^\|\s*(\d+)\s*\|/.exec(line))
       .filter((match) => match !== null)
       .map((match) => Number(match[1]))
-    // 앵커: 표가 6행이고 **2번·6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
-    //   2번(본문 맵 키 정합)은 내부 HTML 본문 페이로드와 함께 폐기했다. 번호는 재사용하지 않는다.
-    expect(numbers).toEqual([1, 3, 4, 5, 7, 8])
+    // 앵커: 표가 5행이고 **1번·2번·6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
+    //   1번(피드 문서 id 대조)은 draft·삭제 판정이 summary 로 옮겨가며, 2번(본문 맵 키 정합)은 내부 HTML
+    //   본문 페이로드와 함께 폐기했다. 번호는 재사용하지 않는다.
+    expect(numbers).toEqual([3, 4, 5, 7, 8])
 
     const references = readme()
       .split('\n')

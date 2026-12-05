@@ -61,8 +61,8 @@ const PARSE = '/lib/parse.ts'
 const PARSE_VAULT = '/lib/parseVault.ts'
 const GIT_WALK = '/lib/gitWalk.ts'
 const GENERATOR = '/lib/generator.ts'
-const CLI_ENV = '/lib/cliEnv.ts'
-const HEAD_STATE = '/lib/headState.ts'
+const FEED_CURSOR = '/lib/feedCursor.ts'
+const FEED_DOC_IDS = '/lib/feedDocIds.ts'
 const NODE_MODULES = '/node_modules/'
 
 const tmps: string[] = []
@@ -92,7 +92,7 @@ beforeAll(() => {
   warm = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', summaryOut], {
     vault: control.vault,
   })
-  warmFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=200', '--out', feedsOut], {
+  warmFeeds = runCliWithLoadLog('feeds.ts', ['--count=200', '--out', feedsOut], {
     vault: control.vault,
   })
   // S4: `warmFeeds` 의 spawn 결과가 이전까지 어디서도 확인되지 않았다 — warm/cold arm 준비가
@@ -106,7 +106,7 @@ beforeAll(() => {
   //   한다. 안 실으면 C4 착륙 즉시 이 arm 이 exit 2(count 누락)가 되어 PU4 의 red 사유가 「조회가 git 을
   //   안 부른다」에서 「인자가 모자란다」로 조용히 바뀐다 — 종료코드뿐 아니라 실패 사유도 지켜야 한다.
   //   오늘은 `--count` 가 옵셔널이라 이 한 줄이 **현재 판정을 바꾸지 않는다**(피드 2건 < 5).
-  hitFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: control.vault })
+  hitFeeds = runCliWithLoadLog('feeds.ts', ['--count=5'], { vault: control.vault })
   // `scripts/wiki.ts` 는 `--file <절대경로>` 하나만 받는다. PU5·TR5′ 가 인자 오류가 아니라 정상
   // 실행의 git 호출·로드 프로파일을 물 수 있도록 실재하는 문서의 절대경로를 넘긴다.
   hitWiki = runCliWithLoadLog(
@@ -124,7 +124,7 @@ beforeAll(() => {
   // 않으므로, 히트 arm 과 같은 성공 경로를 사용한다.
   const cold = seedControlVault()
   tmps.push(cold.vault)
-  coldFeeds = runCliWithLoadLog('feeds.ts', ['--env', 'dev', '--count=5'], { vault: cold.vault })
+  coldFeeds = runCliWithLoadLog('feeds.ts', ['--count=5'], { vault: cold.vault })
 }, 420_000)
 
 const countUrls = (observation: CliObservation, fragment: string) =>
@@ -239,19 +239,24 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
   it('PU1: `feeds.ts`·`wiki.ts` 조회 실행이 `lib/generator.ts` 를 **로드하지 않는다**', () => {
     // ★★ **「승계」가 아니라 「대체」다 — 앵커 강도가 바뀌었음을 명시한다.**
     //
-    //    지키던 것 → 지키게 된 것: 「`feeds.ts`·`wiki.ts` 모두가 `cliEnv.ts`·`headState.ts` 두 실재
-    //    모듈을 담는다」 → **「`feeds.ts` 는 기존 두 앵커를 그대로 담고, `wiki.ts` 는 유일한 의존성
-    //    `parse.ts` 를 담는다」**. `wiki.ts` 의 비공허성 보증은 `parse.ts` 한 줄뿐이라 기존 강도로
+    //    지키던 것 → 지키게 된 것: 「`feeds.ts`·`wiki.ts` 모두가 `cliEnv.ts`·`feedDocIds.ts` 두 실재
+    //    모듈을 담는다」 → **「`feeds.ts` 는 커서 워크(`feedCursor.ts`)와 문서 id 해석(`feedDocIds.ts`)
+    //    두 앵커를 담고, `wiki.ts` 는 유일한 의존성 `parse.ts` 를 담는다」**(feeds 는 환경을 모르므로
+    //    `cliEnv.ts` 를 더 이상 싣지 않는다). `wiki.ts` 의 비공허성 보증은 `parse.ts` 한 줄뿐이라 기존 강도로
     //    읽으면 안 된다. 이 양성 앵커가 빈 로드 로그와 생성기 부재를 구분한다.
     //
     // 앵커: 같은 관측기가 `feeds.ts --out` 실행에서는 생성기를 실제로 본다. 이 줄이 없으면 아래 두
     //   0건이 「안 열었다」인지 「좌표가 틀려 못 본다」인지 가를 수 없다.
     expect(countUrls(warmFeeds, GENERATOR)).toBeGreaterThan(0)
+    // `--out` 생성 실행은 이력 워크(`gitWalk.ts`)만 연다. 문서 파생(`parseVault.ts`·`derive.ts`)은 로드하지 않는다.
+    expect(countUrls(warmFeeds, GIT_WALK), 'feeds --out 이 이력 워크를 로드한다').toBeGreaterThan(0)
+    expect(countUrls(warmFeeds, PARSE_VAULT), 'feeds --out 이 parseVault 를 로드한다').toBe(0)
+    expect(countUrls(warmFeeds, DERIVE), 'feeds --out 이 derive 를 로드한다').toBe(0)
 
     expect(hitFeeds.exitCode, hitFeeds.stderr).toBe(0)
     expect(hitFeeds.loadedUrls.length, 'feeds.ts').toBeGreaterThan(0)
-    expect(countUrls(hitFeeds, CLI_ENV), 'feeds.ts').toBeGreaterThan(0)
-    expect(countUrls(hitFeeds, HEAD_STATE), 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, FEED_CURSOR), 'feeds.ts').toBeGreaterThan(0)
+    expect(countUrls(hitFeeds, FEED_DOC_IDS), 'feeds.ts').toBeGreaterThan(0)
     expect(countUrls(hitFeeds, GENERATOR), 'feeds.ts 가 생성기를 로드한다').toBe(0)
 
     expect(hitWiki.exitCode, hitWiki.stderr).toBe(0)

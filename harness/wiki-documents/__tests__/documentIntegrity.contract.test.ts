@@ -54,12 +54,19 @@ describe('검사기가 실제 조립한 payload와 주입한 스키마의 계약
     }
   })
 
-  it('feeds 봉투의 환경과 커서를 필수로 검사한다', () => {
+  it('feeds 봉투의 커서를 필수로 검사하고 환경은 싣지 않는다', () => {
     const { vault } = seedCleanVault()
     tmps.push(vault)
-    const schema = schemaCopy('feeds.schema.json', ['env', 'nextCursor'])
+    const schema = schemaCopy('feeds.schema.json', ['nextCursor'])
     const result = inspectVault({ vault, env: 'dev', schema })
-    expect(result.feeds).toHaveProperty('env', 'dev')
     expect(result.feeds).toHaveProperty('nextCursor', null)
+    expect(result.feeds).not.toHaveProperty('env')
+  })
+
+  it('feeds 봉투가 환경을 다시 요구하는 스키마는 누락으로 거부한다', () => {
+    const { vault } = seedCleanVault()
+    tmps.push(vault)
+    const schema = schemaCopy('feeds.schema.json', ['env'])
+    expect(() => inspectVault({ vault, env: 'dev', schema })).toThrow(/env/)
   })
 })

@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
-import { constStringArray } from '../test-utils/sourceSyntax.ts'
 import {
+  DOC_A,
+  aFeedItem,
+  aFeeds,
   assertSchemaObject,
   assertString,
   readSchemaDefinition,
@@ -44,6 +46,18 @@ const captures = (text: string, pattern: RegExp) =>
       return capture
     })
     .toArray()
+const readFeedsSchema = () => loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
+const schemaVersionsInSource = () =>
+  captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/gu)
+
+/** 「계약 버전의 의미」 제목 다음 줄부터 다음 제목 전까지. */
+function contractVersionSection() {
+  const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/u.test(line))
+  expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
+  const rest = README_LINES.slice(start + 1)
+  const end = rest.findIndex((line) => /^#{1,4}\s/u.test(line))
+  return end === -1 ? rest : rest.slice(0, end)
+}
 function docScope(marker: string, locators: readonly string[]) {
   const { extractMarkerBlock } = markdownHelpers()
   const block = extractMarkerBlock(README, marker)
@@ -91,54 +105,18 @@ function documentedArtifactPaths(scope: DocScope) {
       .map((token) => token.replace(/\.$/, '')),
   ).toSorted()
 }
-const EN_MARKERS = ['feed-ref-reasons', 'importance', 'exit-codes']
+const EN_MARKERS = ['importance', 'exit-codes']
 
-const envelope = (importance: string) => ({
-  env: 'dev',
-  generatedAt: '2023-11-14T22:13:20.000Z',
-  items: [
-    {
-      body: '',
-      docs: [],
-      id: 'abcdef012345',
-      importance,
-      keywords: [],
-      title: 'x',
-      ts: '2026-01-01T00:00:00Z',
-    },
-  ],
-  nextCursor: null,
-  schemaVersion: 1,
-  sourceCommit: '9e0a3a0c8072f436503c5065ca4b4b863cd434fb',
-})
+/** 공용 빌더로 만든 유효한 feeds 페이지에서 항목 하나의 `importance` 만 바꾼다. */
+const envelope = (importance: string) => aFeeds().withItem(aFeedItem().with({ importance })).build()
 
 const EN_ENUM_CONTRACTS = [
-  {
-    documented: (scope: DocScope) =>
-      unique(captures(scopeText(scope), /`([a-z]+(?:-[a-z]+)*)`/g)).filter(
-        (token) => token.includes('-') || token === 'deleted' || token === 'unresolved',
-      ),
-    expected: ['deleted', 'draft-excluded', 'invalid-excluded', 'unresolved'],
-    fromCode: () => {
-      const fromSource = constStringArray(
-        readSource('scripts/lib/feedSurvival.ts'),
-        'FEED_REF_REASONS',
-      )
-      // 앵커: `invalid-excluded` 가 포함된다 — fail-open 사유의 이름이 사라지면 극성 서술이 무너진다.
-      expect(fromSource).toContain('invalid-excluded')
-      return fromSource
-    },
-    id: 'EN4',
-    locators: ['`deleted`', '`draft-excluded`', '`invalid-excluded`', '`unresolved`'],
-    marker: 'feed-ref-reasons',
-    title: 'README 피드 참조 생존 사유 == `FEED_REF_REASONS` 4종 순서 (양방향)',
-  },
   {
     documented: (scope: DocScope) =>
       unique(captures(scopeText(scope), /`(normal|highlight|breaking|fix)`/g)),
     expected: ['normal', 'highlight', 'breaking', 'fix'],
     fromCode: () => {
-      const schema = loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
+      const schema = readFeedsSchema()
       assertSchemaObject(schema)
       const fromSchema = readSchemaProperty(
         readSchemaDefinition(schema, 'feedItem'),
@@ -256,7 +234,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     // 🔴 소스와 README 가 서로 같은 값이어도 **리터럴 1** 과 다르면 실패한다. 예를 들어 소스가
     //   아직 3이고 README 서술도 3이다 — 둘이 **함께** 내려와야 이 케이스가 green 이 된다.
     // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다.
-    const fromSource = captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/g)
+    const fromSource = schemaVersionsInSource()
     // 앵커: 추출 결과가 **정확히 1건**이다(정규식이 죽어 빈 배열이 된 채 통과하는 것을 배제).
     expect(fromSource).toHaveLength(1)
     expect(fromSource).toEqual(['1'])
@@ -267,17 +245,12 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('CV3: README 「계약 버전의 의미」 절에 **뒤집힌 발동 조건 문장이 없다**', () => {
-    // 🔴 왜 지금 red 인가: README 가 _"첫 소비자가 붙는 시점에"_ 리셋한다고 적는다 — **D29 는 그
-    //   전에, 지금** 리셋한다. 발동 조건이 정반대라 그대로 두면 문서가 결정을 거스른다(D42 대상).
-    // ★ 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은
-    //   §4 원장과 리뷰가 진다.
-    const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/.test(line))
-    const rest = README_LINES.slice(start + 1)
-    const end = rest.findIndex((line) => /^#{1,4}\s/.test(line))
-    const section = rest.slice(0, end === -1 ? rest.length : end).join('\n')
+    // 계약 번호는 첫 소비자가 붙기 전에 이미 1 로 되돌렸다. 되돌리는 시점이 「소비자가 붙는 시점」
+    //   이라는 정반대 발동 조건 문장이 남으면 문서가 그 방침을 거스른다.
+    // ★ 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은 리뷰가 진다.
+    const section = contractVersionSection().join('\n')
 
     // 앵커: 그 절이 **실제로 파싱됐다**(못 찾아서 빈 문자열로 통과하는 것을 배제).
-    expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
     expect(section.trim().length, '절 본문이 비었다').toBeGreaterThan(0)
 
     expect(section, '뒤집힌 발동 조건 서술이 남아 있다').not.toContain('첫 소비자가 붙는 시점에')
@@ -304,8 +277,8 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 })
 describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () => {
-  it('EN0: 열거 마커 3종이 전부 실재하고 각 구간이 비어 있지 않다', () => {
-    // feed-ref-reasons·importance·exit-codes 세 구간을 모두 확인한다. 하나만 보면 나머지 둘의
+  it('EN0: 열거 마커 2종이 전부 실재하고 각 구간이 비어 있지 않다', () => {
+    // importance·exit-codes 두 구간을 모두 확인한다. 하나만 보면 나머지 하나의
     // 누락이 빈 집합으로 통과한다(PT0 과 동형).
     const { extractMarkerBlock } = markdownHelpers()
     const missing = EN_MARKERS.filter((name) => extractMarkerBlock(README, name) === null)
@@ -330,8 +303,8 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
   )
 
   it('EN7: README `--env` 허용값이 dev·prod 2종이고 fail-closed 를 서술한다 (pin)', () => {
-    // ✅ 오늘도 green(README:141·149). 누출 방어선의 **문서면**이다 — 거동은 `scripts/__tests__/cli.options.test.ts`
-    //   가 이미 문다(여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다, §7.5).
+    // 누출 방어선의 **문서면**이다 — 거동은 `scripts/__tests__/cli.options.test.ts` 가 이미 문다
+    //   (여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다).
     const envRow = README_LINES.find((line) => line.includes('`--env`') && line.includes('|'))
     expect(envRow, 'README 공통 계약 표에 `--env` 행이 있다').toBeDefined()
     assertString(envRow)
@@ -421,5 +394,52 @@ describe('결속 — 옵션을 바꿀 때 공개 계약 파일도 함께 고친�
     )
 
     expect(line, '옵션을 바꿀 때 계약 파일도 함께 고친다는 줄이 호출 구간에 없다').toBeDefined()
+  })
+})
+
+/** 항목 하나가 문서 `count` 건을 가리키는 feeds 페이지. */
+const feedsPageWithDocCount = (count: number) =>
+  aFeeds()
+    .withItem(aFeedItem().refs(Array.from({ length: count }, () => ({ id: DOC_A.id }))))
+    .build()
+
+describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => {
+  it('README feeds 반환값 구간이 적은 docs 최소 개수 == 검증기가 받아들이는 최소 개수', () => {
+    // README 의 서술(「`docs` … N개 이상」)에서 N 을 읽고, feeds 스키마 검증이 N-1 건을 minItems 로
+    //   거부하고 N 건을 받아들이는지 확인한다. 문서 쪽 숫자와 검증 거동이 함께 맞아야 통과한다.
+    const { extractMarkerBlock } = markdownHelpers()
+    const block = extractMarkerBlock(README, 'feeds-payload')
+    expect(block, 'README 에 `contract:feeds-payload` 구간이 없다').not.toBeNull()
+    if (block === null) throw new Error('feeds 반환값 구간이 없다')
+
+    const documented = unique(
+      block
+        .filter((line) => line.includes('docs'))
+        .flatMap((line) => captures(line, /(\d+)\s*개\s*이상/gu)),
+    )
+    expect(
+      documented,
+      'feeds 반환값 구간에 `docs` 의 최소 개수(「N개 이상」)를 적은 줄이 없거나 숫자가 엇갈린다',
+    ).toHaveLength(1)
+    const minimum = Number(documented[0])
+
+    // 피드 카드는 문서를 1개 이상 가리킨다 — 0 을 적은 서술은 그 자체로 계약과 어긋난다.
+    expect(minimum, 'feeds 의 docs 최소 개수는 1 이상이어야 한다').toBeGreaterThan(0)
+    const schema = readFeedsSchema()
+    expect(validateItem(feedsPageWithDocCount(minimum), schema), '문서에 적은 최소 개수').toEqual(
+      [],
+    )
+    const errors = validateItem(feedsPageWithDocCount(minimum - 1), schema)
+    expect(errors.join(' '), '최소 개수 미만은 minItems 로 거부해야 한다').toContain('minItems')
+  })
+
+  it('README 「계약 버전의 의미」 의 지금 값 == 소스의 계약 번호', () => {
+    const fromSource = schemaVersionsInSource()
+    expect(fromSource).toHaveLength(1)
+
+    const documented = unique(
+      contractVersionSection().flatMap((line) => captures(line, /지금 값은 `?(\d+)`?/gu)),
+    )
+    expect(documented, '「계약 버전의 의미」 에 「지금 값은 N」 서술이 없다').toEqual(fromSource)
   })
 })

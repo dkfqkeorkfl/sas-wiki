@@ -23,7 +23,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { runGeneratorOnce, runGeneratorRace } from '../test-utils/generatorRace.ts'
 import type { GeneratorChildObservation } from '../test-utils/generatorRace.ts'
-import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
+import {
+  assertItemsPayload,
+  assertObjectRecord,
+  assertString,
+} from '../test-utils/payloadBuilders.ts'
 
 interface ConsumerObservation {
   reads: number
@@ -67,7 +71,7 @@ const SUMMARY_GENERATOR = {
 const FEEDS_GENERATOR = {
   // ★ `--count` 는 CLI 층 필수다. `--out` 모드도 예외가 아니라서, 안 실으면
   //   이 파일의 Arrange 가 exit 2 로 죽고 경쟁 자체가 관측되지 않는다.
-  args: ['--env', 'dev', '--count', '200', '--out', 'cache/feeds.dev.json'],
+  args: ['--count', '200', '--out', 'cache/feeds.dev.json'],
   script: 'feeds.ts',
 }
 const GENERATORS = [SUMMARY_GENERATOR, FEEDS_GENERATOR]
@@ -152,7 +156,7 @@ describe('동시 생성기 — 찢어진 세트 0건 (MW1)', () => {
 
 describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
   it(
-    'SG1~SG4: 세 산출물의 `sourceCommit`·`generatedAt` 이 세대를 찢지 않는다',
+    'SG1~SG4: 두 산출물의 `sourceCommit` 이 세대를 찢지 않고 `generatedAt` 은 각자의 정의를 따른다',
     { timeout: 300_000 },
     async () => {
       const vault = seedVault()
@@ -184,16 +188,26 @@ describe('한 세대의 새 정의 — 축 교체 (SG1~SG4)', () => {
       // ── SG1: 세 산출물이 같은 커밋에서 나왔다 ────────────────────────────────────────────────
       expect(new Set(sourceCommits).size).toBe(1)
 
-      // ── SG3: 두 번째 축 — 한 축이 죽어도 다른 축이 문다 ──────────────────────────────────────
-      // ★ 리포트는 이 축에서 **제외한다**: 하네스 `harness/wiki-documents/documentReport.ts`의 `buildReport` 가 `generatedAt` 을
-      //   `new Date().toISOString()`(**벽시계**)로 찍는다 — summary·feeds 아티팩트의
-      //   `parse-vault` 파생값(`max(doc.updated)`, 결정적)과 좌표계가 다르다. 셋을 한 집합으로 묶으면
-      //   서로 다른 의미의 시각을 동등하다고 요구하므로 이 케이스가 실패하거나 검증이 완화된다.
-      const artifactGeneratedAts = race.artifacts
-        .filter((artifact) => artifact.kind !== 'report')
-        .map((artifact) => artifact.generatedAt)
-      expect(artifactGeneratedAts).toHaveLength(2) // 앵커: 두 발행물이 실제로 관측됐다
-      expect(new Set(artifactGeneratedAts).size).toBe(1)
+      // ── SG3: `generatedAt` 은 두 산출물이 같을 필요가 없다 — 각자의 정의를 따른다 ──────────────
+      // ★ 같은 세대인지는 위 SG1 의 `sourceCommit` 이 판별한다. summary 의 `generatedAt` 은 문서 갱신 시각의
+      //   최댓값(결정적)이고 feeds 의 것은 응답에 실린 항목 `ts` 의 최댓값이라 서로 다른 값일 수 있다.
+      //   리포트는 하네스 `buildReport` 가 벽시계로 찍어 이 축에서 처음부터 제외한다.
+      const feedsArtifact = race.artifacts.find((artifact) => artifact.kind === 'feeds')
+      expect(feedsArtifact).toBeDefined() // 앵커: feeds 발행물이 실제로 관측됐다
+      const parsed = feedsArtifact?.parsed
+      assertItemsPayload(parsed)
+      const itemTimes = parsed.items.map((item) => {
+        assertObjectRecord(item)
+        assertString(item.ts)
+        return Date.parse(item.ts)
+      })
+      expect(itemTimes.length).toBeGreaterThan(0) // 앵커: 최댓값이 비어 있지 않다
+      expect(feedsArtifact?.generatedAt).toBe(new Date(Math.max(...itemTimes)).toISOString())
+
+      // summary 의 시각은 문서 갱신 시각의 최댓값이다 — 이 vault 에서 가장 늦게 바뀐 문서는 마지막 `feed:` 커밋이
+      //   고친 문서이므로 그 커밋의 author date 와 정확히 같아야 한다(비어 있지 않은 문자열만으로는 잘못된 값을 놓친다).
+      const summaryArtifact = race.artifacts.find((artifact) => artifact.kind === 'summary')
+      expect(summaryArtifact?.generatedAt).toBe(new Date(FEED_TS).toISOString())
     },
   )
 })
@@ -275,7 +289,7 @@ describe('세 엔드포인트 동시 트리거 (MW3)', () => {
         children: [
           SUMMARY_GENERATOR,
           FEEDS_GENERATOR,
-          { args: ['--env', 'dev', '--count', '5'], script: 'feeds.ts' },
+          { args: ['--count', '5'], script: 'feeds.ts' },
           {
             args: ['--file', path.join(vault, 'wiki', `${REL_A}.md`)],
             prefixVault: false,

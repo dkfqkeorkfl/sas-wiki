@@ -4,17 +4,13 @@ import { SCHEMA_VERSION } from '#scripts/lib/artifact'
 import { writeFileAtomic } from '#scripts/lib/atomic'
 
 import type { Env } from '#scripts/lib/cliEnv'
-import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type { HeadDocExclusion } from '#scripts/lib/headState'
 
 export interface ReportInput {
   env: Env
   excluded: readonly HeadDocExclusion[]
-  invalidExcludedRefs: Readonly<FeedWalkStats['invalidExcludedRefs']>
-  prunedFeeds: number
   sourceCommit: string | null
   total: number
-  unresolvedPaths: Readonly<FeedWalkStats['unresolvedPaths']>
 }
 
 export interface DocumentReport extends Omit<ReportInput, 'total'> {
@@ -45,25 +41,14 @@ export interface ReportWriteOptions {
   report: DocumentReport
 }
 
-export function buildReport({
-  env,
-  excluded,
-  invalidExcludedRefs,
-  prunedFeeds,
-  sourceCommit,
-  total,
-  unresolvedPaths,
-}: ReportInput): DocumentReport {
+export function buildReport({ env, excluded, sourceCommit, total }: ReportInput): DocumentReport {
   return {
     env,
     excluded,
     generatedAt: new Date().toISOString(),
-    invalidExcludedRefs,
-    prunedFeeds,
     schemaVersion: SCHEMA_VERSION,
     sourceCommit,
     summary: { excluded: excluded.length, included: total - excluded.length, total },
-    unresolvedPaths,
   }
 }
 
@@ -90,13 +75,9 @@ function formatReportText(report: DocumentReport) {
     `sourceCommit: ${String(report.sourceCommit)}`,
     `env: ${report.env}`,
     `total=${String(report.summary.total)} included=${String(report.summary.included)} excluded=${String(report.summary.excluded)}`,
-    `prunedFeeds=${String(report.prunedFeeds)} unresolvedPaths=${String(report.unresolvedPaths.length)} invalidExcludedRefs=${String(report.invalidExcludedRefs.length)}`,
   ]
   for (const entry of report.excluded) {
     lines.push(`- ${entry.reasonCode} ${entry.path} ${entry.id ?? 'null'} ${entry.message}`)
-  }
-  for (const entry of report.unresolvedPaths) {
-    lines.push(`- unresolved: ${entry.sha.slice(0, 12)} ${entry.path}`)
   }
   return `${lines.join('\n')}\n`
 }

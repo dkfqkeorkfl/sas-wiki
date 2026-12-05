@@ -16,7 +16,7 @@
 //   breadcrumb 은 **문서 슬러그를 포함**한다 — path = breadcrumb.join('/')
 import { describe, expect, it } from 'vitest'
 
-import { derive } from '../derive.ts'
+import { checkAnchorExists, derive } from '../derive.ts'
 import { isPlainObject } from '../schemaValidator.ts'
 import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
 
@@ -342,6 +342,39 @@ describe('derive — tree (루트 래퍼 없음 · path 누적 경로 · 문서�
     if (field === undefined) throw new Error('폴더를 찾지 못했습니다: 분야')
     expect(field.children.map((node) => node.path)).toEqual(['분야/AI', '분야/반도체'])
   })
+
+  it('폴더 없이 wiki 바로 아래 있는 문서는 경로가 빈 노드 하나에 모여 맨 앞에 온다', () => {
+    const ROOT_KO_ID = '01930000-0000-7000-8000-000000000008'
+    const ROOT_EN_ID = '01930000-0000-7000-8000-000000000009'
+    const docs = [
+      aParsedDoc({ frontmatter: { id: ROOT_KO_ID, status: 'active' }, relPath: '한글 개요' }),
+      aParsedDoc({ frontmatter: { id: HBM_ID, status: 'active' }, relPath: 'tech/HBM' }),
+      aParsedDoc({ frontmatter: { id: ROOT_EN_ID, status: 'active' }, relPath: 'About' }),
+    ]
+    const { tree } = deriveForTest(
+      docs,
+      makeRunner({
+        About: aLog(SUB_SHA, { file: 'wiki/About.md' }),
+        'tech/HBM': aLog(HBM_SHA, { file: 'wiki/tech/HBM.md' }),
+        '한글 개요': aLog(SAMSUNG_SHA, { file: 'wiki/한글 개요.md' }),
+      }),
+    )
+
+    // 트리 노드의 path 는 그 문서들의 `breadcrumb.slice(0, -1).join('/')` 이므로 루트 문서는 '' 다.
+    expect(tree.map(({ docs: ids, path }) => ({ ids, path }))).toEqual([
+      { ids: [ROOT_EN_ID, ROOT_KO_ID], path: '' },
+      { ids: [HBM_ID], path: 'tech' },
+    ])
+  })
+
+  it('루트 문서가 없으면 경로가 빈 노드를 만들지 않는다', () => {
+    const { tree } = deriveForTest(
+      [aParsedDoc({ frontmatter: { id: HBM_ID, status: 'active' }, relPath: 'tech/HBM' })],
+      makeRunner({ 'tech/HBM': aLog(HBM_SHA, { file: 'wiki/tech/HBM.md' }) }),
+    )
+
+    expect(tree.map(({ path }) => path)).toEqual(['tech'])
+  })
 })
 
 describe('derive — tags (Record<tag, docId[]>)', () => {
@@ -522,5 +555,65 @@ describe('derive — 무결성 가드', () => {
 
   it('미커밋 문서(빈 로그)는 명시적으로 실패한다', () => {
     expect(() => deriveForTest([aParsedDoc({ relPath: 'concept/new' })], () => '')).toThrow()
+  })
+})
+
+// 위키링크의 대상은 전체 경로 또는 유일한 문서 파일명이고, 앵커는 대상 문서의 heading 슬러그나
+//   `^블록id` 다. 문서 집행 테스트가 이 두 판정으로 데드링크·동명 문서 충돌을 가른다.
+describe('위키링크 대상·앵커 해석', () => {
+  const LINKED = [
+    aParsedDoc({
+      body: '## 메모리 로드맵\n\nHBM 일정이다. ^roadmap-1\n\n## 사업 부문\n\n본문.\n',
+      frontmatter: { aliases: ['Samsung'], id: SAMSUNG_ID, status: 'active', type: 'concept' },
+      relPath: 'company/삼성전자',
+    }),
+    aParsedDoc({ frontmatter: { id: HBM_ID, status: 'active' }, relPath: 'tech/HBM' }),
+    aParsedDoc({ frontmatter: { id: SUB_ID, status: 'active' }, relPath: 'kr/공통' }),
+    aParsedDoc({ frontmatter: { id: DIS_ID, status: 'active' }, relPath: 'us/공통' }),
+  ]
+  const LINKED_RUNNER = makeRunner(
+    Object.fromEntries(
+      LINKED.map(({ relPath }) => [relPath, aLog(SAMSUNG_SHA, { file: `wiki/${relPath}.md` })]),
+    ),
+  )
+  const { pathToDoc, resolveTargetPath } = deriveForTest(LINKED, LINKED_RUNNER)
+
+  it.each([
+    ['전체 경로', 'company/삼성전자', 'company/삼성전자'],
+    ['유일한 파일명', 'HBM', 'tech/HBM'],
+  ])('%s 로 적은 대상은 그 문서 경로로 풀린다', (_case, target, expected) => {
+    expect(resolveTargetPath(target)).toEqual({ ambiguous: false, path: expected })
+  })
+
+  it('두 문서가 같은 파일명이면 어느 쪽도 고르지 않고 후보를 모두 알린다', () => {
+    const resolved = resolveTargetPath('공통')
+
+    expect(resolved).toMatchObject({ ambiguous: true, path: null })
+    expect(resolved.candidates?.toSorted()).toEqual(['kr/공통', 'us/공통'])
+  })
+
+  it.each([
+    ['없는 문서', '없는문서'],
+    ['검색용 별칭', 'Samsung'],
+  ])('%s 는 대상이 아니다', (_case, target) => {
+    expect(resolveTargetPath(target)).toEqual({ ambiguous: false, path: null })
+  })
+
+  it.each([
+    ['heading 슬러그', '메모리-로드맵', true],
+    ['슬러그로 바뀌는 heading 원문', '사업 부문', true],
+    ['블록 id', '^roadmap-1', true],
+    ['없는 heading', '재무', false],
+    ['없는 블록 id', '^roadmap-2', false],
+  ])('앵커가 %s 이면 존재 판정은 %s 다', (_case, anchor, exists) => {
+    expect(checkAnchorExists(pathToDoc, 'company/삼성전자', anchor)).toBe(exists)
+  })
+
+  it('없는 문서의 앵커는 없는 앵커다', () => {
+    expect(checkAnchorExists(pathToDoc, 'company/없는문서', '개요')).toBe(false)
+  })
+
+  it('앵커를 적지 않은 링크는 앵커 판정에서 걸리지 않는다', () => {
+    expect(checkAnchorExists(pathToDoc, 'company/없는문서', undefined)).toBe(true)
   })
 })

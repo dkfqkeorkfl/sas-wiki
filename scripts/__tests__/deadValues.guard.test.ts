@@ -47,29 +47,21 @@ const FEEDS_CLI = path.join(SCRIPTS_DIR, 'feeds.ts')
 /** 발행 아티팩트 봉투 — 정확히 7키를 긍정형 완전 열거로 검사한다. */
 const SUMMARY_KEYS = ['docs', 'env', 'generatedAt', 'schemaVersion', 'sourceCommit', 'tags', 'tree']
 /**
- * feeds 봉투 — nextCursor 를 포함한 정확히 6키다.
+ * feeds 봉투 — nextCursor 를 포함한 정확히 5키다(feeds 는 환경을 모르므로 `env` 가 없다).
  * 같은 키 집합을 층 ③ 아티팩트 파일, 층 ④⑤ feeds.schema.json 의 properties/required,
  * 층 ① wire 실응답에 적용한다. buildFeeds 반환값 등 다른 층과 구별해 부른다.
  */
-const FEEDS_ARTIFACT_KEYS = [
-  'env',
-  'generatedAt',
-  'items',
-  'nextCursor',
-  'schemaVersion',
-  'sourceCommit',
-]
+const FEEDS_ARTIFACT_KEYS = ['generatedAt', 'items', 'nextCursor', 'schemaVersion', 'sourceCommit']
 /** 계약 버전 — 리터럴 **1**(D29). import 로 바꾸면 구현이 어떤 값이든 통과한다. */
 const SCHEMA_VERSION = 1
 const SOURCE_COMMIT = '9a1b2c3d4e5f60718293a4b5c6d7e8f901234567'
 const GENERATED_AT = '2026-07-27T00:00:00.000Z'
 
 /**
- * 층 ① wire 실응답의 정상 6키 봉투다. nextCursor: null 은 히스토리 끝이다.
+ * 층 ① wire 실응답의 정상 5키 봉투다. nextCursor: null 은 히스토리 끝이다.
  * required 는 이름의 존재만 보므로 null 도 통과한다. LZ5·LZ7 의 정상 대조군이 이 값을 쓴다.
  */
 const WIRE_ENVELOPE = {
-  env: 'dev',
   generatedAt: GENERATED_AT,
   items: [],
   nextCursor: null,
@@ -82,12 +74,9 @@ const REPORT_ENVELOPE = {
   env: 'dev',
   excluded: [],
   generatedAt: GENERATED_AT,
-  invalidExcludedRefs: [],
-  prunedFeeds: 0,
   schemaVersion: SCHEMA_VERSION,
   sourceCommit: SOURCE_COMMIT,
   summary: { excluded: 0, included: 0, total: 0 },
-  unresolvedPaths: [],
 }
 
 /** 객체에서 키 하나를 뺀 사본. */
@@ -181,7 +170,7 @@ beforeAll(() => {
   }
   built.feedsRun = spawnSync(
     process.execPath,
-    [FEEDS_CLI, '--vault', seeded.vault, '--env', 'dev', '--count=200', '--out', built.feeds],
+    [FEEDS_CLI, '--vault', seeded.vault, '--count=200', '--out', built.feeds],
     {
       encoding: 'utf8',
       env: {
@@ -261,7 +250,7 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
 
   it('SC3: 상관 토큰을 되살린 페이로드도 **3종 전수**에서 거부된다', () => {
     // 키를 지웠는지뿐 아니라 되살린 입력을 거부하는지도 확인한다.
-    // feeds 는 단일 스키마를 쓰며 정상 봉투는 env·nextCursor 를 포함한 6키다.
+    // feeds 는 단일 스키마를 쓰며 정상 봉투는 nextCursor 를 포함한 5키다(env 없음).
     const validator = expectValidatorSeam()
     const items: unknown[] = []
     const arms = [
@@ -280,7 +269,6 @@ describe('겹1 스키마 — 부활 거부 (SC1~SC4)', () => {
       {
         name: 'feeds.schema.json',
         payload: {
-          env: 'dev',
           generatedAt: GENERATED_AT,
           items,
           nextCursor: null,
@@ -325,7 +313,7 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
     expect(readArtifactKeys(built.artifact)).toEqual(SUMMARY_KEYS)
   })
 
-  it('KY2: 빌드가 쓴 feeds 아티팩트(층 ③)의 키가 **정확히 6키**다', () => {
+  it('KY2: 빌드가 쓴 feeds 아티팩트(층 ③)의 키가 **정확히 5키**다', () => {
     // summary 실행은 더 이상 feeds 를 함께 쓰지 않는다. 빌드처럼 feeds 생산자를 명시 호출한 결과를 본다.
     // 아티팩트와 wire 응답은 같은 nextCursor 를 싣는다. 파일 꼬리 커서가 중간 페이지에 새는지는
     // QX2 의 페이지 커서 계약이 별도로 검사한다.
@@ -359,22 +347,21 @@ describe('겹2 산출물 — 키 집합 완전 열거 (KY1·KY2)', () => {
 // ────────────────────────────────────────────────────────────────────────────
 // LZ — 관측 층별 출력 정합
 //
-//   ① wire 실응답(stdout)                 LZ1 — 6키
-//   ② buildFeeds 반환                    KY4(payloads 테스트) — 5키
-//   ③ feeds 아티팩트 파일                KY2 — 6키
+//   ① wire 실응답(stdout)                 LZ1 — 5키
+//   ② buildFeeds 반환                    KY4(payloads 테스트) — 4키
+//   ③ feeds 아티팩트 파일                KY2 — 5키
 //   ④ feeds.schema.json properties       LZ4 — 아티팩트 키가 선언돼 있다
 //   ⑤ 같은 파일의 required               LZ5 — 봉투의 키 누락을 거절한다
-//   ⑥ 하네스의 인메모리 검사(수동 회귀)         — 6키
+//   ⑥ 하네스의 인메모리 검사(수동 회귀)         — 5키
 //   커서 정의                            LZ7
 //
 // properties 를 먼저 확인해 미선언 키 거부로 인한 실패와 생산자의 키 누락을 구별한다.
 // ────────────────────────────────────────────────────────────────────────────
 
 describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
-  it('LZ1: 층 ① — `feeds.ts` stdout 의 키가 **정확히 6키**다', { timeout: 300_000 }, () => {
-    // 캐시의 env 불일치를 판별할 수 있도록 wire 에도 env 를 싣는다.
-    // schemaVersion 만으로는 서로 다른 env 를 구별할 수 없다.
-    const result = runCli(FEEDS_CLI, ['--vault', built.vault, '--env', 'dev', '--count=5'])
+  it('LZ1: 층 ① — `feeds.ts` stdout 의 키가 **정확히 5키**다', { timeout: 300_000 }, () => {
+    // feeds 는 환경을 모르므로 wire 에 env 를 싣지 않는다. 환경의 판별축은 summary 의 env 다.
+    const result = runCli(FEEDS_CLI, ['--vault', built.vault, '--count=5'])
 
     // 앵커: stdout 이 1줄 JSON 으로 파싱되고 `items` 가 배열이다.
     expect(result.status, result.stderr).toBe(0)
@@ -408,7 +395,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
   it('LZ5: 층 ⑤ — 봉투의 키가 하나라도 빠지면 거절하고 `nextCursor: null` 은 통과한다', () => {
     // ★ 근거(C16 · JSON Schema 2020-12 §6.5.3 축자): `required` 는 _"every item in the array is the
     //   **name of a property** in the instance"_ — **이름의 존재만** 본다. 그래서 `{"nextCursor": null}`
-    //   은 통과하고 **키 누락은 실패**한다. required 를 5로 두면 _"`nextCursor` 를 아예 안 싣는"_ 변이가
+    //   은 통과하고 **키 누락은 실패**한다. required 를 4로 두면 _"`nextCursor` 를 아예 안 싣는"_ 변이가
     //   스키마를 그대로 통과해 **D48 등가 불변식이 조용히 무력화**된다(M6).
     const validator = expectValidatorSeam()
     const schema = validator.loadSchema(path.join(SCHEMA_DIR, 'feeds.schema.json'))
@@ -433,7 +420,7 @@ describe('출력 6층 정합 (LZ1·LZ4~LZ7)', () => {
     // definitions.feedCursor 는 12-hex 문자열만 허용한다.
     // properties.nextCursor.anyOf 가 그 문자열 정의와 끝 표시 null 을 함께 허용한다.
     const validator = expectValidatorSeam()
-    // 선언 축을 **먼저** 본다 — 거동 축만 두면 같은 봉투의 `env` 결손(LZ4·LZ5)이 먼저 걸려
+    // 선언 축을 **먼저** 본다 — 거동 축만 두면 같은 봉투의 키 결손(LZ4·LZ5)이 먼저 걸려
     //   실패 메시지가 커서를 가리키지 못하므로 정의 자체를 먼저 확인한다.
     expect(readSchemaDefinition(readSchema('feeds.schema.json'), 'feedCursor').type).toBe('string')
 

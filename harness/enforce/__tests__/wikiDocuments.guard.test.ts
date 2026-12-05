@@ -67,18 +67,10 @@ describe('실제 위키 문서', () => {
           console.log(
             `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
               ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
-              ` prunedFeeds=${String(payload.prunedFeeds)} unresolved=${String(payload.unresolvedPaths.length)}` +
-              ` invalidExcludedRefs=${String(payload.invalidExcludedRefs.length)}` +
               ` sourceCommit=${String(payload.sourceCommit)}`,
           )
           for (const entry of payload.excluded) {
             console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
-          }
-          for (const entry of payload.unresolvedPaths) {
-            console.log(`[wiki] unresolved: ${entry.sha} ${entry.path}`)
-          }
-          for (const entry of payload.invalidExcludedRefs) {
-            console.log(`[wiki] invalid-excluded-ref: ${entry.sha} ${entry.path}`)
           }
           if (write.error) console.error(`[wiki] report error (${env}): ${write.error}`)
         },
@@ -88,8 +80,7 @@ describe('실제 위키 문서', () => {
 
       console.log(
         `[wiki] docs=${String(summary.docs.length)} feeds=${String(feeds.items.length)}` +
-          ` prune=${String(stats.prunedDocRefs)} prunedFeeds=${String(stats.prunedFeeds)}` +
-          ` unresolved=${String(stats.unresolvedPaths.length)}` +
+          ` dropped=${String(stats.droppedFeeds.length)}` +
           ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
       )
       for (const entry of stats.deadlinks) {
@@ -104,6 +95,10 @@ describe('실제 위키 문서', () => {
       }
       for (const entry of stats.unpublishedFeedCommits) {
         console.warn(`[wiki] unpublished-feed: ${entry.sha} ${entry.subject}`)
+      }
+      // 산출물에서 빠진 피드의 보고다. 판정이 아니고 테스트를 실패시키지 않으며 warnings= 에 더하지 않는다.
+      for (const entry of stats.droppedFeeds) {
+        console.warn(`[wiki] dropped-feed: ${entry.sha} ${entry.subject}`)
       }
 
       expect(report.error, `${env} 보고서 쓰기 실패: ${String(report.error)}`).toBeNull()

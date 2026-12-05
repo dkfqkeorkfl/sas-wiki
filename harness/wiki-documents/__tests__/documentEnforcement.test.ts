@@ -19,6 +19,7 @@ function probe({
   buildError = false,
   reportError = false,
   warning = false,
+  dropped = false,
 } = {}) {
   return withProbe(({ root, write, copy, run }) => {
     copy(guard)
@@ -49,11 +50,13 @@ function probe({
          if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
-           prunedFeeds: 0, unresolvedPaths: [], invalidExcludedRefs: [], excluded: [] }, { error })
+           excluded: [] }, { error })
          return {
            feeds: { items: [] }, report: { error }, summary: { docs: [] },
-           stats: { prunedDocRefs: 0, prunedFeeds: 0, unresolvedPaths: [], warnings: [],
-             unpublishedFeedCommits: [], deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }
+           stats: { warnings: [],
+             unpublishedFeedCommits: [],
+             droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'},
+             deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }
          }
        }`,
     )
@@ -122,5 +125,14 @@ describe('문서 집행의 검출력과 실패 전달', () => {
     expect(result.output).toContain('missing')
     expect(result.output).toContain('total=1 included=1 excluded=0')
     expect(result.output).toContain('warnings=1')
+  })
+
+  it('빠진 피드는 요약과 상세 줄로 출력하면서 성공을 유지한다', () => {
+    const result = probe({ dropped: true })
+    expect(result.status, result.output).toBe(0)
+    expect(result.output).toContain('dropped=1')
+    expect(result.output).toContain('dropped-feed: abc123abc123 feed: fixture drop')
+    // 보고일 뿐 경고 합계(warnings=)에는 더하지 않는다.
+    expect(result.output).toContain('warnings=0')
   })
 })

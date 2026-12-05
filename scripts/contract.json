@@ -26,7 +26,6 @@
       "stdout": "scripts/schema/feeds.schema.json",
       "options": [
         { "name": "--vault", "value": "path", "required": false },
-        { "name": "--env", "value": "env", "required": false, "default": "prod" },
         { "name": "--count", "value": "integer", "required": true, "min": 1, "max": 10000 },
         { "name": "--after", "value": "cursor", "required": false },
         { "name": "--doc", "value": "docId", "required": false },

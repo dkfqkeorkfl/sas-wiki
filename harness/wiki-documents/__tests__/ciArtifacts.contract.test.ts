@@ -20,7 +20,6 @@ const sha = '1234567890abcdef1234567890abcdef12345678'
 const generatedAt = '2026-08-28T00:00:00.000Z'
 
 interface ArtifactEnvelope extends Record<string, unknown> {
-  env: string
   generatedAt: string
   schemaVersion: number
   sourceCommit: string
@@ -49,7 +48,6 @@ function assertArtifactPair(payloads: ArtifactPair): asserts payloads is Artifac
 } {
   for (const payload of [payloads.feeds, payloads.summary]) {
     assertObjectRecord(payload)
-    assertString(payload.env)
     assertString(payload.generatedAt)
     assertString(payload.sourceCommit)
     if (typeof payload.schemaVersion !== 'number') throw new TypeError('스키마 버전이 필요하다')
@@ -66,9 +64,10 @@ function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
     }
     cpSync(path.join(root, 'scripts/schema'), path.join(dir, 'scripts/schema'), { recursive: true })
     mkdirSync(path.join(dir, 'cache'))
-    const envelope = { env: 'prod', generatedAt, schemaVersion: 1, sourceCommit: sha }
+    const envelope = { generatedAt, schemaVersion: 1, sourceCommit: sha }
+    // summary 는 환경을 싣고 feeds 는 환경을 모른다.
     const payloads: ArtifactPair = {
-      summary: { ...envelope, docs: [], tags: {}, tree: [] },
+      summary: { ...envelope, env: 'prod', docs: [], tags: {}, tree: [] },
       feeds: { ...envelope, items: [], nextCursor: null },
     }
     change?.(payloads)
@@ -127,8 +126,16 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     expect(verificationScript()).not.toContain('${{')
   })
 
-  it('실제 CI 확인 명령은 같은 prod·SHA·시각의 올바른 JSON을 허용한다', () => {
+  it('실제 CI 확인 명령은 같은 prod·SHA의 올바른 JSON을 허용한다', () => {
     const result = runPair()
+    expect(result.status, result.stderr).toBe(0)
+  })
+
+  it('feeds 의 generatedAt 이 summary 와 달라도 같은 SHA 의 세트는 허용한다', () => {
+    const result = runPair((payloads) => {
+      assertArtifactPair(payloads)
+      payloads.feeds.generatedAt = '2026-08-27T00:00:00.000Z'
+    })
     expect(result.status, result.stderr).toBe(0)
   })
 
@@ -148,10 +155,24 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
       },
     ],
     [
-      'dev 혼입',
+      'summary 의 dev 혼입',
       (payloads) => {
         assertArtifactPair(payloads)
-        payloads.feeds.env = 'dev'
+        payloads.summary.env = 'dev'
+      },
+    ],
+    [
+      'summary 의 환경 누락',
+      (payloads) => {
+        assertArtifactPair(payloads)
+        Reflect.deleteProperty(payloads.summary, 'env')
+      },
+    ],
+    [
+      'feeds 에 남은 env',
+      (payloads) => {
+        assertArtifactPair(payloads)
+        payloads.feeds.env = 'prod'
       },
     ],
     [
@@ -159,13 +180,6 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
       (payloads) => {
         assertArtifactPair(payloads)
         payloads.summary.schemaVersion = 999
-      },
-    ],
-    [
-      '한쪽 SHA 불일치',
-      (payloads) => {
-        assertArtifactPair(payloads)
-        payloads.feeds.sourceCommit = 'f'.repeat(40)
       },
     ],
     [
@@ -182,17 +196,23 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
         payloads.summary.extra = true
       },
     ],
-    [
-      '다른 generatedAt',
-      (payloads) => {
-        assertArtifactPair(payloads)
-        payloads.feeds.generatedAt = '2026-08-27T00:00:00.000Z'
-      },
-    ],
   ] satisfies [label: string, change: (payloads: ArtifactPair) => void][])(
     '%s 입력을 정상 세트와 구분해 실패시킨다',
     (_name, change) => {
       expect(runPair(change).status).not.toBe(0)
+    },
+  )
+
+  it.each(['summary', 'feeds'] as const)(
+    '%s 산출물만 SHA 가 어긋나면 그 파일의 sourceCommit 오류로 실패한다',
+    (kind) => {
+      const result = runPair((payloads) => {
+        assertArtifactPair(payloads)
+        payloads[kind].sourceCommit = 'f'.repeat(40)
+      })
+
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain(`cache/${kind}.prod.json: sourceCommit`)
     },
   )
 

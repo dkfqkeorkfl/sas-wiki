@@ -59,7 +59,7 @@ async function pageWithSpawns() {
   const vault = seedVault()
   vi.mocked(execFileSync).mockClear()
 
-  const page = await feeds(vault, 'dev', { count: 5 })
+  const page = await feeds(vault, { count: 5 })
 
   return { page, spawns: gitSpawns() }
 }

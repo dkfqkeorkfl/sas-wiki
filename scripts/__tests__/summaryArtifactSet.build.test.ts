@@ -76,7 +76,6 @@ const FEED_TS = '2026-05-01T00:00:00Z'
 const FEED_TITLE = '삼성 소식'
 const IGNORE_FILE = 'ignore-feeds.json'
 const IGNORE_WHEN = '2026-07-28T00:00:00Z'
-const EPOCH_ZERO = '1970-01-01T00:00:00.000Z'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -100,6 +99,8 @@ async function generate(options: Parameters<typeof runSummaryGenerator>[0]) {
 async function generateFeeds(
   options: Omit<Parameters<typeof runFeedsGenerator>[0], 'artifactPath'> & {
     artifactPath?: string | undefined
+    /** 파일을 놓을 `cache/feeds.<env>.json` 자리다. feeds 생성기는 환경을 모르므로 넘기지 않는다. */
+    env?: Env | undefined
   },
 ) {
   if ('__loadError' in generatorModule) {
@@ -110,9 +111,9 @@ async function generateFeeds(
   if (typeof generatorModule.runFeedsGenerator !== 'function') {
     throw new TypeError('[RED] scripts/lib/generator.ts 에 runFeedsGenerator export 가 아직 없다')
   }
-  const env = options.env ?? 'prod'
+  const { env = 'prod', ...generatorOptions } = options
   const artifactPath = options.artifactPath ?? feedsFile(options.vault, env)
-  return await generatorModule.runFeedsGenerator({ ...options, artifactPath, env })
+  return await generatorModule.runFeedsGenerator({ ...generatorOptions, artifactPath })
 }
 
 /**
@@ -155,11 +156,7 @@ function runCli(script: string, args: readonly string[], vault: string) {
 const publishSummary = (vault: string) =>
   runCli(SUMMARY_CLI, ['--vault', vault, '--env', 'dev', '--out', summaryFile(vault, 'dev')], vault)
 const publishFeeds = (vault: string) =>
-  runCli(
-    FEEDS_CLI,
-    ['--vault', vault, '--env', 'dev', '--count', '200', '--out', feedsFile(vault, 'dev')],
-    vault,
-  )
+  runCli(FEEDS_CLI, ['--vault', vault, '--count', '200', '--out', feedsFile(vault, 'dev')], vault)
 /** active 문서 2건 + 그중 하나를 가리키는 `feed:` 1건. feedId(12hex)를 함께 돌려준다. */
 function seedVault() {
   const vault = initVault()
@@ -357,7 +354,7 @@ describe('버전은 하나다 — summary·feeds 공용 (FA10)', () => {
       if (typeof feedsModule.feeds !== 'function') {
         throw new TypeError('[RED] scripts/feeds.ts 에 feeds export 가 없다')
       }
-      const wireFeeds = await feedsModule.feeds(vault, 'dev', {})
+      const wireFeeds = await feedsModule.feeds(vault, {})
 
       expect(payloadsModule.SCHEMA_VERSION).toBe(SCHEMA_VERSION)
       expect([
@@ -472,7 +469,7 @@ describe('빌드가 억제를 적용한다 (IW1 · FA11)', () => {
 })
 
 describe('두 아티팩트가 같은 커밋에서 나온다 (FA12)', () => {
-  it('FA12: feeds 아티팩트의 `generatedAt`·`sourceCommit` 이 summary 와 같다', async () => {
+  it('FA12: feeds 아티팩트의 `sourceCommit` 이 summary 와 같고 `generatedAt` 은 항목 ts 다', async () => {
     const { vault } = seedVault()
     await generate({ env: 'dev', vault })
     await generateFeeds({ env: 'dev', vault })
@@ -480,13 +477,15 @@ describe('두 아티팩트가 같은 커밋에서 나온다 (FA12)', () => {
     const summary = readJson(summaryFile(vault, 'dev'))
     const feedsArtifact = readJson(feedsFile(vault, 'dev'))
 
-    // summary 와 feeds 는 별도 파싱에서 나오지만 같은 HEAD 를 읽는다. `generatedAt` 은
-    // max(doc.updated) 로 결정적이고, `sourceCommit` 은 HEAD 이므로 두 값은 여전히 일치해야 한다.
-    // 앵커: 둘 다 **기본값이 아니다**(둘 다 비어서 같은 것을 배제).
-    expect(summary.generatedAt).not.toBe(EPOCH_ZERO)
+    // summary 와 feeds 는 별도 파싱에서 나오지만 같은 HEAD 를 읽는다. 같은 세대 판별은 `sourceCommit` 이
+    // 맡는다. 앵커: 값이 기본값(빈 값)이 아니라 실제 HEAD 해시다(둘 다 비어서 같은 것을 배제).
     expect(summary.sourceCommit).toMatch(/^[0-9a-f]{40}$/u)
-
-    expect(feedsArtifact.generatedAt).toBe(summary.generatedAt)
     expect(feedsArtifact.sourceCommit).toBe(summary.sourceCommit)
+
+    // summary 의 `generatedAt` 은 문서 갱신 시각의 최댓값이다. 이 vault 에서 가장 늦게 바뀐 문서는 마지막
+    // `feed:` 커밋이 고친 문서라 그 커밋의 author date 와 정확히 같아야 한다.
+    // feeds 의 `generatedAt` 은 별개의 정의(응답에 실린 항목 ts 의 최댓값)이고 이 vault 에서는 같은 커밋 시각이다.
+    expect(summary.generatedAt).toBe(new Date(FEED_TS).toISOString())
+    expect(feedsArtifact.generatedAt).toBe(new Date(FEED_TS).toISOString())
   })
 })

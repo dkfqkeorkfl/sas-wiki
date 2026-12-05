@@ -6,7 +6,7 @@
 //   정적 import 로 적으면 ESM 링크가
 //   커밋 단계에서 파일을 죽이므로 해석을 런타임으로 미룬다.
 //
-// 계약: walkFeeds(vault, { count, env, headState, runGit }) 는 전량 수집(`collectFeedItems`) 결과에
+// 계약: walkFeeds(vault, { count, runGit }) 는 전량 수집(`collectFeedItems`) 결과에
 //   ① `feed:` 커밋만 피드로 남기고, 커밋 시점 경로의 blob frontmatter UUIDv7 id 를 현재 문서 id 로 resolve
 //   (rename 추적 · 삭제 문서 prune) 한 뒤 ② `applyIgnoreFeeds` 억제(SSOT **재사용**) → ③ 최신순
 //   (`byRecencyThenId`) 정렬 → ④ `count` 개수 제한을 적용한다. 페이지 경계·커서는 이 함수의 몫이 아니다 —
@@ -125,11 +125,11 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () 
     }
   })
 
-  // 삭제된 문서를 참조해도 피드는 남기고 연결만 끊는다(RR1·RR3).
-  // **왜 바뀌었나(D9)**: 뉴스는 문서의 부속물이 아니라 그 자체로 기록이다. 문서가 지워지면 **그 연결만**
-  //   끊고 피드는 남긴다. 사유가 `deleted` 인 참조는 **env 와 무관하게** 이 판정을 받는다(D-A 표 2행).
-  //   `draft-excluded`(prod 미노출)와 헷갈리면 안 된다 — 그쪽은 D2 fail-closed 로 계속 막는다.
-  it('GW6: 참조 문서가 HEAD 에서 삭제돼도 피드는 살고 연결만 끊긴다(docs: []) · 에러 없음', () => {
+  // 삭제된 문서를 참조해도 피드는 남고, 연결은 삭제 직전 id 로 유지된다(RR1·RR3).
+  // 뉴스는 문서의 부속물이 아니라 그 자체로 기록이다. 문서가 지워져도 피드가 가리킨 경로의 id 는 삭제 직전
+  //   커밋의 frontmatter 에서 읽을 수 있으므로 그 id 를 싣는다. `draft-excluded`(prod 미노출)와 헷갈리면
+  //   안 된다 — 그쪽은 fail-closed 로 계속 막는다.
+  it('GW6: 참조 문서가 HEAD 에서 삭제돼도 피드는 살고 삭제 직전 id 를 싣는다 · 에러 없음', () => {
     const vault = initVault()
     try {
       seedDoc(vault, 'company/생존', ID_A)
@@ -145,7 +145,7 @@ describe('walkFeeds — blob-id resolve · prune · dedupe (GW5·GW6·GW8)', () 
       expect(titlesOf(items)).toContain('생존 소식')
       expect(orphan).toBeDefined() // 피드 생존 — 카드가 통째로 사라지지 않는다
       if (orphan === undefined) throw new Error('삭제될 소식 피드가 없다')
-      expect(orphan.docs).toEqual([]) // 연결만 끊긴다("살아 있는 연결" 이 남으면 죽은 링크가 된다)
+      expect(orphan.docs).toEqual([{ id: ID_B }]) // 삭제 직전 id(다른 문서의 id 로 새지 않는다)
       const survivor = items.find((item) => item.title === '생존 소식')
       if (survivor === undefined) throw new Error('생존 소식 피드가 없다')
       expect(survivor.docs.map((doc) => doc.id)).toEqual([ID_A])
@@ -237,28 +237,26 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
 })
 
 describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', () => {
-  it('GW15: id 부여 이전에 만들어진 피드도 buildPathIndex 폴백으로 현재 id 로 resolve 된다(소실 0)', () => {
-    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점
-    //   blob frontmatter 에 id 가 없다(pre-D1). readBlobId(고속경로)는 그 blob 에서 null →
-    //   buildPathIndex(경로→현재 id · rename 추적) 폴백이 없으면 이 피드가 통째로 prune 돼 실 vault 에서
-    //   feeds 가 빈다(빌드 경로는 buildPathIndex 로 resolve 해 5건이 나오는데 walkFeeds 만 0건이던 결함).
-    //   폴백이 빌드 경로와 동치로 살려야 한다.
+  it('GW15: id 부여 이전에 만들어진 피드도 경로의 마지막 존재 커밋에서 읽은 id 로 resolve 된다(소실 0)', () => {
+    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점 blob frontmatter 에 id 가 없다(피드 발행 당시 문서에 id 가 없었고, 이후 같은 경로에 id 가 등록됐다).
+    //   id 는 피드 시점이 아니라 경로의 마지막 존재 커밋(여기서는 id 를 부여한 커밋)에서 읽으므로
+    //   그 피드도 현재 id 로 연결된다. 피드 시점 blob 만 읽으면 이 피드가 통째로 드랍돼 feeds 가 빈다.
     const vault = initVault()
     try {
       // id 없이 생성(pre-id 생성 blob) — tmp-git-vault writeDoc 은 id 생략 시 pre-id 문서를 만든다.
       writeDoc(vault, 'company/삼성', {})
-      commit(vault, 'chore: 삼성 생성 (D1 이전)')
+      commit(vault, 'chore: 삼성 생성 (id 부여 전)')
       // 여전히 id 없는 채로 피드 — 그 시점 blob frontmatter 에 id 부재.
-      writeDoc(vault, 'company/삼성', { body: '## 정의\n\npre-D1 소식 본문.\n' })
-      const feedHash = feedCommit(vault, { date: T3, subject: 'pre-D1 소식' })
-      // 나중에 id 부여(D1 마이그레이션) — HEAD 에만 id 가 생긴다.
-      writeDoc(vault, 'company/삼성', { body: '## 정의\n\npre-D1 소식 본문.\n', id: ID_A })
-      commit(vault, 'chore: 삼성 id 부여 (D1 마이그레이션)')
+      writeDoc(vault, 'company/삼성', { body: '## 정의\n\nid 부여 전 소식 본문.\n' })
+      const feedHash = feedCommit(vault, { date: T3, subject: 'id 부여 전 소식' })
+      // 나중에 같은 경로에 id 가 등록된다 — HEAD 에만 id 가 생긴다.
+      writeDoc(vault, 'company/삼성', { body: '## 정의\n\nid 부여 전 소식 본문.\n', id: ID_A })
+      commit(vault, 'chore: 삼성 id 부여')
 
       const items = walkFeeds(vault, { count: 10 })
-      const feed = items.find((item) => item.title === 'pre-D1 소식')
+      const feed = items.find((item) => item.title === 'id 부여 전 소식')
 
-      expect(feed).toBeDefined() // 폴백으로 살아남는다(prune 되지 않는다)
+      expect(feed).toBeDefined() // 살아남는다(드랍되지 않는다)
       if (feed === undefined) throw new Error('아이디 부여 전 소식 피드가 없다')
       expect(feed.id).toBe(feedHash.slice(0, 12))
       expect(feed.docs.map((doc) => doc.id)).toEqual([ID_A]) // 당시 blob 엔 id 없었지만 현재 id 로 resolve
@@ -268,8 +266,8 @@ describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', ()
   })
 })
 
-describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
-  it('GW17: draft(dev/) 문서만 가리키는 피드는 dev 만 포함하고 prod·미지정은 제외한다', () => {
+describe('walkFeeds — draft 참조 피드도 id 를 싣는다 (GW17 · F4)', () => {
+  it('GW17: draft(dev/) 문서만 가리키는 피드도 포함하고 그 draft 문서의 id 를 싣는다', () => {
     const vault = initVault()
     try {
       seedDoc(vault, 'company/삼성', ID_A) // 공개 문서
@@ -277,18 +275,12 @@ describe('walkFeeds — prod draft 참조 피드 제외 (GW17 · F4)', () => {
       seedDoc(vault, 'dev/실험문서', ID_B) // draft — dev/ 폴더(isDraft)
       seedFeed(vault, 'dev/실험문서', ID_B, { date: T3, subject: 'draft 소식' })
 
-      // dev: 전량(draft 포함)
-      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'dev' }))).toEqual([
-        'draft 소식',
-        '공개 소식',
-      ])
-      // prod: draft 문서만 가리키는 피드 제외 → 공개 소식만(summary/wiki 와 같은 은닉 방향)
-      expect(titlesOf(walkFeeds(vault, { count: 10, env: 'prod' }))).toEqual(['공개 소식'])
-      // env 미지정: **숨김**(fail-closed). 과거엔 "전량 — 기존 호출 계약 보존"으로 단언했으나 그것은
-      //   "미지정·오류 = prod = dev 숨김" 계약과 어긋난다. summary/wiki(parse-vault 는
-      //   `env === 'dev'` 기준)와 같은 극성으로 feeds 의 draft 노출도 막아야 한다.
-      //   비-dev 값 전반의 회귀 가드는 scripts/lib/__tests__/failClosed.test.ts(H3) 가 담당한다.
-      expect(titlesOf(walkFeeds(vault, { count: 10 }))).toEqual(['공개 소식'])
+      // 피드는 환경·문서 상태를 모른다. draft 를 숨기는 일은 summary 와 대조하는 소비자의 몫이다
+      //   (예전 prod 는 여기서 draft 소식을 걷어 냈다).
+      const items = walkFeeds(vault, { count: 10 })
+
+      expect(titlesOf(items)).toEqual(['draft 소식', '공개 소식'])
+      expect(items.map((item) => item.docs)).toEqual([[{ id: ID_B }], [{ id: ID_A }]])
     } finally {
       cleanup(vault)
     }

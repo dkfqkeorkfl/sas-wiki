@@ -95,10 +95,14 @@ export interface ReplicaCommand {
   command: string
 }
 
+function isReplicaSync(words: readonly string[]): boolean {
+  return words.slice(0, 3).join(' ') === 'common-ts replica sync'
+}
+
 /** 사본 실행기의 --run 값을 읽는다. 셸 연결은 명시적인 sh -c 안에서만 허용한다. */
 export function replicaCommand(command: string): ReplicaCommand | undefined {
   const words = shellWords(command)?.map(({ text }) => text)
-  if (words?.slice(0, 3).join(' ') !== 'common-ts replica sync') return undefined
+  if (words === undefined || !isReplicaSync(words)) return undefined
   const run = words.indexOf('--run')
   const destinationIndex = words.indexOf('--dest')
   const destination = words[destinationIndex + 1]
@@ -119,62 +123,89 @@ export function replicaCommand(command: string): ReplicaCommand | undefined {
   return { destination, command: shell[2] }
 }
 
-/** 따옴표 밖의 && 로만 연결한다. 실패를 삼킬 수 있는 나머지 셸 문법은 거부한다. */
-export function commandStages(command: string): ScriptStage[] {
+const UNSUPPORTED_SHELL_SYNTAX = /[;&|<>(){}\r\n]/u
+
+function checkedShellWords(command: string): ShellWord[] {
   const words = shellWords(command)
   const unquoted = command.replaceAll(/'[^']*'|"(?:\\.|[^"\\])*"|\\./gu, '').replaceAll('&&', '')
-  if (/[;&|<>(){}\r\n]/u.test(unquoted)) throw new Error('셸 문법이 실패를 바꿀 수 있다.')
+  if (UNSUPPORTED_SHELL_SYNTAX.test(unquoted)) throw new Error('셸 문법이 실패를 바꿀 수 있다.')
   if (words === undefined || /[`$]/u.test(command)) throw new Error('셸 문법을 해석할 수 없다.')
+  return words
+}
+
+function commandGroups(words: readonly ShellWord[]): string[][] {
   const groups: string[][] = [[]]
   for (const word of words) {
     if (!word.quoted && word.text === '&&') {
       groups.push([])
     } else {
-      if (!word.quoted && /[;&|<>(){}\r\n]/u.test(word.text))
+      if (!word.quoted && UNSUPPORTED_SHELL_SYNTAX.test(word.text))
         throw new Error('셸 문법이 실패를 바꿀 수 있다.')
       groups.at(-1)?.push(word.text)
     }
   }
   if (groups.some((group) => group.length === 0)) throw new Error('빈 명령 단계다.')
-  return groups.flatMap((group, index): ScriptStage[] => {
-    if (group.slice(0, 3).join(' ') !== 'common-ts replica sync')
-      return [
-        {
-          words: group[0] === 'pnpm' && group[1] === 'exec' ? group.slice(2) : group,
-          copied: false,
-        },
-      ]
-    // 원래 따옴표를 유지해야 --run 안의 연결을 바깥 연결로 오인하지 않는다.
-    const encoded = group.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ')
-    const replica = replicaCommand(encoded)
-    if (replica === undefined) throw new Error('사본 실행기 명령이 없다.')
-    const nested = commandStages(replica.command)
-    const [install, ...tools] = nested
-    if (
-      install?.words.join(' ') !== 'pnpm install --offline --frozen-lockfile --ignore-scripts' ||
-      tools.length === 0 ||
-      nested.some((stage) => stage.copied)
-    ) {
-      throw new Error('사본은 오프라인 설치 성공 뒤 도구를 실행해야 한다.')
-    }
-    const tail = groups.slice(index + 1)
-    if (tail.length > 0) {
-      const report = tail[0]?.[2]
-      if (
-        report === undefined ||
-        !/^logs\/[\w-]+$/u.test(report) ||
-        tail.length !== 3 ||
-        tail[0]?.join(' ') !== `rm -rf ${report}` ||
-        tail[1]?.join(' ') !== 'mkdir -p logs' ||
-        tail[2]?.join(' ') !== `cp -R ${replica.destination}/${report} ${report}`
-      ) {
-        throw new Error('사본 보고서는 성공 뒤 같은 폴더로 회수해야 한다.')
-      }
-      // 검증한 보고서 회수 단계는 도구 선택에서 제외한다.
-      groups.splice(index + 1)
-    }
-    return tools.map((stage) => ({ ...stage, copied: true }))
-  })
+  return groups
+}
+
+function directStage(words: string[]): ScriptStage {
+  return {
+    words: words[0] === 'pnpm' && words[1] === 'exec' ? words.slice(2) : words,
+    copied: false,
+  }
+}
+
+function readReplicaTools(command: string): ScriptStage[] {
+  const nested = commandStages(command)
+  const [install, ...tools] = nested
+  if (
+    install?.words.join(' ') !== 'pnpm install --offline --frozen-lockfile --ignore-scripts' ||
+    tools.length === 0 ||
+    nested.some((stage) => stage.copied)
+  ) {
+    throw new Error('사본은 오프라인 설치 성공 뒤 도구를 실행해야 한다.')
+  }
+  return tools
+}
+
+function validateReportRecovery(groups: readonly (readonly string[])[], destination: string): void {
+  if (groups.length === 0) return
+  const report = groups[0]?.[2]
+  if (
+    report === undefined ||
+    !/^logs\/[\w-]+$/u.test(report) ||
+    groups.length !== 3 ||
+    groups[0]?.join(' ') !== `rm -rf ${report}` ||
+    groups[1]?.join(' ') !== 'mkdir -p logs' ||
+    groups[2]?.join(' ') !== `cp -R ${destination}/${report} ${report}`
+  ) {
+    throw new Error('사본 보고서는 성공 뒤 같은 폴더로 회수해야 한다.')
+  }
+}
+
+function replicaStages(
+  words: readonly string[],
+  reportGroups: readonly (readonly string[])[],
+): ScriptStage[] {
+  // 각 단어를 다시 인용해 --run 안쪽의 연결을 같은 인자에 묶어 둔다.
+  const encoded = words.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ')
+  const replica = replicaCommand(encoded)
+  if (replica === undefined) throw new Error('사본 실행기 명령이 없다.')
+  const tools = readReplicaTools(replica.command)
+  validateReportRecovery(reportGroups, replica.destination)
+  return tools.map((stage) => ({ ...stage, copied: true }))
+}
+
+/** 따옴표 밖의 && 로만 연결한다. 실패를 삼킬 수 있는 나머지 셸 문법은 거부한다. */
+export function commandStages(command: string): ScriptStage[] {
+  const groups = commandGroups(checkedShellWords(command))
+  const replicaIndex = groups.findIndex((group) => isReplicaSync(group))
+  const replicaGroup = groups[replicaIndex]
+  if (replicaGroup === undefined) return groups.map((group) => directStage(group))
+
+  const beforeReplica = groups.slice(0, replicaIndex).map((group) => directStage(group))
+  const reportGroups = groups.slice(replicaIndex + 1)
+  return [...beforeReplica, ...replicaStages(replicaGroup, reportGroups)]
 }
 
 /** :ci 별칭을 풀어 실제 도구 선택을 읽는다. 순환 참조는 실패한다. */

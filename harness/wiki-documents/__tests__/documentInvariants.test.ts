@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   aDoc,
-  aFeedItem,
-  aFeeds,
   aWorld,
-  assertFeedsFixture,
   assertString,
   assertStringArray,
   DOC_A,
@@ -58,27 +55,13 @@ describe('checkInvariants — 정상 summary·feeds 두 페이로드(과잉 검�
   })
 })
 
-describe('불변식 1 — feeds[].docs[].id ⊆ summary.docs.id (disable 포함)', () => {
-  it('summary 에 없는 doc id 를 가리키는 피드는 throw 한다', () => {
+// 1번(피드 문서 id ⊆ summary 문서 id)은 폐기했다. draft·삭제 문서의 id 도 피드에 실릴 수 있고,
+// 그 id 를 summary 와 대조하는 일은 소비자가 맡는다. 번호는 재사용하지 않는다.
+describe('[허용 확대 가드] 피드 문서 id 가 summary 에 없어도 정상이다(폐기한 불변식 1)', () => {
+  it('summary 에 없는 doc id(삭제·draft 문서)를 가리키는 피드도 통과한다', () => {
     const { feeds, summary } = worldWith((world) => {
       readFirst(readFirst(world.feeds.items).docs).id = GHOST_ID
     })
-
-    expect(() => {
-      checkInvariants(summary, feeds)
-    }).toThrow(
-      // 메시지가 **어느 피드**가 **어느 doc** 을 못 찾았는지 담아야 한다.
-      new RegExp(String.raw`f1f1f1f1f1f1[\s\S]*${GHOST_ID}|${GHOST_ID}[\s\S]*f1f1f1f1f1f1`),
-    )
-  })
-
-  it('[과잉검출 가드] disable 문서만 가리키는 피드는 통과한다', () => {
-    // 정상적인 disable 운영(vault 커밋 14)이 빌드를 죽이면 계약이 틀린 것이다.
-    const { summary } = aWorld()
-    const feeds = aFeeds()
-      .withItem(aFeedItem().refs([{ anchor: null, anchorText: null, id: DOC_D.id }]))
-      .build()
-    assertFeedsFixture(feeds)
 
     expect(() => {
       checkInvariants(summary, feeds)

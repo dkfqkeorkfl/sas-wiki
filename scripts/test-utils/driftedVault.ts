@@ -1,14 +1,14 @@
-// **드리프트** vault 시딩 원자 (`ID_TAMPERED` · `DELETED_ID_REUSE`). **`expect` 금지**.
+// **드리프트** vault 시딩 원자 (`ID_TAMPERED` · 삭제된 id 의 재사용). **`expect` 금지**.
 //
 // 왜 필요한가: `scripts/test-utils/pollutedVault.ts`·`scripts/test-utils/survivalVault.ts` 어디에도 **id 사후 변조 시더가
 //   없다**. 그리고 실 vault 에는 드리프트 사례가 **0건**이라 얕은/깊은 두 티어의 결과가 완전히 같다.
 //   즉 이 픽스처가 없으면 드리프트 문서를 입력으로 삼는 테스트를 **원리적으로 작성할 수 없고**,
 //   실 vault 로 드리프트를 검증하려는 시도는 전부 공허하다.
 //
-// 무엇이 드리프트인가: 깊은 티어(문서 집행 테스트)만 내리는 판정 **둘**이다.
-//   · `ID_TAMPERED`      — id 줄을 마지막으로 바꾼 커밋의 바로 전 id ≠ 지금 frontmatter 의 id
-//   · `DELETED_ID_REUSE` — 삭제된 문서의 id 를 살아 있는 문서가 재사용
-//   얕은 티어(오늘의 서빙)는 둘 다 못 보므로 **제외되지 않은 채 서빙된다** — 그것이 B7·B8 결함이다.
+// 무엇이 드리프트인가: 깊은 티어(문서 집행 테스트)가 `ID_TAMPERED` 로 판정하는 것이다.
+//   · `ID_TAMPERED` — id 줄을 마지막으로 바꾼 커밋의 바로 전 id ≠ 지금 frontmatter 의 id
+//   삭제된 문서의 id 를 다시 쓰는 것은 판정 대상이 아니다(처음 등록으로 본다). 피드는 문서 상태를
+//   판정하지 않고 읽은 id 를 그대로 싣는다.
 //
 // DAMP 경계(scripts/test-utils/tmpGitVault.ts·scripts/test-utils/pollutedVault.ts 헤더 계승): 이 파일은 **시딩 사실만** 만든다.
 //   "그래서 어떻게 되어야 하는가" 는 각 스펙 본문이 단언한다. 결함은 vault 당 **딱 한 곳만** 주입한다.
@@ -17,7 +17,7 @@
 // 자기참조 공허성 금지: 아래 id·경로·제목·본문 마커는 **전부 리터럴**이다. `WIKI_PREFIX` ·
 //   `REASON_CODES` · `IGNORE_FEEDS_FILE` 를 import 해 입력을 만들지 않는다.
 //
-// ★ 본문을 **충분히 다르게** 쓴다: `getCommitDocStatuses`·`collectDeletedDocEvents` 가 `--find-renames`
+// ★ 본문을 **충분히 다르게** 쓴다: `getCommitDocStatuses` 가 `--find-renames`
 //   를 못박으므로 내용이 비슷하면 git 이 A+D 를 R(rename) 한 건으로 접어 버리고, 그러면 픽스처가
 //   겨냥한 조건(재사용된 id 의 **삭제 이벤트**)에 도달조차 못 한다(WCV4 와 같은 함정).
 import { commit, feedCommit, git, initVault, writeDoc } from './tmpGitVault.ts'
@@ -47,7 +47,7 @@ const ID_HEALTHY = '0192e000-0000-7000-8000-0000000000e1'
 const ID_ORIGINAL = '0192e000-0000-7000-8000-0000000000e2'
 /** 사후 변조로 갈아끼운 id — 바꾸기 바로 전 id 와 다르므로 깊은 티어가 `ID_TAMPERED` 로 잡는다. */
 const ID_TAMPERED_NOW = '0192e000-0000-7000-8000-0000000000e3'
-/** 삭제된 문서의 id — 살아 있는 다른 경로가 이것을 재사용한다(`DELETED_ID_REUSE`). */
+/** 삭제된 문서의 id — 살아 있는 다른 경로가 이것을 재사용한다(제외하지 않는다). */
 const ID_REUSED = '0192e000-0000-7000-8000-0000000000e4'
 
 // ── 경로(canonical path = breadcrumb.join('/')) 와 리포 상대 posix 경로 ────────────────────────
@@ -90,7 +90,7 @@ const REUSE_BODY_V2 = `## 개요\n\n${REUSE_MARKER} — 환율 헤지 비율을 
  * ```
  *
  * 얕은 티어: 알파는 정상 문서로 보이고 피드는 그것을 가리킨다(**오늘의 서빙** · B7).
- * 깊은 티어: 알파가 `ID_TAMPERED` 로 제외되고, 피드는 **생존하되 `docs: []`**(fail-open) 이 된다.
+ * 깊은 티어: 알파가 `ID_TAMPERED` 로 제외된다. 피드는 문서 상태를 판정하지 않으므로 읽은 id 를 그대로 싣는다.
  */
 export function seedTamperedVault(): TamperedVault {
   const { vault, feedSha } = seedDriftBaseVault()

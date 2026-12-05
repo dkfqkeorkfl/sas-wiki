@@ -23,7 +23,7 @@ describe('검증된 정상 입력의 조회', () => {
         }),
       ).toContain(CONTROL_REL)
       expect(payload.docs).toHaveLength(3)
-      const page = await feeds(vault, env, { count: 10 })
+      const page = await feeds(vault, { count: 10 })
       expect(page.items.map((item) => item.title)).toEqual([CONTROL_FEED_TITLE])
       const [item] = page.items
       if (item === undefined) throw new Error('피드 항목이 필요하다')

@@ -29,10 +29,8 @@ function writePlain(vault: string, text: string) {
   writeFileSync(full, text, 'utf8')
 }
 
-describe('CN3 — 위키 밖에서 삭제된 .md 가 문서 후보 게이트를 통과할 때의 계상 (잔여 pin)', () => {
-  it('CN3: unresolved(시끄러움)가 아니라 prune(조용함)으로 계상한다 — 결정된 동작을 못박는다', () => {
-    // 위키 밖에서 삭제된 .md 도 everDeletedPaths 에 들어가 문서 후보 게이트를 통과한다.
-    // 이 피드는 살아 있는 위키 문서 참조를 유지하고, 위키 밖의 삭제된 참조는 unresolved 대신 prune 으로 계상한다.
+describe('CN3 — id 없는 위키 밖 문서 참조', () => {
+  it('CN3: 위키 밖에서 삭제된 .md 는 칩에서 빠지고 문서 id 가 없는 피드는 드랍된다', () => {
     const vault = initVault()
     try {
       writeDoc(vault, 'company/삼성', { id: ID_A, wikiRoot: 'wiki' })
@@ -48,18 +46,19 @@ describe('CN3 — 위키 밖에서 삭제된 .md 가 문서 후보 게이트를 
       writePlain(vault, '# 폐기 예정 메모\n\n초안을 갱신했다.\n')
       feedCommit(vault, { date: '2026-01-03T00:00:00Z', subject: '정리 소식' })
 
+      writePlain(vault, '# 폐기 예정 메모\n\n삭제를 준비한다.\n')
+      feedCommit(vault, { date: '2026-01-04T00:00:00Z', subject: '메모 폐기 소식' })
+
       git(vault, ['rm', '-q', 'docs/폐기.md'])
-      commitAt(vault, 'chore: 폐기 메모 제거', '2026-01-04T00:00:00Z')
+      commitAt(vault, 'chore: 폐기 메모 제거', '2026-01-05T00:00:00Z')
 
       const result = parsePayloads({ env: 'dev', vault })
 
       expect(result.feeds.items).toHaveLength(1)
       const [item] = result.feeds.items
       if (item === undefined) throw new Error('정리 소식 피드가 없다')
+      expect(item.title).toBe('정리 소식')
       expect(item.docs.map((doc) => doc.id)).toEqual([ID_A])
-      expect(result.stats.unresolvedPaths).toEqual([])
-      expect(result.stats.prunedDocRefs).toBe(1) // ← pin: prune 쪽에 계상된다
-      expect(result.stats.prunedFeeds).toBe(0) // 위키 문서 1건이 살아 있으므로 피드는 드랍되지 않는다
     } finally {
       cleanup(vault)
     }

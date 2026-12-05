@@ -1,6 +1,8 @@
-// 불변식 6종 (README · 불변식 6종) — 위반 시 문서 집행 실패.
-// 2번은 본문 맵과 summary 문서 경로를 대조하던 번호, 6번은 피드의 앵커 참조 정합을 검사하던 번호다.
-// 두 번호 모두 폐기했고 번호는 재사용하지 않는다.
+// 불변식 5종 (README · 불변식 5종) — 위반 시 문서 집행 실패.
+// 1번은 피드의 문서 id 를 summary 와 대조하던 번호, 2번은 본문 맵과 summary 문서 경로를 대조하던
+// 번호, 6번은 피드의 앵커 참조 정합을 검사하던 번호다.
+// 세 번호 모두 폐기했고 번호는 재사용하지 않는다. 1번은 draft·삭제 판정이 summary 로 옮겨가
+// 피드의 문서 id 가 summary 에 없을 수 있게 되어 폐기했다(대조는 소비자 몫).
 //
 // 두 페이로드가 따로 배포되면 아래는 더 이상 자명하지 않다. 지금 성립하는 건 "빌드가 한 번에
 // 만들기 때문"이라는 우연이고, 그 우연이 깨지는 첫 순간이 서버 연동이다.
@@ -11,7 +13,6 @@
 import { getCommitDocStatuses, underWikiPrefix } from '#scripts/lib/git'
 
 import type { GitCommitRecord, GitDocStatus, RunGitText } from '#scripts/lib/git'
-import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type {
   FeedsPayload,
   SummaryDoc,
@@ -26,10 +27,6 @@ interface ConventionViolation {
   added: GitDocStatus[]
   commit: Pick<GitCommitRecord, 'hash' | 'subject'>
   deleted: GitDocStatus[]
-}
-
-interface FeedResolutionStats {
-  unresolvedPaths?: Readonly<FeedWalkStats['unresolvedPaths']> | null | undefined
 }
 
 /**
@@ -57,47 +54,17 @@ export function checkCommitConventions(
   if (violations.length > 0) fail(formatConventionViolations(violations))
 }
 
-/** 역인덱스도 삭제 이력도 설명 못 한 feed 경로는 데이터 결함이다. */
-export function checkFeedResolution(stats: FeedResolutionStats): void {
-  if (!stats.unresolvedPaths || stats.unresolvedPaths.length === 0) return
-  const detail = stats.unresolvedPaths
-    .map((entry) => `  - ${entry.sha.slice(0, 12)} ${entry.path}`)
-    .join('\n')
-  fail(
-    `해석되지 않은 feed 문서 참조 ${String(stats.unresolvedPaths.length)}건 — 빌드를 중단한다:\n` +
-      detail +
-      '\n  → feed 커밋이 가리킨 경로를 현재 문서 역인덱스에서 찾지 못했고, 삭제 이력으로도 설명되지 않는다.',
-  )
-}
-
 /** 정상이면 void, 위반이면 구체 메시지와 함께 throw. */
 export function checkInvariants(summary: SummaryPayload, feeds: FeedsPayload): void {
   const activeDocs = summary.docs.filter((doc) => doc.status !== 'disable')
   const activeIds = new Set(activeDocs.map((doc) => doc.id))
   const docById = new Map(summary.docs.map((doc) => [doc.id, doc]))
 
-  checkFeedDocRefs(feeds, docById)
   checkTreeMembership(summary, activeIds)
   checkTagIndex(summary, activeIds)
   checkTreePaths(summary, docById)
   checkSourceCommit(summary, feeds)
   checkUniqueIds(summary)
-}
-
-/** 1. `feeds[].docs[].id` ⊆ `summary.docs[].id` — **disable 포함**(정상적인 disable 운영을 죽이지 않는다). */
-function checkFeedDocRefs(
-  feeds: FeedsPayload,
-  docById: ReadonlyMap<InvariantId, InvariantDocument>,
-) {
-  for (const item of feeds.items) {
-    for (const ref of item.docs) {
-      if (!docById.has(ref.id)) {
-        fail(
-          `불변식 1: feed ${item.id} → doc ${ref.id} (summary.docs 에 없음 — prune 누락 또는 역인덱스 오류)`,
-        )
-      }
-    }
-  }
 }
 
 /** 7. summary 와 feeds 의 `sourceCommit` 이 동일. 다르면 배포 중 세대 혼합이다. */

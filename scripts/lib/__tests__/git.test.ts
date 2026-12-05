@@ -3,7 +3,7 @@
 // `git.ts` 의 rename 역인덱스 · 삭제 집합 · shallow 판정 계약
 //
 // 방지하는 실패 형태:
-//   ① `getFileHistory`·`buildPathIndex`·`checkHistoryIntegrity` 미구현
+//   ① `getFileHistory`·`checkHistoryIntegrity` 미구현
 //      (export 부재) → import 링크 실패(파일 전체 로드 실패).
 //   ② `getFileCommitDates` 는 현행이 `%H%x09%aI` 만 뽑아 **당시 경로를 내지 않고**,
 //      hash 를 "가장 오래된 커밋"으로 잡는다 → 삭제 후 재생성 문서의 **죽은 id 를 부활**시킨다.
@@ -15,7 +15,6 @@
 // 계약:
 //   getFileHistory(runGit, relFilePath)  → [{ oldPath?, pathAtCommit, sha, status, ts }] (최신순)
 //   getFileCommitDates(runGit, relPath)  → { created, hash, updated }  (getFileHistory 위의 얇은 래퍼)
-//   buildPathIndex(docs, runGit)         → Map<`${sha}:${당시경로}`, docId>   docs: [{ filePath, id }]
 //   checkHistoryIntegrity(runGit)        → { partialFilter, shallow }
 //
 // `makeGitRunner` 의 셸 미사용은 소스 본문을 읽어 확인하므로 `git.source-scan.test.ts` 에 있다.
@@ -23,9 +22,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   anyMarkdown,
-  buildPathIndex,
   checkHistoryIntegrity,
-  collectEverDeletedDocPaths,
   collectGitLog,
   getCommitDocStatuses,
   getFileCommitDates,
@@ -288,36 +285,6 @@ describe('getFileCommitDates — id 는 가장 최근 A(생성) 커밋', () => {
   })
 })
 
-describe('buildPathIndex — (커밋, 당시경로) → 현재 문서 id', () => {
-  it('이동한 문서는 **양쪽 경로** 모두 현재 id 로 해석된다', () => {
-    // 이것이 없으면 이동 전 경로를 가진 과거 피드가 문서 참조 해석에서 조용히 사라진다(`feed.ts`).
-    const index = buildPathIndex([{ filePath: HBM_NOW, id: 'cccccccccccc' }], () => HBM_LOG)
-
-    expect(index.get(`sha11:${HBM_THEN}`)).toBe('cccccccccccc')
-    expect(index.get(`sha12:${HBM_NOW}`)).toBe('cccccccccccc')
-    expect(index.get(`sha04:${HBM_THEN}`)).toBe('cccccccccccc')
-  })
-
-  it('문서마다 자기 히스토리로 색인한다(문서가 없으면 빈 Map)', () => {
-    // 2번째 케이스: 하드코딩 Map 리턴 방지.
-    expect(buildPathIndex([], () => HBM_LOG).size).toBe(0)
-  })
-})
-
-describe('collectEverDeletedDocPaths — HEAD 재생성 여부와 무관한 삭제 이력', () => {
-  const DELETED_LOG = [`D\t${SCRAP}`, `D\twiki/tech/HBM.md`, 'D\tREADME.md'].join('\n')
-
-  it('삭제 후 같은 경로에 재생성된 markdown 문서도 삭제 이력으로 남긴다', () => {
-    const deleted = collectEverDeletedDocPaths(() => DELETED_LOG, { isDocPath: anyMarkdown })
-
-    expect(deleted.has(SCRAP)).toBe(true)
-    expect(deleted.has(HBM_NOW)).toBe(true)
-    // 삭제 수집은 **히스토리 계층**이라 prefix 를 걸 수 없다. "위키 문서인가"는 이후
-    // `everWikiPaths` 게이트가 판정한다.
-    expect(deleted.has('README.md')).toBe(true)
-  })
-})
-
 describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
   const stdout = [
     `A\twiki/company/a.md`,
@@ -376,6 +343,22 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
     expect(argv).toContain('--name-status')
     expect(argv).toContain('--find-renames')
     expect(argv.at(-1)).toBe('abc123')
+  })
+
+  it('줄 구분 문자(U+2028·U+2029)가 든 경로도 상태줄로 파싱한다', () => {
+    const lineSeparated = 'wiki/concept/줄\u{2028}바꿈.md'
+    const paragraphSeparated = 'wiki/concept/문단\u{2029}나눔.md'
+
+    const statuses = getCommitDocStatuses(
+      () => `A\t${lineSeparated}\nM\t${paragraphSeparated}\n`,
+      'abc123',
+      anyMarkdown,
+    )
+
+    expect(statuses).toEqual([
+      { path: lineSeparated, status: 'A' },
+      { path: paragraphSeparated, status: 'M' },
+    ])
   })
 })
 
