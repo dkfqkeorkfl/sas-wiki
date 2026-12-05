@@ -265,12 +265,17 @@ function positionBefore(index: FirstParentHistory, deletion: number | undefined)
 //     전부터 있던 문서이거나 사이드의 앞선 커밋을 메인이 먼저 병합해 받은 문서라면 같은 문서의 삭제다.
 //   마지막 기록 커밋도 같은 틀로 거른다. 공통 조상에 경로가 없던 시점의 기록은 다른 문서의 기록이므로 쓰지
 //   않고, 피드가 속한 사이드 줄기의 마지막 기록으로 대신한다. 병합 뒤의 기록도 병합 커밋이 경로를 기록하지
-//   않았다면(사이드 문서가 첫 부모 줄에 들어오지 못함) 같은 방식으로 거른다. 피드가 경로를 새로 만들었다면(부모에
-//   그 경로가 없다) 피드의 조상에 있는 기록은 모두 이 문서의 것이 아니다. 갈라지기 전에 그 경로가 비었다는 뜻이다.
+//   않았다면(사이드 문서가 첫 부모 줄에 들어오지 못함) 같은 방식으로 거른다. 피드의 조상 구간에 있는 마지막 기록은
+//   피드가 경로를 더했을 때(상태 A) 또는 갈라진 시점에 경로가 비어 있었을 때 이 문서의 것이 아니다. 상태 A 는 첫
+//   부모에 견준 파일 추가일 뿐이라 갈라진 시점에 경로가 살아 있었는데 사이드가 지웠다 다시 만든 경우도 A 이고, 갈라
+//   지기 전에 비워진 경로에 사이드가 일반 커밋으로 문서를 쓰고 피드가 고친 경우는 M 이지만 갈라진 시점에 경로가
+//   비어 있었다. 갈라진 시점에 있던 문서를 사이드가 고치기만 한 피드는 조상 구간의 기록을 그대로 인정한다.
 // 풀리지 않는 모서리.
-//   · 갈라지기 전부터 있던 경로를 사이드가 지웠다가 다른 문서로 다시 만든 피드를 메인이 병합 전에 같은 경로에서
-//     지웠다면, 갈라진 지점에 경로가 살아 있으므로 메인의 삭제가 기준을 당겨 메인 쪽 문서의 id 를 읽는다.
-//     사이드 줄기 안의 삭제는 첫 부모 줄에 나타나지 않아 구분하지 않는다.
+//   · 갈라지기 전부터 있던 경로를 사이드가 지웠다가 다른 문서로 다시 만든 피드(상태 A)를 메인이 병합 전에 같은
+//     경로에서 지웠다면, 갈라진 지점에 경로가 살아 있으므로 메인의 삭제가 기준을 당긴다. 메인이 그 전에 경로를
+//     고치지 않았다면 당겨진 기준의 마지막 기록이 피드의 조상 구간이라 대체 조회로 풀려 사이드 문서의 id 를 읽는다.
+//     메인이 지우기 전에 경로를 고쳤다면(id 정정 등) 그 기록이 갈라진 시점에 살아 있던 문서의 이력으로 인정돼 메인
+//     쪽 id 를 읽는다. 사이드 줄기 안의 삭제는 첫 부모 줄에 나타나지 않아 구분하지 않는다.
 //   · 사이드 줄기에서 새로 생겨 병합 결과에 들어오지 못한 문서의 id 는, 병합 커밋이 그 경로를 아예 기록하지
 //     않는 경우에만 사이드 줄기에서 읽는다. 첫 부모 줄에 그 경로의 기록이 하나도 없으면(사이드에서 만들고
 //     옮긴 문서 등) 읽을 기록이 없어 피드의 그 참조는 id 없음이다.
@@ -454,6 +459,15 @@ function readSideLineageWrite(
   return written?.split('\n', 1)[0]
 }
 
+/** 첫 부모 줄에서 `position` 에 경로가 문서로 있었는가. 마지막 기록이 마지막 삭제보다 뒤여야 한다. */
+function isAliveAt(index: FirstParentHistory, path: string, position: number) {
+  const { deletions = [], writes = [] } = index.byPath.get(path) ?? {}
+  const written = lastAtOrBefore(writes, position)
+  if (written === undefined) return false
+  const deleted = lastAtOrBefore(deletions, position)
+  return deleted === undefined || deleted < written
+}
+
 /** `position` 이하에서 마지막으로 일어난 사건의 위치. 없으면 undefined. */
 function lastAtOrBefore(events: readonly number[], position: number) {
   return events[firstAtOrAfter(events, position + 1) - 1]
@@ -478,6 +492,26 @@ function sideDeletionCandidates(index: FirstParentHistory, lineage: SideLineage,
 /** `<커밋>:<경로>` 참조의 커밋이 놓인 첫 부모 줄의 위치. 줄 밖의 커밋이거나 참조가 없으면 undefined. */
 function recordPosition(index: FirstParentHistory, ref: string | null) {
   return ref === null ? undefined : index.byCommit.get(ref.slice(0, ref.indexOf(':')))?.position
+}
+
+/**
+ * 마지막 기록(첫 부모 줄의 `position`)이 피드의 조상 구간에 있으면서 이 피드의 문서 이력이 아닌가.
+ * 피드가 경로를 새로 더했거나(`added`) 갈라진 시점에 경로가 문서로 없었다면 그 기록은 다른 문서의 것이다.
+ * 갈라진 시점에 있던 문서를 피드가 고치기만 했다면 이어진 이력이다. 색인만 읽고 Git 을 부르지 않는다.
+ */
+function isPredatingRecord(
+  index: FirstParentHistory,
+  lineage: SideLineage,
+  path: string,
+  position: number | undefined,
+  added: boolean,
+) {
+  // 갈라진 지점은 기록이 있을 때만 묻는다(처음 한 번만 Git 을 부른다).
+  return (
+    position !== undefined &&
+    position <= lineage.forkAt() &&
+    (added || !isAliveAt(index, path, lineage.forkAt()))
+  )
 }
 
 /**
@@ -583,7 +617,8 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     }
 
     // 찾은 마지막 기록이 이 피드의 문서 이력인지 의심스러운 자리에 있으면 공통 조상에 경로가 있었는지 확인한다.
-    // 피드가 경로를 새로 만들었다면(부모에 경로가 없다) 피드의 조상에 있는 기록은 이 문서의 것이 아니다.
+    // 피드의 조상에 있는 기록은 피드가 경로를 새로 더했거나(상태 A), 갈라진 시점에 경로가 비어 있었다면(그 뒤 사이드가
+    // 일반 커밋으로 문서를 쓰고 피드가 고친 경우) 이 문서의 것이 아니다.
     const added = new Set(
       side.changes.filter(({ status }) => status === 'A').map(({ path }) => path),
     )
@@ -591,7 +626,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     const doubtful: AncestorQuery[] = []
     for (const [path, ref] of refs) {
       const position = recordPosition(index, ref)
-      if (position !== undefined && added.has(path) && position <= lineage.forkAt()) {
+      if (isPredatingRecord(index, lineage, path, position, added.has(path))) {
         predating.push(path)
         continue
       }

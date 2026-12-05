@@ -117,6 +117,8 @@ function writesFile(runGit: RunGitText, commit: string, file: string) {
     'diff',
     '--name-status',
     '--no-renames',
+    // 개인 설정 `diff.orderFile` 이 바꾸는 경로 순서를 Git 기본 순서로 되돌린다.
+    '-O/dev/null',
     '-z',
     `${commit}^`,
     commit,
@@ -135,9 +137,17 @@ function missingAtCommonAncestor(runGit: RunGitText, file: string, sha: string, 
   return fork === null || !existsAt(runGit, fork, file)
 }
 
+/** 피드 `sha` 가 첫 부모 줄과 갈라진 곳의 공통 조상에 `file` 이 문서로 없었는가. 첫 부모 줄 위의 피드는 해당이 없다. */
+function missingAtForkPoint(runGit: RunGitText, file: string, sha: string) {
+  const merge = mergeCommitOf(runGit, sha)
+  if (merge === sha) return false
+  return missingAtCommonAncestor(runGit, file, sha, merge === undefined ? 'HEAD' : `${merge}^`)
+}
+
 /**
  * 마지막 기록 커밋 `written` 이 피드 `sha` 의 문서와 이어지지 않는 다른 문서의 기록인가.
- *   · 피드의 조상이면 이어진다. 다만 피드가 경로를 새로 만들었다면(`added`) 조상의 기록은 이 문서의 것이 아니다.
+ *   · 피드의 조상이면 이어진다. 다만 피드가 경로를 새로 더했거나(`added`) 피드가 병합되는 지점의 공통 조상에
+ *     경로가 문서로 없었다면 조상의 기록은 이 문서의 것이 아니다.
  *   · 병합 전 메인(피드의 조상도 후손도 아님)이면 공통 조상에 경로가 문서로 있었을 때만 이어진다.
  *   · 피드의 후손이면 이어진다. 다만 병합 커밋이 경로를 기록하지 않았다면 사이드 문서가 첫 부모 줄에 들어오지
  *     못했을 수 있으므로, 병합 직전 줄 커밋과 피드의 공통 조상에 경로가 있었을 때만 이어진다.
@@ -150,7 +160,9 @@ function isForeignWrite(
   written: string,
   added: boolean,
 ) {
-  if (isAncestorOrSame(runGit, written, sha)) return added && written !== sha
+  if (isAncestorOrSame(runGit, written, sha)) {
+    return written !== sha && (added || missingAtForkPoint(runGit, file, sha))
+  }
   if (!isAncestorOrSame(runGit, sha, written)) {
     return missingAtCommonAncestor(runGit, file, sha, written)
   }

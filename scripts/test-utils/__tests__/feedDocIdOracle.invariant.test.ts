@@ -55,6 +55,32 @@ it('저장소 설정 diff.orderFile 이 경로 순서를 뒤집어도 제품과 
   }
 })
 
+it.each([
+  feedDocIdScenarios.sideDocRemovedBySideAfterMainMove,
+  feedDocIdScenarios.sideCorrectedDocBesideDirectoryOfSameName,
+])(
+  '저장소 설정 diff.orderFile 이 있어도 사이드 줄기 대체 조회의 id 를 제품과 오라클이 같게 읽는다 · $name',
+  (scenario) => {
+    const vault = initVault()
+    const orderDir = makeOut()
+    try {
+      const seeded = scenario.seed(vault)
+      const orderFile = path.join(orderDir, 'order.txt')
+      writeFileSync(orderFile, 'wiki/concept/x.md/inner.md\nwiki/concept/x.md\n')
+      git(vault, ['config', 'diff.orderFile', orderFile])
+      const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
+      const oracle = feedDocIdOracle(runGit)
+      const product = collectedDocs(vault)
+      for (const { ids, sha } of seeded) {
+        expect(oracle.get(sha.slice(0, 12))).toEqual(ids)
+        expect(product.get(sha.slice(0, 12))).toEqual(ids)
+      }
+    } finally {
+      cleanup(vault, orderDir)
+    }
+  },
+)
+
 it('커밋 해시와 이름이 같은 작업 트리 파일이 있어도 오라클이 모호한 인자로 멈추지 않는다', () => {
   const vault = initVault()
   try {

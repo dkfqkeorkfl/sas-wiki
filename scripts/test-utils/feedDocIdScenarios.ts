@@ -142,8 +142,15 @@ function seedEarlierMergedPart(vault: string, retire: () => void) {
 // 그 경로에 문서(SIDE)를 만들어 피드로 발행한 뒤 `finish` 로 마무리하고 병합한다.
 function seedVacatedPath(
   vault: string,
-  vacate: (vault: string) => void,
-  finish?: (vault: string) => void,
+  {
+    vacate,
+    publish = publishAddedDoc,
+    finish,
+  }: {
+    vacate: (vault: string) => void
+    publish?: (vault: string) => FeedExpectation
+    finish?: (vault: string) => void
+  },
 ) {
   writeDoc(vault, 'concept/x', { id: 'OLD' })
   commit(vault, 'chore: 옛 문서 작성')
@@ -152,8 +159,50 @@ function seedVacatedPath(
   const main = forkBranch(vault, 'side')
   update(vault, 'concept/other')
   commit(vault, 'chore: 메인에서 무관한 문서 갱신')
-  const sideFeed = sideWritesDocFeed(vault, 'SIDE')
+  const sideFeed = publish(vault)
   finish?.(vault)
+  mergeSideInto(vault, main)
+  return [sideFeed]
+}
+
+// 사이드의 피드 커밋이 문서를 새로 추가한다(상태 A).
+function publishAddedDoc(vault: string) {
+  return sideWritesDocFeed(vault, 'SIDE')
+}
+
+// 사이드가 문서를 일반 커밋으로 먼저 쓰고 `edits` 번 더 고친 뒤, 피드 커밋은 본문만 고친다(상태 M).
+function publishAuthoredDoc(vault: string, edits: number) {
+  git(vault, ['switch', '-q', 'side'])
+  writeDoc(vault, 'concept/x', { id: 'SIDE' })
+  commit(vault, 'chore: 사이드에서 문서 작성')
+  for (let count = 0; count < edits; count += 1) {
+    update(vault, 'concept/x')
+    commit(vault, 'chore: 사이드에서 문서 고침')
+  }
+  update(vault, 'concept/x')
+  return feed(vault, '사이드에서 고친 문서 소식', 'SIDE')
+}
+
+function removeDoc(vault: string) {
+  remove(vault, 'concept/x')
+}
+
+// 사이드가 문서를 `b` 로 옮기며 같은 이름의 폴더에 파일을 더했다가 폴더를 지우고 병합한다. `correctedId` 가 있으면
+// 옮기기 전에 문서의 id 를 그 값으로 정정한다.
+function seedDirectoryBesideDoc(vault: string, correctedId?: string) {
+  const main = forkBranch(vault, 'side')
+  mainCreatesDoc(vault)
+  mainMovesDoc(vault)
+  const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC', correctedId ?? 'SIDE-DOC')
+  if (correctedId !== undefined) {
+    writeDoc(vault, 'concept/x', { id: correctedId })
+    commit(vault, 'chore: 사이드에서 id 정정')
+  }
+  move(vault, 'concept/x', 'concept/b')
+  writeDoc(vault, 'concept/x.md/inner', { id: 'INNER' })
+  commit(vault, 'chore: 사이드에서 문서를 옮기고 같은 이름의 폴더에 문서 작성')
+  git(vault, ['rm', '-q', '-r', '--', 'wiki/concept/x.md'])
+  commit(vault, 'chore: 사이드에서 x.md 폴더 삭제')
   mergeSideInto(vault, main)
   return [sideFeed]
 }
@@ -522,41 +571,70 @@ export const feedDocIdScenarios = {
   sideDocAfterPathMovedBeforeFork: {
     name: '공통 이력에서 옮겨 비운 경로에 사이드가 만든 문서를 사이드가 다시 옮겨도 사이드 피드는 사이드 문서의 id를 싣는다',
     seed(vault) {
-      return seedVacatedPath(vault, moveAway, moveAwayAndCommit)
+      return seedVacatedPath(vault, { finish: moveAwayAndCommit, vacate: moveAway })
     },
   },
   sideDocAfterPathDeletedBeforeFork: {
     name: '공통 이력에서 지워 비운 경로에 사이드가 만든 문서를 사이드가 다시 지워도 사이드 피드는 사이드 문서의 id를 싣는다',
     seed(vault) {
-      return seedVacatedPath(
-        vault,
-        (target) => {
-          remove(target, 'concept/x')
-        },
-        sideDeletesDoc,
-      )
+      return seedVacatedPath(vault, { finish: sideDeletesDoc, vacate: removeDoc })
     },
   },
   sideDocReusesPathMovedBeforeFork: {
     name: '공통 이력에서 옮겨 비운 경로에 사이드가 만든 문서가 병합 결과에 남으면 사이드 피드는 사이드 문서의 id를 싣는다',
     seed(vault) {
-      return seedVacatedPath(vault, moveAway)
+      return seedVacatedPath(vault, { vacate: moveAway })
+    },
+  },
+  sideAuthoredDocAfterPathMovedBeforeFork: {
+    name: '공통 이력에서 옮겨 비운 경로에 사이드가 일반 커밋으로 문서를 쓰고 이어진 피드가 고친 뒤 옮겨도 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      return seedVacatedPath(vault, {
+        finish: moveAwayAndCommit,
+        publish: (target) => publishAuthoredDoc(target, 0),
+        vacate: moveAway,
+      })
+    },
+  },
+  sideDocEditedTwiceAfterPathMovedBeforeFork: {
+    name: '사이드가 문서를 쓰고 한 번 더 고친 뒤 낸 피드도 공통 이력에서 비운 경로의 옛 문서가 아니라 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      return seedVacatedPath(vault, {
+        finish: moveAwayAndCommit,
+        publish: (target) => publishAuthoredDoc(target, 1),
+        vacate: moveAway,
+      })
+    },
+  },
+  sideAuthoredDocAfterPathDeletedBeforeFork: {
+    name: '공통 이력에서 지워 비운 경로에 사이드가 일반 커밋으로 쓴 문서를 피드가 고치고 사이드가 지워도 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      return seedVacatedPath(vault, {
+        finish: sideDeletesDoc,
+        publish: (target) => publishAuthoredDoc(target, 0),
+        vacate: removeDoc,
+      })
+    },
+  },
+  sideAuthoredDocReusesPathMovedBeforeFork: {
+    name: '공통 이력에서 옮겨 비운 경로에 사이드가 일반 커밋으로 쓴 문서가 병합 결과에 남으면 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      return seedVacatedPath(vault, {
+        publish: (target) => publishAuthoredDoc(target, 0),
+        vacate: moveAway,
+      })
     },
   },
   sideDocBesideDirectoryOfSameName: {
     name: '사이드가 문서를 옮기며 같은 이름의 폴더에 파일을 더했다 지워도 사이드 피드는 사이드 문서의 id를 싣는다',
     seed(vault) {
-      const main = forkBranch(vault, 'side')
-      mainCreatesDoc(vault)
-      mainMovesDoc(vault)
-      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
-      move(vault, 'concept/x', 'concept/b')
-      writeDoc(vault, 'concept/x.md/inner', { id: 'INNER' })
-      commit(vault, 'chore: 사이드에서 문서를 옮기고 같은 이름의 폴더에 문서 작성')
-      git(vault, ['rm', '-q', '-r', '--', 'wiki/concept/x.md'])
-      commit(vault, 'chore: 사이드에서 x.md 폴더 삭제')
-      mergeSideInto(vault, main)
-      return [sideFeed]
+      return seedDirectoryBesideDoc(vault)
+    },
+  },
+  sideCorrectedDocBesideDirectoryOfSameName: {
+    name: '사이드가 id를 정정한 뒤 문서를 옮기며 같은 이름의 폴더에 파일을 더했다 지워도 사이드 피드는 폴더 기록을 건너뛰고 정정한 id를 싣는다',
+    seed(vault) {
+      return seedDirectoryBesideDoc(vault, 'SIDE-LAST')
     },
   },
   sideDocRemovedByMergeOverDifferentParentDocs: {
