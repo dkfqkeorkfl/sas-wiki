@@ -197,8 +197,24 @@ describe('blob 일괄 조회 응답의 틀이 어긋나면 id 를 추측하지 �
     expect(items.map(({ docs }) => docs)).toEqual([[{ id: docId }]])
   })
 
+  it('문서 파일이 아닌 객체(폴더)를 가리키는 참조는 그 참조만 id 없음으로 두고 다음 응답을 이어 읽는다', () => {
+    const folderEntries = '100644 inner.md\0'
+    const response =
+      `${'3'.repeat(40)} tree ${String(Buffer.byteLength(folderEntries))}\n${folderEntries}\n` +
+      blobHeader(Buffer.byteLength(blob)) +
+      blob +
+      '\n'
+    const { items } = collectWithCatFile(['wiki/folder.md', filePath], () => Buffer.from(response))
+
+    expect(items.map(({ docs }) => docs)).toEqual([[{ id: docId }]])
+  })
+
   it.each([
-    ['blob 이 아닌 객체 머리줄', `${'2'.repeat(40)} tree 10\n0123456789\n`, /해석할 수 없습니다/u],
+    [
+      '크기가 본문 길이와 다른 blob 이 아닌 객체 머리줄',
+      `${'2'.repeat(40)} tree 10\n012345678\n`,
+      /해석할 수 없습니다/u,
+    ],
     [
       '머리줄 크기와 실제 본문 길이가 다른 응답',
       blobHeader(Buffer.byteLength(blob) - 3) + blob + '\n',

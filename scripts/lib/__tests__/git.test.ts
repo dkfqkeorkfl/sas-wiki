@@ -344,6 +344,22 @@ describe('getCommitDocStatuses — 커밋별 문서 상태', () => {
     expect(argv).toContain('--find-renames')
     expect(argv.at(-1)).toBe('abc123')
   })
+
+  it('줄 구분 문자(U+2028·U+2029)가 든 경로도 상태줄로 파싱한다', () => {
+    const lineSeparated = 'wiki/concept/줄\u{2028}바꿈.md'
+    const paragraphSeparated = 'wiki/concept/문단\u{2029}나눔.md'
+
+    const statuses = getCommitDocStatuses(
+      () => `A\t${lineSeparated}\nM\t${paragraphSeparated}\n`,
+      'abc123',
+      anyMarkdown,
+    )
+
+    expect(statuses).toEqual([
+      { path: lineSeparated, status: 'A' },
+      { path: paragraphSeparated, status: 'M' },
+    ])
+  })
 })
 
 describe('checkHistoryIntegrity — shallow · partial clone 판정', () => {

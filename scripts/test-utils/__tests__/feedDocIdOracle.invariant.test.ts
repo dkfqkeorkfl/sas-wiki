@@ -10,8 +10,8 @@ import { feedDocIdOracle, oracleFeedDocPaths } from '../feedDocIdOracle.ts'
 import { docIdsByFeed, feedDocIdScenarios, isolatedGitEnv } from '../feedDocIdScenarios.ts'
 import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../tmpGitVault.ts'
 
-function collectedDocs(vault: string) {
-  const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
+function collectedDocs(vault: string, env: NodeJS.ProcessEnv = isolatedGitEnv) {
+  const runGit = makeGitRunner(vault, { env })
   const { items } = collectFeedItems(vault, { runGit })
   return docIdsByFeed(items)
 }
@@ -94,7 +94,15 @@ it('문서 36개에 이동·삭제·재생성이 섞인 피드 이력 전체가 
 })
 
 it('현재 저장소 HEAD 이력에서 오라클과 전량 워크의 피드 및 칩 순서가 일치한다', () => {
-  const vault = fileURLToPath(new URL('../../../', import.meta.url))
-  const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  expect([...collectedDocs(vault)]).toEqual([...feedDocIdOracle(runGit)])
+  const vault = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)))
+  // 전역 설정을 비우면 컨테이너와 호스트의 소유자 차이를 허용하는 `safe.directory` 도 사라진다.
+  // 읽을 체크아웃 하나만 자식 프로세스 환경으로 신뢰해 소유자 검사에 걸리지 않게 한다.
+  const trustedEnv = {
+    ...isolatedGitEnv,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'safe.directory',
+    GIT_CONFIG_VALUE_0: vault,
+  }
+  const runGit = makeGitRunner(vault, { env: trustedEnv })
+  expect([...collectedDocs(vault, trustedEnv)]).toEqual([...feedDocIdOracle(runGit)])
 }, 60_000)

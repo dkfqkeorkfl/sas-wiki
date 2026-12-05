@@ -38,8 +38,10 @@ interface FirstParentHistory {
   commits: string[]
 }
 
-const STATUS_LINE = /^([AMDT])\t(.+)$/u
-const BLOB_HEADER = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) blob (\d+)$/u
+// `.` 은 U+2028·U+2029·`\r` 을 건너뛴다. `core.quotepath=false` 에서 앞의 두 문자는 인용 없이 그대로 나오므로
+// 경로 전체를 `s` 플래그로 받는다.
+const STATUS_LINE = /^([AMDT])\t(.+)$/su
+const OBJECT_HEADER = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) (blob|tree|commit|tag) (\d+)$/u
 
 // `cat-file --batch` 는 요청한 blob 의 본문 전체를 stdout 으로 낸다. 러너의 stdout 버퍼 상한
 //   (`makeGitRunner` 의 `maxBuffer`, 64 MiB)을 넘으면 호출이 실패하므로 한 번에 요청하는 참조 수를
@@ -119,7 +121,6 @@ function readSideCommit(runGit: RunGit, sha: string) {
     changes: markdownChanges(raw, 'git show --name-status'),
     // 피드 자신이 지운 경로는 첫 부모 줄에 삭제로 나타나지 않을 수 있어 실제 부모를 기준으로 삼는다.
     parent: parents ? `${sha}^` : null,
-    range: parents ? `${sha}^..HEAD` : 'HEAD',
   }
 }
 
@@ -190,12 +191,17 @@ function readBlobBatch(runGit: RunGit, refs: readonly string[], single: boolean)
       ids.set(ref, null)
       continue
     }
-    const size = Number(BLOB_HEADER.exec(header)?.[1])
+    const parsed = OBJECT_HEADER.exec(header)
+    const size = Number(parsed?.[2])
     const endBlob = offset + size
     if (!Number.isSafeInteger(size) || output[endBlob] !== delimiterByte) {
       throw new Error(`git cat-file --batch 응답을 해석할 수 없습니다: ${ref}`)
     }
-    const id = extractFrontmatterField(output.toString('utf8', offset, endBlob), DOC_ID_FIELD)
+    // 같은 이름의 폴더(tree) 같은 문서 파일이 아닌 객체는 그 참조만 id 없음으로 둔다. 본문은 건너뛰고 다음 응답을 읽는다.
+    const id =
+      parsed?.[1] === 'blob'
+        ? extractFrontmatterField(output.toString('utf8', offset, endBlob), DOC_ID_FIELD)
+        : null
     ids.set(ref, typeof id === 'string' ? id : null)
     offset = endBlob + 1
   }
@@ -245,21 +251,80 @@ function basePosition(
   return (deletion ?? index.commits.length) - 1
 }
 
-function sideBasePosition(runGit: RunGit, index: FirstParentHistory, range: string, path: string) {
-  // --reverse -1 은 가장 최근 한 건을 먼저 고른다. 삭제를 오래된 순으로 받아 첫 건을 쓴다.
-  const [deletion] = readPathCommits(runGit, range, path, ['--diff-filter=D', '--reverse']).split(
-    '\n',
-    1,
-  )
-  if (!deletion) return index.commits.length - 1
-  const deletedAt = index.byCommit.get(deletion)
-  if (deletedAt === undefined) throw new Error('첫 부모 이력에 없는 삭제 커밋: ' + deletion)
-  return deletedAt.position - 1
+// 첫 부모 줄 밖(사이드 브랜치)의 피드는 삭제를 세기 시작할 자리가 경로가 어디서 생겼는지에 달려 있다.
+//   · 사이드가 갈라지기 전부터 있던 문서를 만진 피드라면, 갈라진 뒤 메인이 그 경로를 지운 것도 그 문서의
+//     삭제다. 출발점은 갈라진 지점의 다음 커밋이다.
+//   · 경로가 사이드 줄기에서 새로 생겼다면, 병합 전 메인의 삭제는 다른 문서의 일이다. 그 삭제로 기준을
+//     당기면 사이드 문서 대신 메인에서 그 경로에 있던 문서의 id 를 읽는다. 출발점은 병합 지점이다.
+// 모서리 하나: 갈라지기 전부터 있던 경로를 사이드가 지웠다가 다른 문서로 다시 만든 피드는 앞의 경우로
+//   분류된다. 메인이 그 경로를 병합 전에 지웠다면 메인 쪽 문서의 id 를 읽는다. 첫 부모 줄만으로는 사이드
+//   줄기 안의 삭제를 알 수 없어 구분하지 않는다.
+
+/** 첫 부모 줄에서 피드의 조상인 마지막 커밋의 위치(갈라진 지점). 조상이 없으면 -1. */
+function forkPosition(runGit: RunGit, index: FirstParentHistory, sha: string) {
+  // 첫 부모 줄 중 피드의 조상이 아닌 커밋이 갈라진 뒤의 뒷부분이고, 목록의 마지막 줄이 그중 가장 오래된 커밋이다.
+  const after = runGit(['rev-list', '--first-parent', '--end-of-options', `${sha}..HEAD`]).trim()
+  // 목록이 비면(줄 전체가 피드의 조상) `oldest` 가 비어 줄의 끝이 갈라진 지점이 된다.
+  const oldest = after.slice(after.lastIndexOf('\n') + 1)
+  return (index.byCommit.get(oldest)?.position ?? index.commits.length) - 1
+}
+
+/**
+ * 첫 부모 줄 밖의 피드가 첫 부모 줄에 처음 들어온 위치(병합 커밋의 순번).
+ *
+ * 피드를 조상으로 가진 첫 부모 줄의 커밋은 줄의 뒷부분을 이룬다. 줄에서 피드를 조상으로 가진 가장 앞
+ * 커밋은 병합 커밋이므로 피드의 후손 병합 커밋 중 줄에서 가장 앞선 것을 고른다. 첫 부모 이력 제한을
+ * 걸지 않고 조회하므로 사이드 브랜치 안쪽에서 거듭 병합된 피드도 후손으로 센다. 후손 병합이 없으면
+ * (HEAD 에서 도달할 수 없는 피드) 줄의 끝을 돌려줘 삭제가 하나도 없는 것으로 본다.
+ */
+function mergeInPosition(runGit: RunGit, index: FirstParentHistory, sha: string) {
+  const merges = runGit([
+    'rev-list',
+    '--ancestry-path',
+    '--merges',
+    '--end-of-options',
+    `${sha}..HEAD`,
+  ])
+  let earliest = index.commits.length
+  for (const merge of merges.split('\n')) {
+    const position = index.byCommit.get(merge)?.position
+    if (position !== undefined && position < earliest) earliest = position
+  }
+  return earliest
+}
+
+/** `position` 이하에서 마지막으로 일어난 사건의 위치. 없으면 undefined. */
+function lastAtOrBefore(events: readonly number[], position: number) {
+  return events[firstAtOrAfter(events, position + 1) - 1]
+}
+
+/** 첫 부모 줄의 `position` 시점에 경로가 살아 있는가(마지막 사건이 기록이다). */
+function isAliveAt(index: FirstParentHistory, path: string, position: number) {
+  const events = index.byPath.get(path)
+  const written = lastAtOrBefore(events?.writes ?? [], position)
+  if (written === undefined) return false
+  const deleted = lastAtOrBefore(events?.deletions ?? [], position)
+  return deleted === undefined || deleted < written
+}
+
+/** 피드 하나에 대해 경로마다 삭제를 세기 시작할 첫 부모 줄의 위치를 정하는 함수를 만든다. */
+function makeSideBoundary(runGit: RunGit, index: FirstParentHistory, sha: string) {
+  const forkAt = forkPosition(runGit, index, sha)
+  let mergedAt: number | undefined
+  return (path: string) => {
+    if (isAliveAt(index, path, forkAt)) return forkAt + 1
+    mergedAt ??= mergeInPosition(runGit, index, sha)
+    return mergedAt
+  }
+}
+
+function sideBasePosition(index: FirstParentHistory, path: string, boundary: number) {
+  return basePosition(index, index.byPath.get(path)?.deletions ?? [], boundary)
 }
 
 /** `base` 위치까지의 마지막 기록 커밋. */
 function lastWrite(index: FirstParentHistory, writes: readonly number[], base: number) {
-  const last = writes[firstAtOrAfter(writes, base + 1) - 1]
+  const last = lastAtOrBefore(writes, base)
   return last === undefined ? undefined : index.commits[last]
 }
 
@@ -313,11 +378,12 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     const deletedByFeed = new Set(
       side.changes.filter(({ status }) => status === 'D').map(({ path }) => path),
     )
+    const boundaryOf = makeSideBoundary(runGit, index, sha)
     return side.changes.map(({ path }) => {
       const base =
         deletedByFeed.has(path) && side.parent !== null
           ? side.parent
-          : (index.commits[sideBasePosition(runGit, index, side.range, queryPath(path))] ?? 'HEAD')
+          : (index.commits[sideBasePosition(index, path, boundaryOf(path))] ?? 'HEAD')
       return refAtRevision(path, base)
     })
   }

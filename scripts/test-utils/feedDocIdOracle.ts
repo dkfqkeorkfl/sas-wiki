@@ -1,6 +1,8 @@
 import { DOC_ID_FIELD } from '../lib/docId.ts'
 import { extractFrontmatterField } from '../lib/parse.ts'
 
+import { isGitFailure } from '../lib/git.ts'
+
 import type { RunGitText } from '../lib/git.ts'
 
 const HISTORY_OPTIONS = [
@@ -34,8 +36,49 @@ export function oracleFeedDocPaths(runGit: RunGitText, sha: string): string[] {
   return paths
 }
 
-function lastDocId(runGit: RunGitText, file: string, range: string): string | null {
-  const firstDeletion = runGit([
+/** `ancestor` 에서 도달하는 커밋이 모두 `commit` 에서도 도달하면(자기 자신 포함) 참이다. 종료 코드에 기대지 않는다. */
+function isAncestorOrSame(runGit: RunGitText, ancestor: string, commit: string) {
+  const unreachable = runGit([
+    ...GIT_OPTIONS,
+    'rev-list',
+    '--count',
+    '--end-of-options',
+    ancestor,
+    `^${commit}`,
+  ]).trim()
+  return unreachable === '0'
+}
+
+/** 공통 조상이 없으면 null 이다(Git 은 종료 코드 1 로 알린다). */
+function mergeBase(runGit: RunGitText, left: string, right: string): string | null {
+  try {
+    return runGit([...GIT_OPTIONS, 'merge-base', left, right]).trim()
+  } catch (error: unknown) {
+    if (isGitFailure(error) && error.status === 1) return null
+    throw error
+  }
+}
+
+function existsAt(runGit: RunGitText, commit: string, file: string) {
+  const entry = runGit([...GIT_OPTIONS, 'ls-tree', commit, '--', file])
+  return /^\d+ blob /u.test(entry)
+}
+
+/**
+ * 삭제 커밋 `deletion` 이 피드 `sha` 의 문서에 대한 삭제인가.
+ * 피드를 조상으로 가진 삭제는 그렇다. 그렇지 않은 삭제(사이드 브랜치가 갈라진 뒤 메인에서 일어난 삭제)는
+ * 사이드가 갈라지기 전부터 그 경로에 문서가 있었을 때만 같은 문서의 삭제다. 사이드에서 새로 생긴 경로라면
+ * 그 삭제는 다른 문서의 일이다.
+ */
+function deletesFeedDocument(runGit: RunGitText, file: string, sha: string, deletion: string) {
+  if (isAncestorOrSame(runGit, sha, deletion)) return true
+  const fork = mergeBase(runGit, sha, deletion)
+  return fork !== null && existsAt(runGit, fork, file)
+}
+
+/** 피드 `sha` 의 문서를 처음 삭제한 첫 부모 줄의 커밋. */
+function firstDeletionAfter(runGit: RunGitText, file: string, sha: string) {
+  const deletions = runGit([
     ...GIT_OPTIONS,
     'log',
     ...HISTORY_OPTIONS,
@@ -43,12 +86,19 @@ function lastDocId(runGit: RunGitText, file: string, range: string): string | nu
     '--reverse',
     '--diff-filter=D',
     '--format=%H',
-    range,
+    'HEAD',
     '--',
     file,
   ])
     .trim()
-    .split('\n', 1)[0]
+    .split('\n')
+  return deletions.find(
+    (deletion) => deletion !== '' && deletesFeedDocument(runGit, file, sha, deletion),
+  )
+}
+
+function lastDocId(runGit: RunGitText, file: string, sha: string): string | null {
+  const firstDeletion = firstDeletionAfter(runGit, file, sha)
   const base = firstDeletion ? `${firstDeletion}^` : 'HEAD'
   const lastPresent = runGit([
     ...GIT_OPTIONS,
@@ -106,27 +156,29 @@ export function feedDocIdMismatches(
   return mismatches
 }
 
-/** 피드와 경로마다 Git을 다시 조회해 dev에서 살아남는 피드의 id를 순서대로 계산한다. */
+/**
+ * 피드와 경로마다 Git을 다시 조회해 문서 id를 하나라도 싣는 피드의 id를 순서대로 계산한다.
+ * 피드는 문서의 draft·삭제 여부를 판정하지 않으므로 그 판정으로 걸러지는 피드는 없다.
+ */
 export function feedDocIdOracle(runGit: RunGitText): Map<string, string[]> {
   const rows = runGit([
     ...GIT_OPTIONS,
     'log',
     '--author-date-order',
     '--no-show-signature',
-    '--format=%H%x09%P%x09%s',
+    '--format=%H%x09%s',
     'HEAD',
   ])
     .trimEnd()
     .split('\n')
   const feeds = new Map<string, string[]>()
   for (const row of rows) {
-    const [sha = '', parents = '', subject = ''] = row.split('\t', 3)
+    const [sha = '', subject = ''] = row.split('\t', 2)
     if (!/^feed:\s+\S/u.test(subject)) continue
     const paths = oracleFeedDocPaths(runGit, sha)
-    const range = parents === '' ? 'HEAD' : `${sha}^..HEAD`
     const ids = new Set<string>()
     for (const file of paths) {
-      const id = lastDocId(runGit, file, range)
+      const id = lastDocId(runGit, file, sha)
       if (id !== null) ids.add(id)
     }
     if (ids.size > 0) feeds.set(sha.slice(0, 12), [...ids])

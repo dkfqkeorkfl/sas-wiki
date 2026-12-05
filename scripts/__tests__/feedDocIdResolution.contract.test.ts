@@ -26,7 +26,6 @@ import {
 
 import type { RunGit } from '../lib/git.ts'
 
-const dev = { env: 'dev' }
 const scenarioCases = Object.values(feedDocIdScenarios).filter(
   (scenario) => scenario !== feedDocIdScenarios.quotedPath,
 )
@@ -65,7 +64,7 @@ function withPersonalGitConfig(cwd: string, config: string): RunGit {
 it.each(scenarioCases)('$name', (scenario) => {
   const expected = scenario.seed(vault)
   const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  const { items } = collectFeedItems(vault, { ...dev, runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   expect(docsFor(items, expected)).toEqual(expected.map(({ ids }) => ids))
 })
 
@@ -79,18 +78,43 @@ it.each([
     '[log]\nfollow = true\nshowRoot = false\n[diff]\nrelative = true\nrenames = copies\n[core]\nquotepath = true\n',
   )
   const ordinary = makeGitRunner(vault, { env: isolatedGitEnv })
-  const configured = collectFeedItems(vault, { ...dev, runGit }).items
+  const configured = collectFeedItems(vault, { runGit }).items
 
   expect
     .soft(docIdsByFeed(configured))
-    .toEqual(docIdsByFeed(collectFeedItems(vault, { ...dev, runGit: ordinary }).items))
+    .toEqual(docIdsByFeed(collectFeedItems(vault, { runGit: ordinary }).items))
   expect(docsFor(configured, expected)).toEqual(expected.map(({ ids }) => ids))
+})
+
+it('diff.orderFile 이 경로 순서를 뒤집어도 멀티 문서 피드의 칩 순서를 유지한다', () => {
+  const expected = feedDocIdScenarios.personalSettings.seed(vault)
+  const orderDir = makeOut()
+  extraDirs.push(orderDir)
+  const orderFile = path.join(orderDir, 'order.txt')
+  writeFileSync(orderFile, 'wiki/concept/한 공백.md\nwiki/concept/가 공백.md\n')
+  const runGit = withPersonalGitConfig(vault, `[diff]\norderFile = ${orderFile}\n`)
+
+  const { items } = collectFeedItems(vault, { runGit })
+  expect(docsFor(items, expected)).toEqual(expected.map(({ ids }) => ids))
+  // 순서 파일이 실제로 경로 순서를 바꾸는 설정인지 확인한다. 바뀌지 않으면 위 검증이 공허하다.
+  const rootCommit = expected[0]?.sha ?? ''
+  const reordered = runGit([
+    '-c',
+    'core.quotepath=false',
+    'show',
+    '--name-only',
+    '--format=',
+    rootCommit,
+  ])
+    .trim()
+    .split('\n')
+  expect(reordered).toEqual(['wiki/concept/한 공백.md', 'wiki/concept/가 공백.md'])
 })
 
 it('core.quotepath=true여도 한글·공백·따옴표·탭 경로의 칩을 유지한다 (기존 동작 회귀)', () => {
   const expected = feedDocIdScenarios.quotedPath.seed(vault)
   const runGit = withPersonalGitConfig(vault, '[core]\nquotepath = true\n')
-  const { items } = collectFeedItems(vault, { ...dev, runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   expect(docsFor(items, expected)).toEqual(expected.map(({ ids }) => ids))
 })
 
@@ -130,7 +154,7 @@ it('선택한 커밋에서 경로가 없다는 응답은 id 없는 참조로 처
   writeDoc(vault, 'concept/error', { id: 'FAULT' })
   const sha = feedCommit(vault, { subject: '읽기 실패를 주입할 문서' })
   const { reads, runGit } = withBlobFailure(null)
-  const { items } = collectFeedItems(vault, { ...dev, runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   expect(reads).not.toHaveLength(0)
   expect(docIdsByFeed(items).has(sha.slice(0, 12))).toBe(false)
 })
@@ -144,7 +168,7 @@ it.each([
   writeDoc(vault, 'concept/error', { id: 'FAULT' })
   feedCommit(vault, { subject: '읽기 실패를 주입할 문서' })
   const { reads, runGit } = withBlobFailure(stderr)
-  expect(() => collectFeedItems(vault, { ...dev, runGit })).toThrow(new RegExp(stderr, 'u'))
+  expect(() => collectFeedItems(vault, { runGit })).toThrow(new RegExp(stderr, 'u'))
   expect(reads).not.toHaveLength(0)
 })
 
@@ -161,7 +185,7 @@ it.each([8, 32])('피드와 무관한 HEAD 문서 %i개에서도 Git 호출 상�
   const shim = makeGitCountShim()
   extraDirs.push(shim.root)
   const runGit = makeGitRunner(vault, { env: shim.env(isolatedGitEnv) })
-  const { items } = collectFeedItems(vault, { ...dev, runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   expect(docIdsByFeed(items).get(sha.slice(0, 12))).toEqual(['LEGACY'])
   const calls = shim.read()
   expect
@@ -176,7 +200,7 @@ it('사이드 브랜치 피드 한 건이 섞인 병합에서도 Git 호출 상�
   const shim = makeGitCountShim()
   extraDirs.push(shim.root)
   const runGit = makeGitRunner(vault, { env: shim.env(isolatedGitEnv) })
-  const { items } = collectFeedItems(vault, { ...dev, runGit })
+  const { items } = collectFeedItems(vault, { runGit })
   expect(items.map((item) => item.title)).toContain('사이드 브랜치의 s')
   // 첫 부모 줄 밖의 피드 한 건에 필요한 경로 및 존재 이력 조회를 포함한 상한이다.
   expect(shim.read().length).toBeLessThanOrEqual(8)
@@ -185,7 +209,7 @@ it('사이드 브랜치 피드 한 건이 섞인 병합에서도 Git 호출 상�
 it('경로 재사용 이력에서 커서 페이지 전체와 전량 워크의 피드별 칩이 같다 (기존 동작 회귀)', () => {
   const feeds = feedDocIdScenarios.reuse.seed(vault)
   const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  const resolveItems = makeFeedItemResolver(vault, { ...dev, runGit })
+  const resolveItems = makeFeedItemResolver(vault, { runGit })
   const paged = []
   let after: string | undefined
   for (let pages = 0; pages < feeds.length && (pages === 0 || after !== undefined); pages += 1) {
@@ -195,7 +219,7 @@ it('경로 재사용 이력에서 커서 페이지 전체와 전량 워크의 �
   }
   expect(after).toBeUndefined()
   expect([...docIdsByFeed(paged)]).toEqual([
-    ...docIdsByFeed(collectFeedItems(vault, { ...dev, runGit }).items),
+    ...docIdsByFeed(collectFeedItems(vault, { runGit }).items),
   ])
 })
 
@@ -214,7 +238,7 @@ it('시드 예제의 피드 6건을 유지하고 삭제된 문서는 삭제 직�
     file,
   ]).trim()
   const deletedId = extractFrontmatterField(runGit(['show', `${deletion}^:${file}`]), DOC_ID_FIELD)
-  const { items } = collectFeedItems(example, { ...dev, runGit })
+  const { items } = collectFeedItems(example, { runGit })
   expect(items).toHaveLength(6)
   expect(items.find((item) => item.title === '폐기예정 메모 관련 소식')?.docs).toEqual([
     { id: deletedId },

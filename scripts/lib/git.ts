@@ -135,7 +135,8 @@ export function isMaxBufferFailure(error: unknown): boolean {
 
 // `--name-status` 의 상태줄. rename/copy 는 `R100\told\tnew`(탭 2개), A/M/D 는 `M\tpath`(탭 1개).
 // 커밋 헤더줄(`<hash>\t<date>`)은 소문자 hex 로 시작하므로 이 패턴에 걸리지 않는다.
-const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/
+// `s` 플래그: `.` 이 U+2028·U+2029 를 건너뛰지 않게 한다. `core.quotepath=false` 에서 두 문자는 인용 없이 나온다.
+const STATUS_LINE_RE = /^([A-Z])\d*\t(.+)$/s
 
 // 상태줄의 경로는 `core.quotepath=false` 여도 `"`·`\\`·제어문자·탭·개행이 들어 있으면 git 이 C 식으로
 // 따옴표를 쳐 내보낸다(`"wiki/a\"b.md"`). 탭 분리는 인용 안의 탭이 `\t` 로 이스케이프되어 있어 안전하다.
@@ -151,6 +152,8 @@ export const FEED_PATH_GIT_OPTIONS = [
   'log.follow=false',
   '--literal-pathspecs',
 ]
+// `-O/dev/null` 은 개인 설정 `diff.orderFile` 이 바꾸는 변경 경로 순서를 기본 순서로 되돌린다
+//   (순서 파일이 없는 경로여도 읽지 않는다). 피드의 문서 칩 순서가 설정에 따라 달라지지 않게 한다.
 export const FEED_HISTORY_DIFF_OPTIONS = [
   '--first-parent',
   '--diff-merges=first-parent',
@@ -158,6 +161,7 @@ export const FEED_HISTORY_DIFF_OPTIONS = [
   '--root',
   '--no-relative',
   '--no-show-signature',
+  '-O/dev/null',
 ]
 
 // `%x00` 은 git `Documentation/pretty-formats.adoc` 이 규정한 바이트 값 placeholder 다. 모든 필드
