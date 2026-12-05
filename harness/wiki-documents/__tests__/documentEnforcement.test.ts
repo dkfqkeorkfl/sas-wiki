@@ -50,10 +50,10 @@ function probe({
          if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
-           prunedFeeds: 0, unresolvedPaths: [], invalidExcludedRefs: [], excluded: [] }, { error })
+           excluded: [] }, { error })
          return {
            feeds: { items: [] }, report: { error }, summary: { docs: [] },
-           stats: { prunedDocRefs: 0, prunedFeeds: 0, unresolvedPaths: [], warnings: [],
+           stats: { warnings: [],
              unpublishedFeedCommits: [],
              droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'},
              deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }

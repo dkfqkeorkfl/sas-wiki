@@ -27,10 +27,7 @@ function aCommit(patch: Partial<FeedCommitInput>) {
 
 function emptyStats() {
   return {
-    prunedDocRefs: 0,
-    prunedFeeds: 0,
     unpublishedFeedCommits: [],
-    unresolvedPaths: [],
     warnings: [],
   }
 }
