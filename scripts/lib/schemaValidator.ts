@@ -12,6 +12,7 @@ export interface JsonSchema {
   format?: string | undefined
   minimum?: number | undefined
   minLength?: number | undefined
+  minItems?: number | undefined
   items?: JsonSchemaValue | undefined
   required?: readonly string[] | undefined
   properties?: Record<string, JsonSchemaValue> | undefined
@@ -193,6 +194,7 @@ function validateAgainstSchema(
   validateFormat(data, schema, errors, fieldPath)
   validateMinimum(data, schema, errors, fieldPath)
   validateMinLength(data, schema, errors, fieldPath)
+  validateMinItems(data, schema, errors, fieldPath)
   validateItems(data, schema, errors, fieldPath, root)
 
   if (isPlainObject(data)) {
@@ -331,6 +333,12 @@ function validateMinLength(data: unknown, schema: JsonSchema, errors: string[], 
     data.length < schema.minLength
   ) {
     errors.push(`${fieldPath}: minLength 위반(>= ${String(schema.minLength)} 필요)`)
+  }
+}
+
+function validateMinItems(data: unknown, schema: JsonSchema, errors: string[], fieldPath: string) {
+  if (Array.isArray(data) && schema.minItems !== undefined && data.length < schema.minItems) {
+    errors.push(`${fieldPath}: minItems 위반(>= ${String(schema.minItems)} 필요)`)
   }
 }
 

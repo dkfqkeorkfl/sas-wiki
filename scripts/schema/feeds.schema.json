@@ -27,7 +27,12 @@
         "title": { "type": "string", "minLength": 1 },
         "body": { "type": "string" },
         "keywords": { "type": "array", "items": { "type": "string" } },
-        "docs": { "type": "array", "items": { "$ref": "#/definitions/docRef" } },
+        "docs": {
+          "type": "array",
+          "description": "이 커밋이 읽은 문서 id. 1개 이상. 문서 id 가 하나도 없으면 피드를 싣지 않는다.",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/docRef" }
+        },
         "importance": { "type": "string", "enum": ["normal", "highlight", "breaking", "fix"] }
       }
     },
@@ -39,6 +44,7 @@
       "properties": {
         "id": {
           "type": "string",
+          "description": "읽은 id 그대로라 summary 에 없을 수 있다(draft·삭제 문서). 존재 여부는 summary 와 대조해 정한다. 형식(UUIDv7)이 틀린 id 는 각 검사가 자신이 검증하는 페이로드(문서 집행 테스트는 전체 피드, CI 는 최근 200건 산출물)에 포함된 경우 거부한다.",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         }
       }
