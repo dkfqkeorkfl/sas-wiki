@@ -2,7 +2,6 @@ import { match as assertMatch } from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
@@ -44,6 +43,19 @@ const captures = (text: string, pattern: RegExp) =>
       return capture
     })
     .toArray()
+const FEEDS_SAMPLE_DOC_ID = '01088d26-ee68-7a11-b53c-398f328d520e'
+const readFeedsSchema = () => loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
+const schemaVersionsInSource = () =>
+  captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/gu)
+
+/** 「계약 버전의 의미」 제목 다음 줄부터 다음 제목 전까지. */
+function contractVersionSection() {
+  const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/u.test(line))
+  expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
+  const rest = README_LINES.slice(start + 1)
+  const end = rest.findIndex((line) => /^#{1,4}\s/u.test(line))
+  return end === -1 ? rest : rest.slice(0, end)
+}
 function docScope(marker: string, locators: readonly string[]) {
   const { extractMarkerBlock } = markdownHelpers()
   const block = extractMarkerBlock(README, marker)
@@ -98,7 +110,7 @@ const envelope = (importance: string) => ({
   items: [
     {
       body: '',
-      docs: [{ id: '01088d26-ee68-7a11-b53c-398f328d520e' }],
+      docs: [{ id: FEEDS_SAMPLE_DOC_ID }],
       id: 'abcdef012345',
       importance,
       keywords: [],
@@ -117,7 +129,7 @@ const EN_ENUM_CONTRACTS = [
       unique(captures(scopeText(scope), /`(normal|highlight|breaking|fix)`/g)),
     expected: ['normal', 'highlight', 'breaking', 'fix'],
     fromCode: () => {
-      const schema = loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
+      const schema = readFeedsSchema()
       assertSchemaObject(schema)
       const fromSchema = readSchemaProperty(
         readSchemaDefinition(schema, 'feedItem'),
@@ -235,7 +247,7 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
     // 🔴 소스와 README 가 서로 같은 값이어도 **리터럴 1** 과 다르면 실패한다. 예를 들어 소스가
     //   아직 3이고 README 서술도 3이다 — 둘이 **함께** 내려와야 이 케이스가 green 이 된다.
     // ★ 리터럴 축이 없으면 "문서와 소스가 **함께 틀린**" 상태를 통과시킨다.
-    const fromSource = captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/g)
+    const fromSource = schemaVersionsInSource()
     // 앵커: 추출 결과가 **정확히 1건**이다(정규식이 죽어 빈 배열이 된 채 통과하는 것을 배제).
     expect(fromSource).toHaveLength(1)
     expect(fromSource).toEqual(['1'])
@@ -246,17 +258,12 @@ describe('결속 — 산출물 경로·봉투 (PT · D-D 유형 1)', () => {
   })
 
   it('CV3: README 「계약 버전의 의미」 절에 **뒤집힌 발동 조건 문장이 없다**', () => {
-    // 🔴 왜 지금 red 인가: README 가 _"첫 소비자가 붙는 시점에"_ 리셋한다고 적는다 — **D29 는 그
-    //   전에, 지금** 리셋한다. 발동 조건이 정반대라 그대로 두면 문서가 결정을 거스른다(D42 대상).
-    // ★ 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은
-    //   §4 원장과 리뷰가 진다.
-    const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/.test(line))
-    const rest = README_LINES.slice(start + 1)
-    const end = rest.findIndex((line) => /^#{1,4}\s/.test(line))
-    const section = rest.slice(0, end === -1 ? rest.length : end).join('\n')
+    // 계약 번호는 첫 소비자가 붙기 전에 이미 1 로 되돌렸다. 되돌리는 시점이 「소비자가 붙는 시점」
+    //   이라는 정반대 발동 조건 문장이 남으면 문서가 그 방침을 거스른다.
+    // ★ 산문은 결속하지 않는다. 여기서 무는 것은 **이 한 토큰**뿐이고, 절의 나머지 서술은 리뷰가 진다.
+    const section = contractVersionSection().join('\n')
 
     // 앵커: 그 절이 **실제로 파싱됐다**(못 찾아서 빈 문자열로 통과하는 것을 배제).
-    expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
     expect(section.trim().length, '절 본문이 비었다').toBeGreaterThan(0)
 
     expect(section, '뒤집힌 발동 조건 서술이 남아 있다').not.toContain('첫 소비자가 붙는 시점에')
@@ -309,8 +316,8 @@ describe('결속 — 열거형 (EN · D-D 유형 2 · 양방향 + 순서)', () =
   )
 
   it('EN7: README `--env` 허용값이 dev·prod 2종이고 fail-closed 를 서술한다 (pin)', () => {
-    // ✅ 오늘도 green(README:141·149). 누출 방어선의 **문서면**이다 — 거동은 `scripts/__tests__/cli.options.test.ts`
-    //   가 이미 문다(여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다, §7.5).
+    // 누출 방어선의 **문서면**이다 — 거동은 `scripts/__tests__/cli.options.test.ts` 가 이미 문다
+    //   (여기서 거동을 재검증하지 않는다 — 층을 섞지 않는다).
     const envRow = README_LINES.find((line) => line.includes('`--env`') && line.includes('|'))
     expect(envRow, 'README 공통 계약 표에 `--env` 행이 있다').toBeDefined()
     assertString(envRow)
@@ -403,10 +410,7 @@ describe('결속 — 옵션을 바꿀 때 공개 계약 파일도 함께 고친�
   })
 })
 
-const FEEDS_SAMPLE_DOC_ID = '01088d26-ee68-7a11-b53c-398f328d520e'
 const MAX_PROBED_DOC_COUNT = 3
-
-const readFeedsSchema = () => loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
 
 /** 첫 항목의 `docs` 를 문서 `count` 건으로 바꾼 feeds 페이지. */
 function feedsPageWithDocCount(count: number) {
@@ -422,15 +426,6 @@ function smallestAcceptedDocCount() {
     if (validateItem(feedsPageWithDocCount(count), schema).length === 0) return count
   }
   return null
-}
-
-/** 「계약 버전의 의미」 제목 다음 줄부터 다음 제목 전까지. */
-function contractVersionSection() {
-  const start = README_LINES.findIndex((line) => /^#+\s*계약 버전의 의미/u.test(line))
-  expect(start, 'README 「계약 버전의 의미」 절 제목을 찾지 못했다').toBeGreaterThan(-1)
-  const rest = README_LINES.slice(start + 1)
-  const end = rest.findIndex((line) => /^#{1,4}\s/u.test(line))
-  return end === -1 ? rest : rest.slice(0, end)
 }
 
 describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => {
@@ -461,7 +456,7 @@ describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => 
   })
 
   it('README 「계약 버전의 의미」 의 지금 값 == 소스의 계약 번호', () => {
-    const fromSource = captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/gu)
+    const fromSource = schemaVersionsInSource()
     expect(fromSource).toHaveLength(1)
 
     const documented = unique(
@@ -469,20 +464,4 @@ describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => 
     )
     expect(documented, '「계약 버전의 의미」 에 「지금 값은 N」 서술이 없다').toEqual(fromSource)
   })
-
-  // temporary(task): 이번 README 서술 추가에서 「첫 태그 전에는 번호를 올리지 않는다」 상시 규칙이 들어가는지 확인한다. README 에 그 줄이 들어가 리뷰를 거친 뒤 정리한다.
-  it(
-    'README 「계약 버전의 의미」 가 첫 태그 전에는 번호를 올리지 않는다는 상시 규칙을 적는다',
-    changeDetectorTest({
-      reason:
-        '임시 고정. 상시 규칙은 배포 이력(태그)에 대한 운영 규칙이라 코드에 대응하는 값이 없어 문구를 본다. 같은 줄에 「첫 태그」와 「올리지 않」이 함께 나오는지만 확인하고 문장 전체는 고정하지 않는다.',
-    }),
-    () => {
-      const ruleLines = contractVersionSection().filter(
-        (line) => line.includes('첫 태그') && line.includes('올리지 않'),
-      )
-
-      expect(ruleLines, '「계약 버전의 의미」 에 첫 태그 전 상시 규칙 줄이 없다').not.toEqual([])
-    },
-  )
 })

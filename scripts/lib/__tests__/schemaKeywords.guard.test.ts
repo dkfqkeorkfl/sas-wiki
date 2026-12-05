@@ -69,8 +69,8 @@ function collectFormats(schema: unknown): Set<unknown> {
   return found
 }
 
-// 객체 리터럴에 `then` 키를 쓰면 린트(unicorn/no-thenable)가 thenable 객체로 본다. `then` 이 들어가는
-//   조건부 스키마는 스키마 파일처럼 JSON 텍스트로 적어 읽는다.
+// 객체 리터럴에 `then` 키를 쓰면 린트(unicorn/no-thenable)가 thenable 객체로 본다(계산된 키·변수 키도
+// 같다). `then` 이 들어가는 조건부 스키마는 스키마 파일처럼 JSON 텍스트로 적어 읽는다.
 function schemaFromJson(text: string): Record<string, unknown> {
   const value: unknown = JSON.parse(text)
   if (!isPlainObject(value)) throw new TypeError(`스키마 객체가 아니다: ${text}`)
@@ -243,14 +243,14 @@ describe('샘플 표의 키워드를 검증기가 실제로 처리한다', () =>
       expect(collectKeywords(schema).has(keyword)).toBe(true)
 
       for (const data of valid) {
-        expect(validateItem(data, schema), `${keyword} 통과 샘플 ${JSON.stringify(data)}`).toEqual(
-          [],
-        )
+        const shown = JSON.stringify(data)
+        expect(validateItem(data, schema), `${keyword} 통과 샘플 ${shown}`).toEqual([])
       }
       for (const data of invalid) {
+        const shown = JSON.stringify(data)
         expect(
           validateItem(data, schema).length,
-          `${keyword} 위반 샘플 ${JSON.stringify(data)} 을 거부하지 않았다`,
+          `${keyword} 위반 샘플 ${shown} 을 거부하지 않았다`,
         ).toBeGreaterThan(0)
       }
     },
@@ -264,10 +264,8 @@ describe('샘플 표의 키워드를 검증기가 실제로 처리한다', () =>
       )
 
       for (const data of invalid) {
-        expect(
-          validateItem(data, withoutKeyword),
-          `${keyword} 없이 ${JSON.stringify(data)}`,
-        ).toEqual([])
+        const shown = JSON.stringify(data)
+        expect(validateItem(data, withoutKeyword), `${keyword} 없이 ${shown}`).toEqual([])
       }
     },
   )
