@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// 피드 해석은 문서 상태를 판정하지 않고 읽은 id 를 싣는다 (`scripts/lib/gitWalk.ts` 의 `walkFeeds`) (RR1~RR4·RR6)
+// 피드 해석은 문서 상태를 판정하지 않고 읽은 id 를 싣는다 (`scripts/lib/gitWalk.ts` 의 `walkFeeds`) (RR1·RR4·RR6)
 //
 // 방지하는 동작: 삭제된 문서·draft 문서를 가리킨 참조를 피드 해석이 상태로 판정해 걷어내는 것.
 //   예전에는 참조 소실 **사유**(삭제·draft 배제)를 값으로 만들어 생존을 가르고, env 가 prod 면 draft 를
@@ -8,9 +8,8 @@
 //   그대로 싣는다. 숨기는 일은 소비자가 summary 와 대조해서 한다.
 //
 // 케이스별 검증 대상:
-//   RR1      — 삭제·draft·공개 문서의 피드가 모두 각자의 id 를 싣고 남는다.
-//   RR2      — draft 문서의 피드가 draft 문서의 id 를 싣는다(환경 입력이 없다).
-//   RR3 pair — 삭제·draft·공개가 서로 다른 id 로 흘러가지 않는다. 한쪽을 걷거나 뭉개면 red.
+//   RR1      — 삭제·draft·공개 문서의 피드가 모두 남고 각자의 id 만 싣는다(환경 입력이 없다). 한쪽을 걷거나
+//              상태를 뭉개 다른 문서의 id 를 싣는 구현이면 red.
 //   RR4      — 한 피드가 공개+draft 문서를 함께 고치면 두 id 를 모두 싣는다.
 //   RR6 pair — `draft: true` 플래그와 `dev/` 폴더는 같은 결과다(둘 다 피드에는 영향이 없다).
 // RR5(env 가 dev 가 아니면 draft 를 숨긴다는 fail-closed 극성)는 피드에 환경이 없어져 소멸했다. 같은 보호는
@@ -29,8 +28,8 @@ const titlesOf = (items: readonly FeedItem[]) => items.map((item) => item.title)
 const docIdsOf = (items: readonly FeedItem[], title: string) =>
   items.find((item) => item.title === title)?.docs.map((doc) => doc.id)
 
-describe('walkFeeds — 삭제된 문서의 피드는 삭제 직전 id 를 싣고 남는다 (RR1)', () => {
-  it('RR1: 3건이고 폐기 소식의 docs 는 삭제 직전 id(ID_C) 다(연결이 끊기지도, 피드가 드랍되지도 않는다)', () => {
+describe('walkFeeds — 삭제·draft·공개 문서의 피드는 각자의 id 를 싣고 남는다 (RR1)', () => {
+  it('RR1: 3건이 남고 삭제 문서는 삭제 직전 id, draft 문서는 그 문서의 id, 공개 문서는 공개 문서의 id 만 싣는다', () => {
     const vault = seedSurvivalVault()
     try {
       const items = walkFeeds(vault, { count: 50 })
@@ -38,34 +37,6 @@ describe('walkFeeds — 삭제된 문서의 피드는 삭제 직전 id 를 싣�
       // 앵커: 개수가 먼저다. 3건이 아니면 아래 항목별 단언이 무엇을 보고 있는지 알 수 없다.
       expect(items).toHaveLength(3)
       expect(titlesOf(items)).toEqual(['폐기 소식', '실험 소식', '공개 소식'])
-      expect(docIdsOf(items, '폐기 소식')).toEqual([ID_C]) // 삭제된 문서도 삭제 직전 id 로 연결한다
-      expect(docIdsOf(items, '실험 소식')).toEqual([ID_B])
-      expect(docIdsOf(items, '공개 소식')).toEqual([ID_A])
-    } finally {
-      cleanup(vault)
-    }
-  })
-})
-
-describe('walkFeeds — draft 문서의 피드도 id 를 싣는다 (RR2·RR3)', () => {
-  it('RR2: draft 문서의 피드는 걷히지 않고 draft 문서의 id 를 싣는다', () => {
-    const vault = seedSurvivalVault()
-    try {
-      const items = walkFeeds(vault, { count: 50 })
-
-      expect(titlesOf(items)).toContain('실험 소식') // 예전 prod 는 여기서 걷어냈다
-      expect(docIdsOf(items, '실험 소식')).toEqual([ID_B])
-    } finally {
-      cleanup(vault)
-    }
-  })
-
-  it('RR3: 삭제·draft·공개 문서의 피드가 각자의 id 만 싣는다(서로의 id 로 새지 않는다 · pair)', () => {
-    // 사유를 다시 판정해 한쪽을 걷거나, 상태를 뭉개 다른 문서의 id 를 싣는 구현을 함께 배제한다.
-    const vault = seedSurvivalVault()
-    try {
-      const items = walkFeeds(vault, { count: 50 })
-
       expect(docIdsOf(items, '폐기 소식')).toEqual([ID_C]) // 삭제 → 삭제 직전 id
       expect(docIdsOf(items, '실험 소식')).toEqual([ID_B]) // draft → draft 문서의 id
       expect(docIdsOf(items, '공개 소식')).toEqual([ID_A]) // 공개 → 공개 문서의 id

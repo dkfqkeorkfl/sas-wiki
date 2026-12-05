@@ -137,7 +137,7 @@ export function inspectVault({
       tags: wire.tags,
       tree: wire.tree,
     })
-    // count로 잘리기 전 전체 피드의 스키마·불변식을 검사한다.
+    // 억제를 적용한 뒤 count로 잘리기 전의 전체 피드를 스키마·불변식으로 검사한다.
     const feedItems = applyIgnoreFeeds(wire.items, ignore)
     const feeds = buildFeedsPage({
       items: feedItems,

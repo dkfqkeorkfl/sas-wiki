@@ -4,11 +4,14 @@
 // 조립 함수의 반환값에서 봉투와 필드 투영을 확인한다.
 //
 // 계약:
-//   buildSummary({ docs, tree, tags, sourceCommit, generatedAt, env }) → §5.1 봉투
+//   buildSummary({ docs, tree, tags, sourceCommit, generatedAt, env }) → summary 봉투
+//                  (schemaVersion·env·generatedAt·sourceCommit·docs·tree·tags)
 //     docs: derive 의 summary 레코드. **잉여 키가 섞여 들어와도 봉투에는 계약 키만 싣는다**
 //           (active 10키 / disable 4키) — payloads 가 wire 경계이므로 투영은 여기서 강제한다.
-//   buildFeeds({ items, sourceCommit, generatedAt })  → §5.2 봉투, 환경(env)을 싣지 않는다 (정렬은 scripts/lib/feed.ts 소관)
-//   buildFeedsPage({ items, nextCursor, sourceCommit }) → 페이지 봉투(5키). generatedAt 은 items 에서 계산한다
+//   buildFeeds({ items, sourceCommit, generatedAt })  → feeds 봉투 4키(schemaVersion·generatedAt·sourceCommit·items).
+//                  환경(env)과 nextCursor 를 싣지 않는다 (정렬은 scripts/lib/feed.ts 소관)
+//   buildFeedsPage({ items, nextCursor, sourceCommit }) → 페이지 봉투 5키. 호출부가 준 nextCursor(히스토리 끝이면 null)를
+//                  항상 4키 봉투에 더하고, generatedAt 은 items 에서 계산한다
 //
 // 결정성 seam: `generatedAt` 은 **주입**받는다 — payloads 는 시계를 직접 읽지 않는다
 //   (SOURCE_DATE_EPOCH 계산은 scripts/lib/parseVault.ts 의 deriveGeneratedAt 소관). 여기서 Date.now() 를 부르면 재빌드가 흔들린다.

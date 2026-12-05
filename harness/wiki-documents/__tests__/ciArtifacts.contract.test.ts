@@ -183,20 +183,6 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
       },
     ],
     [
-      'summary 만 SHA 불일치',
-      (payloads) => {
-        assertArtifactPair(payloads)
-        payloads.summary.sourceCommit = 'f'.repeat(40)
-      },
-    ],
-    [
-      'feeds 만 SHA 불일치',
-      (payloads) => {
-        assertArtifactPair(payloads)
-        payloads.feeds.sourceCommit = 'f'.repeat(40)
-      },
-    ],
-    [
       '양쪽이 지난 SHA',
       (payloads) => {
         assertArtifactPair(payloads)

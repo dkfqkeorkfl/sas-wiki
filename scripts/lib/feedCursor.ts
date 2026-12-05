@@ -11,7 +11,7 @@
 //     _"Because `--` disambiguates revisions and paths in some commands, it cannot be used for
 //       those commands to separate options and revisions. You can use `--end-of-options` for this"_
 //   ⇒ **`--` 를 쓰지 않는다.** `--` 로 "막으면" 값이 pathspec 이 되어 **exit 0 + 빈 결과**가 나오고,
-//     그것은 D13(줄 수) 판정에서 「히스토리 끝」으로 오독된다(항목 0건을 「끝」으로 신고).
+//     그것은 stdout 줄 수로 끝을 가르는 판정에서 「히스토리 끝」으로 오독된다(항목 0건을 「끝」으로 신고).
 //
 // ── 최소 git 버전 = 2.30 ────────────────────────────────────────────────────────────────────
 //   RelNotes/2.24.0: _"The command line parser learned `--end-of-options` notation"_ (일반 파서)
@@ -21,12 +21,12 @@
 //
 // ── ★ 12자는 「현재 구현값 고정」이지 「영속 계약」이 아니다 ─────────────────────────────────
 //   git 문서가 축약 유일성을 _"hopefully … unique for some time"_(`core.abbrev`)으로 **자기 부인**한다.
-//   장기 안전을 보장하는 것은 확률이 아니라 **D7**(커서는 불투명 문자열 — 서버가 형식을 사전 통지
+//   장기 안전을 보장하는 것은 확률이 아니라 커서가 **불투명 문자열**이라는 계약(서버가 형식을 사전 통지
 //   없이 바꿀 수 있다)이다. 임계에 닿으면 길이를 늘리면 되고, 불투명 계약이 정확히 그 변경을
 //   가능하게 한다. 6층에 12 를 pin 하는 것은 그 뜻이다.
 //
 // ── ★ 정렬 권위는 git 워크 순서다 ─────────────────────────────────────────────────────
-//   D12 워크 형태에는 **정렬 플래그가 없다** = git 기본 역시간순이 계약이다. 구 워크
+//   현재 워크 형태에는 **정렬 플래그가 없다** = git 기본 역시간순이 계약이다. 구 워크
 //   (`gitWalk.ts`)의 `--author-date-order` 와는 **정렬 순서가 다르다.**
 //   선형 히스토리에서는 무영향이지만 **병합 토폴로지에서는 페이지 「집합」 자체가 달라진다.**
 //   ★ 실측 — 아래 4줄은 **이 파일 착륙 시 컨테이너 git 2.51.1 에서 직접 잰 값**이다(side 브랜치의
@@ -44,8 +44,8 @@
 //   `max_count` 를 **감소시키지 않고** 소비한다 + 실측 일치. ⇒ **오버샘플 배수에 보정을 넣지 마라.**
 //
 // ── ★ `--max-count=0` 은 exit 0 + 0줄이다 ───────────────────────────────────────────────────
-//   그래서 D13(stdout 줄 수) 판정에서 **「히스토리 끝」과 구분 불가**다. git 에 넘기는 `--max-count`
-//   은 **항상 ≥ 1**(M8) — 아래 `batchMaxCount` 가 그 하한을 구조적으로 보장한다.
+//   그래서 stdout 줄 수 판정에서 **「히스토리 끝」과 구분 불가**다. git 에 넘기는 `--max-count`
+//   은 **항상 ≥ 1** — 아래 `batchMaxCount` 가 그 하한을 구조적으로 보장한다.
 import { isEmptyHistory, isGitFailure, makeGitRunner } from './git.ts'
 import { applyIgnoreFeeds } from './ignore.ts'
 
@@ -98,7 +98,7 @@ interface RevParseCommitOptions {
 }
 
 /**
- * D10 ① — 커서 형식. **git 을 부르기 전에** 판정하는 방어의 주력이다:
+ * 커서 형식 검사(3단 검증의 ① 단계). **git 을 부르기 전에** 판정하는 방어의 주력이다:
  * `main`·`HEAD~1`·`--all`·`--output=…` 이 전부 여기서 탈락한다.
  */
 const CURSOR_RE = /^[0-9a-f]{12}$/u
@@ -107,27 +107,27 @@ const CURSOR_RE = /^[0-9a-f]{12}$/u
 export const CURSOR_LENGTH = 12
 
 /**
- * D12 오버샘플 배수 — 1차 배치는 `count × 2`. `feed:` 필터·문서 없는 피드 드랍·억제로 걸러질 몫을 감안한
+ * 오버샘플 배수 — 1차 배치는 `count × 2`. `feed:` 필터·문서 없는 피드 드랍·억제로 걸러질 몫을 감안한
  * 값이며 "×2~3" 구간의 **하한**이다.
  *
  * ★ 하한을 고른 이유: 이 배수는 **버리는 몫**이다. 상단(×3)을 쓰면 1차에서 이미 채워지는 흔한
- * 경우에도 `rev-list` 가 매번 50% 더 훑고, 그 초과분은 D23 이 아끼려는 바로 그 비용이다. 못 채우면
+ * 경우에도 `rev-list` 가 매번 50% 더 훑고, 그 초과분은 배치 횟수 상한이 아끼려는 바로 그 비용이다. 못 채우면
  * 2차(×4)가 있으므로 부족은 정확성 손실이 아니라 배치 1회의 추가일 뿐이다 — 즉 하한은 **흔한 경우를
  * 싸게, 드문 경우를 한 번 더**로 가른다.
  */
 const FIRST_BATCH_FACTOR = 2
 
-/** D23 — 1차가 채우지 못했을 때의 2차 배치 배수. */
+/** 1차가 채우지 못했을 때의 2차 배치 배수. */
 const SECOND_BATCH_FACTOR = 4
 
 /**
- * D23 — 라이브 조회 비용 상한. **3회째는 없다.** `count=1` 씩 무한 루프는 git 프로세스 스폰의
+ * 라이브 조회 비용 상한(배치 횟수). **3회째는 없다.** `count=1` 씩 무한 루프는 git 프로세스 스폰의
  * 고정 비용 때문에 오히려 느리다.
  */
 const MAX_BATCHES = 2
 
 /**
- * D23 — **개별 git 프로세스**의 spawn 타임아웃(ms). U6 실측으로 정한 값이다.
+ * **개별 git 프로세스**의 spawn 타임아웃(ms). 아래 실측으로 정한 값이다.
  *
  * ── 실측 근거 (컨테이너 git 2.51.1 · 2026-08-04) ─────────────────────────────────────────────
  *   최악 단일 git 호출: **`/tmp`(컨테이너 로컬) 13.5ms vs 실 vault(9p 공유 마운트) 216.1ms** —
@@ -139,10 +139,10 @@ const MAX_BATCHES = 2
  * ── 상한 ────────────────────────────────────────────────────────────────────────────────────
  *   `SCRIPT_TIMEOUT_MS`(webfront `dev/wiki-backend/plugin.ts`) = **30초의 1/6**. 서버가 자식을
  *   죽이기 전에 자식이 **스스로** 죽어야 사유가 「타임아웃」으로 남는다 — 부모가 죽이면 exit 사유가
- *   사라진다. D51 이 기각한 대안 ③(서버 타임아웃 상향)에 기대지 않는다.
+ *   사라진다. 그래서 서버 타임아웃을 올려 해결하는 대안은 쓰지 않는다.
  *
  * ── ★ _"max × 3~4 배"_ 기준을 문자 그대로 쓰지 않은 사유 ─────────────────────────────────────
- *   그 기준은 **워크 전체 벽시계**를 상정했으나 D23 이 실제로 걸리는 층은 **개별 git 프로세스**다.
+ *   그 기준은 **워크 전체 벽시계**를 상정했으나 이 상한이 실제로 걸리는 층은 **개별 git 프로세스**다.
  *   그리고 3~4배 마진은 **측정 환경 이동만으로 소진**된다: 로컬 13.5 × 4 = 54ms < 9p 실측 216ms.
  *   환경 이동을 흡수하지 못하는 마진은 게이트가 아니라 flakiness 다.
  *
@@ -159,19 +159,19 @@ const MAX_BATCHES = 2
  *   `scripts/summary.ts` 가 이 리포에서 25~31초**를 쓴다(`scripts/__tests__/cli.contract.test.ts` 의 `REAL_REPO_SPAWN_TIMEOUT`
  *   실측표). 그 계층에 개별 호출 5초 상한을 걸면 게이트가 아니라 **부하 의존 flakiness** 가 된다
  *   (전 스위트 동시 실행에서 이력 전수 조회가 실제로 ETIMEDOUT 했다 — 실측).
- *   ⇒ 전체 조회의 상한은 이 상수가 아니라 **배치 2회(D23)** 와 서버의 `SCRIPT_TIMEOUT_MS` 가 진다.
+ *   ⇒ 전체 조회의 상한은 이 상수가 아니라 **배치 2회 상한** 과 서버의 `SCRIPT_TIMEOUT_MS` 가 진다.
  */
 export const LIVE_WALK_TIMEOUT_MS = 5000
 
 /**
- * D10 ① — 값이 커서 **형식**인가. git 을 부르기 전에 판정하므로 boolean 이다.
+ * 값이 커서 **형식**인가(3단 검증의 ① 단계). git 을 부르기 전에 판정하므로 boolean 이다.
  */
 export function isCursorFormat(value: unknown): boolean {
   return typeof value === 'string' && CURSOR_RE.test(value)
 }
 
 /**
- * D10 ②③ + D11 — 커서를 **전체 객체명**으로 해석한다. 통과하지 못하면 `null`.
+ * 커서를 **전체 객체명**으로 해석한다(3단 검증의 ②③ 단계, 옵션 인자 종료 표지 `--end-of-options` 사용). 통과하지 못하면 `null`.
  *
  * ① 형식(`isCursorFormat`) → ② `git rev-parse --verify --quiet --end-of-options "<hash>^{commit}"`
  * → ③ stdout 이 입력으로 `startsWith`.
@@ -205,8 +205,8 @@ export function resolveCursorCommit(
 }
 
 /**
- * 커서 위치에서 한 페이지를 **git 워크로 계산**한다 — D12 배치 · D13 종료 판정 · D23 상한 ·
- * D45 0건 커서.
+ * 커서 위치에서 한 페이지를 **git 워크로 계산**한다 — 오버샘플 배치 · stdout 줄 수 종료 판정 ·
+ * 배치 횟수 상한 · 0건 페이지의 커서.
  *
  * 절차(①~⑤):
  *   ① 시작점 결정 — `after` 가 있으면 **HEAD 순회에서 그 커밋 다음부터**(`--skip=<위치+1>`),
@@ -215,7 +215,7 @@ export function resolveCursorCommit(
  *      빠져 **가장 최신 피드가 조용히 사라진다**(무유실 보장이 깨진다).
  *   ② `git rev-list --max-count=<n> [--skip=<k>] --end-of-options <시작점>` 1회.
  *   ③④ `resolveItems` 가 `feed:` 필터 + 문서 id 해석(문서가 없는 피드 드랍)을 지고, 여기서 억제
- *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다(D20).
+ *      (`applyIgnoreFeeds`)를 적용한다 — 억제는 **`scripts/lib/ignore.ts` 한 곳이 유일한 구현**이다.
  *   ⑤ `count` 를 채웠으면 종료. 못 채웠으면 **한 번만 더**(×4) 조회한다.
  *
  * ★ **`parseVault` 를 경유하지 않는다.** 커서 워크는 생성기 툴체인(derive)을 쓰지 않는다.
@@ -227,14 +227,14 @@ export function resolveCursorCommit(
  *   책임(배치·커서)과 층이 다르기 때문이다. `timeoutMs` 는 러너를 직접 주입하지 않을 때만 쓰인다.
  *
  *   ★ **`count` 미지정 = 상한 없음**(= 커서 위치부터 히스토리 끝까지 1회 워크). 「조용한 기본값」이
- *   아니다 — 기본 개수를 몰래 채워 넣으면 그것이 D16 이 없앤 침묵 폴백이다. CLI 층은 `--count` 를
- *   **필수**로 강제하므로(D15) 상한 없는 호출은 모듈 호출자(생성기·테스트)에서만 성립한다.
+ *   아니다 — 기본 개수를 몰래 채워 넣으면 그것은 이 저장소가 없앤 침묵 폴백이다. CLI 층은 `--count` 를
+ *   **필수**로 강제하므로 상한 없는 호출은 모듈 호출자(생성기·테스트)에서만 성립한다.
  *   **지정하면 1 이상의 안전정수여야 한다** — `count: 0` 을 그대로 흘리면 배치가 슬라이스 없이
  *   비고, 그 빈 배열 위에서 `nextCursorFor` 가 마지막 항목에 접근해 `TypeError` 로 죽는다(
  *   FIX-NOW 재현됨). 이 함수는 CLI 를 거치지 않는 모듈 직접 호출자(`scripts/lib/generator.ts` 등)도 있어
  *   호출부마다 검증을 반복하는 대신 여기서 한 번 막는다.
  * @returns
- *   `nextCursor` 는 **12-hex 문자열**이고 히스토리 끝에서만 `null` 이다(D45 · C12).
+ *   `nextCursor` 는 **12-hex 문자열**이고 히스토리 끝에서만 `null` 이다.
  */
 export function walkCursorPage(
   vaultDir: string,
@@ -245,7 +245,7 @@ export function walkCursorPage(
     runGit ?? makeGitRunner(vaultDir, { timeoutMs: timeoutMs ?? LIVE_WALK_TIMEOUT_MS })
   const start = resolveCursorCommit(after, { runGit: resolvedRunGit })
   if (start === null) {
-    // 커서를 준 쪽이면 **무효 커서**다 — 조용히 빈 페이지를 내면 「피드 끝」으로 오독된다(D9).
+    // 커서를 준 쪽이면 **무효 커서**다 — 조용히 빈 페이지를 내면 「피드 끝」으로 오독된다.
     if (after !== undefined) {
       throw new Error(`after 커서를 해석할 수 없습니다(cursor=${JSON.stringify(after)}).`)
     }
@@ -269,7 +269,7 @@ export function walkCursorPage(
   for (let batch = 0; batch < batchLimit; batch += 1) {
     const maxCount = cursorBatchMaxCount(count, batch)
     const shas = revListBatch(resolvedRunGit, { maxCount, skip, start: resume.start })
-    // D13 — 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
+    // 종료 판정은 exit code 가 아니라 **stdout 줄 수**다(빈 결과도 exit 0 이다).
     if (maxCount === null || shas.length < maxCount) historyEnded = true
     // 0줄이면 이어갈 시작점이 없다 — 같은 질의를 한 번 더 내는 것일 뿐이다.
     const lastSha = shas.at(-1)
@@ -349,7 +349,7 @@ function collectCursorItems(
 }
 
 /**
- * M8 — git 에 넘어가는 `--max-count` 의 **하한 1** 을 구조적으로 보장한다.
+ * git 에 넘어가는 `--max-count` 의 **하한 1** 을 구조적으로 보장한다.
  * `--max-count=0` 은 exit 0 + 0줄이라 「히스토리 끝」과 구분되지 않는다.
  */
 function batchMaxCount(count: number, factor: number) {
@@ -358,7 +358,7 @@ function batchMaxCount(count: number, factor: number) {
 }
 
 /**
- * D45 — 0건 페이지에서도 커서가 끊기지 않는다. `null` 은 **히스토리 끝** 하나만 뜻한다.
+ * 0건 페이지에서도 커서가 끊기지 않는다. `null` 은 **히스토리 끝** 하나만 뜻한다.
  *
  * AIP-158: _"If the end of the collection has been reached, the `next_page_token` field **must** be
  * empty. This is the **only** way to communicate 'end-of-collection' to users."_ / 부분 반환은
@@ -376,13 +376,13 @@ function nextCursorFor({ collected, count, historyEnded, items, lastWalked }: Cu
 }
 
 /**
- * D12 워크 1회. **정렬 플래그를 붙이지 않는다**(파일 머리의 정렬 권위 주석 참조).
+ * 배치 워크 1회. **정렬 플래그를 붙이지 않는다**(파일 머리의 정렬 권위 주석 참조).
  *
  * argv 순서가 계약이다 — 옵션은 전부 `--end-of-options` **앞**, revision 은 **뒤**.
  */
 function revListBatch(runGit: RunGitText, { maxCount, skip, start }: CursorBatchOptions) {
   // `maxCount === null` = 상한 없는 1회 워크. `--max-count=0` 은 exit 0 + 0줄이라 「끝」과 구분
-  //   불가이므로(M8) **0 을 붙이는 경로는 없다** — 붙이거나 아예 안 붙이거나 둘 뿐이다.
+  //   불가이므로 **0 을 붙이는 경로는 없다** — 붙이거나 아예 안 붙이거나 둘 뿐이다.
   const args = ['rev-list', ...(maxCount === null ? [] : [`--max-count=${String(maxCount)}`])]
   if (skip > 0) args.push(`--skip=${String(skip)}`)
   args.push('--end-of-options', start)

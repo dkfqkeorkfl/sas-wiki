@@ -163,7 +163,8 @@ export function buildFeedsPage({
 const EPOCH = '1970-01-01T00:00:00.000Z'
 
 /**
- * feeds `generatedAt` — 응답에 실린(억제 후) 항목 `ts` 의 최댓값. 항목이 없으면 epoch.
+ * feeds `generatedAt` — 응답에 실린(억제 후) 항목 `ts` 의 최댓값. 항목이 없거나 시각으로 해석되는 `ts` 가
+ * 하나도 없으면 epoch.
  *
  * 억제한 피드의 `ts` 는 응답 어디에도 남지 않는다(CWE-204 — 억제한 사실과 시각이 관측되면 안 된다).
  * 라이브 응답·`--out` 아티팩트·하네스 집행이 `buildFeedsPage` 를 거쳐 이 함수를 같이 쓴다.

@@ -17,6 +17,9 @@ import { fileURLToPath } from 'node:url'
 
 import { changeDetectorTest } from '@sas/eslint-plugin-common-ts/vitest/change-detector'
 import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+import { isPlainObject } from '#scripts/lib/schemaValidator'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const workflow = readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
@@ -50,6 +53,17 @@ function stepsOf(text: string): Step[] {
       trimmed.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2)
     return { name: field('name'), run: field('run'), uses: field('uses'), lines: trimmed }
   })
+}
+
+const parsedWorkflow: unknown = parse(workflow)
+const parsedJobs: Record<string, unknown> =
+  isPlainObject(parsedWorkflow) && isPlainObject(parsedWorkflow.jobs) ? parsedWorkflow.jobs : {}
+
+// 파싱한 YAML 에서 verify 작업의 단계 목록. 줄 단위 `stepsOf` 와 달리 키 값의 타입까지 읽는다.
+function parsedSteps(): Record<string, unknown>[] {
+  const verify = parsedJobs.verify
+  const list = isPlainObject(verify) ? verify.steps : undefined
+  return Array.isArray(list) ? list.filter((step) => isPlainObject(step)) : []
 }
 
 const steps = stepsOf(workflow)
@@ -140,15 +154,38 @@ describe('CI 워크플로', () => {
     expect(counts).toEqual(Object.fromEntries(REQUIRED_RUNS.map((run) => [run, 1])))
   })
 
+  it('Vitest 작업자 수 상한은 테스트 단계의 env 에만 있고 양의 정수다', () => {
+    // 값 자체는 러너 사양에 따라 바뀔 수 있어 고정하지 않는다(권장값은 공용 텍스트 요구 조건 검사가 본다).
+    //   확인하는 것은 자리다 — 작업 전체 env 에 두면 다른 단계까지 영향을 받고, `test:ci` 스크립트에 넣으면
+    //   로컬 실행까지 제한된다.
+    const holders = parsedSteps()
+      .filter((step) => isPlainObject(step.env) && 'VITEST_MAX_WORKERS' in step.env)
+      .map((step) => step.run)
+    const verify = isPlainObject(parsedJobs.verify) ? parsedJobs.verify : {}
+    const testEnv = parsedSteps().find((step) => step.run === TEST)?.env
+    const limit = isPlainObject(testEnv) ? Number(testEnv.VITEST_MAX_WORKERS) : NaN
+
+    expect(holders).toEqual([TEST])
+    expect(Number.isInteger(limit) && limit > 0).toBe(true)
+    expect(isPlainObject(verify.env) && 'VITEST_MAX_WORKERS' in verify.env).toBe(false)
+    expect(
+      isPlainObject(parsedWorkflow) &&
+        isPlainObject(parsedWorkflow.env) &&
+        'VITEST_MAX_WORKERS' in parsedWorkflow.env,
+    ).toBe(false)
+  })
+
   it(
-    '테스트 단계의 env 에 작업자 수 상한 2 를 둔다',
+    '체크아웃은 자격 증명을 로컬 git 설정에 남기지 않는다(persist-credentials: false)',
     changeDetectorTest({
       reason:
-        '필수(파급력이 큰 값): CPU 2개 러너에서 Vitest 의 작업자 수를 제한하는 값이다. 작업 전체 env 에 두면 다른 단계까지 영향을 받고 test:ci 스크립트에 넣으면 로컬 실행까지 제한되므로 테스트 단계 env 가 자리다. 실제 러너의 CPU 수는 이 환경에서 확인할 수 없다.',
+        '필수(근거가 분명한 보안 설정): actions/checkout 의 persist-credentials 입력은 기본이 켜져 있어 토큰이 체크아웃한 작업 디렉터리의 git 설정에 남는다. 이후 단계가 그 디렉터리를 읽거나 산출물로 올리면 토큰이 새는 경로가 되므로 이 워크플로는 끈다. 값은 러너에서만 효력이 있어 기능 테스트를 병행할 수 없다.',
     }),
     () => {
-      const testStep = steps.find((step) => step.run === TEST)
-      expect(testStep?.lines).toContain('VITEST_MAX_WORKERS: 2')
+      const checkout = parsedSteps().find((step) => step.name === 'Checkout')
+      const inputs = isPlainObject(checkout?.with) ? checkout.with : {}
+
+      expect(inputs['persist-credentials']).toBe(false)
     },
   )
 

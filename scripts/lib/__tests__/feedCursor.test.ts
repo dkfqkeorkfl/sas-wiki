@@ -5,9 +5,9 @@
 // ── 이 파일이 확정하는 seam ──────────────────────────────────────
 //   `scripts/lib/feedCursor.ts`
 //     export function isCursorFormat(value): boolean
-//         D10 ① — `/^[0-9a-f]{12}$/`. **git 을 부르기 전에** 판정한다(그래서 boolean 이다).
+//         커서 형식 검사(3단 검증의 ① 단계) — `/^[0-9a-f]{12}$/`. **git 을 부르기 전에** 판정한다(그래서 boolean 이다).
 //     export function resolveCursorCommit(cursor, { runGit }): string | null
-//         D10 ②③ + D11 — `git rev-parse --verify --quiet --end-of-options "<hash>^{commit}"` 를
+//         3단 검증의 ②③ 단계 — `git rev-parse --verify --quiet --end-of-options "<hash>^{commit}"` 를
 //         주입 러너로 부르고, stdout 이 입력으로 `startsWith` 할 때만 **전체 객체명**을 돌려준다.
 //         거부는 **`null`** 이다(throw 아님 — 세 단계가 같은 거부 경로를 공유해야 CR4 가 성립한다).
 //         `cursor === undefined` 는 거부가 아니라 **`HEAD` 해석**이다.
@@ -216,7 +216,7 @@ describe('커서 3단 검증 (CR1~CR6)', () => {
     expect(one).toEqual(oneTwentyEight)
   })
 
-  it('CR5: git argv 에서 커서가 `--end-of-options` 뒤에 오고 `--` 는 **없다** (D11)', () => {
+  it('CR5: git argv 에서 커서가 `--end-of-options` 뒤에 오고 `--` 는 **없다**', () => {
     const { resolveCursorCommit } = seam()
     const runner = recordingRunner()
 
@@ -489,7 +489,7 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
   )
 
   it(
-    'WA2: 1차 `--max-count` 이 count 의 2~3배 · 채워지지 않으면 2차가 ×4 다 (D23)',
+    'WA2: 1차 `--max-count` 이 count 의 2~3배 · 채워지지 않으면 2차가 ×4 다',
     { timeout: 300_000 },
     () => {
       // ★ 배수를 상수 import 로 만들지 않는다 — **리터럴 count 두 값**에 대해 비례를 관측한다.
@@ -526,23 +526,19 @@ describe('커서 워크 argv (WA1~WA3·WA9)', () => {
     },
   )
 
-  it(
-    'WA3: 배치는 **최대 2회**다 — 채워지지 않아도 3회째가 없다 (D23)',
-    { timeout: 300_000 },
-    () => {
-      const observed = observeWalk({ count: 5 })
+  it('WA3: 배치는 **최대 2회**다 — 채워지지 않아도 3회째가 없다', { timeout: 300_000 }, () => {
+    const observed = observeWalk({ count: 5 })
 
-      // 앵커: 0회·1회로 통과하는 것을 배제한다 — **정확히 2회**를 문다.
-      expect(
-        observed.batches.length,
-        `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`,
-      ).toBe(2)
-      expectHealthyCliRun(observed)
-    },
-  )
+    // 앵커: 0회·1회로 통과하는 것을 배제한다 — **정확히 2회**를 문다.
+    expect(
+      observed.batches.length,
+      `배치 횟수 (exit=${String(observed.exitCode)})\n${observed.stderr}`,
+    ).toBe(2)
+    expectHealthyCliRun(observed)
+  })
 
-  it('WA9: git 에 넘어간 `--max-count` 이 **항상 ≥ 1** 이다 (M8)', { timeout: 300_000 }, () => {
-    // ★ `--max-count=0` 은 exit 0 + 0줄이라 D13(stdout 줄 수) 판정에서 **「히스토리 끝」과 구분
+  it('WA9: git 에 넘어간 `--max-count` 이 **항상 ≥ 1** 이다', { timeout: 300_000 }, () => {
+    // ★ `--max-count=0` 은 exit 0 + 0줄이라 stdout 줄 수 판정에서 **「히스토리 끝」과 구분
     //   불가**하다. CLI 층 검증(CQ2)만으로는 **내부 계산 경로**가 0 을 만드는 변이를
     //   못 잡는다 — 하한 **1** 은 리터럴이다.
     const observed = observeWalk({ count: 1 })
@@ -565,16 +561,10 @@ describe('spawn 타임아웃 (WA11)', () => {
     () => {
       // ★ 벽시계를 게이트로 걸지 않는다. 재는 것은 "몇 초냐" 가 아니라 **누가 끝냈느냐**다:
       //   자식이 스스로 끝나면 `error === undefined`, 하네스가 죽여야 했으면 `error.code==='ETIMEDOUT'`.
-      //   D23 값은 `SCRIPT_TIMEOUT_MS`(30초) 미만이어야 하므로(§8-②) 하네스 상한 35초면 충분하다.
+      //   spawn 타임아웃 값은 서버의 스크립트 타임아웃(30초) 미만이어야 하므로 하네스 상한 35초면 충분하다.
+      //   아티팩트 없이도 조회가 되는 전제는 아래 `WA11-전제` 가 따로 문다.
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
-      // ★ 캐시를 미리 굽는 이유는 **오늘의 baseline 을 살려 두기 위해서다** — 없으면 slow arm 이
-      //   "아티팩트가 없어 exit 1" 로 **공허하게 통과**한다. C4 이후 조회는 아티팩트를 읽지 않으므로
-      //   이 Arrange 는 무해한 잔재가 된다(그 계약은 아래 `WA11-전제` 가 따로 문다).
-      const prebuild = runFeedsCli(seeded.vault, { count: 200, out: 'cache/feeds.dev.json' })
-      assertCliOutput(prebuild)
-      expect(prebuild.status, `Arrange 실패: ${prebuild.stderr}`).toBe(0)
-
       // 앵커: 정상 git 에서는 exit 0 + 파싱 가능 JSON 이다(환경이 통째로 죽은 것을 배제).
       const healthy = runFeedsCli(seeded.vault, { count: 2 })
       assertCliOutput(healthy)
@@ -599,7 +589,7 @@ describe('spawn 타임아웃 (WA11)', () => {
       expect(result.status, '느린 git 에서 exit 0 이 났다').not.toBe(0)
       expect(result.stdout, '타임아웃인데 페이지를 흘렸다').toBe('')
       // ★ "exit≠0" 만 물으면 **다른 사유**의 비정상 종료(임의 크래시·검증 실패 등)도 통과한다 —
-      //   D23 의 실제 타임아웃 시그니처를 물어야 한다. `execFileSync` 가 `timeout` 으로 죽으면 그
+      //   실제 타임아웃 시그니처를 물어야 한다. `execFileSync` 가 `timeout` 으로 죽으면 그
       //   Error 의 `.message` 가 `ETIMEDOUT` 을 담고(node:child_process 실측), `checkGitAvailable`
       //   등 이 리포의 러너 래퍼들도 원문 메시지를 이어붙여 던지므로 stderr 에 그대로 남는다.
       expect(result.stderr, `타임아웃 시그니처가 없다: ${result.stderr}`).toMatch(/ETIMEDOUT/u)
@@ -610,8 +600,8 @@ describe('spawn 타임아웃 (WA11)', () => {
     'WA11-전제: 조회는 아티팩트 파일 **없이도** exit 0 이다 (라이브 워크 계약)',
     { timeout: 300_000 },
     () => {
-      // 해석 A 의 귀결 — 조회 경로가 아티팩트 읽기에서 커서 워크로 **교체**된다. 이 계약이 서면 위
-      //   WA11 의 prebuild Arrange 는 잔재가 되고, 서지 않으면 WA11 이 공허하게 통과할 수 있다.
+      // 조회 경로는 아티팩트를 읽지 않고 커서 워크로 계산한다. 이 계약이 서지 않으면 위 WA11 의 느린 git
+      //   arm 이 "아티팩트가 없어 exit 1" 로 공허하게 통과할 수 있다.
       const seeded = seedFeedVault({ feedCount: 3 })
       tmps.push(seeded.vault)
 

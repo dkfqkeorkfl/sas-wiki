@@ -261,7 +261,7 @@ export type Builder<T extends object, Extras = never> = BuilderMethods<T, Extras
 
 type BuilderExtra<T extends object> = (value: T, ...args: never[]) => object
 
-export interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
+interface FeedsFixture extends Omit<FeedsPagePayload, 'items'> {
   items: unknown[]
 }
 
@@ -319,7 +319,7 @@ function assertSummaryFixture(value: SummaryFixture): asserts value is WorldFixt
   assertSummaryTree(value.tree)
 }
 
-export function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
+function assertFeedsFixture(value: FeedsFixture): asserts value is WorldFixture['feeds'] {
   assertObjectArray(value.items)
   for (const item of value.items) {
     for (const field of ['body', 'id', 'importance', 'title', 'ts']) assertString(item[field])

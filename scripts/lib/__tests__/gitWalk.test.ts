@@ -238,23 +238,23 @@ describe('walkFeeds — 경계·스케일 (GW13·GW14)', () => {
 
 describe('walkFeeds — id 부여 전 blob(id 부재) 폴백 resolve (GW15)', () => {
   it('GW15: id 부여 이전에 만들어진 피드도 경로의 마지막 존재 커밋에서 읽은 id 로 resolve 된다(소실 0)', () => {
-    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점 blob frontmatter 에 id 가 없다(pre-D1).
+    // feed 커밋들이 **문서 id 부여보다 먼저** 만들어져 그 시점 blob frontmatter 에 id 가 없다(피드 발행 당시 문서에 id 가 없었고, 이후 같은 경로에 id 가 등록됐다).
     //   id 는 피드 시점이 아니라 경로의 마지막 존재 커밋(여기서는 id 를 부여한 커밋)에서 읽으므로
     //   그 피드도 현재 id 로 연결된다. 피드 시점 blob 만 읽으면 이 피드가 통째로 드랍돼 feeds 가 빈다.
     const vault = initVault()
     try {
       // id 없이 생성(pre-id 생성 blob) — tmp-git-vault writeDoc 은 id 생략 시 pre-id 문서를 만든다.
       writeDoc(vault, 'company/삼성', {})
-      commit(vault, 'chore: 삼성 생성 (D1 이전)')
+      commit(vault, 'chore: 삼성 생성 (id 부여 전)')
       // 여전히 id 없는 채로 피드 — 그 시점 blob frontmatter 에 id 부재.
-      writeDoc(vault, 'company/삼성', { body: '## 정의\n\npre-D1 소식 본문.\n' })
-      const feedHash = feedCommit(vault, { date: T3, subject: 'pre-D1 소식' })
-      // 나중에 id 부여(D1 마이그레이션) — HEAD 에만 id 가 생긴다.
-      writeDoc(vault, 'company/삼성', { body: '## 정의\n\npre-D1 소식 본문.\n', id: ID_A })
-      commit(vault, 'chore: 삼성 id 부여 (D1 마이그레이션)')
+      writeDoc(vault, 'company/삼성', { body: '## 정의\n\nid 부여 전 소식 본문.\n' })
+      const feedHash = feedCommit(vault, { date: T3, subject: 'id 부여 전 소식' })
+      // 나중에 같은 경로에 id 가 등록된다 — HEAD 에만 id 가 생긴다.
+      writeDoc(vault, 'company/삼성', { body: '## 정의\n\nid 부여 전 소식 본문.\n', id: ID_A })
+      commit(vault, 'chore: 삼성 id 부여')
 
       const items = walkFeeds(vault, { count: 10 })
-      const feed = items.find((item) => item.title === 'pre-D1 소식')
+      const feed = items.find((item) => item.title === 'id 부여 전 소식')
 
       expect(feed).toBeDefined() // 살아남는다(드랍되지 않는다)
       if (feed === undefined) throw new Error('아이디 부여 전 소식 피드가 없다')

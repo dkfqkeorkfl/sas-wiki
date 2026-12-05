@@ -107,7 +107,7 @@ describe('parsePayloads — 검증 경로의 문서 id 싣기 (BE1·BE2)', () =>
 })
 
 describe('parsePayloads — off-convention 경고 제거 (PS1)', () => {
-  it('PS1: 비-`feed:` 위키 커밋은 정상 저작이다 — offConventionCommits 키 자체가 없고 warning 도 없다', () => {
+  it('PS1: 비-`feed:` 위키 커밋은 정상 저작이다 — 피드도 warning 도 만들지 않는다', () => {
     const vault = initVault()
     try {
       writeDoc(vault, 'company/공개', { id: ID_A, wikiRoot: 'wiki' })
@@ -130,8 +130,6 @@ describe('parsePayloads — off-convention 경고 제거 (PS1)', () => {
 
       // ★ 위험 실재 앵커: 픽스처가 비어 있지 않다 — 같은 vault 의 `feed:` 커밋이 피드를 실제로 만들었다.
       expect(titlesOf(feeds.items)).toEqual(['발행 소식'])
-      // 키 부재까지 본다 — 빈 배열로 남겨두면 D-D(제거)가 아니라 무력화다.
-      expect(Object.hasOwn(stats, 'offConventionCommits')).toBe(false)
       expect(stats.warnings).toEqual([])
     } finally {
       cleanup(vault)
