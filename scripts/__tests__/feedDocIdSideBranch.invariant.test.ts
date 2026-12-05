@@ -3,10 +3,8 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
-import { makeGitRunner } from '../lib/git.ts'
-import { collectFeedItems } from '../lib/gitWalk.ts'
 import { readFeedPage, runFeedsCli } from '../test-utils/cursorVault.ts'
-import { feedDocIdScenarios, isolatedGitEnv } from '../test-utils/feedDocIdScenarios.ts'
+import { feedDocIdScenarios } from '../test-utils/feedDocIdScenarios.ts'
 import {
   cleanup,
   commit,
@@ -108,23 +106,31 @@ it('같은 이름의 폴더가 마지막 이력인 경로가 있어도 CLI 가 �
   expect(docsOfFeed(page.items, fileFeedId)).toBeUndefined()
 })
 
-it('사이드 브랜치의 피드가 문서를 지우고 같은 브랜치에서 같은 경로를 새 문서로 만들어도 삭제 직전 id를 싣는다', () => {
-  writeDoc(vault, 'concept/x', { id: 'OLD' })
-  writeDoc(vault, 'concept/other')
-  commit(vault, 'chore: 기준 문서')
-  const main = git(vault, ['branch', '--show-current'])
-  git(vault, ['switch', '-q', '-c', 'side'])
-  git(vault, ['rm', '-q', '--', 'wiki/concept/x.md'])
-  const removal = feedCommit(vault, { subject: '사이드에서 x를 지우는 소식' })
-  writeDoc(vault, 'concept/x', { id: 'NEW' })
-  commit(vault, 'chore: 같은 경로에 새 문서 작성')
-  git(vault, ['switch', '-q', main])
-  writeDoc(vault, 'concept/other', { id: 'OTHER' })
-  commit(vault, 'chore: 메인에서 다른 문서 갱신')
-  git(vault, ['merge', '--no-ff', '--no-gpg-sign', '-m', 'chore: 사이드 병합', 'side'])
+it.each([
+  ['sideDocGoneAfterMainMove', 'SIDE-DOC'],
+  ['sideDocDroppedByMergeResult', 'SIDE-DOC'],
+  ['sideDocLosesToMainDoc', 'SIDE-DOC'],
+  ['sideFollowsEarlierMergedPartReplaced', 'A-DOC'],
+] as const)(
+  '%s 시나리오의 사이드 피드는 CLI 라이브 응답과 --out 산출물에서 모두 %s 를 싣는다',
+  (name, id) => {
+    const [feedEntry] = feedDocIdScenarios[name].seed(vault)
+    const feedId = (feedEntry?.sha ?? '').slice(0, 12)
+    const out = makeOut()
+    try {
+      const live = readFeedPage(vault, { count: 10 })
+      const artifactPath = path.join(out, 'feeds.json')
+      expect(runFeedsCli(vault, { count: 10, out: artifactPath }).status).toBe(0)
+      const artifact: unknown = JSON.parse(readFileSync(artifactPath, 'utf8'))
 
-  const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
-  const { items } = collectFeedItems(vault, { runGit })
-  const item = items.find(({ id }) => id === removal.slice(0, 12))
-  expect(item?.docs.map((doc) => doc.id)).toEqual(['OLD'])
-})
+      expect(docsOfFeed(live.items, feedId)).toEqual([{ id }])
+      expect(artifact).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({ docs: [{ id }], id: feedId }),
+        ]) as unknown,
+      })
+    } finally {
+      cleanup(out)
+    }
+  },
+)

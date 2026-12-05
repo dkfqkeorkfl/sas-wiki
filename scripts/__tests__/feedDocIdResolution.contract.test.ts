@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 
 import { DOC_ID_FIELD } from '../lib/docId.ts'
 import { walkCursorPage } from '../lib/feedCursor.ts'
+import { makeFeedDocIdResolver } from '../lib/feedDocIds.ts'
 import { defineGitRunner, makeGitRunner } from '../lib/git.ts'
 import { collectFeedItems, makeFeedItemResolver } from '../lib/gitWalk.ts'
 import { extractFrontmatterField } from '../lib/parse.ts'
@@ -19,6 +20,7 @@ import {
   cleanup,
   commit,
   feedCommit,
+  git,
   initVault,
   makeOut,
   writeDoc,
@@ -204,6 +206,54 @@ it('사이드 브랜치 피드 한 건이 섞인 병합에서도 Git 호출 상�
   expect(items.map((item) => item.title)).toContain('사이드 브랜치의 s')
   // 첫 부모 줄 밖의 피드 한 건에 필요한 경로 및 존재 이력 조회를 포함한 상한이다.
   expect(shim.read().length).toBeLessThanOrEqual(8)
+})
+
+it.each([
+  ['갈라진 뒤 첫 부모 줄 삭제를 세는 사이드 피드', feedDocIdScenarios.sideEditsMovedDoc, 'OLD'],
+  [
+    '사이드 줄기의 기록으로 대신하는 사이드 피드',
+    feedDocIdScenarios.sideDocGoneAfterMainMove,
+    'SIDE-DOC',
+  ],
+])(
+  '리비전 범위와 이름이 같은 작업 트리 파일이 있어도 %s 의 id 해석이 실패하지 않는다',
+  (_, scenario, id) => {
+    const [feedEntry] = scenario.seed(vault)
+    const head = git(vault, ['rev-parse', 'HEAD'])
+    const sha = feedEntry?.sha ?? ''
+    // `<피드>..HEAD`·`<피드>..<병합 커밋>` 이 파일 이름과 겹치면 Git 은 `--` 없이는 리비전인지 경로인지 가르지 못한다.
+    writeFileSync(path.join(vault, `${sha}..HEAD`), '')
+    writeFileSync(path.join(vault, `${sha}..${head}`), '')
+    const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
+    const { items } = collectFeedItems(vault, { runGit })
+    expect(docIdsByFeed(items).get(sha.slice(0, 12))).toEqual([id])
+  },
+)
+
+it('공통 조상의 경로 존재 확인 응답이 요청과 맞지 않으면 틀린 id 를 내지 않고 오류로 중단한다', () => {
+  feedDocIdScenarios.sideEditsMovedDoc.seed(vault)
+  const git = makeGitRunner(vault, { env: isolatedGitEnv })
+  const runGit = defineGitRunner((args, options) =>
+    args.includes('--batch-check') ? '' : git(args, options),
+  )
+
+  expect(() => collectFeedItems(vault, { runGit })).toThrow(/batch-check/u)
+})
+
+it('HEAD 에서 도달할 수 없는 사이드 피드는 메인이 같은 경로에 쓴 문서가 아니라 피드 자신의 문서 id를 싣는다', () => {
+  writeDoc(vault, 'concept/other')
+  commit(vault, 'chore: 병합 기준')
+  const main = git(vault, ['branch', '--show-current'])
+  git(vault, ['branch', 'side'])
+  writeDoc(vault, 'concept/x', { id: 'MAIN-DOC' })
+  commit(vault, 'chore: 메인에서 문서 작성')
+  git(vault, ['switch', '-q', 'side'])
+  writeDoc(vault, 'concept/x', { id: 'SIDE-DOC' })
+  const sha = feedCommit(vault, { subject: '병합하지 않은 사이드의 소식' })
+  git(vault, ['switch', '-q', main])
+
+  const resolve = makeFeedDocIdResolver(makeGitRunner(vault, { env: isolatedGitEnv }))
+  expect(resolve([sha]).get(sha)).toEqual([{ id: 'SIDE-DOC' }])
 })
 
 it('경로 재사용 이력에서 커서 페이지 전체와 전량 워크의 피드별 칩이 같다 (기존 동작 회귀)', () => {

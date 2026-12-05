@@ -787,7 +787,7 @@ dev → prod 승격은 어떤 신호로 숨겼느냐에 따라 다르다.
 | 마크다운 파일     | 현재 내용과 frontmatter (저작된 UUIDv7 `id` 포함)                 |
 | 전체 git 히스토리 | 생성·수정 시각, 피드, 경로별 마지막 id, 삭제 반영, id 불변성 검사 |
 
-**shallow clone 과 partial clone 은 유효한 입력이 아니다.** shallow 는 생성 커밋을 가려 날짜와 피드를 조용히 바꾸고, partial 은 검증에 필요한 blob(불변성 게이트가 읽는 과거 시점 frontmatter)을 가린다. 검출되면 응답을 내기 전에 실패한다. 또 피드의 문서 id 를 읽을 때 개행이 든 경로의 문서를 이력에서 만나면 `git cat-file --batch -Z`(Git 2.42 이상)를 쓴다. 그보다 낮은 Git 은 그 경로를 만난 시점에 `git cat-file --batch -Z` 호출이 실패하고(오류 메시지가 `Command failed: git cat-file --batch -Z` 로 시작한다) 생성과 문서 집행이 멈춘다.
+**shallow clone 과 partial clone 은 유효한 입력이 아니다.** shallow 는 생성 커밋을 가려 날짜와 피드를 조용히 바꾸고, partial 은 검증에 필요한 blob(불변성 게이트가 읽는 과거 시점 frontmatter)을 가린다. 이력을 여는 경로만 이를 검출해 응답이나 산출물을 내기 전에 실패한다 — summary(stdout 과 `--out`)와 feeds `--out`이 그렇다. 라이브 feeds(stdout)는 Git 이 쓸 수 있는지만 확인하고 shallow·partial 은 검출하지 않으므로, 얕은 클론에서는 잘린 이력으로 계산한 결과를 exit 0 으로 낸다(잘린 이력에 피드가 없으면 빈 `items` 와 이력 끝 신호 `nextCursor: null` 이다). 라이브 feeds 를 부르는 쪽이 전체 클론인지 보장해야 한다. wiki 는 파일 1건을 파싱할 뿐 Git 을 읽지 않는다. 또 피드의 문서 id 를 읽을 때 개행이 든 경로의 문서를 이력에서 만나면 `git cat-file --batch -Z`(Git 2.42 이상)를 쓴다. 그보다 낮은 Git 은 그 경로를 만난 시점에 `git cat-file --batch -Z` 호출이 실패하고(오류 메시지가 `Command failed: git cat-file --batch -Z` 로 시작한다) 생성과 문서 집행이 멈춘다. 이 저장소의 테스트는 개행이 든 경로의 시나리오를 직접 만들어 실행하므로 테스트를 돌리는 환경에도 Git 2.42 이상이 필요하다.
 
 ### 불변식 5종
 

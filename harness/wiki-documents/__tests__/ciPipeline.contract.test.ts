@@ -25,49 +25,32 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const workflow = readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
 const lines = workflow.split('\n').map((line) => line.trim())
 
-interface Step {
-  name: string | undefined
-  run: string | undefined
-  uses: string | undefined
-  /** 단계 본문의 줄. 앞뒤 공백과 단계 시작의 `- ` 를 뗀 값이다. */
-  lines: string[]
-}
-
-/**
- * `steps:` 아래 항목을 단계 하나씩 자른다. 단계는 `steps:` 보다 두 칸 깊은 `- ` 줄에서 시작하고 다음
- * 같은 깊이의 `- ` 줄 앞에서 끝난다. 각 키의 첫 값을 뽑는다(여러 줄 `run: |` 은 `|`).
- */
-function stepsOf(text: string): Step[] {
-  const raw = text.split('\n')
-  const header = raw.findIndex((line) => line.trim() === 'steps:')
-  const indent = ' '.repeat((raw[header]?.search(/\S/u) ?? 0) + 2)
-  const stepLines = raw.slice(header + 1)
-  const steps: string[][] = []
-  for (const line of stepLines) {
-    if (line.startsWith(`${indent}- `)) steps.push([line])
-    else steps.at(-1)?.push(line)
-  }
-  return steps.map((step) => {
-    const trimmed = step.map((line) => line.trim().replace(/^- /u, ''))
-    const field = (key: string) =>
-      trimmed.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2)
-    return { name: field('name'), run: field('run'), uses: field('uses'), lines: trimmed }
-  })
-}
-
 const parsedWorkflow: unknown = parse(workflow)
 const parsedJobs: Record<string, unknown> =
   isPlainObject(parsedWorkflow) && isPlainObject(parsedWorkflow.jobs) ? parsedWorkflow.jobs : {}
 
-// 파싱한 YAML 에서 verify 작업의 단계 목록. 줄 단위 `stepsOf` 와 달리 키 값의 타입까지 읽는다.
-function parsedSteps(): Record<string, unknown>[] {
+type Step = Record<string, unknown>
+
+// 모든 단계 가드가 읽는 하나의 입력이다: 파싱한 YAML 의 verify 작업 단계 목록. 줄 단위로 `steps:` 를
+//   찾으면 앞에 다른 작업이 생길 때 가드마다 다른 작업을 보게 되고, 키 값의 타입도 잃는다.
+const steps: Step[] = (() => {
   const verify = parsedJobs.verify
   const list = isPlainObject(verify) ? verify.steps : undefined
   return Array.isArray(list) ? list.filter((step) => isPlainObject(step)) : []
+})()
+
+function textOf(step: Step | undefined, key: string) {
+  const value = step?.[key]
+  return typeof value === 'string' ? value : undefined
 }
 
-const steps = stepsOf(workflow)
-const runs = steps.map((step) => step.run)
+const runs = steps.map((step) => textOf(step, 'run'))
+
+/** 작업자 수 상한으로 받아들이는 값: 양의 안전 정수이거나 그 십진 표기 문자열. 불리언·`0b10` 같은 진법 표기는 거부한다. */
+function isWorkerLimit(value: unknown) {
+  const count = typeof value === 'string' && /^[1-9]\d*$/u.test(value) ? Number(value) : value
+  return typeof count === 'number' && Number.isSafeInteger(count) && count > 0
+}
 
 const INSTALL = 'pnpm install --frozen-lockfile'
 const SECRET_SCAN = 'pnpm run secretlint'
@@ -92,11 +75,10 @@ describe('CI 워크플로', () => {
   it('전체 이력으로 체크아웃한다(Checkout 단계의 fetch-depth: 0)', () => {
     // 파일 어딘가에 있는 것만으로는 부족하다 — 다른 단계의 `with:` 에 있으면 checkout 은 얕게 받는다.
     const checkout = steps.find((step) => step.name === 'Checkout')
-    const body = checkout?.lines ?? []
+    const inputs = isPlainObject(checkout?.with) ? checkout.with : {}
 
-    expect(checkout?.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}\b/u)
-    expect(body.slice(body.indexOf('with:') + 1)).toContain('fetch-depth: 0')
-    expect(body).toContain('with:')
+    expect(textOf(checkout, 'uses')).toMatch(/^actions\/checkout@[0-9a-f]{40}\b/u)
+    expect(inputs['fetch-depth']).toBe(0)
   })
 
   it('모든 action 을 전체 커밋 SHA 로 고정한다', () => {
@@ -128,7 +110,7 @@ describe('CI 워크플로', () => {
   it('모든 단계에 이름이 있다(이름 없는 `- uses:`·`- run:` 단계가 없다)', () => {
     expect(steps.length).toBeGreaterThan(0)
     expect(lines.filter((line) => /^- (?:uses|run):/u.test(line))).toEqual([])
-    expect(steps.filter((step) => step.name === undefined)).toEqual([])
+    expect(steps.filter((step) => textOf(step, 'name') === undefined)).toEqual([])
   })
 
   it('검사 단계를 조건으로 건너뛰거나 실패를 무시하지 않는다 — 조건은 산출물 저장 단계에만 있다', () => {
@@ -138,11 +120,9 @@ describe('CI 워크플로', () => {
 
     expect(keys.filter((line) => line.startsWith('continue-on-error:'))).toEqual([])
     expect(keys.filter((line) => line.startsWith('if:'))).toHaveLength(1)
-    expect(
-      steps
-        .filter((step) => step.lines.some((line) => line.startsWith('if:')))
-        .map((step) => step.name),
-    ).toEqual(['Store prod artifact pair'])
+    expect(steps.filter((step) => 'if' in step).map((step) => step.name)).toEqual([
+      'Store prod artifact pair',
+    ])
   })
 
   it('설치·시크릿 검사·정적 검사·테스트+커버리지·빌드 명령은 각각 정확히 한 단계의 run 이다', () => {
@@ -158,15 +138,15 @@ describe('CI 워크플로', () => {
     // 값 자체는 러너 사양에 따라 바뀔 수 있어 고정하지 않는다(권장값은 공용 텍스트 요구 조건 검사가 본다).
     //   확인하는 것은 자리다 — 작업 전체 env 에 두면 다른 단계까지 영향을 받고, `test:ci` 스크립트에 넣으면
     //   로컬 실행까지 제한된다.
-    const holders = parsedSteps()
+    const holders = steps
       .filter((step) => isPlainObject(step.env) && 'VITEST_MAX_WORKERS' in step.env)
       .map((step) => step.run)
     const verify = isPlainObject(parsedJobs.verify) ? parsedJobs.verify : {}
-    const testEnv = parsedSteps().find((step) => step.run === TEST)?.env
-    const limit = isPlainObject(testEnv) ? Number(testEnv.VITEST_MAX_WORKERS) : NaN
+    const testEnv = steps.find((step) => step.run === TEST)?.env
+    const limit = isPlainObject(testEnv) ? testEnv.VITEST_MAX_WORKERS : undefined
 
     expect(holders).toEqual([TEST])
-    expect(Number.isInteger(limit) && limit > 0).toBe(true)
+    expect(isWorkerLimit(limit)).toBe(true)
     expect(isPlainObject(verify.env) && 'VITEST_MAX_WORKERS' in verify.env).toBe(false)
     expect(
       isPlainObject(parsedWorkflow) &&
@@ -175,14 +155,45 @@ describe('CI 워크플로', () => {
     ).toBe(false)
   })
 
+  it.each([2, 16, '2', '16'])('작업자 수 상한으로 %j 를 받아들인다', (value) => {
+    expect(isWorkerLimit(value)).toBe(true)
+  })
+
+  it.each([
+    true,
+    false,
+    0,
+    -1,
+    1.5,
+    '0b10',
+    '0x2',
+    '1e1',
+    '02',
+    ' 2',
+    '2 ',
+    '2.5',
+    '',
+    '0',
+    '-1',
+    '9007199254740993',
+    null,
+    undefined,
+    [2],
+  ])(
+    '작업자 수 상한으로 %j 는 거부한다 — 숫자 변환은 받아들이지만 Vitest 는 다르게 읽는다',
+    (value) => {
+      expect(isWorkerLimit(value)).toBe(false)
+    },
+  )
+
   it(
-    '체크아웃은 자격 증명을 로컬 git 설정에 남기지 않는다(persist-credentials: false)',
+    '체크아웃은 이후 단계에 Git 인증을 넘기지 않는다(persist-credentials: false)',
     changeDetectorTest({
       reason:
-        '필수(근거가 분명한 보안 설정): actions/checkout 의 persist-credentials 입력은 기본이 켜져 있어 토큰이 체크아웃한 작업 디렉터리의 git 설정에 남는다. 이후 단계가 그 디렉터리를 읽거나 산출물로 올리면 토큰이 새는 경로가 되므로 이 워크플로는 끈다. 값은 러너에서만 효력이 있어 기능 테스트를 병행할 수 없다.',
+        '필수(근거가 분명한 보안 설정): actions/checkout 의 persist-credentials 입력은 기본이 켜져 있어 체크아웃이 설정한 Git 인증이 이후 단계의 git 명령에도 그대로 쓰인다. 이 워크플로의 후속 단계는 원격에 쓰지 않으므로 인증을 넘기지 않으려고 끈다. 값은 러너에서만 효력이 있어 기능 테스트를 병행할 수 없다.',
     }),
     () => {
-      const checkout = parsedSteps().find((step) => step.name === 'Checkout')
+      const checkout = steps.find((step) => step.name === 'Checkout')
       const inputs = isPlainObject(checkout?.with) ? checkout.with : {}
 
       expect(inputs['persist-credentials']).toBe(false)

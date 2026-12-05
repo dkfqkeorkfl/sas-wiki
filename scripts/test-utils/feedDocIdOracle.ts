@@ -12,10 +12,17 @@ const HISTORY_OPTIONS = [
   '--root',
   '--no-relative',
   '--no-show-signature',
+  // 개인 설정 `diff.orderFile` 이 바꾸는 경로 순서를 Git 기본 순서로 되돌린다.
+  '-O/dev/null',
 ]
 const GIT_OPTIONS = ['--literal-pathspecs', '-c', 'log.follow=false']
 
-export function oracleFeedDocPaths(runGit: RunGitText, sha: string): string[] {
+interface OracleChange {
+  file: string
+  status: string
+}
+
+function oracleFeedDocChanges(runGit: RunGitText, sha: string): OracleChange[] {
   // NUL 구분은 따옴표·탭이 든 경로도 바꾸지 않는다. 제품의 경로 파서를 공유하지 않는다.
   const fields = runGit([
     ...GIT_OPTIONS,
@@ -27,13 +34,17 @@ export function oracleFeedDocPaths(runGit: RunGitText, sha: string): string[] {
     '--end-of-options',
     sha,
   ]).split('\0')
-  const paths = []
+  const changes = []
   for (let index = 0; index < fields.length; index += 2) {
     const status = fields[index] ?? ''
     const file = fields[index + 1] ?? ''
-    if (/^[AMDT]$/u.test(status) && file.endsWith('.md')) paths.push(file)
+    if (/^[AMDT]$/u.test(status) && file.endsWith('.md')) changes.push({ file, status })
   }
-  return paths
+  return changes
+}
+
+export function oracleFeedDocPaths(runGit: RunGitText, sha: string): string[] {
+  return oracleFeedDocChanges(runGit, sha).map(({ file }) => file)
 }
 
 /** `ancestor` 에서 도달하는 커밋이 모두 `commit` 에서도 도달하면(자기 자신 포함) 참이다. 종료 코드에 기대지 않는다. */
@@ -97,10 +108,101 @@ function firstDeletionAfter(runGit: RunGitText, file: string, sha: string) {
   )
 }
 
-function lastDocId(runGit: RunGitText, file: string, sha: string): string | null {
-  const firstDeletion = firstDeletionAfter(runGit, file, sha)
+/** 커밋 `commit` 이 첫 부모와 견준 변경에서 `file` 을 추가·수정·유형 변경했는가. */
+function writesFile(runGit: RunGitText, commit: string, file: string) {
+  const fields = runGit([
+    ...GIT_OPTIONS,
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '-z',
+    `${commit}^`,
+    commit,
+    '--',
+    file,
+  ]).split('\0')
+  for (let index = 0; index < fields.length; index += 2) {
+    if (/^[AMT]$/u.test(fields[index] ?? '') && fields[index + 1] === file) return true
+  }
+  return false
+}
+
+/** 피드 `sha` 와 `commit` 의 공통 조상에 `file` 이 문서로 없었는가. */
+function missingAtCommonAncestor(runGit: RunGitText, file: string, sha: string, commit: string) {
+  const fork = mergeBase(runGit, sha, commit)
+  return fork === null || !existsAt(runGit, fork, file)
+}
+
+/**
+ * 마지막 기록 커밋 `written` 이 피드 `sha` 의 문서와 이어지지 않는 다른 문서의 기록인가.
+ *   · 피드의 조상이면 이어진다.
+ *   · 병합 전 메인(피드의 조상도 후손도 아님)이면 공통 조상에 경로가 문서로 있었을 때만 이어진다.
+ *   · 피드의 후손이면 이어진다. 다만 병합 커밋이 경로를 기록하지 않았다면 사이드 문서가 첫 부모 줄에 들어오지
+ *     못했을 수 있으므로, 병합 직전 줄 커밋과 피드의 공통 조상에 경로가 있었을 때만 이어진다.
+ *   · 첫 부모 줄 위의 피드는 병합이 없으므로 항상 이어진다.
+ */
+function isForeignWrite(runGit: RunGitText, file: string, sha: string, written: string) {
+  if (isAncestorOrSame(runGit, written, sha)) return false
+  if (!isAncestorOrSame(runGit, sha, written)) {
+    return missingAtCommonAncestor(runGit, file, sha, written)
+  }
+  const merge = mergeCommitOf(runGit, sha)
+  return (
+    merge !== undefined &&
+    merge !== sha &&
+    merge !== written &&
+    !writesFile(runGit, merge, file) &&
+    missingAtCommonAncestor(runGit, file, sha, `${merge}^`)
+  )
+}
+
+/** 첫 부모 줄에서 피드 `sha` 를 조상으로 가진 가장 이른 커밋(병합 커밋). 피드를 조상으로 가진 커밋은 줄의 뒷부분이라 이분 탐색한다. */
+function mergeCommitOf(runGit: RunGitText, sha: string) {
+  const line = runGit([...GIT_OPTIONS, 'rev-list', '--first-parent', '--reverse', 'HEAD'])
+    .trim()
+    .split('\n')
+  let low = 0
+  let high = line.length
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (isAncestorOrSame(runGit, sha, line[middle] ?? 'HEAD')) high = middle
+    else low = middle + 1
+  }
+  return line[low]
+}
+
+/** 피드 `sha` 가 들어온 병합 커밋까지 사이드 줄기에서 경로가 마지막으로 기록된 커밋. 찾지 못하면 피드 자신이다. */
+function sideLineageWrite(runGit: RunGitText, file: string, sha: string) {
+  const merge = mergeCommitOf(runGit, sha)
+  if (merge === undefined) return sha
+  const written = runGit([
+    ...GIT_OPTIONS,
+    'log',
+    '--diff-merges=first-parent',
+    '--no-renames',
+    '--root',
+    '--no-relative',
+    '--no-show-signature',
+    '--full-history',
+    '--ancestry-path',
+    '--topo-order',
+    '--no-patch',
+    '--diff-filter=AMT',
+    '--format=%H',
+    '-1',
+    '--end-of-options',
+    `${sha}..${merge}`,
+    '--',
+    file,
+  ]).trim()
+  return written === '' ? sha : written
+}
+
+function lastDocId(runGit: RunGitText, { file, status }: OracleChange, sha: string): string | null {
+  // 피드 자신이 지운 경로는 실제 부모에서 읽는다.
+  const firstDeletion = status === 'D' ? sha : firstDeletionAfter(runGit, file, sha)
   const base = firstDeletion ? `${firstDeletion}^` : 'HEAD'
-  const lastPresent = runGit([
+  const found = runGit([
     ...GIT_OPTIONS,
     'log',
     ...HISTORY_OPTIONS,
@@ -112,7 +214,11 @@ function lastDocId(runGit: RunGitText, file: string, sha: string): string | null
     '--',
     file,
   ]).trim()
-  if (lastPresent === '') return null
+  if (found === '') return null
+  const lastPresent =
+    status !== 'D' && isForeignWrite(runGit, file, sha, found)
+      ? sideLineageWrite(runGit, file, sha)
+      : found
 
   const content = runGit([
     ...GIT_OPTIONS,
@@ -175,10 +281,9 @@ export function feedDocIdOracle(runGit: RunGitText): Map<string, string[]> {
   for (const row of rows) {
     const [sha = '', subject = ''] = row.split('\t', 2)
     if (!/^feed:\s+\S/u.test(subject)) continue
-    const paths = oracleFeedDocPaths(runGit, sha)
     const ids = new Set<string>()
-    for (const file of paths) {
-      const id = lastDocId(runGit, file, sha)
+    for (const change of oracleFeedDocChanges(runGit, sha)) {
+      const id = lastDocId(runGit, change, sha)
       if (id !== null) ids.add(id)
     }
     if (ids.size > 0) feeds.set(sha.slice(0, 12), [...ids])

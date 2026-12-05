@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,7 +8,7 @@ import { getCommitDocStatuses, makeGitRunner } from '#scripts/lib/git'
 import { collectFeedItems } from '#scripts/lib/gitWalk'
 import { feedDocIdOracle, oracleFeedDocPaths } from '../feedDocIdOracle.ts'
 import { docIdsByFeed, feedDocIdScenarios, isolatedGitEnv } from '../feedDocIdScenarios.ts'
-import { cleanup, commit, feedCommit, git, initVault, writeDoc } from '../tmpGitVault.ts'
+import { cleanup, commit, feedCommit, git, initVault, makeOut, writeDoc } from '../tmpGitVault.ts'
 
 function collectedDocs(vault: string, env: NodeJS.ProcessEnv = isolatedGitEnv) {
   const runGit = makeGitRunner(vault, { env })
@@ -28,6 +28,30 @@ it.each(Object.values(feedDocIdScenarios))('오라클 동치 · $name', (scenari
     expect([...collectedDocs(vault)]).toEqual([...expected])
   } finally {
     cleanup(vault)
+  }
+})
+
+it('저장소 설정 diff.orderFile 이 경로 순서를 뒤집어도 제품과 오라클의 칩 순서가 기본 순서로 같다', () => {
+  const vault = initVault()
+  const orderDir = makeOut()
+  try {
+    const [root] = feedDocIdScenarios.personalSettings.seed(vault)
+    const orderFile = path.join(orderDir, 'order.txt')
+    writeFileSync(orderFile, 'wiki/concept/한 공백.md\nwiki/concept/가 공백.md\n')
+    git(vault, ['config', 'diff.orderFile', orderFile])
+    // 순서 파일이 실제로 순서를 뒤집는 설정인지 확인한다. 그렇지 않으면 아래 검증이 공허하다.
+    expect(
+      git(vault, ['show', '--name-only', '--format=', root?.sha ?? ''])
+        .split('\n')
+        .map((file) => path.basename(file)),
+    ).toEqual(['한 공백.md', '가 공백.md'])
+
+    const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
+    const key = (root?.sha ?? '').slice(0, 12)
+    expect(feedDocIdOracle(runGit).get(key)).toEqual(['K2', 'K1'])
+    expect(collectedDocs(vault).get(key)).toEqual(['K2', 'K1'])
+  } finally {
+    cleanup(vault, orderDir)
   }
 })
 

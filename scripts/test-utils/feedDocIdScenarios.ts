@@ -54,6 +54,57 @@ function merge(vault: string, branch: string) {
   git(vault, ['merge', '--no-ff', '--no-gpg-sign', '-m', `chore: ${branch} 병합`, branch])
 }
 
+// 사이드 브랜치의 변경은 기록으로만 남기고 병합 결과는 현재 브랜치의 트리 그대로 둔다.
+function mergeKeepingMain(vault: string) {
+  git(vault, ['merge', '-s', 'ours', '--no-ff', '--no-gpg-sign', '-m', 'chore: side 병합', 'side'])
+}
+
+// 메인에서 `x` 경로에 문서(MAIN-DOC)를 만든다.
+function mainCreatesDoc(vault: string) {
+  writeDoc(vault, 'concept/x', { id: 'MAIN-DOC' })
+  commit(vault, 'chore: 메인에서 문서 작성')
+}
+
+// 메인에서 `x` 경로의 문서를 다른 경로로 옮긴다.
+function mainMovesDoc(vault: string) {
+  move(vault, 'concept/x', 'concept/moved')
+  commit(vault, 'chore: 메인에서 문서 이동')
+}
+
+// 사이드 브랜치로 옮겨 `x` 경로에 문서를 쓰고 피드로 발행한다. 피드가 싣기로 기대하는 id 를 따로 줄 수 있다.
+function sideWritesDocFeed(vault: string, id: string, expectedId = id) {
+  git(vault, ['switch', '-q', 'side'])
+  writeDoc(vault, 'concept/x', { id })
+  return feed(vault, '사이드의 문서 소식', expectedId)
+}
+
+function sideDeletesDoc(vault: string) {
+  remove(vault, 'concept/x')
+  commit(vault, 'chore: 사이드에서 문서 삭제')
+}
+
+// 메인으로 돌아와 사이드를 병합한다.
+function mergeSideInto(vault: string, main: string) {
+  git(vault, ['switch', '-q', main])
+  merge(vault, 'side')
+}
+
+// 메인으로 돌아와 사이드를 기록으로만 병합한다.
+function mergeSideKeepingMain(vault: string, main: string) {
+  git(vault, ['switch', '-q', main])
+  mergeKeepingMain(vault)
+}
+
+// `x.md` 문서의 피드 뒤에 사이드가 다른 문서의 피드를 내고 `x.md` 를 지운 다음 병합한다. 두 피드의 기대를 돌려준다.
+function finishDirectoryCase(vault: string, main: string, fileFeed: FeedExpectation) {
+  update(vault, 'concept/other')
+  const otherFeed = feed(vault, '다른 문서 소식', 'OTHER')
+  remove(vault, 'concept/x')
+  commit(vault, 'chore: 사이드에서 x.md 삭제')
+  mergeSideInto(vault, main)
+  return [fileFeed, otherFeed]
+}
+
 // 사이드 브랜치에서 `author` 로 문서를 쓰고 피드로 발행한 뒤 메인으로 돌아와 병합한다.
 function publishOnSideAndMerge(
   vault: string,
@@ -68,6 +119,23 @@ function publishOnSideAndMerge(
   git(vault, ['switch', '-q', main])
   merge(vault, 'side')
   return sideFeed
+}
+
+// 사이드의 중간 커밋(문서 작성)을 메인이 먼저 병합하고, `retire` 로 메인이 그 문서를 치운 뒤, 그 중간 커밋에서
+// 이어진 사이드 피드(문서를 고친다)를 나중에 병합한다. 피드와 메인의 공통 조상은 메인의 첫 부모 줄 밖에 있다.
+function seedEarlierMergedPart(vault: string, retire: () => void) {
+  const main = forkBranch(vault, 'side')
+  git(vault, ['switch', '-q', 'side'])
+  writeDoc(vault, 'concept/x', { id: 'A-DOC' })
+  commit(vault, 'chore: 사이드에서 문서 작성')
+  git(vault, ['branch', 'early'])
+  update(vault, 'concept/x')
+  const sideFeed = feed(vault, '사이드에서 갱신한 문서 소식', 'A-DOC')
+  git(vault, ['switch', '-q', main])
+  merge(vault, 'early')
+  retire()
+  mergeKeepingMain(vault)
+  return [sideFeed]
 }
 
 export const feedDocIdScenarios = {
@@ -290,17 +358,13 @@ export const feedDocIdScenarios = {
     name: '사이드 피드 뒤 사이드에 커밋이 더 있어도 병합 이후 삭제만 기준을 당긴다',
     seed(vault) {
       const main = forkBranch(vault, 'side')
-      writeDoc(vault, 'concept/x', { id: 'MAIN-DOC' })
-      commit(vault, 'chore: 메인에서 문서 작성')
+      mainCreatesDoc(vault)
       remove(vault, 'concept/x')
       commit(vault, 'chore: 메인에서 병합 전에 문서 삭제')
-      git(vault, ['switch', '-q', 'side'])
-      writeDoc(vault, 'concept/x', { id: 'SIDE-DOC' })
-      const sideFeed = feed(vault, '사이드의 문서 소식', 'SIDE-DOC')
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
       update(vault, 'concept/x')
       commit(vault, 'chore: 사이드에서 문서 갱신')
-      git(vault, ['switch', '-q', main])
-      merge(vault, 'side')
+      mergeSideInto(vault, main)
       remove(vault, 'concept/x')
       commit(vault, 'chore: 병합 뒤 문서 삭제')
       writeDoc(vault, 'concept/x', { id: 'LATER-DOC' })
@@ -334,19 +398,190 @@ export const feedDocIdScenarios = {
   sideDirectoryName: {
     name: '같은 이름의 폴더가 마지막 이력이어도 그 경로의 피드만 id 없이 드랍하고 다른 피드는 그대로 싣는다',
     seed(vault) {
+      writeDoc(vault, 'concept/x.md/inner', { id: 'INNER' })
+      const main = forkBranch(vault, 'side', 'OTHER')
+      git(vault, ['switch', '-q', 'side'])
+      git(vault, ['rm', '-q', '-r', '--', 'wiki/concept/x.md'])
+      commit(vault, 'chore: 사이드에서 x.md 폴더 삭제')
+      writeDoc(vault, 'concept/x', { id: 'SIDE-DOC' })
+      const fileFeed = feed(vault, '사이드에서 쓴 x.md 문서 소식')
+      return finishDirectoryCase(vault, main, fileFeed)
+    },
+  },
+  sideForeignDirectory: {
+    name: '병합 전 메인이 같은 이름의 폴더에 쓴 이력은 사이드 문서의 이력이 아니므로 사이드 피드는 자기 문서의 id를 싣는다',
+    seed(vault) {
       const main = forkBranch(vault, 'side', 'OTHER')
       writeDoc(vault, 'concept/x.md/inner', { id: 'INNER' })
       commit(vault, 'chore: 메인에서 x.md 라는 폴더에 문서 작성')
       git(vault, ['switch', '-q', 'side'])
       writeDoc(vault, 'concept/x', { id: 'SIDE-DOC' })
-      const fileFeed = feed(vault, '사이드에서 쓴 x.md 문서 소식')
-      update(vault, 'concept/other')
-      const otherFeed = feed(vault, '다른 문서 소식', 'OTHER')
+      const fileFeed = feed(vault, '사이드에서 쓴 x.md 문서 소식', 'SIDE-DOC')
+      return finishDirectoryCase(vault, main, fileFeed)
+    },
+  },
+  sideDocGoneAfterMainMove: {
+    name: '메인이 갈라진 뒤 옮긴 경로의 사이드 문서를 사이드가 지워 병합 결과에서 사라져도 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      mainCreatesDoc(vault)
+      mainMovesDoc(vault)
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
+      sideDeletesDoc(vault)
+      mergeSideInto(vault, main)
+      return [sideFeed]
+    },
+  },
+  sideDocRemovedBySideAfterMainMove: {
+    name: '사이드가 피드 뒤에 문서의 id를 고치고 지우면 사이드 피드는 지우기 직전의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      mainCreatesDoc(vault)
+      mainMovesDoc(vault)
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-FIRST', 'SIDE-LAST')
+      writeDoc(vault, 'concept/x', { id: 'SIDE-LAST' })
+      commit(vault, 'chore: 사이드에서 id 정정')
+      sideDeletesDoc(vault)
+      mergeSideInto(vault, main)
+      return [sideFeed]
+    },
+  },
+  sideDocDroppedByMergeResult: {
+    name: '병합 커밋이 사이드 문서의 경로를 뺀 경우에도 사이드 피드는 메인이 옮긴 문서가 아니라 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      mainCreatesDoc(vault)
+      mainMovesDoc(vault)
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
+      mergeSideKeepingMain(vault, main)
+      return [sideFeed]
+    },
+  },
+  sideDocLosesToMainDoc: {
+    name: '메인과 사이드가 같은 경로에 각자 문서를 만들고 병합 결과가 메인 문서를 고르면 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      mainCreatesDoc(vault)
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
+      mergeSideKeepingMain(vault, main)
+      return [sideFeed]
+    },
+  },
+  sideDocLosesToMainDocThenMainEdits: {
+    name: '병합 결과가 메인 문서를 골랐다면 그 뒤 메인이 문서를 고쳐도 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      mainCreatesDoc(vault)
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
+      mergeSideKeepingMain(vault, main)
+      update(vault, 'concept/x')
+      commit(vault, 'chore: 병합 뒤 메인에서 문서 갱신')
+      return [sideFeed]
+    },
+  },
+  sideDocDroppedThenMainReusesPath: {
+    name: '병합 결과에서 사이드 문서가 사라진 경로에 메인이 나중에 새 문서를 만들어도 사이드 피드는 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = forkBranch(vault, 'side')
+      const sideFeed = sideWritesDocFeed(vault, 'SIDE-DOC')
+      mergeSideKeepingMain(vault, main)
+      writeDoc(vault, 'concept/x', { id: 'LATER-DOC' })
+      commit(vault, 'chore: 병합 뒤 메인에서 같은 경로에 새 문서 작성')
+      return [sideFeed]
+    },
+  },
+  sideFromUnrelatedHistory: {
+    name: '공통 조상이 없는 사이드 이력을 병합해도 메인이 같은 경로에서 지운 문서를 세지 않고 사이드 문서의 id를 싣는다',
+    seed(vault) {
+      const main = git(vault, ['branch', '--show-current'])
+      mainCreatesDoc(vault)
       remove(vault, 'concept/x')
-      commit(vault, 'chore: 사이드에서 x.md 삭제')
+      commit(vault, 'chore: 메인에서 문서 삭제')
+      git(vault, ['switch', '-q', '--orphan', 'side'])
+      writeDoc(vault, 'concept/x', { id: 'SIDE-DOC' })
+      const sideFeed = feed(vault, '독립 이력의 문서 소식', 'SIDE-DOC')
       git(vault, ['switch', '-q', main])
+      git(vault, [
+        'merge',
+        '--allow-unrelated-histories',
+        '--no-ff',
+        '--no-gpg-sign',
+        '-m',
+        'chore: 독립 이력 병합',
+        'side',
+      ])
+      return [sideFeed]
+    },
+  },
+  sideNewlinePathMovedByMain: {
+    name: '개행이 든 경로의 문서를 메인이 옮겨도 사이드 피드는 옮겨진 옛 문서의 id를 싣는다',
+    seed(vault) {
+      const rel = 'concept/개행\n경로'
+      writeDoc(vault, rel, { id: 'OLD', title: '개행 경로' })
+      const main = forkBranch(vault, 'side')
+      move(vault, rel, 'concept/moved')
+      commit(vault, 'chore: 메인에서 문서 이동')
+      return [
+        publishOnSideAndMerge(
+          vault,
+          main,
+          () => {
+            update(vault, rel)
+          },
+          '사이드에서 갱신한 문서 소식',
+          'OLD',
+        ),
+      ]
+    },
+  },
+  sideFollowsEarlierMergedPart: {
+    name: '사이드의 중간 커밋을 메인이 먼저 병합해 옮긴 문서를 나중에 병합한 사이드 피드가 고치면 옮기기 전 문서의 id를 싣는다',
+    seed(vault) {
+      return seedEarlierMergedPart(vault, () => {
+        move(vault, 'concept/x', 'concept/moved')
+        commit(vault, 'chore: 메인에서 문서 이동')
+      })
+    },
+  },
+  sideFollowsEarlierMergedPartReplaced: {
+    name: '사이드의 중간 커밋을 메인이 먼저 병합해 지우고 같은 경로에 새 문서를 만들어도 나중에 병합한 사이드 피드는 지워진 문서의 id를 싣는다',
+    seed(vault) {
+      return seedEarlierMergedPart(vault, () => {
+        remove(vault, 'concept/x')
+        commit(vault, 'chore: 메인에서 문서 삭제')
+        writeDoc(vault, 'concept/x', { id: 'NEW-DOC' })
+        commit(vault, 'chore: 메인에서 같은 경로에 새 문서 작성')
+      })
+    },
+  },
+  sideFollowsEarlierMergedPartMovedAway: {
+    name: '사이드의 중간 커밋을 메인이 먼저 병합해 옮기고 같은 경로에 새 문서를 만들어도 나중에 병합한 사이드 피드는 옮긴 문서의 id를 싣는다',
+    seed(vault) {
+      return seedEarlierMergedPart(vault, () => {
+        move(vault, 'concept/x', 'concept/moved')
+        commit(vault, 'chore: 메인에서 문서 이동')
+        writeDoc(vault, 'concept/x', { id: 'NEW-DOC' })
+        commit(vault, 'chore: 메인에서 같은 경로에 새 문서 작성')
+      })
+    },
+  },
+  sideFeedDeletion: {
+    name: '사이드 브랜치의 피드가 문서를 지우고 같은 브랜치에서 같은 경로를 새 문서로 만들어도 삭제 직전 id를 싣는다',
+    seed(vault) {
+      writeDoc(vault, 'concept/x', { id: 'OLD' })
+      writeDoc(vault, 'concept/other')
+      commit(vault, 'chore: 기준 문서')
+      const main = git(vault, ['branch', '--show-current'])
+      git(vault, ['switch', '-q', '-c', 'side'])
+      remove(vault, 'concept/x')
+      const removal = feed(vault, '사이드에서 x를 지우는 소식', 'OLD')
+      writeDoc(vault, 'concept/x', { id: 'NEW' })
+      commit(vault, 'chore: 같은 경로에 새 문서 작성')
+      git(vault, ['switch', '-q', main])
+      writeDoc(vault, 'concept/other', { id: 'OTHER' })
+      commit(vault, 'chore: 메인에서 다른 문서 갱신')
       merge(vault, 'side')
-      return [fileFeed, otherFeed]
+      return [removal]
     },
   },
   moveBeforeId: {
