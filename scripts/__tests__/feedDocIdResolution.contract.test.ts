@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { DOC_ID_FIELD } from '../lib/docId.ts'
 import { walkCursorPage } from '../lib/feedCursor.ts'
@@ -26,7 +26,7 @@ import {
   writeDoc,
 } from '../test-utils/tmpGitVault.ts'
 
-import type { RunGit } from '../lib/git.ts'
+import type { GitRunOptions, RunGit } from '../lib/git.ts'
 
 const scenarioCases = Object.values(feedDocIdScenarios).filter(
   (scenario) => scenario !== feedDocIdScenarios.quotedPath,
@@ -45,6 +45,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup(vault, ...extraDirs)
 })
+
+// 주입한 실행기가 문자열과 Buffer 응답을 한 반환형으로 돌려주게 한다.
+function asOutput(output: string | Buffer): string | Buffer {
+  return output
+}
+
+// `cat-file` 에 표준 입력으로 넘긴 요청 본문.
+function requestOf({ input }: GitRunOptions) {
+  return typeof input === 'string' ? input : new TextDecoder().decode(input)
+}
 
 function docsFor(
   items: FeedItems,
@@ -240,6 +250,28 @@ it('공통 조상의 경로 존재 확인 응답이 요청과 맞지 않으면 �
   expect(() => collectFeedItems(vault, { runGit })).toThrow(/batch-check/u)
 })
 
+it.each([
+  ['줄 구분', feedDocIdScenarios.sideEditsMovedDoc, '\n'],
+  ['NUL 구분', feedDocIdScenarios.sideNewlinePathMovedByMain, '\0'],
+])(
+  '공통 조상의 경로 존재 확인이 요청과 개수가 같아도 해석할 수 없는 응답(%s)이면 없는 문서로 읽지 않고 오류로 중단한다',
+  (_, scenario, delimiter) => {
+    scenario.seed(vault)
+    const git = makeGitRunner(vault, { env: isolatedGitEnv })
+    const runGit = defineGitRunner((args, options) => {
+      if (!args.includes('--batch-check')) return git(args, options)
+      const refs = requestOf(options)
+        .split(delimiter)
+        .filter((ref) => ref !== '')
+      return asOutput(refs.map((ref) => `${ref} invalid${delimiter}`).join(''))
+    })
+
+    expect(() => collectFeedItems(vault, { runGit })).toThrow(
+      /batch-check 응답을 해석할 수 없습니다/u,
+    )
+  },
+)
+
 it('HEAD 에서 도달할 수 없는 사이드 피드는 메인이 같은 경로에 쓴 문서가 아니라 피드 자신의 문서 id를 싣는다', () => {
   writeDoc(vault, 'concept/other')
   commit(vault, 'chore: 병합 기준')
@@ -254,6 +286,40 @@ it('HEAD 에서 도달할 수 없는 사이드 피드는 메인이 같은 경로
 
   const resolve = makeFeedDocIdResolver(makeGitRunner(vault, { env: isolatedGitEnv }))
   expect(resolve([sha]).get(sha)).toEqual([{ id: 'SIDE-DOC' }])
+})
+
+// 첫 부모 줄 피드는 그 뒤의 삭제 위치를 모두 복사하지 않고 첫 삭제 하나만 읽는다.
+it('첫 부모 줄 피드의 id 해석은 뒤따르는 삭제가 많아도 삭제 목록을 복사하지 않는다', () => {
+  const doc = 'wiki/concept/x.md'
+  const cycles = 200
+  const commits = Array.from({ length: cycles * 2 }, (_, index) =>
+    index.toString(16).padStart(40, '0'),
+  )
+  // 최신 커밋부터 나열한다. 짝수 번째는 문서 작성, 홀수 번째는 삭제다.
+  const log = commits
+    .map((sha, index) => `\0${sha}\n\n${index % 2 === 0 ? 'A' : 'D'}\t${doc}\n`)
+    .toReversed()
+    .join('')
+  const [feedSha = ''] = commits
+  const runGit = defineGitRunner((args, options) => {
+    if (!args.includes('cat-file')) return asOutput(log)
+    const refs = requestOf(options).split('\n').filter(Boolean)
+    const body = "---\nid: 'DOC'\n---\n"
+    return asOutput(
+      Buffer.from(
+        refs.map(() => `${'a'.repeat(40)} blob ${String(body.length)}\n${body}\n`).join(''),
+      ),
+    )
+  })
+
+  // 스파이는 테스트가 끝나면 자동으로 복원된다.
+  const slice = vi.spyOn(Array.prototype, 'slice')
+  const resolved = makeFeedDocIdResolver(runGit)([feedSha])
+  const copied = slice.mock.results.map(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? value.length : 0,
+  )
+  expect(resolved.get(feedSha)).toEqual([{ id: 'DOC' }])
+  expect(Math.max(0, ...copied)).toBeLessThan(cycles / 4)
 })
 
 it('경로 재사용 이력에서 커서 페이지 전체와 전량 워크의 피드별 칩이 같다 (기존 동작 회귀)', () => {

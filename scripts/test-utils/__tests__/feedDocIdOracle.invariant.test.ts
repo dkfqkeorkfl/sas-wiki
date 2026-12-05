@@ -55,6 +55,26 @@ it('저장소 설정 diff.orderFile 이 경로 순서를 뒤집어도 제품과 
   }
 })
 
+it('커밋 해시와 이름이 같은 작업 트리 파일이 있어도 오라클이 모호한 인자로 멈추지 않는다', () => {
+  const vault = initVault()
+  try {
+    const [sideFeed] = feedDocIdScenarios.sideEditsMovedDoc.seed(vault)
+    // 사이드 피드가 읽는 마지막 기록은 갈라지기 전에 문서를 처음 만든 커밋이다.
+    const created = git(vault, [
+      'log',
+      '--format=%H',
+      '--diff-filter=A',
+      '--',
+      'wiki/concept/x.md',
+    ]).split('\n')
+    writeFileSync(path.join(vault, created.at(-1) ?? ''), '')
+    const runGit = makeGitRunner(vault, { env: isolatedGitEnv })
+    expect(feedDocIdOracle(runGit).get((sideFeed?.sha ?? '').slice(0, 12))).toEqual(['OLD'])
+  } finally {
+    cleanup(vault)
+  }
+})
+
 function docName(index: number) {
   return `concept/doc-${String(index).padStart(2, '0')}`
 }

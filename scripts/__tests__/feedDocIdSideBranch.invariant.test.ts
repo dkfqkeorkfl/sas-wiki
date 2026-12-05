@@ -95,7 +95,7 @@ it('갈라지기 전부터 있던 문서를 사이드가 갱신한 피드는 CLI
   expect(docsOfFeed(page.items, sideFeedId)).toEqual([{ id: 'OLD' }])
 })
 
-it('같은 이름의 폴더가 마지막 이력인 경로가 있어도 CLI 가 정상 종료하고 다른 피드는 그대로 싣는다', () => {
+it('같은 이름의 폴더가 갈라지기 전 이력에 있어도 CLI 가 정상 종료하고 사이드 문서와 다른 피드의 id 를 싣는다', () => {
   const [fileFeedId = '', otherFeedId = ''] = feedDocIdScenarios.sideDirectoryName
     .seed(vault)
     .map(({ sha }) => sha.slice(0, 12))
@@ -103,13 +103,16 @@ it('같은 이름의 폴더가 마지막 이력인 경로가 있어도 CLI 가 �
   const page = readFeedPage(vault, { count: 10 })
 
   expect(docsOfFeed(page.items, otherFeedId)).toEqual([{ id: 'OTHER' }])
-  expect(docsOfFeed(page.items, fileFeedId)).toBeUndefined()
+  expect(docsOfFeed(page.items, fileFeedId)).toEqual([{ id: 'SIDE-DOC' }])
 })
 
 it.each([
   ['sideDocGoneAfterMainMove', 'SIDE-DOC'],
   ['sideDocDroppedByMergeResult', 'SIDE-DOC'],
   ['sideDocLosesToMainDoc', 'SIDE-DOC'],
+  ['sideDocRemovedByMergeOverDifferentParentDocs', 'SIDE-DOC'],
+  ['sideDocAfterPathMovedBeforeFork', 'SIDE'],
+  ['sideDocBesideDirectoryOfSameName', 'SIDE-DOC'],
   ['sideFollowsEarlierMergedPartReplaced', 'A-DOC'],
 ] as const)(
   '%s 시나리오의 사이드 피드는 CLI 라이브 응답과 --out 산출물에서 모두 %s 를 싣는다',

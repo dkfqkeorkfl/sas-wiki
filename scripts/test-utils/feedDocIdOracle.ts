@@ -56,6 +56,8 @@ function isAncestorOrSame(runGit: RunGitText, ancestor: string, commit: string) 
     '--end-of-options',
     ancestor,
     `^${commit}`,
+    // 리비전 이름과 같은 작업 트리 파일이 있어도 경로로 읽히지 않게 한다.
+    '--',
   ]).trim()
   return unreachable === '0'
 }
@@ -135,14 +137,20 @@ function missingAtCommonAncestor(runGit: RunGitText, file: string, sha: string, 
 
 /**
  * 마지막 기록 커밋 `written` 이 피드 `sha` 의 문서와 이어지지 않는 다른 문서의 기록인가.
- *   · 피드의 조상이면 이어진다.
+ *   · 피드의 조상이면 이어진다. 다만 피드가 경로를 새로 만들었다면(`added`) 조상의 기록은 이 문서의 것이 아니다.
  *   · 병합 전 메인(피드의 조상도 후손도 아님)이면 공통 조상에 경로가 문서로 있었을 때만 이어진다.
  *   · 피드의 후손이면 이어진다. 다만 병합 커밋이 경로를 기록하지 않았다면 사이드 문서가 첫 부모 줄에 들어오지
  *     못했을 수 있으므로, 병합 직전 줄 커밋과 피드의 공통 조상에 경로가 있었을 때만 이어진다.
  *   · 첫 부모 줄 위의 피드는 병합이 없으므로 항상 이어진다.
  */
-function isForeignWrite(runGit: RunGitText, file: string, sha: string, written: string) {
-  if (isAncestorOrSame(runGit, written, sha)) return false
+function isForeignWrite(
+  runGit: RunGitText,
+  file: string,
+  sha: string,
+  written: string,
+  added: boolean,
+) {
+  if (isAncestorOrSame(runGit, written, sha)) return added && written !== sha
   if (!isAncestorOrSame(runGit, sha, written)) {
     return missingAtCommonAncestor(runGit, file, sha, written)
   }
@@ -171,31 +179,29 @@ function mergeCommitOf(runGit: RunGitText, sha: string) {
   return line[low]
 }
 
-/** 피드 `sha` 가 들어온 병합 커밋까지 사이드 줄기에서 경로가 마지막으로 기록된 커밋. 찾지 못하면 피드 자신이다. */
+/**
+ * 피드 `sha` 가 들어온 병합 커밋까지 사이드 줄기에서 경로가 마지막으로 기록된 커밋. 찾지 못하면 피드 자신이다.
+ * 경로 지정은 같은 이름의 폴더 아래 파일의 변경도 후보로 내므로, 후보마다 그 이름이 정확히 기록됐는지 본다.
+ */
 function sideLineageWrite(runGit: RunGitText, file: string, sha: string) {
   const merge = mergeCommitOf(runGit, sha)
   if (merge === undefined) return sha
-  const written = runGit([
+  const candidates = runGit([
     ...GIT_OPTIONS,
-    'log',
-    '--diff-merges=first-parent',
-    '--no-renames',
-    '--root',
-    '--no-relative',
-    '--no-show-signature',
+    'rev-list',
     '--full-history',
     '--ancestry-path',
     '--topo-order',
-    '--no-patch',
-    '--diff-filter=AMT',
-    '--format=%H',
-    '-1',
     '--end-of-options',
     `${sha}..${merge}`,
     '--',
     file,
-  ]).trim()
-  return written === '' ? sha : written
+  ])
+    .trim()
+    .split('\n')
+  return (
+    candidates.find((candidate) => candidate !== '' && writesFile(runGit, candidate, file)) ?? sha
+  )
 }
 
 function lastDocId(runGit: RunGitText, { file, status }: OracleChange, sha: string): string | null {
@@ -216,7 +222,7 @@ function lastDocId(runGit: RunGitText, { file, status }: OracleChange, sha: stri
   ]).trim()
   if (found === '') return null
   const lastPresent =
-    status !== 'D' && isForeignWrite(runGit, file, sha, found)
+    status !== 'D' && isForeignWrite(runGit, file, sha, found, status === 'A')
       ? sideLineageWrite(runGit, file, sha)
       : found
 

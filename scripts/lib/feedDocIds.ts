@@ -240,7 +240,13 @@ function readBatch(
   }
 }
 
-/** 첫 부모 줄에서 `from` 이후(포함) 경로가 삭제된 위치들. */
+/** 첫 부모 줄에서 `from` 이후(포함) 경로가 처음 삭제된 위치. 이분 탐색으로 하나만 읽고 뒤의 삭제는 복사하지 않는다. */
+function firstDeletionFrom(index: FirstParentHistory, path: string, from: number) {
+  const deletions = index.byPath.get(path)?.deletions ?? []
+  return deletions[firstAtOrAfter(deletions, from)]
+}
+
+/** 첫 부모 줄에서 `from` 이후(포함) 경로가 삭제된 위치들. 사이드 피드가 후보를 차례로 가릴 때만 쓴다. */
 function deletionsFrom(index: FirstParentHistory, path: string, from: number) {
   const deletions = index.byPath.get(path)?.deletions ?? []
   return deletions.slice(firstAtOrAfter(deletions, from))
@@ -259,7 +265,8 @@ function positionBefore(index: FirstParentHistory, deletion: number | undefined)
 //     전부터 있던 문서이거나 사이드의 앞선 커밋을 메인이 먼저 병합해 받은 문서라면 같은 문서의 삭제다.
 //   마지막 기록 커밋도 같은 틀로 거른다. 공통 조상에 경로가 없던 시점의 기록은 다른 문서의 기록이므로 쓰지
 //   않고, 피드가 속한 사이드 줄기의 마지막 기록으로 대신한다. 병합 뒤의 기록도 병합 커밋이 경로를 기록하지
-//   않았다면(사이드 문서가 첫 부모 줄에 들어오지 못함) 같은 방식으로 거른다.
+//   않았다면(사이드 문서가 첫 부모 줄에 들어오지 못함) 같은 방식으로 거른다. 피드가 경로를 새로 만들었다면(부모에
+//   그 경로가 없다) 피드의 조상에 있는 기록은 모두 이 문서의 것이 아니다. 갈라지기 전에 그 경로가 비었다는 뜻이다.
 // 풀리지 않는 모서리.
 //   · 갈라지기 전부터 있던 경로를 사이드가 지웠다가 다른 문서로 다시 만든 피드를 메인이 병합 전에 같은 경로에서
 //     지웠다면, 갈라진 지점에 경로가 살아 있으므로 메인의 삭제가 기준을 당겨 메인 쪽 문서의 id 를 읽는다.
@@ -267,8 +274,18 @@ function positionBefore(index: FirstParentHistory, deletion: number | undefined)
 //   · 사이드 줄기에서 새로 생겨 병합 결과에 들어오지 못한 문서의 id 는, 병합 커밋이 그 경로를 아예 기록하지
 //     않는 경우에만 사이드 줄기에서 읽는다. 첫 부모 줄에 그 경로의 기록이 하나도 없으면(사이드에서 만들고
 //     옮긴 문서 등) 읽을 기록이 없어 피드의 그 참조는 id 없음이다.
-//   · 공통 조상이 여럿인 병합(criss-cross)은 Git 이 고른 하나만 쓴다. 이어 읽는 중 HEAD 에서 도달할 수 없는
-//     피드는 줄 위의 모든 삭제를 병합 전의 일로 보고, 병합 지점이 없어 마지막 기록을 피드 자신에서 읽는다.
+//   · 공통 조상이 여럿인 병합(criss-cross)은 Git 이 고른 하나만 쓴다.
+//   · HEAD 에서 도달할 수 없는 피드는 병합 지점이 없다. 갈라진 뒤의 삭제는 모두 병합 전의 일로 보아 피드와 그
+//     커밋의 공통 조상에 경로가 살아 있을 때만 세고(피드의 조상에서 일어난 삭제는 세지 않는다), 마지막 기록도
+//     같은 틀로 거른다. 피드 자신의 기록은 걸러진 경우에만 읽는다. 갈라지기 전부터 있던 문서를 메인이 정정한 id
+//     (OLD 를 NEW 로)는 같은 문서의 id 로 보므로, 병합하지 않은 사이드 피드가 NEW 를 읽는다.
+//   · 앞선 병합이 사이드의 파일을 채택하지 않고(수동 해결), 메인이 같은 경로에 독립적으로 문서를 만들어 옮긴 뒤
+//     마지막 병합이 사이드의 파일을 채택하면, 그 경로가 공통 조상(앞서 병합된 사이드 커밋)에 있으므로 메인의 삭제와
+//     기록을 인정해 메인 문서를 읽는다. 트리만으로는 문서의 계보를 가릴 수 없다.
+//   · 사이드 안에서 중첩 병합이 있으면, 버려진 부모에서 이뤄진 id 정정을 사이드 줄기의 대체 조회가 먼저 고를 수
+//     있다(`--full-history` 는 버려진 부모의 이력도 따른다).
+//   · 공통 조상의 심볼릭 링크도 blob 이라 문서가 있었던 것으로 센다. 문서 검사는 일반 파일 모드만 인정하므로
+//     이런 입력은 성립하지 않는다.
 
 /** 첫 부모 줄에서 피드의 조상인 마지막 커밋의 위치(갈라진 지점). 조상이 없으면 -1. */
 function forkPosition(runGit: RunGit, index: FirstParentHistory, sha: string) {
@@ -328,7 +345,16 @@ function readBlobExistence(runGit: RunGit, refs: readonly string[]) {
   if (headers.pop() !== '' || headers.length !== refs.length) {
     throw new Error('git cat-file --batch-check 응답이 요청과 맞지 않습니다')
   }
-  return headers.map((header) => OBJECT_HEADER.exec(header)?.[1] === 'blob')
+  // `<요청> missing` 과 `<해시> <유형> <크기>` 만 해석한다. `ambiguous` 같은 다른 응답을 없는 문서로 읽으면 틀린 id 가 나가므로 오류로 올린다.
+  return headers.map((header, position) => {
+    const ref = refs[position] ?? ''
+    if (header === `${ref} missing`) return false
+    const parsed = OBJECT_HEADER.exec(header)
+    if (parsed === null) {
+      throw new Error(`git cat-file --batch-check 응답을 해석할 수 없습니다: ${ref}`)
+    }
+    return parsed[1] === 'blob'
+  })
 }
 
 function keyOf({ path, position }: AncestorQuery) {
@@ -393,26 +419,39 @@ function makeSideLineage(runGit: RunGit, index: FirstParentHistory, sha: string)
   }
 }
 
-/** 병합 커밋 `tip` 으로 들어온 사이드 줄기에서 피드 이후 경로가 마지막으로 기록된 커밋. 없으면 undefined. */
-function readSideLineageWrite(runGit: RunGit, sha: string, tip: string, queryPath: string) {
+/**
+ * 병합 커밋 `tip` 으로 들어온 사이드 줄기에서 피드 이후 경로가 마지막으로 기록된 커밋. 없으면 undefined.
+ * 경로 지정은 같은 이름의 폴더 아래 파일의 기록도 내보내므로, 이름이 정확히 같은 기록만 고른다.
+ */
+function readSideLineageWrite(
+  runGit: RunGit,
+  sha: string,
+  tip: string,
+  path: string,
+  pathspec: string,
+) {
   // 첫 부모 줄만 따르면 병합 커밋에서 사이드로 들어가지 못하므로 첫 부모 제한을 뺀다.
-  const written = runGit([
+  const raw = runGit([
     ...FEED_PATH_GIT_OPTIONS,
     'log',
     ...FEED_HISTORY_DIFF_OPTIONS.filter((option) => option !== '--first-parent'),
     '--full-history',
     '--ancestry-path',
     '--topo-order',
-    '--no-patch',
-    '--format=%H',
+    '--name-status',
+    '--format=%x00%H',
     '--diff-filter=AMT',
-    '-1',
     '--end-of-options',
     `${sha}..${tip}`,
     '--',
-    queryPath,
-  ]).trim()
-  return written === '' ? undefined : written
+    pathspec,
+  ])
+  const written = raw
+    .split('\0')
+    .find((record) =>
+      markdownChanges(record, 'git log --name-status').some((change) => change.path === path),
+    )
+  return written?.split('\n', 1)[0]
 }
 
 /** `position` 이하에서 마지막으로 일어난 사건의 위치. 없으면 undefined. */
@@ -502,7 +541,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
 
   function refsForFirstParentCommit(index: FirstParentHistory, { paths, position }: CommitEntry) {
     return paths.map((path) => {
-      const [deletion] = deletionsFrom(index, path, position)
+      const deletion = firstDeletionFrom(index, path, position)
       return refAtPosition(index, path, positionBefore(index, deletion))
     })
   }
@@ -516,7 +555,7 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
   ) {
     const tip = index.commits[lineage.mergedAt()]
     const written =
-      tip === undefined ? undefined : readSideLineageWrite(runGit, sha, tip, queryPath(path))
+      tip === undefined ? undefined : readSideLineageWrite(runGit, sha, tip, path, queryPath(path))
     return (written ?? sha) + ':' + path
   }
 
@@ -544,16 +583,27 @@ export function makeFeedDocIdResolver(runGit: RunGit) {
     }
 
     // 찾은 마지막 기록이 이 피드의 문서 이력인지 의심스러운 자리에 있으면 공통 조상에 경로가 있었는지 확인한다.
-    const doubtful = [...refs].flatMap(([path, ref]) => {
-      const query = ancestorQueryFor(index, lineage, path, recordPosition(index, ref))
-      return query === undefined ? [] : [query]
-    })
-    lineage.learn(doubtful)
-    for (const query of doubtful) {
-      if (!lineage.isAliveAtAncestor(query)) {
-        refs.set(query.path, refInSideLineage(index, lineage, sha, query.path))
+    // 피드가 경로를 새로 만들었다면(부모에 경로가 없다) 피드의 조상에 있는 기록은 이 문서의 것이 아니다.
+    const added = new Set(
+      side.changes.filter(({ status }) => status === 'A').map(({ path }) => path),
+    )
+    const predating: string[] = []
+    const doubtful: AncestorQuery[] = []
+    for (const [path, ref] of refs) {
+      const position = recordPosition(index, ref)
+      if (position !== undefined && added.has(path) && position <= lineage.forkAt()) {
+        predating.push(path)
+        continue
       }
+      const query = ancestorQueryFor(index, lineage, path, position)
+      if (query !== undefined) doubtful.push(query)
     }
+    lineage.learn(doubtful)
+    const foreign = [
+      ...predating,
+      ...doubtful.filter((query) => !lineage.isAliveAtAncestor(query)).map(({ path }) => path),
+    ]
+    for (const path of foreign) refs.set(path, refInSideLineage(index, lineage, sha, path))
 
     return side.changes.map(({ path, status }) =>
       ownDeletion(status) && side.parent !== null
