@@ -40,17 +40,40 @@ const SCHEMA_LIST_KEYWORDS = new Set(['anyOf', 'allOf'])
  * `required` 의 값이나 `$ref` 의 대상은 걷지 않는다(대상은 정의 맵을 걸을 때 한 번 본다).
  */
 function walkSchema(schema: unknown, visit: (keyword: string, value: unknown) => void): void {
+  walkSchemaNodes(schema, (node) => {
+    for (const [keyword, value] of Object.entries(node)) visit(keyword, value)
+  })
+}
+
+/** 스키마 노드(키워드 묶음 하나)마다 한 번씩 방문한다. 따라가는 하위 스키마 자리는 `walkSchema` 와 같다. */
+function walkSchemaNodes(schema: unknown, visit: (node: Record<string, unknown>) => void): void {
   if (!isPlainObject(schema)) return
+  visit(schema)
   for (const [keyword, value] of Object.entries(schema)) {
-    visit(keyword, value)
     if (SCHEMA_MAP_KEYWORDS.has(keyword) && isPlainObject(value)) {
-      for (const child of Object.values(value)) walkSchema(child, visit)
+      for (const child of Object.values(value)) walkSchemaNodes(child, visit)
     } else if (SCHEMA_VALUE_KEYWORDS.has(keyword)) {
-      walkSchema(value, visit)
+      walkSchemaNodes(value, visit)
     } else if (SCHEMA_LIST_KEYWORDS.has(keyword) && Array.isArray(value)) {
-      for (const child of value) walkSchema(child, visit)
+      for (const child of value) walkSchemaNodes(child, visit)
     }
   }
+}
+
+/**
+ * 같은 노드에 `$ref` 와 나란히 놓인 검증 키워드. 검증기는 `$ref` 노드를 참조 대상으로 통째로 바꿔
+ * 읽으므로(주석성 키워드를 빼고) 곁에 둔 키워드는 오류 없이 무시된다. 같은 효과가 필요하면
+ * `allOf: [{ $ref }, { … }]` 로 구성한다.
+ */
+function refSiblingKeywords(schema: unknown): string[] {
+  const found = new Set<string>()
+  walkSchemaNodes(schema, (node) => {
+    if (typeof node.$ref !== 'string') return
+    for (const keyword of Object.keys(node)) {
+      if (keyword !== '$ref' && !ANNOTATION_KEYWORDS.has(keyword)) found.add(keyword)
+    }
+  })
+  return [...found].toSorted()
 }
 
 /** 스키마에 쓰인 키워드 이름. */
@@ -77,11 +100,15 @@ function schemaFromJson(text: string): Record<string, unknown> {
   return value
 }
 
+// 샘플 목록이 비면 반복문이 한 번도 돌지 않아 키워드를 확인 없이 지원으로 등록하게 되므로, 통과·위반
+//   샘플은 각각 하나 이상이어야 한다.
+type NonEmptySamples = readonly [unknown, ...unknown[]]
+
 interface KeywordSample {
   keyword: string
   schema: Record<string, unknown>
-  valid: readonly unknown[]
-  invalid: readonly unknown[]
+  valid: NonEmptySamples
+  invalid: NonEmptySamples
 }
 
 /** 검증기가 처리한다고 확인할 키워드와 그 통과·위반 샘플. 각 위반 샘플은 그 키워드만 어긴다. */
@@ -235,12 +262,57 @@ describe('저장소 스키마가 쓰는 키워드는 검증기가 모두 처리�
   })
 })
 
+describe('$ref 노드는 곁의 검증 키워드를 무시한다', () => {
+  it.each(SCHEMA_FILES)('%s 는 $ref 곁에 검증 키워드를 두지 않는다', (file) => {
+    const schema = loadSchema(path.join(SCHEMA_DIR, file))
+
+    expect(
+      refSiblingKeywords(schema),
+      `${file}: $ref 와 같은 노드의 키워드는 검증기가 무시한다 — allOf: [{ $ref }, { … }] 로 구성하라`,
+    ).toEqual([])
+  })
+
+  it('$ref 곁에 둔 검증 키워드를 찾는다(음성 대조군)', () => {
+    const schema = {
+      $defs: { list: { type: 'array' } },
+      properties: { tags: { $ref: '#/$defs/list', minItems: 1 } },
+    }
+
+    expect(refSiblingKeywords(schema)).toEqual(['minItems'])
+    // 찾은 키워드가 실제로 무시된다: 빈 배열이 minItems 위반 없이 통과한다.
+    expect(validateItem({ tags: [] }, schema)).toEqual([])
+  })
+
+  it('$ref 곁의 주석성 키워드는 허용한다', () => {
+    const schema = {
+      $defs: { text: { type: 'string' } },
+      properties: { name: { $ref: '#/$defs/text', description: '이름' } },
+    }
+
+    expect(refSiblingKeywords(schema)).toEqual([])
+  })
+
+  it('allOf 로 구성하면 같은 효과를 병치 없이 얻고 검증기가 적용한다', () => {
+    const schema = {
+      $defs: { list: { type: 'array' } },
+      properties: { tags: { allOf: [{ $ref: '#/$defs/list' }, { minItems: 1 }] } },
+    }
+
+    expect(refSiblingKeywords(schema)).toEqual([])
+    expect(validateItem({ tags: ['a'] }, schema)).toEqual([])
+    expect(validateItem({ tags: [] }, schema).join(' ')).toContain('minItems')
+  })
+})
+
 describe('샘플 표의 키워드를 검증기가 실제로 처리한다', () => {
   it.each(KEYWORD_SAMPLES)(
     '$keyword: 위반 샘플을 거부하고 통과 샘플을 받아들인다',
     ({ keyword, schema, valid, invalid }) => {
       // 표의 스키마가 그 키워드를 실제로 쓴다.
       expect(collectKeywords(schema).has(keyword)).toBe(true)
+      // 타입이 보장하는 비어 있지 않은 샘플 목록을 실행 시점에도 확인한다.
+      expect(valid.length, `${keyword} 통과 샘플이 없다`).toBeGreaterThan(0)
+      expect(invalid.length, `${keyword} 위반 샘플이 없다`).toBeGreaterThan(0)
 
       for (const data of valid) {
         const shown = JSON.stringify(data)
@@ -259,6 +331,8 @@ describe('샘플 표의 키워드를 검증기가 실제로 처리한다', () =>
   it.each(KEYWORD_SAMPLES)(
     '$keyword: 위반 샘플은 그 키워드를 빼면 통과한다(다른 키워드가 대신 거부하지 않는다)',
     ({ keyword, schema, invalid }) => {
+      // 빼려는 키워드가 표의 스키마 최상위에 실제로 있어야 이 검증이 의미가 있다.
+      expect(Object.hasOwn(schema, keyword), `${keyword} 가 샘플 스키마 최상위에 없다`).toBe(true)
       const withoutKeyword: JsonSchemaValue = Object.fromEntries(
         Object.entries(schema).filter(([name]) => name !== keyword),
       )

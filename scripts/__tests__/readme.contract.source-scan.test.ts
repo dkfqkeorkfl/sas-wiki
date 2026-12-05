@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { feedsArtifactPath, reportPath } from '../lib/artifact.ts'
 import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
 import {
+  DOC_A,
+  aFeedItem,
+  aFeeds,
   assertSchemaObject,
   assertString,
   readSchemaDefinition,
@@ -43,7 +46,6 @@ const captures = (text: string, pattern: RegExp) =>
       return capture
     })
     .toArray()
-const FEEDS_SAMPLE_DOC_ID = '01088d26-ee68-7a11-b53c-398f328d520e'
 const readFeedsSchema = () => loadSchema(path.join(REPO_ROOT, 'scripts/schema/feeds.schema.json'))
 const schemaVersionsInSource = () =>
   captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/gu)
@@ -105,23 +107,8 @@ function documentedArtifactPaths(scope: DocScope) {
 }
 const EN_MARKERS = ['importance', 'exit-codes']
 
-const envelope = (importance: string) => ({
-  generatedAt: '2023-11-14T22:13:20.000Z',
-  items: [
-    {
-      body: '',
-      docs: [{ id: FEEDS_SAMPLE_DOC_ID }],
-      id: 'abcdef012345',
-      importance,
-      keywords: [],
-      title: 'x',
-      ts: '2026-01-01T00:00:00Z',
-    },
-  ],
-  nextCursor: null,
-  schemaVersion: 1,
-  sourceCommit: '9e0a3a0c8072f436503c5065ca4b4b863cd434fb',
-})
+/** 공용 빌더로 만든 유효한 feeds 페이지에서 항목 하나의 `importance` 만 바꾼다. */
+const envelope = (importance: string) => aFeeds().withItem(aFeedItem().with({ importance })).build()
 
 const EN_ENUM_CONTRACTS = [
   {
@@ -410,23 +397,11 @@ describe('결속 — 옵션을 바꿀 때 공개 계약 파일도 함께 고친�
   })
 })
 
-const MAX_PROBED_DOC_COUNT = 3
-
-/** 첫 항목의 `docs` 를 문서 `count` 건으로 바꾼 feeds 페이지. */
-function feedsPageWithDocCount(count: number) {
-  const page = envelope('normal')
-  const docs = Array.from({ length: count }, () => ({ id: FEEDS_SAMPLE_DOC_ID }))
-  return { ...page, items: page.items.map((item) => ({ ...item, docs })) }
-}
-
-/** 검증기가 feeds 항목에 받아들이는 가장 적은 문서 수(0 부터 차례로 시험한다). */
-function smallestAcceptedDocCount() {
-  const schema = readFeedsSchema()
-  for (let count = 0; count <= MAX_PROBED_DOC_COUNT; count += 1) {
-    if (validateItem(feedsPageWithDocCount(count), schema).length === 0) return count
-  }
-  return null
-}
+/** 항목 하나가 문서 `count` 건을 가리키는 feeds 페이지. */
+const feedsPageWithDocCount = (count: number) =>
+  aFeeds()
+    .withItem(aFeedItem().refs(Array.from({ length: count }, () => ({ id: DOC_A.id }))))
+    .build()
 
 describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => {
   it('README feeds 반환값 구간이 적은 docs 최소 개수 == 검증기가 받아들이는 최소 개수', () => {
@@ -450,8 +425,11 @@ describe('결속 — feeds 문서 참조 개수와 계약 버전 서술', () => 
 
     // 피드 카드는 문서를 1개 이상 가리킨다 — 0 을 적은 서술은 그 자체로 계약과 어긋난다.
     expect(minimum, 'feeds 의 docs 최소 개수는 1 이상이어야 한다').toBeGreaterThan(0)
-    expect(smallestAcceptedDocCount(), 'feeds 스키마 검증이 받아들이는 최소 문서 수').toBe(minimum)
-    const errors = validateItem(feedsPageWithDocCount(minimum - 1), readFeedsSchema())
+    const schema = readFeedsSchema()
+    expect(validateItem(feedsPageWithDocCount(minimum), schema), '문서에 적은 최소 개수').toEqual(
+      [],
+    )
+    const errors = validateItem(feedsPageWithDocCount(minimum - 1), schema)
     expect(errors.join(' '), '최소 개수 미만은 minItems 로 거부해야 한다').toContain('minItems')
   })
 
