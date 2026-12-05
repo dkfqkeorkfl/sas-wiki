@@ -360,6 +360,40 @@ describe('walkCursorPage — HEAD 해석 실패 전파 (CY · walkCursorPage 모
   })
 })
 
+// 커서를 준 쪽이 받은 빈 페이지는 「피드 끝」으로 읽힌다. 형식은 맞지만 이력에 없는 커서(다른 저장소의
+//   값, 지워진 브랜치의 커밋)를 빈 페이지로 접으면 그 오독이 조용히 생기므로 커서 값을 담아 실패한다.
+describe('walkCursorPage — 이력에서 찾을 수 없는 커서', () => {
+  it('이력에 있는 커서는 그 다음 피드부터 페이지를 낸다(대조군)', () => {
+    const { feedIds, vault } = seedFeedVault({ feedCount: 2 })
+    tmps.push(vault)
+    const { walkCursorPage } = seam()
+
+    const { items } = walkCursorPage(vault, {
+      after: feedIds[0],
+      count: 1,
+      resolveItems: echoResolver,
+      runGit: makeRealGitRunner(vault),
+    })
+
+    expect(items.map(({ id }) => id)).toEqual([feedIds[1]])
+  })
+
+  it('형식은 맞지만 이력에 없는 커서는 빈 페이지 대신 그 커서를 담아 실패한다', () => {
+    const { vault } = seedFeedVault({ feedCount: 2 })
+    tmps.push(vault)
+    const { walkCursorPage } = seam()
+
+    expect(() =>
+      walkCursorPage(vault, {
+        after: 'abcdef012345',
+        count: 1,
+        resolveItems: echoResolver,
+        runGit: makeRealGitRunner(vault),
+      }),
+    ).toThrow(/커서를 해석할 수 없습니다\(cursor="abcdef012345"\)/u)
+  })
+})
+
 // ────────────────────────────────────────────────────────────────────────────
 // WA — 커서 기반 배치 워크의 **argv·프로세스 관측**
 //   조회 CLI 를 자식으로 띄우고 git 이 실제로 받은 argv 를 센다(runtime-load 의 PATH shim).

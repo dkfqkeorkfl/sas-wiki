@@ -14,12 +14,12 @@
 //   결과가 같음을 확인한다.
 // 순서를 비교하는 픽스처는 선형 이력만 쓴다. 전량 워크와 커서 워크는 병합 이력에서 정렬 기준이
 //   달라 정당하게 순서가 갈린다.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { feeds } from '../feeds.ts'
+import { feeds, main as feedsMain } from '../feeds.ts'
 import { walkCursorPage } from '../lib/feedCursor.ts'
 import { runFeedsGenerator } from '../lib/generator.ts'
 import { makeGitRunner } from '../lib/git.ts'
@@ -28,6 +28,7 @@ import { collectHeadDocuments, createHeadDocState } from '../lib/headState.ts'
 import { applyIgnoreFeeds } from '../lib/ignore.ts'
 import { parseVault } from '../lib/parseVault.ts'
 import { isolatedGitEnv } from '../test-utils/feedDocIdScenarios.ts'
+import { runCliMainInProcess } from '../test-utils/inProcessCli.ts'
 import { ID_A, ID_B, ID_C, seedSurvivalVault } from '../test-utils/survivalVault.ts'
 import {
   cleanup,
@@ -144,6 +145,42 @@ function writeDraftDoc(dir: string, body = '## 정의\n\n초안.\n') {
     '---',
   ]
   writeFileSync(full, [...front, '', body].join('\n'))
+}
+
+/**
+ * 억제 목록에 문서 피드와 문서 0건 피드(빈 커밋·위키 밖 파일만 건드린 커밋)를 함께 넣는 이력.
+ * 오래된 순서로 kept → 0건 → 억제 문서 → 0건 → 0건 → 억제 문서 → 0건 → newest 다.
+ * 페이지 크기 1 의 둘째 페이지는 2+4 커밋을 훑는데, 그 여섯 커밋이 모두 억제 목록에 들고
+ * 마지막으로 훑는 커밋이 0건 피드(`outsideOldest`)가 되도록 배치했다.
+ */
+function seedSuppressedZeroDocRun() {
+  writeDoc(vault, 'concept/공개', { id: ID_PUBLIC })
+  commit(vault, 'chore: 공개 문서 작성')
+  const docFeed = (subject: string) =>
+    idOf(docFeedCommit(vault, subject, [{ id: ID_PUBLIC, rel: 'concept/공개' }]))
+  const kept = docFeed('억제하지 않은 소식 1')
+  const outsideOldest = idOf(outsideFeedCommit(vault, '억제 목록에 든 위키 밖 소식 1'))
+  const suppressedOldest = docFeed('억제한 소식 1')
+  const emptyOldest = idOf(emptyFeedCommit(vault, '억제 목록에 든 빈 소식 1'))
+  const outsideNewest = idOf(outsideFeedCommit(vault, '억제 목록에 든 위키 밖 소식 2', 'fix'))
+  const suppressedNewest = docFeed('억제한 소식 2')
+  const emptyNewest = idOf(emptyFeedCommit(vault, '억제 목록에 든 빈 소식 2', 'breaking'))
+  const newest = docFeed('억제하지 않은 소식 2')
+  const when = '2026-02-01T00:00:00Z'
+  const docOnly: IgnoreEntry[] = [suppressedOldest, suppressedNewest].map((id) => ({ id, when }))
+  const withZeroDoc: IgnoreEntry[] = [
+    ...docOnly,
+    ...[outsideOldest, emptyOldest, outsideNewest, emptyNewest].map((id) => ({ id, when })),
+  ]
+  return {
+    docOnly,
+    kept,
+    newest,
+    outsideOldest,
+    suppressedNewest,
+    suppressedOldest,
+    withZeroDoc,
+  }
 }
 
 describe('문서 상태와 무관하게 읽은 id 를 싣는다', () => {
@@ -410,5 +447,80 @@ describe('억제 목록은 해석 결과와 무관하게 피드 id 로 뺀다', 
     expect.soft(refsOf(fullWalk), '전량 워크').toEqual(expected)
     expect.soft(refsOf(paged), '커서 조회').toEqual(expected)
     expect(refsOf(generated.payload.items), 'feeds 생성기').toEqual(expected)
+  })
+
+  it('억제 목록에 든 문서 0건 피드도 빠지고, 그 구간을 지나 커서가 이어지며 남은 피드는 그대로 나온다', () => {
+    const seeded = seedSuppressedZeroDocRun()
+    const resolveItems = resolverFor(vault)
+    const pagesWith = (entries: readonly IgnoreEntry[]) => {
+      const pages: ReturnType<typeof walkCursorPage>[] = []
+      let after: string | undefined
+      // 이력이 커밋 9건이라 정상 실행은 이 상한에 닿지 않는다. 커서가 멈추지 않는 회귀도 유한하게 끝낸다.
+      for (let index = 0; index < 8; index += 1) {
+        const page = walkCursorPage(vault, {
+          after,
+          count: 1,
+          ignoreEntries: entries,
+          resolveItems,
+          runGit: runGitFor(vault),
+        })
+        pages.push(page)
+        if (page.nextCursor === null) break
+        after = page.nextCursor
+      }
+      return pages.map((page) => ({
+        ids: page.items.map((item) => item.id),
+        next: page.nextCursor,
+      }))
+    }
+
+    const withZeroDoc = pagesWith(seeded.withZeroDoc)
+
+    // 대조군: 억제가 없으면 억제 대상 문서 피드가 나온다. 0건 피드는 어느 쪽에서도 나오지 않는다.
+    expect(pagesWith([]).flatMap((page) => page.ids)).toEqual([
+      seeded.newest,
+      seeded.suppressedNewest,
+      seeded.suppressedOldest,
+      seeded.kept,
+    ])
+    // 0건 피드 id 를 더해도 문서 피드만 억제했을 때와 페이지·커서가 같다.
+    expect(withZeroDoc).toEqual(pagesWith(seeded.docOnly))
+    // 억제 구간만 훑은 페이지는 비어도 마지막으로 훑은 0건 피드에서 커서를 잇는다.
+    expect(withZeroDoc.slice(0, 2)).toEqual([
+      { ids: [seeded.newest], next: seeded.newest },
+      { ids: [], next: seeded.outsideOldest },
+    ])
+    expect(withZeroDoc.flatMap((page) => page.ids)).toEqual([seeded.newest, seeded.kept])
+    expect(withZeroDoc.at(-1)?.next).toBeNull()
+  })
+
+  it('억제 목록에 문서 0건 피드가 들어도 feeds 함수·CLI 응답·--out 아티팩트·전량 워크가 같은 피드를 낸다', async () => {
+    const seeded = seedSuppressedZeroDocRun()
+    writeFileSync(path.join(vault, 'ignore-feeds.json'), JSON.stringify(seeded.withZeroDoc))
+    const window = ['--vault', vault, '--count', '200', '--ignore', 'ignore-feeds.json']
+    const warn = vi.spyOn(console, 'warn')
+
+    const live = await feeds(vault, { count: 200, ignore: 'ignore-feeds.json' })
+    const cli = await runCliMainInProcess(feedsMain, window)
+    const generated = await runCliMainInProcess(feedsMain, [...window, '--out', 'out/feeds.json'])
+    const artifact: unknown = JSON.parse(
+      readFileSync(path.join(vault, 'out', 'feeds.json'), 'utf8'),
+    )
+    const fullWalk = applyIgnoreFeeds(collect(vault).items, seeded.withZeroDoc)
+
+    expect(refsOf(live.items)).toEqual([
+      { docs: [ID_PUBLIC], id: seeded.newest },
+      { docs: [ID_PUBLIC], id: seeded.kept },
+    ])
+    expect(live.nextCursor).toBeNull()
+    expect(refsOf(fullWalk), '전량 워크').toEqual(refsOf(live.items))
+    expect(cli.exitCode, cli.stderr).toBeUndefined()
+    expect(cli.stderr).toBe('')
+    expect(JSON.parse(cli.stdout), 'CLI 응답').toEqual(live)
+    expect(generated.exitCode, generated.stderr).toBeUndefined()
+    expect(generated.stdout).toBe('')
+    for (const { id } of seeded.withZeroDoc) expect(generated.stderr).not.toContain(id)
+    expect(artifact, '--out 아티팩트').toEqual(live)
+    expect(warn).not.toHaveBeenCalled()
   })
 })

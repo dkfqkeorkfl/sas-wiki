@@ -181,6 +181,40 @@ describe('unresolved 진단 — id 를 읽지 못한 참조는 빌드를 죽이�
   })
 })
 
+/** `cat-file --batch` 응답의 blob 머리줄(`<oid> blob <크기>`). */
+const blobHeader = (size: number) => `${'2'.repeat(40)} blob ${String(size)}\n`
+
+describe('blob 일괄 조회 응답의 틀이 어긋나면 id 를 추측하지 않고 멈춘다', () => {
+  const filePath = 'wiki/framed.md'
+  const docId = '0192f000-0000-7000-8000-0000000000f1'
+  const blob = `---\nid: "${docId}"\n---\n\n본문.\n`
+
+  it('머리줄의 크기만큼 읽은 본문에서 문서 id 를 싣는다(대조군)', () => {
+    const { items } = collectWithCatFile([filePath], () =>
+      Buffer.from(blobHeader(Buffer.byteLength(blob)) + blob + '\n'),
+    )
+
+    expect(items.map(({ docs }) => docs)).toEqual([[{ id: docId }]])
+  })
+
+  it.each([
+    ['blob 이 아닌 객체 머리줄', `${'2'.repeat(40)} tree 10\n0123456789\n`, /해석할 수 없습니다/u],
+    [
+      '머리줄 크기와 실제 본문 길이가 다른 응답',
+      blobHeader(Buffer.byteLength(blob) - 3) + blob + '\n',
+      /해석할 수 없습니다/u,
+    ],
+    [
+      '요청한 참조 뒤에 남은 데이터',
+      blobHeader(Buffer.byteLength(blob)) + blob + '\nextra\n',
+      /추가 데이터/u,
+    ],
+    ['머리줄 구분자 없이 끝난 응답', `${'2'.repeat(40)} blob 10`, /잘렸습니다/u],
+  ])('%s 는 오류로 멈춘다', (_case, response, message) => {
+    expect(() => collectWithCatFile([filePath], () => Buffer.from(response))).toThrow(message)
+  })
+})
+
 describe('walkFeeds — 삭제된 경로와 재사용된 경로를 가른다 (RX1 · pair)', () => {
   it('RX1: 재사용된 경로의 피드는 그 시점 문서의 id 를 싣고, 삭제된 문서의 피드는 삭제 직전 id 를 싣는다', () => {
     // 문서 A 가 x 에 있다가 y 로 이동한 뒤 **다른** 문서 B 가 빈 x 를 재사용했다가 삭제된다.
