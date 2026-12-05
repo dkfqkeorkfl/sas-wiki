@@ -43,31 +43,31 @@ We'll know we're right when `count=100` 조회가 같은 조건에서 0.5초 이
 
 ## Success Metrics
 
-| Metric                           | Target                                                     | How Measured                                             |
-| -------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
-| `count=100` 조회 시간 (사본)     | 0.5초 이하 (변경 전 1.75초) (D16)                          | 같은 사본·조건에서 변경 전·후 각 3회 이상, 표로 기록     |
-| 문서 수에 비례하는 git 호출      | 0 (피드 해석에서 `git log --follow` 호출 없음)             | 호출 횟수를 세는 테스트                                  |
-| 예제 vault 결과                  | dev 6건 → 4건, 남는 4건의 id·순서·칩 불변 (계약 §6)        | 변경 전 결과 저장본과의 비교                             |
-| 커서 조회·전량 워크 결과 일치    | 같은 해석 함수 사용, 결과 동일                             | 두 경로를 같은 입력으로 비교하는 테스트                  |
-| 억제 목록 적용 유지              | `--ignore` 의 피드 id 가 해석 결과와 무관하게 빠진다 (R11) | 억제 동작 테스트(현재 목록이 비어 있어 별도 테스트 필요) |
-| 문서 집행 테스트 (dev·prod 문서) | 하네스 변경안 적용 뒤 통과                                 | 사본에서 관련 테스트 실행                                |
+| Metric                           | Target                                                                               | How Measured                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `count=100` 조회 시간 (사본)     | 0.5초 이하 (변경 전 P1 5회 중앙값 2.299초, 1.75초는 구현 전 추정 단계 값) (D16, D38) | 같은 사본·조건에서 변경 전·후 각 3회 이상, 표로 기록     |
+| 문서 수에 비례하는 git 호출      | 0 (피드 해석에서 `git log --follow` 호출 없음)                                       | 호출 횟수를 세는 테스트                                  |
+| 예제 vault 결과                  | dev 6건 → 4건, 남는 4건의 id·순서·칩 불변 (계약 §6)                                  | 변경 전 결과 저장본과의 비교                             |
+| 커서 조회·전량 워크 결과 일치    | 같은 해석 함수 사용, 결과 동일                                                       | 두 경로를 같은 입력으로 비교하는 테스트                  |
+| 억제 목록 적용 유지              | `--ignore` 의 피드 id 가 해석 결과와 무관하게 빠진다 (R11)                           | 억제 동작 테스트(현재 목록이 비어 있어 별도 테스트 필요) |
+| 문서 집행 테스트 (dev·prod 문서) | 하네스 변경안 적용 뒤 통과                                                           | 사본에서 관련 테스트 실행                                |
 
 ## Open Questions
 
 P1(기준선 고정) 결과 `P1.baseline-freeze/findings.md` 로 갱신했다. 열린 항목은 `[ ]`, 확인된 항목은 `[x]`, 일부만 확인된 항목은 `[~]` 로 적는다.
 
-- [ ] sas-webfront 가 summary 와 대조해 draft 문서의 피드 카드를 숨기는가 (이 저장소 밖, 사용자가 수정).
+- [ ] sas-webfront 가 summary 와 대조해 draft 문서의 피드 카드를 숨기는가 (이 저장소 밖, 사용자가 수정). P6 에서 규칙을 README 와 상류 후속 항목에 기록했으나 소비자의 적용 여부는 확인하지 못했다 — 열린 위험으로 남는다 (D38).
 - [x] `headIds` 등 HEAD 문서 목록을 id 해석 말고 쓰는 곳이 있는가 → 없다. `headIds`·`allHeadIds`·`headDocs` 는 `gitWalk.ts` 안에서만 쓰이며 모두 id 해석용이다(하네스는 읽은 범위 한정). 새 방식에서 제거할 수 있다 (D22).
 - [x] `.github/workflows/ci.yml` 이 보호 경로인가, 피드 산출물의 `env` 를 읽는 검사가 있는가 → 보호 경로가 아니다(훅 일부는 미확인). `readArtifact` 가 `env` 를 필수로 강제하고(`artifact.ts:134`) `ci.yml:83` 이 `env: 'prod'` 를 기대하며, `ci.yml:89` 가 summary 와 feeds 의 `generatedAt` 일치를 요구한다 (D23, D26).
-- [~] 하네스의 `DELETED_ID_REUSE` 게이트와 회귀 테스트가 어디에 얼마나 걸려 있는가 → 게이트는 `documentState.ts` 하나, `collectDeletedDocEvents`·`readIdAtDeletion` 의 비테스트 소비자도 이것뿐이다. 전용 회귀 케이스 유무는 하네스 전체 검색이 필요하다 (D14, D12).
+- [x] 하네스의 `DELETED_ID_REUSE` 게이트와 회귀 테스트가 어디에 얼마나 걸려 있는가 → 게이트는 `documentState.ts` 하나, `collectDeletedDocEvents`·`readIdAtDeletion` 의 비테스트 소비자도 이것뿐이었다. P4 가 게이트·리포트 스키마·테스트를 한 묶음으로 걷었고 R13 테스트가 부재와 `DUPLICATE_ID`·`ID_TAMPERED` 유지를 고정한다 (D14, D12, D25).
 - [x] id 정정·병합 `F..HEAD`·삭제·재생성 반복이 의도대로 읽히는가 → 임시 저장소 시나리오 S1~S8 에서 의도대로 읽혔고 D24 가 어긋나지 않았다. 단 피드 커밋 자신이 삭제 커밋인 경우를 위해 범위를 `F^..HEAD` 로 넓히고 `--root` 를 더한다 (D22, D24).
 - [x] 구현 방식 → 이력 1회 훑기 계열(V2b)을 권장한다. 경로별 호출은 합성 100피드에서 이미 2초대다. 확정은 P3, 실데이터 규모는 미확인 (D16).
-- [~] 하네스 회귀·집행 테스트가 피드 통계·`env` 에 기대는 범위, `unpublished-feed` 경고의 의미 → `unpublished-feed` 는 문서 id 해석과 무관해 그대로 남는다. 읽은 하네스 파일 한정으로 통계는 `FeedWalkStats` 타입과 리포트 스키마, `REASON_CODES` 고정 테스트에 걸려 있다. 하네스 전체 검색은 미확인 (D12, D17, D21).
+- [x] 하네스 회귀·집행 테스트가 피드 통계·`env` 에 기대는 범위, `unpublished-feed` 경고의 의미 → `unpublished-feed` 는 문서 id 해석과 무관해 그대로 남는다. 통계는 P4 에서 `FeedWalkStats`·리포트 스키마·`REASON_CODES` 고정 테스트와 함께 정리했고 `test:harness`(60파일 842건)가 통과한다 (D12, D17, D21).
 - [ ] 실데이터 vault 에서 id 부여 이전 피드가 이동된 문서를 가리키는 경우의 영향 (D07). 합성 재현(S7)만 했다.
-- [x] Node 구현에서의 실제 시간 → 변경 전 `count=100` 이 사본에서 1.6~~2.3초, 새 방식 추정 총시간은 약 0.34~~0.39초(예제 vault). 실제 총시간은 P6 이 잰다 (D16).
+- [x] Node 구현에서의 실제 시간 → 변경 전 `count=100` 이 사본에서 1.6~~2.3초, 새 방식 추정 총시간은 약 0.34~~0.39초(예제 vault). P6 실측: 중앙값 2.299초(P1 5회) → 0.169~0.198초, Git 호출 89회 → 10회 (D16, D38).
 - [x] 불변식 1(피드 id ⊂ summary id)을 어떻게 완화하는가 → 사용자가 **A(폐기, 대체 검사 없음)** 로 결정했다. id 대조는 소비자가 summary 로 하고, id 를 잘못 읽는 버그는 P3 시나리오 테스트가 잡는다 (D17).
 - [x] feeds 의 `generatedAt` 을 `env` 없이 어떻게 정의하는가 → 응답 item `ts` 의 최댓값(억제 후)으로 정한다. 두 산출물의 같은 세대 판별은 `sourceCommit` 이 맡으므로 `ci.yml:89` 의 `generatedAt` 일치 검사는 P4 에서 정리한다. 이 결정은 P3 plan 에서 했고 구현은 P4 다 (D26).
-- [ ] P4 를 둘로 나눌 것인가 — 뒤집히는 기존 단언이 PRD 초안(약 20개)의 두 배 이상이다 (P4 plan 때).
+- [x] P4 를 둘로 나눌 것인가 — 뒤집히는 기존 단언이 PRD 초안(약 20개)의 두 배 이상이다 → 나누지 않고 한 phase 안에서 작업 A·B 로 진행했다 (D28).
 - [x] 개인 설정 `diff.relative=true` 에 대비한 `--no-relative` 고정 여부, 오류 분류·경로 파싱 요구(findings §4.4)의 반영 → `--no-relative` 를 고정하고 나머지도 P3 plan 의 Task 2·3 에 반영했다 (D22, P3 plan).
 
 ---
@@ -155,14 +155,14 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                       | Description                                                                                                                                                                                              | Status      | Parallel | Depends | PRP Plan                                     |
-| --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- | ------- | -------------------------------------------- |
-| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                                                                                              | complete    | -        | -       | [plan](./P1.baseline-freeze/plan.md)         |
-| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                                                                                      | complete    | -        | 1       | [plan](./P2.harness-relaxation/plan.md)      |
-| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드 유지(`unresolvedPaths` 만 항상 빈 값, `prunedDocRefs`·`prunedFeeds` 는 P4 까지 유지 — D27), 테스트 먼저 | complete    | -        | 2       | [plan](./P3.id-resolution/plan.md)           |
-| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트                                                                     | complete    | -        | 3       | [plan](./P4.visibility-env-shift/plan.md)    |
-| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                                                                                               | complete    | -        | 4       | [plan](./P5.readme-schema-alignment/plan.md) |
-| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                                                                                        | in-progress | -        | 5       | [plan](./P6.verification-handoff/plan.md)    |
+| #   | Phase                       | Description                                                                                                                                                                                              | Status   | Parallel | Depends | PRP Plan                                     |
+| --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | ------- | -------------------------------------------- |
+| 1   | 기준선 고정                 | 변경 전 결과 저장, Node 프로토타입으로 시간·결과 비교, 하네스·CI·`headIds` 사용처 범위 확인(코드 변경 없음)                                                                                              | complete | -        | -       | [plan](./P1.baseline-freeze/plan.md)         |
+| 2   | 하네스 완화(추가·허용 확대) | 불변식 1 폐기(사용자 결정 A)와 `dropped-feed` 보고(콘솔 요약 `dropped=N` + 상세 줄) 추가, 결속된 README·테스트 정합                                                                                      | complete | -        | 1       | [plan](./P2.harness-relaxation/plan.md)      |
+| 3   | id 해석 교체                | 마지막 존재 커밋에서 id 읽기로 교체, 장부(`buildPathIndex`) 제거, 커서·전량 경로 공유, 통계 필드 유지(`unresolvedPaths` 만 항상 빈 값, `prunedDocRefs`·`prunedFeeds` 는 P4 까지 유지 — D27), 테스트 먼저 | complete | -        | 2       | [plan](./P3.id-resolution/plan.md)           |
+| 4   | 가시성·env 책임 이동        | 생존 사유 제거, 0건 피드 드랍, `--env`·`env` 제거, `DELETED_ID_REUSE`·통계 필드 제거(하네스·스키마·테스트 한 묶음), 억제 고정 테스트                                                                     | complete | -        | 3       | [plan](./P4.visibility-env-shift/plan.md)    |
+| 5   | README·스키마·계약 정합     | README, `feeds.schema.json`(`env` 제거·`minItems`), `contract.json`, 빌드 스크립트·CI(`ci.yml:83,89`) 호출                                                                                               | complete | -        | 4       | [plan](./P5.readme-schema-alignment/plan.md) |
+| 6   | 검증·성능 측정·소비자 전달  | 관련 테스트 통과(사본), 전·후 성능표, sas-webfront 전달 사항 정리                                                                                                                                        | complete | -        | 5       | [plan](./P6.verification-handoff/plan.md)    |
 
 ### Phase Details
 
@@ -236,6 +236,44 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 - **P5 에서 넘어온 것(D37)**: 소비자 전달 문서에 출력 페이로드는 생성 시점에 스키마 검증이 없고 문서 집행 테스트(전체 피드)와 CI 의 prod 산출물 쌍 확인(최근 200건)이 strict 로 검증한다는 점, 같은 `schemaVersion` 의 옛 feeds 파일(`env` 포함)은 `readArtifact` 가 번호만 보고 읽으므로 환경별로 다시 빌드해야 한다는 점을 넣는다.
 - **P4 에서 넘어온 것(D36)**: 소비자 전달 문서에 feeds `generatedAt` 이 응답 항목 `ts` 최댓값(항목이 없으면 epoch)이라는 점, 옛 id 를 다시 쓴 문서가 과거 피드를 이어받는다는 점(D35)을 넣는다. 변경 전부터 있던 생성기의 `HEAD` 다중 조회·도달 불가 커서·커밋 0개 저장소 동작은 고치지 않고 알려진 한계로 적는다.
 - **Success signal**: 수용 기준 R1~R16 이 충족되고 미검증 범위(Windows 호스트 동작)가 보고에 명시된다.
+- **결과 (완료)**: 코드는 바꾸지 않고 검증·측정·문서만 했다. 수용 기준 R1~R16 을 최종 상태의 테스트·산출물과 하나씩 대조했고, 약했던 두 기준(R11·R16)은 테스트를 보강했다. 정적 검사·전체 회귀·두 환경 빌드·CI 블록이 통과하고 `count=100` 은 목표 0.5초 이하를 만족한다. 소비자 전달 사항은 완료 후에도 남는 `README.md` 와 `docs/memory` 에 기록했다(D38). 커밋: plan `2852b8e`, 테스트 `ccdf8a0`, 문서 `733ab18`, 감사 수정 `5cd7fc4`.
+  - **R1~R16 고정 수단 (최종 상태)**:
+
+    | R   | 고정 수단                                                                                                                                                                             |
+    | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | R1  | `feedDocIdResolution.contract` 의 시나리오 `it.each` 와 `feedDocIdOracle.invariant`(§4 사례 1~11). 이 저장소 이력의 4건은 `feedVisibility` LK2·`feedDraftLeakage` FDL2 와 저장본 대조 |
+    | R2  | `feedDocIdResolution.contract` — 무관 문서 8개·32개에서 `log --follow` 0회, 전체 호출 상한                                                                                            |
+    | R3  | `feeds.flow` JS2, `feedVerdictFree.invariant` — 읽은 draft·삭제 id 는 싣고 0건 피드는 드랍                                                                                            |
+    | R4  | `feedSurvival.ts` 부재 + R3 행동 테스트                                                                                                                                               |
+    | R5  | 커서·전량 경로가 `resolveFeedItems` 를 공유, 세 경로 동일 결과 단언과 `feeds.contract` FC3 (아티팩트 deep-equal)                                                                      |
+    | R6  | `readmePayloadShape`·`readme.contract`·`publicContract`·`feeds.options`                                                                                                               |
+    | R7  | `wikiDocuments.guard` 의 dev·prod 실제 문서 집행                                                                                                                                      |
+    | R8  | `feedsEnvFree.contract`(exit 2, 응답·`--out`·두 환경 파일의 `env` 부재와 스키마 통과), `feeds.options`, 이 저장소 이력 `feeds --count 200` 4건                                        |
+    | R9  | 아래 성능표                                                                                                                                                                           |
+    | R10 | 이 폴더의 `contract.md`·`decisions.md` 와 「보조 문서」 절                                                                                                                            |
+    | R11 | `feeds.flow` IW6·WA7, `feeds.suppression`, `feedVerdictFree.invariant` — **P6 에서 문서 0건 피드 id 가 억제 목록에 든 경우를 더했다**(라이브·CLI·`--out`·전량 일치, 커서 이어짐)      |
+    | R12 | `feedVerdictFree.invariant`·`feedLifecycle.invariant` IM4 — 네 중요도 드랍, 삭제 id 유지, 페이지 채움·커서                                                                            |
+    | R13 | `documentState.contract`·`documentGuidance.contract`·`documentStateIdReuse.identity` — 코드·스키마·README 에서 `DELETED_ID_REUSE` 부재, `DUPLICATE_ID`·`ID_TAMPERED` 유지             |
+    | R14 | `feedDocIdResolution.contract` S5(개인 설정 5종)·S3~S4·반복 삭제, `feedDocIdSideBranch.invariant`                                                                                     |
+    | R15 | `schema.test`·`schemaValidator.test`·`schemaKeywords.guard`                                                                                                                           |
+    | R16 | `droppedFeeds`·`documentEnforcement`·가드 출력 + **P6 신규 `droppedFeeds.integration`**(콘솔 요약·상세 줄, CLI stdout·`--out`·리포트 JSON 의 진단 부재를 스키마로 검증)               |
+
+  - **최종 검증**: 정적 검사 6종(`typecheck`·`lint:strict`·`knip`·`dup:report`·`format:check`·`secretlint`) 통과. `test:strict` 제품 124파일 1575건·집행 19파일 477건, 커버리지 문장 87.13·분기 72.35·함수 85.38·줄 87.36(하한 87·70·85·87). `test:harness` 60파일 842건. `pnpm run test` 143파일 2052건. `build`·`build-dev` 가 `env` 없는 같은 내용의 feeds 파일을 만들고 `ci.yml` 의 `Verify prod artifact pair` 블록을 그대로 실행해 통과했다. 이 저장소 이력의 `feeds --count 200` 은 4건이며 `docs[].id` 가 P1 저장본과 같고 저장본에만 있던 2건은 의도대로 드랍됐다.
+  - **성능 (R9)**: Linux 디스크 복제본, 같은 명령 `node scripts/feeds.ts --vault <사본> --count 100`, 5회씩.
+
+    | 구분                      | 이력                | 중앙값  | 최솟값  | Git 호출 | `--follow` |
+    | ------------------------- | ------------------- | ------- | ------- | -------- | ---------- |
+    | 변경 전 (P1 `timing.md`)  | P1 이력 (`f7387b9`) | 2.299초 | 2.185초 | 89회     | 67회       |
+    | 변경 후, 코드만 바꾼 비교 | 같은 P1 이력        | 0.169초 | 0.167초 | 10회     | 0회        |
+    | 변경 후, 현재 이력        | 현재 HEAD 의 이력   | 0.198초 | 0.178초 | 10회     | 0회        |
+
+    비교의 한계: 현재 이력이 P1 시점보다 커서 변경 전 수치와 같은 규모가 아니므로 P1 이력으로 한 번 더 쟀다. 변경 전 수치는 P1 5회 기록 하나만 쓰며, Phase 3 결과의 2.10초·82회와 Success Metrics 의 1.75초(구현 전 추정)는 측정 조건이 달라 섞지 않았다. `/workspace` 에서 직접 재면 Windows 마운트 I/O 때문에 약 30배 느려 비교 기준이 아니다.
+
+  - **소비자 전달 위치 (D38)**: `README.md` 「누가 이걸 소비하나」에 카드 숨김·연결 규칙(summary(prod) 와 대조해 매칭 0개면 숨기고 1개 이상이면 매칭된 문서만 연결)을, 「문서 id」에 옛 id 재사용이 다른 경로와 숨겨졌던 카드의 재노출까지 이어진다는 서술을 더했다. 나머지 전달 사항(`--env`·`env` 제거, `docs` 1개 이상, `generatedAt`, 옛 feeds 파일 재빌드, 출력 스키마 검증 위치)은 README 의 기존 절에 이미 있다. `docs/memory` 에는 상류가 포인터를 올릴 때 할 일, 알려진 한계 11건, 구현 정리 후보, 결정 증류를 편입했다(결정 문서 1건·후속 항목 3건 신규, 3건 갱신 — 신규 중 하나는 감사 뒤 나온 테스트 정리 후보로, 커서 배치 배수와 자식 Vitest 시간 제한에 묶인 테스트를 다룬다).
+  - **감사와 회귀**: 이 phase 의 변경은 테스트 7파일과 문서뿐이라 phase 마지막 감사는 **mini** 로 했다(Codex `gpt-6.2-sol` `xhigh`, 테스트 파일을 감사 대상에 명시). High 0건, Medium 1건, Low 7건 — 드랍 피드 통합 테스트의 단언 보강(스키마 검증·집계·요약 줄)과 시간 예산·실패 원인 보존, `git.errors`·`gitWalkClone.errors` 의 조회 대상·로캘, `feedVerdictFree.invariant` 의 시딩 중복과 배치 크기 결속 단언, 결정 문서의 사이드 브랜치 서술을 고쳤다. 기존 주석에 남은 결정 번호 1건은 이번 변경이 아니고 후속 항목에 이미 기록돼 있어 두었다. 고친 뒤 `knip`·`test:strict`·`test:harness` 를 다시 돌려 같은 건수로 통과했다.
+  - **계획 정정**: 최종 검증에서 `test:strict` 가 제품 커버리지 하한 미달로 실패했다(문장 85.65·줄 85.91·함수 84.38). 분기점 커밋은 통과하므로 이 브랜치가 만든 하락이며, P3 에서 장부 경로를 걷으며 그 경로가 간접으로 실행해 주던 코드가 덜 실행된 것이 원인이다. 이전 phase 는 `pnpm run test` 만 돌려 놓쳤다. 하한을 낮추지 않고 특성화 테스트를 보강해 Task 4 의 범위를 넓혔다(D38). 하한과의 여유가 얇은 것은 자식 프로세스 커버리지 집계가 수치를 낮추는 측정 왜곡 때문으로 보이며, 이는 `docs/memory` 후속 항목으로 남겼다.
+  - **미검증**: 실제 Windows 호스트 동작(모든 실행은 컨테이너·Linux 사본). sas-webfront 의 카드 노출·summary 대조 동작(저장소 밖이며, 소비자가 규칙을 적용하지 않으면 draft 피드의 제목·본문이 노출된다는 열린 위험). 실데이터 vault 의 규모와 레거시 피드 비중(속도 결론의 전제). id 부여 이전 + 이동 유형 피드의 실데이터 건수. 커버리지 측정 왜곡의 원인(추론). 뮤테이션 테스트(PR 직전 수동 정책이라 실행하지 않았다).
+  - **후속**: 모든 phase 가 complete 이므로 `sas-prp-pr`(최종 full 감사·E2E 포함 전체 회귀·결함 수정·PR)로 이어진다. 뮤테이션은 그때 실행을 제안한다.
 
 ### Parallelism Notes
 
@@ -265,6 +303,7 @@ P1~P4 가 최소 단위다. 마지막 존재 커밋 id 읽기, 판정 제거, 0�
 | D25 하네스 변경 순서     | P2 는 추가·허용 확대만, 제거는 P4 에 한 묶음         | P2 에서 필드·`DELETED_ID_REUSE` 도 제거            | 필드·코드를 테스트·스키마가 함께 고정해 먼저 지우면 충돌한다      |
 | D26 `generatedAt`        | 응답 item `ts` 최댓값 (구현은 P4)                    | 별도 파싱 구조 유지                                | 세대 판별은 `sourceCommit` 이 맡아 일치 검사가 중복 신호다        |
 | D27 P3 범위 경계         | 가시성(draft·invalid) 판정은 P4 까지 유지            | P3 에서 함께 제거                                  | P4 의 단언 개정과 섞이지 않게 한다. 성공 신호가 가시성과 독립이다 |
+| D38 소비자 전달 위치     | README(빠진 규칙만)와 `docs/memory`, PRD 는 요약만   | 새 `docs/` 전달 문서, PRD 결과 블록만              | 완료 후 아카이브되는 PRD 에 두지 않고 이중 기록을 피한다          |
 
 권장안대로 진행하기로 한 항목(D10 생존 사유 4종 제거, D11 예제 피드 미추가, D12 통계 필드 폐기, D15 2배치 유지, D16 성능 목표 0.5초, D17 하네스 선행, D18 좁은 리서치, D20 억제 유지)과 폐기·흡수된 항목(D05 폐기, D09 → D21)은 `decisions.md` 에 있다.
 

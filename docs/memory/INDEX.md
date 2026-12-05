@@ -28,6 +28,7 @@ updated: 2026-12-05
 - 손상된 커밋의 feeds 날짜 출력 확인 [[feeds-invalid-commit-date]]
 - 수용한 사본 보고서 회수·작업자 수 검사 위험 [[accepted-harness-risks]]
 - 제품 테스트 보강, 자식 프로세스 계측과 커버리지 하한 재검토 [[product-coverage-floor]]
+- 커서 배치 배수·자식 Vitest 시간 제한에 묶인 테스트와 정리 후보 [[test-internal-value-coupling]]
 - sas-devc 상류 이슈 후보와 다시 볼 조건 [[upstream-issue-candidates]]
 - 상류 개발 서버의 CLI·피드 계약 전환과 `pnpm run` 전환 조건 [[upstream-consumer-migration]]
 - Windows 호스트에서 검증할 항목과 알려진 위험 [[windows-host-verification]]
