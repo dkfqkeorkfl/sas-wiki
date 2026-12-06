@@ -8,11 +8,11 @@ decided: 2026-11-22
 
 ## 결정
 
-빌드는 최근 뉴스 윈도우만 산출물로 만든다. `package.json` 의 `build`·`build-dev` 체인이 `feeds --count 200` 으로 `cache/feeds.<env>.json` 을 쓰는 것이 전부다. 한 문서를 가리키는 피드 이력은 빌드에서 미리 계산하지 않고, 소비자가 필요할 때 `node scripts/feeds.ts --doc <docId> --count <페이지 크기>` 로 git 히스토리에서 조회한다. `--count` 는 생략할 수 없다.
+빌드는 `feeds --count 200`으로 최근 뉴스 페이지를 `cache/feeds.<env>.json`에 쓴다. 문서별 피드 이력은 별도 산출물로 만들지 않는다. 소비자는 필요할 때 `node scripts/feeds.ts --doc <docId> --count <페이지 크기>`로 Git 이력을 조회한다. CLI에서 `--count`는 필수다. [빌드 명령](../../../package.json), [README의 feeds 옵션](../../../README.md)
 
 ## 이유
 
-규모가 커져도 빌드 비용이 늘지 않게 하기 위해서다. 문서마다 이력을 빌드에서 만들면 문서와 피드가 늘수록 빌드가 하는 일과 산출물 크기가 함께 커진다. 요청할 때 계산하면 빌드는 최근 윈도우만 다루고, 이력 조회 비용은 실제로 요청된 문서에만 든다.
+문서마다 별도 이력을 만들어 저장하는 비용을 피한다. 빌드는 페이지를 만들기 전에 피드 이력을 전량 해석하지만, 산출물에는 최근 페이지 한 건만 쓴다. 입력 이력이 늘면 해석 비용은 늘 수 있다. 비용과 확인 방법은 [[feed-generation-maintenance]]에 있다. [산출물 생성](../../../scripts/lib/generator.ts)
 
 ## 기각한 안
 

@@ -1,9 +1,10 @@
 ---
 title: 피드 누락과 연결 오류를 진단할 때 확인할 이력 경계
-tags: [follow-up, feeds, document-id, git]
+tags: [follow-up, feeds, document-id, git, schema]
 status: waiting
-trigger: 피드에서 문서 연결이 사라지거나 조회와 산출물의 결과가 어긋날 때
+trigger: 피드 누락·연결·페이지·날짜 오류가 보고되거나 입력 검증을 점검할 때
 decided: 2026-12-05
+updated: 2026-12-06
 ---
 
 # 피드 누락과 연결 오류를 진단할 때 확인할 이력 경계
@@ -29,17 +30,27 @@ decided: 2026-12-05
 
 - `git cat-file --batch`가 `missing`을 반환하면 경로가 없든 커밋을 해석할 수 없든 해당 참조를 id 없음으로 처리한다. `missing`과 객체 머리줄이 아닌 응답, 크기 불일치, 잘린 응답, 남는 데이터는 오류로 중단한다. [응답 해석](../../../scripts/lib/feedDocIds.ts), [Git cat-file](https://git-scm.com/docs/git-cat-file)
 
+실데이터의 옛 피드 누락을 조사할 때는 `dropped-feed` 상세 줄과 발행 커밋의 변경 경로를 대조한다. 한 브랜치에서 만들고 옮긴 문서인지, id를 부여하기 전에 발행하고 옮긴 문서인지 확인한다. 여러 문서 중 일부 연결만 빠지면 피드 항목이 남아 드랍 집계에 나오지 않으므로 응답의 `docs`도 함께 확인한다. [피드 항목 조립](../../../scripts/lib/gitWalk.ts), [드랍 진단](../../../harness/enforce/__tests__/wikiDocuments.guard.test.ts)
+
 ## Git 환경 요건
 
 - 개행이 든 경로가 있으면 코드가 요청과 응답을 NUL로 구분하는 `-Z`를 `git cat-file --batch`와 `--batch-check`에 붙인다. 이 옵션은 Git 2.42 이상이 필요하고, 낮은 Git에서는 그 호출이 실패해 조회·생성·문서 집행이 중단된다. 이 저장소의 테스트도 개행이 든 경로 시나리오를 직접 만들어 실행하므로 테스트 환경에 Git 2.42 이상이 필요하다. [블롭 일괄 조회](../../../scripts/lib/feedDocIds.ts), [Git 2.42 릴리스 노트](https://raw.githubusercontent.com/git/git/v2.42.0/Documentation/RelNotes/2.42.0.txt)
-- 개인 설정 `diff.orderFile`이 변경 경로 순서를 바꾸지 않도록 피드 이력 명령에 `-O/dev/null`을 붙인다. 계약 테스트가 칩 순서 유지를 고정한다. 이 테스트가 도는 컨테이너의 Git은 Linux 2.51.1이고, Windows 호스트의 Git에서는 미검증이다([[windows-host-verification]]). [피드 이력 옵션](../../../scripts/lib/git.ts), [칩 순서 계약 테스트](../../../scripts/__tests__/feedDocIdResolution.contract.test.ts)
+- 피드 이력 명령은 `--no-relative`로 하위 폴더에서도 저장소 루트 기준의 변경 경로를 읽고, `-O/dev/null`로 개인 설정 `diff.orderFile`의 순서를 무시한다. 계약 테스트는 `diff.relative`를 포함한 개인 설정에서 루트·하위 폴더의 문서 연결과 여러 문서의 칩 순서를 확인한다. Windows 호스트의 Git에서는 미검증이다([[windows-host-verification]]). [피드 이력 옵션](../../../scripts/lib/git.ts), [Git 설정 계약 테스트](../../../scripts/__tests__/feedDocIdResolution.contract.test.ts)
 
 ## 라이브 조회와 산출물 생성의 이력 검사
 
-- 라이브 조회는 Git 가용성만 확인하고 얕은·부분 클론을 거부하지 않는다. `--out`은 이력을 열 때 얕은·부분 클론을 거부한다. 2026-12-05 이 저장소를 `--depth 3`으로 클론해 실행했을 때 라이브는 exit 0으로 빈 `items`와 `nextCursor: null`(이력 끝 신호)을 냈고 `--out`은 얕은 히스토리 오류로 exit 1이었다. 부분 클론의 라이브 동작은 실행하지 않았다. 이 비대칭은 main에도 있다. main의 라이브 조회도 가용성만 확인했고 `--out`은 `parseVault`를 거쳐 같은 검사를 했다. README 「클론 요건」도 라이브 feeds가 얕은·부분 클론을 검출하지 않는다고 적고, 전체 클론 보장을 호출하는 쪽에 맡긴다. [라이브 조회](../../../scripts/feeds.ts), [이력 열기와 무결성 검사](../../../scripts/lib/gitWalk.ts), [README 「클론 요건」](../../../README.md)
+- 라이브 조회는 Git 가용성만 확인하므로 전체 클론 여부는 호출자가 보장한다. 얕은 클론에서 잘린 이력에 피드가 없으면 조회가 성공하면서 빈 `items`와 `nextCursor: null`을 반환할 수 있다. `--out`은 이력을 열 때 얕은·부분 클론을 거부한다. [라이브 조회](../../../scripts/feeds.ts), [이력 열기와 무결성 검사](../../../scripts/lib/gitWalk.ts), [README 「클론 요건」](../../../README.md)
 
 ## 응답 세대와 커서
 
-- 라이브 조회는 페이지 계산 뒤 `sourceCommit`용 HEAD를 읽는다. `--out`은 이력을 열 때 읽은 HEAD를 페이로드에 싣고 페이지 순회에서도 HEAD를 해석한다. 조회나 생성 도중 HEAD가 움직였다면 항목의 이력과 `sourceCommit`이 어긋날 수 있다. 세대 불일치는 같은 리비전에서 다시 조회·생성해 비교한다. [라이브 조회](../../../scripts/feeds.ts), [산출물 생성](../../../scripts/lib/generator.ts)
+- 라이브 조회는 페이지 계산 뒤 `sourceCommit`용 HEAD를 읽는다. `--out`은 생성기 진입 시 읽은 HEAD를 함수 반환값에, 이력을 열 때 읽은 HEAD를 페이로드에 싣고 페이지 순회에서도 HEAD를 해석한다. 조회나 생성 도중 HEAD가 움직였다면 항목의 이력과 `sourceCommit`이 어긋날 수 있다. 세대 불일치는 같은 리비전에서 다시 조회·생성해 비교한다. [라이브 조회](../../../scripts/feeds.ts), [산출물 생성](../../../scripts/lib/generator.ts), [이력 열기](../../../scripts/lib/gitWalk.ts)
 - 커서가 커밋으로 해석되지만 현재 HEAD에서 도달할 수 없으면 두 경로 모두 커서 조상으로 이어 읽는다. 라이브는 그 조상의 피드를 조회 중에 해석하고, `--out`은 현재 HEAD에서 미리 수집한 항목만 사용하므로 결과가 달라질 수 있다. 정상적으로 도달 가능한 커서도 페이지 사이에 병합이 들어오면 일부 항목을 건너뛸 수 있다. [README 「feeds 반환값」](../../../README.md), [커서 재개 지점](../../../scripts/lib/feedCursor.ts), [산출물 생성](../../../scripts/lib/generator.ts)
 - 초기 커밋이 없는 저장소에서는 라이브 조회와 `--out` 모두 `rev-parse HEAD`에서 실패한다. `generatedAt`이 epoch인 빈 페이지는 HEAD가 있고 응답 항목이 0개인 경우에 해당한다. [라이브 조회](../../../scripts/feeds.ts), [산출물 생성](../../../scripts/lib/generator.ts)
+
+## 날짜 진단
+
+`git fsck`가 무효로 판정하는 커밋의 작성자 날짜가 깨지면 Git이 `%aI` 자리표시자를 그대로 출력할 가능성이 있다. Git 로그 파서는 `%aI`가 낸 문자열의 UTC 표기를 정규화하고, 피드 항목은 이 값을 `ts`에 싣는다. [Git 로그 파서](../../../scripts/lib/git.ts), [피드 커밋 파서](../../../scripts/lib/feed.ts), [피드 항목 생성](../../../scripts/lib/gitWalk.ts)
+
+feeds 스키마는 `ts`에 비어 있지 않은 문자열을 요구한다. 날짜로 해석할 수 없는 문자열도 이 조건을 충족하면 통과한다. 페이지의 `generatedAt` 계산은 해석할 수 없는 `ts`를 건너뛰고, 해석 가능한 시각이 하나도 없으면 epoch를 쓴다. 항목에 실린 `ts`는 그대로 남는다. [feeds 스키마](../../../scripts/schema/feeds.schema.json), [페이지 조립](../../../scripts/lib/payloads.ts)
+
+날짜 오류가 보고되거나 입력 검증을 점검할 때, 임시 저장소에서 무효 커밋에 대해 Git이 `%aI`를 그대로 출력하는지 확인한다. 이 값이 피드 생성에서 CLI 출력까지 전달되는지, 스키마 검사가 통과하는지도 확인한다.

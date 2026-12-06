@@ -17,5 +17,5 @@ decided: 2026-11-20
 
 ## 공용 도구 전환
 
-- **Vitest**의 파일 모듈 캐시에서 동시 삭제로 `ENOTEMPTY`가 발생하는 문제는 5.1.0에서 수정됐다. sas-devc와 함께 Vitest와 `@vitest/coverage-v8`을 올린다. 동일 증상이 간헐적으로 재현되면 전환 우선순위를 높인다.
-- **Secretlint** 14 계열은 권장 규칙을 내장한다. sas-devc가 14 계열로 올릴 때 별도 권장 프리셋 패키지와 설정의 참조를 함께 검토한다. 이전 후 스테이징 검사와 전체 검사가 같은 입력을 계속 검출하는지 확인한다.
+- **Vitest**와 `@vitest/coverage-v8`은 5.0.5를 쓴다. 5.1.0에는 모듈 캐시 동시 정리 수정이 있다. 같은 캐시 오류가 재현되거나 sas-devc가 버전을 올릴 때 두 패키지를 함께 검토한다. [패키지 버전](../../../package.json), [Vitest 5.1.0 변경 내역](https://github.com/vitest-dev/vitest/releases/tag/v5.1.0)
+- **Secretlint**는 13.1.0과 별도 권장 프리셋을 쓴다. sas-devc가 권장 규칙을 내장한 14 계열로 올릴 때 프리셋 의존성과 설정을 함께 검토한다. 이전 후 스테이징 검사와 전체 검사가 같은 입력을 계속 검출하는지 확인한다. [패키지 버전](../../../package.json), [Secretlint 14.0.0 변경 내역](https://github.com/secretlint/secretlint/releases/tag/v14.0.0)
