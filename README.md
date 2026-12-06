@@ -345,14 +345,11 @@ pnpm run test:harness
 
 <!-- contract:reason-codes -->
 
-| 사유 코드          | 언제                                            |
-| ------------------ | ----------------------------------------------- |
-| `NO_FRONTMATTER`   | frontmatter 블록이 없다                         |
-| `MISSING_TYPE`     | `type` 이 없다                                  |
-| `SCHEMA_VIOLATION` | frontmatter 가 스키마를 어긴다                  |
-| `DUPLICATE_PATH`   | 같은 경로가 둘이다                              |
-| `DUPLICATE_ID`     | 살아 있는 문서끼리 id 가 겹친다(**둘 다** 제외) |
-| `ID_TAMPERED`      | id 줄을 바꾸기 바로 전 id 와 지금 id 가 다르다  |
+| 사유 코드             | 언제                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `INVALID_FRONTMATTER` | frontmatter 블록이 없거나, `type` 이 없거나, 스키마를 어긴다(id 형식 위반 포함). 구체적인 원인은 보고의 메시지에 담긴다 |
+| `DUPLICATE_ID`        | 살아 있는 문서끼리 id 가 겹친다(**둘 다** 제외)                                                                         |
+| `ID_TAMPERED`         | id 줄을 바꾸기 바로 전 id 와 지금 id 가 다르다                                                                          |
 
 <!-- /contract:reason-codes -->
 

@@ -66,14 +66,7 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
   })
 
   it('제외 사유의 안내와 코드가 우선순위 순서까지 일치한다', () => {
-    const expected = [
-      'NO_FRONTMATTER',
-      'MISSING_TYPE',
-      'SCHEMA_VIOLATION',
-      'DUPLICATE_PATH',
-      'DUPLICATE_ID',
-      'ID_TAMPERED',
-    ]
+    const expected = ['INVALID_FRONTMATTER', 'DUPLICATE_ID', 'ID_TAMPERED']
     const [declarations = ''] = state.split('export function', 1)
     expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
     const reasonCodes = captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g)

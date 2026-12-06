@@ -202,7 +202,7 @@ describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => 
     id: null,
     message: 'frontmatter 블록이 없습니다',
     path: 'wiki/concept/머리말없음.md',
-    reasonCode: 'NO_FRONTMATTER',
+    reasonCode: 'INVALID_FRONTMATTER',
   }
   const excludedWithId = {
     id: '0192a000-0000-7000-8000-0000000000ab',

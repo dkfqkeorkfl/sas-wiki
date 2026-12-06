@@ -66,7 +66,7 @@ describe('문서 검사 계약 회귀', () => {
       // PL11: 리포트는 **생성기 발행물에 포함되지 않고**
       //   문서 검사 경로로 이사한다. 그래서 생성 주체와 읽는 경로를 함께 옮긴다 —
       //   **제외 진단(경로·사유 코드)이 리포트로 전달되는 계약**이 이 케이스의 본체다.
-      //   ★ 이 vault 는 frontmatter 없는 문서(NO_FRONTMATTER 제외)가 실재하므로 문서 검사가
+      //   ★ 이 vault 는 frontmatter 없는 문서(INVALID_FRONTMATTER 제외)가 실재하므로 문서 검사가
       //     fail-loud 로 끊는다 — exit 는 0 이 아니다. **그래도 리포트는
       //     기록돼야 한다**: 진단 채널은 게이트가 통과할 때가 아니라 **막힐 때** 가장 필요하고, D5 가
       //     리포트 내용으로 지정한 것(무엇이 어떤 사유로 제외됐고 어떤 피드가 그것을 가리켰는가)이
@@ -101,7 +101,7 @@ describe('문서 검사 계약 회귀', () => {
         [
           'wiki/company/삼성전자.md DUPLICATE_ID',
           `${DUP_PATH} DUPLICATE_ID`,
-          `${STRAY_PATH} NO_FRONTMATTER`,
+          `${STRAY_PATH} INVALID_FRONTMATTER`,
         ].toSorted(),
       )
       // 판정·통계를 싣던 키는 리포트에 없다 — 피드는 문서 상태를 판정하지 않는다.

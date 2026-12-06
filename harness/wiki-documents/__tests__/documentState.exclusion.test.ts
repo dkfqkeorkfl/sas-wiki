@@ -185,14 +185,14 @@ describe('제외 전파 — 피드는 읽은 id 를 그대로 싣는다', () => 
 describe('제외 전파 — 진단 좌표 보존', () => {
   it('PG7: stray 문서(id 를 읽을 수 없는 문서)만 가리킨 피드는 드랍되고 제외 진단은 남는다', () => {
     // frontmatter 가 없는 문서는 마지막 존재 커밋에서도 id 를 읽을 수 없어, 문서 id 가 0건인 피드는
-    //   드랍된다. 문서 쪽 진단(`excluded` 의 NO_FRONTMATTER 와 경로)은 그대로 남는다.
+    //   드랍된다. 문서 쪽 진단(`excluded` 의 INVALID_FRONTMATTER 와 경로)은 그대로 남는다.
     const stray = seedStrayVault()
     tmps.push(stray.vault)
 
     const { stats, wire } = mustParse(stray.vault, 'dev')
 
     expect(wire.items).toEqual([])
-    expect(stats.excluded.map((entry) => entry.reasonCode)).toEqual(['NO_FRONTMATTER'])
+    expect(stats.excluded.map((entry) => entry.reasonCode)).toEqual(['INVALID_FRONTMATTER'])
     expect(readFirst(stats.excluded).path).toBe(STRAY_PATH)
   })
 })

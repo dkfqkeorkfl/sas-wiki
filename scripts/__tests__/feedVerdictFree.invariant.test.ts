@@ -250,7 +250,7 @@ describe('문서 상태와 무관하게 읽은 id 를 싣는다', () => {
           id: ID_INVALID,
           message: '스키마 위반',
           path: 'wiki/concept/제외.md',
-          reasonCode: 'SCHEMA_VIOLATION',
+          reasonCode: 'INVALID_FRONTMATTER',
         },
       ])
 
