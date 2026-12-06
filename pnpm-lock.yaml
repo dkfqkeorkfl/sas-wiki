@@ -165,6 +165,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
     devDependencies:
       '@eslint-community/eslint-plugin-eslint-comments':
         specifier: 4.8.1

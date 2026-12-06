@@ -29,7 +29,7 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
+import { runCliWithLoadLog, unexpectedNodeModuleUrls } from '../test-utils/runtimeLoad.ts'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { assertFeedIdsPayload, assertItemsPayload } from '../test-utils/payloadBuilders.ts'
 import type { FeedsPayload } from '../lib/payloads.ts'
@@ -335,11 +335,14 @@ describe('문서 id 해석 경로 유지 (JS1·JS2)', () => {
       expect(page.items.length).toBeGreaterThan(0)
 
       expect(run.loadedUrls.some((url) => url.endsWith('/lib/feedDocIds.ts'))).toBe(true)
-      // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖 2종은 **0회**여야 한다.
-      for (const forbidden of ['/lib/derive.ts', '/node_modules/']) {
-        const hits = run.loadedUrls.filter((url) => url.includes(forbidden))
-        expect(hits, `조회가 ${forbidden} 를 열었다`).toEqual([])
-      }
+      // ★ `servingCostProfile.invariant.test.ts` 의 PU2(=TR3) pin 과 정합 — 조회 폐포 밖의 파생 모듈과
+      //   스키마 검증기 밖의 서드파티 패키지는 **0회**여야 한다.
+      const derived = run.loadedUrls.filter((url) => url.includes('/lib/derive.ts'))
+      expect(derived, '조회가 /lib/derive.ts 를 열었다').toEqual([])
+      expect(
+        unexpectedNodeModuleUrls(run.loadedUrls),
+        '조회가 스키마 검증기 밖의 패키지를 열었다',
+      ).toEqual([])
     },
   )
 

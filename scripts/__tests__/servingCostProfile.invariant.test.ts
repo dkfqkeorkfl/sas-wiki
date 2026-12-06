@@ -37,7 +37,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../test-utils/tmpGitVault.ts'
-import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
+import { runCliWithLoadLog, unexpectedNodeModuleUrls } from '../test-utils/runtimeLoad.ts'
 import type { CliObservation } from '../test-utils/runtimeLoad.ts'
 import { DRIFT_REL, seedControlVault } from '../test-utils/driftedVault.ts'
 import { assertItemsPayload } from '../test-utils/payloadBuilders.ts'
@@ -63,7 +63,6 @@ const GIT_WALK = '/lib/gitWalk.ts'
 const GENERATOR = '/lib/generator.ts'
 const FEED_CURSOR = '/lib/feedCursor.ts'
 const FEED_DOC_IDS = '/lib/feedDocIds.ts'
-const NODE_MODULES = '/node_modules/'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -282,7 +281,9 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
     expect(hitFeeds.loadedUrls.length).toBeGreaterThan(0)
     expect(countUrls(hitFeeds, DERIVE)).toBe(0)
     expect(countUrls(hitFeeds, PARSE_VAULT)).toBe(0)
-    expect(countUrls(hitFeeds, NODE_MODULES)).toBe(0)
+    // 억제 목록 검사의 스키마 검증기(ajv 와 그 의존성)만 허용한다. 그 밖의 패키지가 조회 경로에 들어오면
+    // 요청마다 뜨는 CLI 의 기동 비용이 늘어난다.
+    expect(unexpectedNodeModuleUrls(hitFeeds.loadedUrls)).toEqual([])
   })
 
   // ★★ **「승계」가 아니라 「대체」다 — 반전된 단언이 책임 이관의 성과를 직접 문다.**
