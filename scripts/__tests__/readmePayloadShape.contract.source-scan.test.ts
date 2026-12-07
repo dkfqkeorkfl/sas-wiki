@@ -466,7 +466,7 @@ function assertNoRetiredAnchorDocumentation(markdown: string) {
 }
 
 describe('README에서 폐기된 피드 문서 앵커', () => {
-  it('feeds 구간과 README에 폐기된 앵커 필드 안내가 없다', () => {
+  it('AN1: feeds 구간과 README에 폐기된 앵커 필드 안내가 없다', () => {
     expect(() => {
       assertNoRetiredAnchorDocumentation(readme())
     }).not.toThrow()
