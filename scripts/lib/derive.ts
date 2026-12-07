@@ -23,6 +23,11 @@ export interface DerivedVault {
 const EXCERPT_MAX = 160
 const EXCERPT_LINK_PART_MAX = 256
 const ASCII_LETTER_START = /^[A-Z]/i
+const LINK_TITLE_CLOSE = new Map([
+  ['"', '"'],
+  ["'", "'"],
+  ['(', ')'],
+])
 
 function scriptRank(text: string) {
   return ASCII_LETTER_START.test(text) ? 0 : 1
@@ -206,12 +211,26 @@ function deriveExcerpt(body: string) {
   return stripMarkdown(block.join('\n')).slice(0, EXCERPT_MAX)
 }
 
-function linkDestinationEnd(text: string, start: number): number | undefined {
-  let depth = 0
-  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+function delimitedEnd(text: string, start: number, limit: number, close: string): number {
   for (let index = start; index < limit; index += 1) {
     const character = text.charAt(index)
-    if (/\s/u.test(character)) return undefined
+    if (character === close) return index
+    if (character === '\\') {
+      if (close === '>' && /[\r\n]/u.test(text.charAt(index + 1))) return -1
+      index += 1
+      continue
+    }
+    if (close === '>' && /[<\r\n]/u.test(character)) return -1
+    if (character === '(' && close === ')') return -1
+  }
+  return -1
+}
+
+function bareDestinationEnd(text: string, start: number, limit: number): number {
+  let depth = 0
+  for (let index = start; index < limit; index += 1) {
+    const character = text.charAt(index)
+    if (/\s/u.test(character)) return depth === 0 ? index : -1
     if (character === '\\') {
       index += 1
       continue
@@ -224,36 +243,196 @@ function linkDestinationEnd(text: string, start: number): number | undefined {
     if (depth === 0) return index
     depth -= 1
   }
-  return undefined
+  return -1
 }
 
-/** 발췌용으로 링크 표시문과 목적지를 각각 최대 256자까지 본다. */
-function stripLinkDestinations(text: string): string {
-  const parts: string[] = []
-  let cursor = 0
-  // `[` 앞의 `!` 나 `\` 는 그 문자가 이스케이프되지 않았을 때만(앞의 백슬래시가 짝수) 링크를 막는다.
-  for (const { index } of text.matchAll(/(?<!(?<!\\)(?:\\\\)*[!\\])\[/gu)) {
-    if (index < cursor) continue
-    const prefix = text.slice(index, index + EXCERPT_LINK_PART_MAX + 3)
-    const match = /^\[((?:[^\\[\]\r\n]|\\[^\r\n])+)\]\(/u.exec(prefix)
-    const label = match?.[1]
-    if (match === null || label === undefined) continue
-    const end = linkDestinationEnd(text, index + match[0].length)
-    if (end === undefined) continue
-    parts.push(text.slice(cursor, index), label.replaceAll(/\\([\\[\]|])/gu, '$1'))
-    cursor = end + 1
+function skipWhitespace(text: string, index: number, limit: number): number {
+  while (index < limit && /[ \t\r\n]/u.test(text.charAt(index))) index += 1
+  return index
+}
+
+function linkDestinationEnd(text: string, start: number): number | undefined {
+  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+  const destinationStart = skipWhitespace(text, start, limit)
+  const angle = text.charAt(destinationStart) === '<'
+  const end = angle
+    ? delimitedEnd(text, destinationStart + 1, limit, '>')
+    : bareDestinationEnd(text, destinationStart, limit)
+  if (end === -1) return undefined
+  const afterDestination = angle ? end + 1 : end
+  const titleStart = skipWhitespace(text, afterDestination, limit)
+  if (titleStart >= limit) return undefined
+  if (text.charAt(titleStart) === ')') return titleStart
+  const close = LINK_TITLE_CLOSE.get(text.charAt(titleStart))
+  if (close === undefined || titleStart === afterDestination) return undefined
+  const titleEnd = delimitedEnd(text, titleStart + 1, limit, close)
+  if (titleEnd === -1) return undefined
+  const index = skipWhitespace(text, titleEnd + 1, limit)
+  return index < limit && text.charAt(index) === ')' ? index : undefined
+}
+
+interface CodeSpan {
+  contentStart: number
+  contentEnd: number
+  end: number
+}
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0
+  while (text.charAt(index - backslashes - 1) === '\\') backslashes += 1
+  return backslashes % 2 === 1
+}
+
+/** 닫는 백틱 묶음을 역순으로 찾아, 짝이 없는 백틱에서도 뒷부분을 다시 훑지 않는다. */
+function findCodeSpans(text: string): ReadonlyMap<number, CodeSpan> {
+  const spans = new Map<number, CodeSpan>()
+  const nextByLength = new Map<number, number>()
+  let index = text.length
+  while (index > 0) {
+    const contentStart = index
+    while (text.charAt(index - 1) === '`') index -= 1
+    const length = contentStart - index
+    if (length === 0) {
+      index -= 1
+      continue
+    }
+    // 이스케이프된 첫 백틱은 여는 구분자에서 빠진다. 닫는 구분자 길이는 그대로 센다.
+    const open = index + Number(isEscaped(text, index))
+    const openLength = contentStart - open
+    const contentEnd = nextByLength.get(openLength)
+    if (contentEnd !== undefined)
+      spans.set(open, { contentStart, contentEnd, end: contentEnd + openLength })
+    nextByLength.set(length, index)
   }
-  parts.push(text.slice(cursor))
-  return parts.join('')
+  return spans
+}
+
+function linkLabelEnd(text: string, start: number, spans: ReadonlyMap<number, CodeSpan>): number {
+  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+  let nestedStart = -1
+  let index = start
+  while (index < limit) {
+    const character = text.charAt(index)
+    const spanEnd = spans.get(index)?.end
+    if (spanEnd !== undefined || character === '\\') {
+      index = spanEnd ?? index + 2
+      continue
+    }
+    const position = index
+    index += 1
+    switch (character) {
+      case '\n':
+      case '\r': {
+        return -1
+      }
+      case '[': {
+        if (nestedStart !== -1) return -1
+        nestedStart = position
+        continue
+      }
+      case ']': {
+        if (nestedStart === -1) return position
+        if (nestedLinkAt(text, nestedStart, position)) return -1
+        nestedStart = -1
+      }
+    }
+  }
+  return -1
+}
+
+function nestedLinkAt(text: string, start: number, end: number): boolean {
+  if (text.charAt(end + 1) !== '(') return false
+  const isImage = text.charAt(start - 1) === '!' && !isEscaped(text, start - 1)
+  return !isImage && linkDestinationEnd(text, end + 2) !== undefined
+}
+
+interface ExcerptPart {
+  value: string
+  code?: true
+}
+
+function appendLabel(
+  parts: ExcerptPart[],
+  text: string,
+  start: number,
+  end: number,
+  spans: ReadonlyMap<number, CodeSpan>,
+): void {
+  let cursor = start
+  let index = start
+  while (index < end) {
+    const span = spans.get(index)
+    if (span === undefined) {
+      index += 1
+      continue
+    }
+    parts.push(
+      { value: text.slice(cursor, index).replaceAll(/\\([\\[\]|])/gu, '$1') },
+      { value: text.slice(span.contentStart, span.contentEnd), code: true },
+    )
+    index = span.end
+    cursor = index
+  }
+  parts.push({ value: text.slice(cursor, end).replaceAll(/\\([\\[\]|])/gu, '$1') })
+}
+
+function excerptParts(text: string): ExcerptPart[] {
+  const parts: ExcerptPart[] = []
+  const spans = findCodeSpans(text)
+  let cursor = 0
+  let index = 0
+  while (index < text.length) {
+    const character = text.charAt(index)
+    if (character === '\\' || (character === '!' && text.charAt(index + 1) === '[')) {
+      index += 2
+      continue
+    }
+    const span = spans.get(index)
+    if (span !== undefined) {
+      parts.push(
+        { value: text.slice(cursor, index) },
+        { value: text.slice(span.contentStart, span.contentEnd), code: true },
+      )
+      index = span.end
+      cursor = index
+      continue
+    }
+    const labelEnd = character === '[' ? linkLabelEnd(text, index + 1, spans) : -1
+    const end =
+      labelEnd > index + 1 && text.charAt(labelEnd + 1) === '('
+        ? linkDestinationEnd(text, labelEnd + 2)
+        : undefined
+    if (end === undefined) {
+      index += 1
+      continue
+    }
+    parts.push({ value: text.slice(cursor, index) })
+    appendLabel(parts, text, index + 1, labelEnd, spans)
+    index = end + 1
+    cursor = index
+  }
+  parts.push({ value: text.slice(cursor) })
+  return parts
 }
 
 /** 마크다운 마커 제거 — 불릿 · 링크 목적지 · 각주 마커 · 강조 · 인라인 코드. */
 function stripMarkdown(text: string) {
-  return stripLinkDestinations(text.replaceAll(/^[-*]\s+/gm, ''))
-    .replaceAll(/\[\^[^\]]+\]/g, '')
+  const literals: string[] = []
+  const protect = (value: string) => {
+    const index = literals.length
+    literals.push(value)
+    return `\0${String(index)}\0`
+  }
+  // 강조는 코드 양쪽에 걸칠 수 있다. 코드 내용을 복원하기 전까지 번호가 붙은 자리표시자로 둔다.
+  return excerptParts(text.replaceAll(/^[-*]\s+/gm, ''))
+    .map(({ code, value }) => (code ? protect(value) : value.replaceAll('\0', () => protect('\0'))))
+    .join('')
+    .replaceAll(/\[\^(?:[^\]\0]+\]|[^\]\0]*(?=\0|$))/gu, (match) =>
+      match.endsWith(']') ? '' : match,
+    )
     .replaceAll(/\*\*([^*]+)\*\*/g, '$1')
     .replaceAll(/\*([^*]+)\*/g, '$1')
-    .replaceAll(/`([^`]+)`/g, '$1')
+    .replaceAll(/\0(\d+)\0/gu, (_match, index: string) => literals[Number(index)] ?? '')
     .replaceAll(/\s+/g, ' ')
     .trim()
 }
