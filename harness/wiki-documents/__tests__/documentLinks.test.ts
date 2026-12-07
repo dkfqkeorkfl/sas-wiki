@@ -166,6 +166,106 @@ describe('통과하는 목적지', () => {
 })
 
 describe('목적지 작성 오류', () => {
+  it('링크로 파싱되지 않는 내부 목적지의 공백을 원문 위치와 함께 보고한다', () => {
+    const parsed = parseDocumentMarkdown(
+      body(
+        '## 메모리 로드맵',
+        '',
+        '[문서](28. 원화 강세.md)와 [같은 문서](#메모리 로드맵)를 참조한다.',
+        '',
+        '| 자료 |',
+        '| --- |',
+        '| [다른 문서의 제목](b.md#시장 전망) |',
+      ),
+      6,
+    )
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 9, destination: '28. 원화 강세.md' },
+      { code: 'LINK_DESTINATION_INVALID', line: 9, destination: '#메모리 로드맵' },
+      { code: 'LINK_DESTINATION_INVALID', line: 13, destination: 'b.md#시장 전망' },
+    ])
+  })
+
+  it('인코딩·꺾쇠·제목을 사용한 정상 링크는 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(
+      body('[인코딩](a%20b.md), [꺾쇠](<a b.md>), [제목](a.md "설명 b.md")'),
+    )
+    const docs = [active('market/환율/a b.md'), active('market/환율/a.md')]
+
+    expect(inspectParsed(parsed, { docs })).toEqual([])
+  })
+
+  it('표의 서로 다른 셀에 놓인 대괄호 조각은 하나의 링크로 보지 않는다', () => {
+    const parsed = parseDocumentMarkdown(
+      body('| 첫째 | 둘째 |', '| --- | --- |', '| [표시 | 나머지](a b.md) |'),
+    )
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
+  it('한 문단에서 표시문이 두 줄에 걸치면 링크가 시작한 원문 줄에 진단한다', () => {
+    const parsed = parseDocumentMarkdown(body('앞 문장', '이어서 [표시', '나머지](a b.md)'), 6)
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 8, destination: 'a b.md' },
+    ])
+  })
+
+  it.each([
+    ['큰따옴표 제목', '[글](a b.md "설명")', '[글](<a b.md> "설명")'],
+    ['괄호 제목', '[글](a b.md (설명))', '[글](<a b.md> (설명))'],
+  ])('%s이 붙은 공백 경로는 제목을 제외한 목적지를 진단한다', (_name, invalid, valid) => {
+    const parsed = parseDocumentMarkdown(body(invalid, valid))
+    const docs = [active('market/환율/a b.md')]
+
+    expect(summarize(inspectParsed(parsed, { docs }))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 1, destination: 'a b.md' },
+    ])
+  })
+
+  it('스킴의 콜론을 엔티티로 쓴 외부 주소는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(body('[글](https&colon;//example.com/a b.md)'))
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
+  it('정상 링크를 감싼 대괄호는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(body('[앞 [정상](ok.md) 뒤](a b.md)'))
+    const docs = [active('market/환율/ok.md')]
+
+    expect(inspectParsed(parsed, { docs })).toEqual([])
+  })
+
+  it('각주 참조 뒤의 괄호는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(body('[^a](구간 1.md)', '', '[^a]: 각주'))
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
+  it('자동 링크 안에서 시작하는 대괄호는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(body('https://example.com/[x](chapter one.md)'))
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
+  it('코드·이스케이프·일반 괄호와 외부 주소는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
+    const parsed = parseDocumentMarkdown(
+      body(
+        '`[코드](a b.md)` [1](약 3 억) [외부](https://example.com/a b.md)',
+        String.raw`\[이스케이프](a b.md)`,
+        '',
+        '```md',
+        '[펜스](a b.md)',
+        '```',
+        '',
+        '    [들여쓰기](a b.md)',
+      ),
+    )
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
   it('http·https 외부 링크는 `://` 뒤에 URL 로 해석되는 호스트가 있어야 한다', () => {
     const diagnostics = inspectLinks([
       inline('https:example.com', 1),

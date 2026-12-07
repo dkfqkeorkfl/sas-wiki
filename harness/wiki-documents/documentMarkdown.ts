@@ -4,8 +4,8 @@
 //
 // - 순수 함수다. 파일 IO·Git·전역 상태가 없고 입력을 바꾸지 않으며 새 배열·객체를 돌려준다.
 // - 진단과 추출의 줄은 파서 줄에 본문 시작 줄 오프셋을 더한 원문 줄이다.
-// - 링크 목적지는 파서가 푼 값 그대로다(`<…>` 는 벗기고 이스케이프·엔티티는 풀지만 퍼센트 인코딩은 둔다).
-//   디코딩과 해석은 링크 검사기의 몫이다.
+// - 파싱된 링크 목적지는 파서가 푼 값 그대로다. 공백으로 파싱되지 않은 목적지는 원문을 담는다.
+//   퍼센트 디코딩과 해석은 링크 검사기의 몫이다.
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { toString } from 'mdast-util-to-string'
@@ -42,11 +42,13 @@ export interface MarkdownHeading {
   line: number
 }
 
-export interface MarkdownLink {
-  kind: 'inline' | 'reference' | 'autolink' | 'image' | 'html'
+export type MarkdownLink = {
   destination: string
   line: number
-}
+} & (
+  | { kind: 'inline' | 'reference' | 'autolink' | 'image' | 'html' }
+  | { kind: 'unparsed'; decodedDestination: string }
+)
 
 interface MarkdownWikilink {
   line: number
@@ -66,6 +68,11 @@ type MarkdownNode = MarkdownRoot['children'][number]
 // 링크·id 를 만들 수 있는 HTML: a·img 태그나 href·src·id·name 속성. `<br>`·`</a>` 같은 태그는 제외한다.
 const HTML_LINK_PATTERN = /<(?:a|img)[\s/>]|\s(?:href|src|id|name)\s*=/iu
 const LINE_BREAK_PATTERN = /\r\n|\r|\n/gu
+const LINK_TITLE_OPEN = new Map([
+  ['"', '"'],
+  ["'", "'"],
+  [')', '('],
+])
 const BYTE_ORDER_MARK = '\u{FEFF}'
 
 /** 노드와 그 줄·시작 offset. 위치가 없는 노드는 줄을 가장 가까운 위치 있는 조상에게서 빌리고 offset 은 비운다. */
@@ -73,6 +80,11 @@ interface LocatedNode {
   node: MarkdownNode
   line: number
   offset: number | undefined
+}
+
+interface SourceRange {
+  start: number
+  end: number
 }
 
 /**
@@ -163,13 +175,31 @@ function toLink(
 function collectLinks(
   located: readonly LocatedNode[],
   body: string,
+  codeMasked: string,
   bodyLineOffset: number,
 ): MarkdownLink[] {
   const definitions = collectDefinitions(located)
   const links: MarkdownLink[] = []
+  const { masked, consumed } = maskParsedLinks(codeMasked, located)
+  const unparsed = scanUnparsedLinks(
+    body,
+    masked,
+    located,
+    bodyLineOffset,
+    parsedLabelOverlap(consumed),
+  )
+  let candidate = unparsed.next()
   for (const entry of located) {
+    while (!candidate.done && entry.offset !== undefined && candidate.value.offset < entry.offset) {
+      links.push(candidate.value.link)
+      candidate = unparsed.next()
+    }
     const link = toLink(entry, body, definitions, bodyLineOffset)
     if (link !== null) links.push(link)
+  }
+  while (!candidate.done) {
+    links.push(candidate.value.link)
+    candidate = unparsed.next()
   }
   return links
 }
@@ -185,14 +215,18 @@ function blankOut(text: string): string {
 }
 
 /**
- * 코드 노드의 원문 범위를 가린 사본. 길이(UTF-16)와 줄 구조가 원문과 같아 위치 탐지에만 쓰고, 값은 원문에서
- * 가져온다. 코드 노드는 서로 겹치지 않고 문서 순서로 나온다.
+ * 지정한 노드의 원문 범위를 가린 사본. 길이(UTF-16)와 줄 구조가 같아 값은 원문에서 가져올 수 있다.
  */
-function maskCode(body: string, located: readonly LocatedNode[]): string {
+function maskNodes(
+  body: string,
+  located: readonly LocatedNode[],
+  shouldMask: (entry: LocatedNode) => boolean,
+): string {
   const pieces: string[] = []
   let cursor = 0
-  for (const { node, offset } of located) {
-    if (node.type !== 'code' && node.type !== 'inlineCode') continue
+  for (const entry of located) {
+    if (!shouldMask(entry)) continue
+    const { node, offset } = entry
     const end = node.position?.end.offset
     if (offset === undefined || end === undefined || offset < cursor) continue
     pieces.push(body.slice(cursor, offset), blankOut(body.slice(offset, end)))
@@ -200,6 +234,35 @@ function maskCode(body: string, located: readonly LocatedNode[]): string {
   }
   pieces.push(body.slice(cursor))
   return pieces.join('')
+}
+
+function maskParsedLinks(body: string, located: readonly LocatedNode[]) {
+  const consumed: SourceRange[] = []
+  const masked = maskNodes(body, located, ({ node, offset }) => {
+    if (['link', 'linkReference', 'footnoteReference'].includes(node.type)) {
+      const end = node.position?.end.offset
+      if (offset !== undefined && end !== undefined) consumed.push({ start: offset, end })
+    }
+    // 맨 URL은 파싱되지 않은 링크의 목적지에 남아 있을 수 있다. 스킴을 판정할 때 원문이 필요하다.
+    return node.type === 'link'
+      ? linkKind(offset, body) === 'inline'
+      : ['image', 'linkReference', 'imageReference', 'definition', 'html'].includes(node.type)
+  })
+  return { masked, consumed }
+}
+
+/** 후보의 닫는 대괄호 순서로 파서가 소비한 범위를 함께 진행한다. */
+function parsedLabelOverlap(consumed: readonly SourceRange[]) {
+  const ranges = consumed.values()
+  let range = ranges.next()
+  let consumedEnd = 0
+  return (start: number, end: number): boolean => {
+    while (!range.done && range.value.start < end) {
+      consumedEnd = Math.max(consumedEnd, range.value.end)
+      range = ranges.next()
+    }
+    return start < consumedEnd
+  }
 }
 
 /** 위치 바로 앞의 연속 백슬래시가 홀수 개면 이스케이프다. */
@@ -244,16 +307,150 @@ function lineRanges(text: string): { start: number; end: number }[] {
   return ranges
 }
 
+/** 따옴표 제목 안의 괄호는 목적지를 닫지 않는다. 제목의 문법 확인은 파서가 맡는다. */
+function quotedTitleEnds(block: string): Map<number, number> {
+  const ends = new Map<number, number>()
+  const previous = new Map<string, number>()
+  for (const { 0: quote, index } of block.matchAll(/["']/gu)) {
+    if (isEscaped(block, index)) continue
+    const start = previous.get(quote)
+    previous.set(quote, index)
+    if (start === undefined || !/\s/u.test(block.charAt(start - 1))) continue
+    let after = index + 1
+    while (/\s/u.test(block.charAt(after))) after += 1
+    if (block.charAt(after) === ')') ends.set(start, after)
+  }
+  return ends
+}
+
+/** 닫는 괄호를 한 번만 찾는다. 닫히지 않은 후보가 연달아 나와도 같은 목적지를 다시 훑지 않는다. */
+function closingParentheses(block: string): Map<number, number> {
+  const closes = new Map<number, number>()
+  const opens: number[] = []
+  const titleEnds = quotedTitleEnds(block)
+  let titleEnd = 0
+  for (const { 0: character, index } of block.matchAll(/[()"']/gu)) {
+    if (index < titleEnd || isEscaped(block, index)) continue
+    if (character === '(') {
+      opens.push(index)
+      continue
+    }
+    if (character === ')') {
+      const open = opens.pop()
+      if (open !== undefined) closes.set(open, index)
+      continue
+    }
+    const open = opens.at(-1)
+    if (open !== undefined && block.charAt(open - 1) === ']') {
+      titleEnd = titleEnds.get(index) ?? titleEnd
+    }
+  }
+  return closes
+}
+
+function trailingTitleStart(raw: string): number {
+  const last = raw.length - 1
+  const open = LINK_TITLE_OPEN.get(raw.charAt(last))
+  if (open === undefined || isEscaped(raw, last)) return raw.length
+  for (let index = last - 1; index > 0; index -= 1) {
+    if (raw.charAt(index) !== open || isEscaped(raw, index)) continue
+    return /\s/u.test(raw.charAt(index - 1)) ? index : raw.length
+  }
+  return raw.length
+}
+
+function unparsedLink(raw: string, line: number): MarkdownLink | undefined {
+  const titleStart = trailingTitleStart(raw)
+  const destination = raw.slice(0, titleStart).trim()
+  if (!/\s/u.test(destination) || destination.startsWith('<')) return undefined
+  // 꺾쇠만 보완한 링크로 제목의 문법을 확인하고, 엔티티·이스케이프 해석은 파서에 맡긴다.
+  const title = titleStart === raw.length ? '' : ` ${raw.slice(titleStart)}`
+  const probe = `[x](<${destination.replaceAll(LINE_BREAK_PATTERN, ' ')}>${title})`
+  const [paragraph] = fromMarkdown(probe).children
+  if (paragraph?.type !== 'paragraph') return undefined
+  const [link] = paragraph.children
+  if (paragraph.children.length !== 1 || link?.type !== 'link') return undefined
+  const path = link.url.split('#', 1)[0]
+  return link.url.startsWith('#') || path?.endsWith('.md')
+    ? { kind: 'unparsed', destination, decodedDestination: link.url, line }
+    : undefined
+}
+
+function* locatedBrackets(masked: string, firstLine: number) {
+  let line = firstLine
+  for (const { 0: token, index } of masked.matchAll(/\r\n|[\r\n[\]]/gu)) {
+    if (token === '\n' || token.startsWith('\r')) {
+      line += 1
+      continue
+    }
+    if (!isEscaped(masked, index)) yield { token, index, line }
+  }
+}
+
+function isImageLabel(masked: string, start: number): boolean {
+  return masked.charAt(start - 1) === '!' && !isEscaped(masked, start - 1)
+}
+
+function* scanBlockLinks(
+  original: string,
+  masked: string,
+  firstLine: number,
+  overlapsParsedLabel: (start: number, end: number) => boolean,
+) {
+  if (!masked.includes('](')) return
+  const closes = closingParentheses(masked)
+  const labels: { index: number; line: number }[] = []
+  let destinationEnd = 0
+  for (const { token, index, line } of locatedBrackets(masked, firstLine)) {
+    if (index < destinationEnd) continue
+    if (token === '[') {
+      labels.push({ index, line })
+      continue
+    }
+    const label = labels.pop()
+    const close = closes.get(index + 1)
+    if (label === undefined || close === undefined || isImageLabel(masked, label.index)) continue
+    destinationEnd = close + 1
+    if (overlapsParsedLabel(label.index, index + 1)) continue
+    const raw = original.slice(index + 2, close)
+    if (raw !== masked.slice(index + 2, close)) continue
+    const link = unparsedLink(raw.trim(), label.line)
+    if (link !== undefined) yield { link, offset: label.index }
+  }
+}
+
+function* scanUnparsedLinks(
+  body: string,
+  masked: string,
+  located: readonly LocatedNode[],
+  bodyLineOffset: number,
+  overlapsParsedLabel: (start: number, end: number) => boolean,
+): Generator<{ link: MarkdownLink; offset: number }, void> {
+  for (const { node, line, offset } of located) {
+    if (node.type !== 'paragraph' && node.type !== 'heading' && node.type !== 'tableCell') continue
+    const end = node.position?.end.offset
+    if (offset === undefined || end === undefined) continue
+    const candidates = scanBlockLinks(
+      body.slice(offset, end),
+      masked.slice(offset, end),
+      line + bodyLineOffset,
+      (start, end) => overlapsParsedLabel(offset + start, offset + end),
+    )
+    for (const candidate of candidates) {
+      yield { link: candidate.link, offset: offset + candidate.offset }
+    }
+  }
+}
+
 /**
  * 위키링크는 AST 가 아니라 원문 줄에서 찾는다. 텍스트 노드의 값은 이스케이프를 잃고, 표에서는 raw 파이프가
  * 위키링크를 두 셀로 끊기 때문이다. 가림 사본과 원문은 길이가 같아 같은 줄 범위로 함께 자른다.
  */
 function collectWikilinks(
   body: string,
-  located: readonly LocatedNode[],
+  masked: string,
   bodyLineOffset: number,
 ): MarkdownWikilink[] {
-  const masked = maskCode(body, located)
   const wikilinks: MarkdownWikilink[] = []
   for (const [index, { start, end }] of lineRanges(body).entries()) {
     const line = index + 1 + bodyLineOffset
@@ -273,10 +470,15 @@ export function parseDocumentMarkdown(source: string, bodyLineOffset = 0): Parse
     mdastExtensions: [gfmFromMarkdown()],
   })
   const located = collectNodes(root)
+  const codeMasked = maskNodes(
+    body,
+    located,
+    ({ node }) => node.type === 'code' || node.type === 'inlineCode',
+  )
   return {
     headings: collectHeadings(located, bodyLineOffset),
-    links: collectLinks(located, body, bodyLineOffset),
-    wikilinks: collectWikilinks(body, located, bodyLineOffset),
+    links: collectLinks(located, body, codeMasked, bodyLineOffset),
+    wikilinks: collectWikilinks(body, codeMasked, bodyLineOffset),
   }
 }
 

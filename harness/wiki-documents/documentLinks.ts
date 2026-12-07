@@ -183,7 +183,23 @@ function inspectInternal(destination: string, context: LinkContext): Violation |
   return 'violation' in target ? target.violation : inspectAnchor(target.value, fragment.value)
 }
 
-function inspectLink({ kind, destination }: MarkdownLink, context: LinkContext): Violation | null {
+function inspectUnparsedLink(destination: string): Violation | null {
+  if (isExternal(destination)) return null
+  const hash = destination.indexOf('#')
+  const path = hash === -1 ? destination : destination.slice(0, hash)
+  const advice: string[] = []
+  if (/\s/u.test(path)) advice.push('경로의 공백을 %20으로 인코딩하거나 목적지를 꺾쇠로 감싼다')
+  if (hash !== -1 && /\s/u.test(destination.slice(hash + 1))) {
+    advice.push('fragment에는 대상 제목의 실제 id(github-slugger 규칙)를 쓴다')
+  }
+  return violationOf(advice.join('. '))
+}
+
+function inspectLink(link: MarkdownLink, context: LinkContext): Violation | null {
+  const { kind, destination } = link
+  if (kind === 'unparsed') {
+    return inspectUnparsedLink(link.decodedDestination)
+  }
   if (kind === 'image' || kind === 'html') {
     return violationOf('이미지·HTML 링크·수동 id 는 쓸 수 없다. 표준 마크다운 링크를 쓴다')
   }
