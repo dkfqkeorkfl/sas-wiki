@@ -231,7 +231,8 @@ function linkDestinationEnd(text: string, start: number): number | undefined {
 function stripLinkDestinations(text: string): string {
   const parts: string[] = []
   let cursor = 0
-  for (const { index } of text.matchAll(/(?<![!\\[])\[(?!\[)/gu)) {
+  // `[` 앞의 `!` 나 `\` 는 그 문자가 이스케이프되지 않았을 때만(앞의 백슬래시가 짝수) 링크를 막는다.
+  for (const { index } of text.matchAll(/(?<!(?<!\\)(?:\\\\)*[!\\])\[/gu)) {
     if (index < cursor) continue
     const prefix = text.slice(index, index + EXCERPT_LINK_PART_MAX + 3)
     const match = /^\[((?:[^\\[\]\r\n]|\\[^\r\n])+)\]\(/u.exec(prefix)

@@ -1,11 +1,9 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { expect, it } from 'vitest'
 
-import { seedVault } from '../seedExampleVault.ts'
+import { createExampleVault } from '../seedExampleVault.ts'
 import { cleanup } from '../tmpGitVault.ts'
 import { git, readVaultFacts } from '../vaultFacts.ts'
 
@@ -18,23 +16,10 @@ function destinations(node: MarkdownNode): string[] {
 }
 
 it('최종 HEAD의 상대 링크가 이동한 HBM을 가리키고 이동 커밋에는 rename만 있다', () => {
-  const vault = mkdtempSync(path.join(tmpdir(), 'wiki-seed-head-'))
+  const vault = createExampleVault()
   try {
-    git(vault, ['init', '-q', '-b', 'main'])
-    writeFileSync(path.join(vault, 'README.md'), '# 예제 vault\n')
-    git(vault, ['add', 'README.md'])
-    git(vault, [
-      '-c',
-      'user.name=Vault Fixture',
-      '-c',
-      'user.email=fixture@example.com',
-      'commit',
-      '--no-gpg-sign',
-      '-m',
-      '예제 vault 초기화',
-    ])
-    const rootSha = git(vault, ['rev-parse', 'HEAD'])
-    seedVault({ branch: 'test', repo: vault })
+    // 시드는 `test` 브랜치에 쌓이므로 `main` 은 초기 커밋에 남는다.
+    const rootSha = git(vault, ['rev-parse', 'main'])
 
     const { commits, mdFiles } = readVaultFacts(vault, { rootSha })
     const movedHbm = 'wiki/tech/HBM.md'

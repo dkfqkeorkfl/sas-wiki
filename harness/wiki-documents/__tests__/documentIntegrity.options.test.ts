@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { parseObjectJson } from '#scripts/test-utils/payloadBuilders'
 import { cleanup, commit, git, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
@@ -12,6 +14,11 @@ const aId = '0192b000-0000-7000-8000-0000000000bb'
 const disabledId = '0192c000-0000-7000-8000-0000000000cc'
 const tmpDirs: string[] = []
 const koreanMessage: unknown = expect.stringMatching(/\p{Script=Hangul}/u)
+const reportSchema = loadSchema(
+  fileURLToPath(
+    new URL('../../../scripts/schema/wiki-validation-report.schema.json', import.meta.url),
+  ),
+)
 
 afterEach(() => {
   cleanup(...tmpDirs.splice(0))
@@ -131,9 +138,18 @@ describe('실제 문서 검사에서 표준 링크와 제목을 집행한다', (
         },
       ],
     })
+    expect(validateItem(json, reportSchema, '$')).toEqual([])
     const location = `${sourcePath}:${String(line)}`
     const expectedLocation = destination === undefined ? location : `${location} → ${destination} (`
     expect(text).toContain(expectedLocation)
+  })
+
+  it('디코딩한 앵커에 개행이 있어도 텍스트 리포트의 진단은 한 줄이다', () => {
+    const vault = seedVault('## 개요\n\n[글](a.md#없는%0A앵커)\n')
+    const { text } = inspectAndReadReports(vault)
+
+    const diagnosticLines = text.split('\n').filter((line) => line.includes('LINK_ANCHOR_MISSING'))
+    expect(diagnosticLines).toEqual([expect.stringContaining('없는\\n앵커')])
   })
 
   it('옛 무시 옵션을 넘기는 호출도 표준 링크 위반을 통과시키지 않는다', () => {

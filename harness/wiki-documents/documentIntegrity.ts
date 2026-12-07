@@ -11,7 +11,7 @@ import { buildFeedsPage, buildSummary } from '#scripts/lib/payloads'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { auditHeadDocState } from './documentState.ts'
 import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
-import { buildLinkIndex, collectLinkHeadingIds, inspectDocumentLinks } from './documentLinks.ts'
+import { buildLinkIndex, inspectDocumentLinks, prepareLinkDocument } from './documentLinks.ts'
 import { inspectDocumentMarkdown, parseDocumentMarkdown } from './documentMarkdown.ts'
 import { buildReport, writeReport } from './documentReport.ts'
 import { findDroppedFeeds } from './droppedFeeds.ts'
@@ -20,6 +20,7 @@ import type { Env } from '#scripts/lib/cliEnv'
 import type { FeedWalkStats } from '#scripts/lib/gitWalk'
 import type { RunGit } from '#scripts/lib/git'
 import type { HeadDocExclusion, HeadDocument, HeadDocumentSnapshot } from '#scripts/lib/headState'
+import type { IgnoreEntry } from '#scripts/lib/ignore'
 import type { ParsedVault } from '#scripts/lib/parseVault'
 import type { FeedsPagePayload, SummaryPayload } from '#scripts/lib/payloads'
 import type { DocumentReport, ReportDiagnostic } from './documentReport.ts'
@@ -110,23 +111,7 @@ export function inspectVault({
     // 산출물에서 빠진 피드는 보고만 한다. 억제(applyIgnoreFeeds) 이전의 wire.items 로 세므로
     // ignore-feeds 로 숨긴 피드는 빠진 것으로 세지 않는다.
     stats.droppedFeeds = findDroppedFeeds(feedCommits, new Set(wire.items.map((item) => item.id)))
-    const summary = buildSummary({
-      docs: wire.docs,
-      env,
-      generatedAt: wire.generatedAt,
-      sourceCommit: wire.sourceCommit,
-      tags: wire.tags,
-      tree: wire.tree,
-    })
-    // 억제를 적용한 뒤 count로 잘리기 전의 전체 피드를 스키마·불변식으로 검사한다.
-    const feedItems = applyIgnoreFeeds(wire.items, ignore)
-    const feeds = buildFeedsPage({
-      items: feedItems,
-      nextCursor: null,
-      sourceCommit: wire.sourceCommit,
-    })
-    validatePayloads({ feeds, summary }, schemaDir)
-    checkInvariants(summary, feeds)
+    const { feeds, summary } = inspectPayloads({ env, ignore, schemaDir, wire })
     for (const stale of reportIgnoreHygiene(ignore, allFeedIds)) {
       stats.warnings.push({ reason: 'stale ignore-feeds 억제(대응 feed 없음)', sha: stale.id })
     }
@@ -141,15 +126,45 @@ export function inspectVault({
   }
 }
 
+function inspectPayloads({
+  env,
+  ignore,
+  schemaDir,
+  wire,
+}: {
+  env: Env
+  ignore: readonly IgnoreEntry[]
+  schemaDir: string
+  wire: ParsedVault['wire']
+}): Pick<InspectedVault, 'feeds' | 'summary'> {
+  const summary = buildSummary({
+    docs: wire.docs,
+    env,
+    generatedAt: wire.generatedAt,
+    sourceCommit: wire.sourceCommit,
+    tags: wire.tags,
+    tree: wire.tree,
+  })
+  // 억제를 적용한 뒤 count로 잘리기 전의 전체 피드를 스키마·불변식으로 검사한다.
+  const feedItems = applyIgnoreFeeds(wire.items, ignore)
+  const feeds = buildFeedsPage({
+    items: feedItems,
+    nextCursor: null,
+    sourceCommit: wire.sourceCommit,
+  })
+  validatePayloads({ feeds, summary }, schemaDir)
+  checkInvariants(summary, feeds)
+  return { feeds, summary }
+}
+
 function collectBodyDiagnostics(visibleDocs: readonly HeadDocument[]): ReportDiagnostic[] {
   const documents = visibleDocs.map((doc) => {
     const parsed = parseDocumentMarkdown(doc.body, doc.bodyLineOffset)
-    return {
+    return prepareLinkDocument({
       path: `${doc.relPath}.md`,
-      status: doc.frontmatter.status === 'disable' ? ('disable' as const) : ('active' as const),
-      headingIds: collectLinkHeadingIds(parsed.headings),
+      status: doc.frontmatter.status === 'disable' ? 'disable' : 'active',
       parsed,
-    }
+    })
   })
   const index = buildLinkIndex(documents)
   return documents.flatMap((doc) => {

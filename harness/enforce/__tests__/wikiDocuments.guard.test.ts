@@ -52,9 +52,11 @@ const logReport: NonNullable<Parameters<typeof inspectVault>[0]['onReport']> = (
   }
   const diagnostics = payload.diagnostics ?? []
   for (const { code, path, line, destination, message } of diagnostics) {
-    const target = destination === undefined ? '' : ` → ${destination.replaceAll('\n', '\\n')}`
+    const target = destination === undefined ? '' : ` → ${destination}`
     console.log(
-      `[wiki] diagnostic: env=${payload.env} ${path}:${String(line)}${target} (${message}) ${code}`,
+      `[wiki] diagnostic: env=${payload.env} ${path}:${String(line)}${target} (${message}) ${code}`
+        .replaceAll('\r', '\\r')
+        .replaceAll('\n', '\\n'),
     )
   }
   if (write.error) console.error(`[wiki] report error (${payload.env}): ${write.error}`)
@@ -83,7 +85,7 @@ it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드�
         line: 9,
         destination: '<a\nhref="missing.md">',
         code: 'LINK_TARGET_MISSING' as const,
-        message: '대상 문서를 찾을 수 없다',
+        message: '대상 문서를\r\n찾을 수 없다',
       },
     ],
   }
@@ -102,7 +104,7 @@ it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드�
   expect(diagnosticLines).toHaveLength(1)
   expect(diagnosticLines[0]).toMatch(/\bprod\b/u)
   expect(diagnosticLines[0]).toContain(
-    'wiki/concept/source.md:9 → <a\\nhref="missing.md"> (대상 문서를 찾을 수 없다)',
+    'wiki/concept/source.md:9 → <a\\nhref="missing.md"> (대상 문서를\\r\\n찾을 수 없다)',
   )
 })
 

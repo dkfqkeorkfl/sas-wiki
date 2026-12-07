@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LinkTargetDocument } from '../documentLinks.ts'
-import { buildLinkIndex, inspectDocumentLinks } from '../documentLinks.ts'
+import { buildLinkIndex, inspectDocumentLinks, prepareLinkDocument } from '../documentLinks.ts'
 import type {
   DocumentDiagnostic,
   MarkdownHeading,
@@ -75,7 +75,7 @@ function inspectParsed(
   parsed: ParsedDocumentMarkdown,
   { path = CURRENT_PATH, docs = DOCS }: Omit<InspectOptions, 'headings'> = {},
 ): DocumentDiagnostic[] {
-  const document = { path, parsed, status: 'active' as const }
+  const document = prepareLinkDocument({ path, parsed, status: 'active' })
   return inspectDocumentLinks(document, buildLinkIndex(docs))
 }
 
@@ -243,7 +243,7 @@ describe('목적지 작성 오류', () => {
 
 it('색인에 없는 자기 문서의 제목은 활성 문서에서만 앵커가 된다', () => {
   const parsed = parseDocumentMarkdown(body('## 개요', '', '[제목](#개요)'))
-  const activeDocument = { path: 'source.md', parsed, status: 'active' as const }
+  const activeDocument = prepareLinkDocument({ path: 'source.md', parsed, status: 'active' })
   const disabledDocument = { ...activeDocument, status: 'disable' as const }
   const index = buildLinkIndex([])
 

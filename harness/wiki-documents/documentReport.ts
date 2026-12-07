@@ -94,9 +94,10 @@ function formatReportText(report: DocumentReport) {
   }
   const diagnostics = report.diagnostics ?? []
   for (const { code, path, line, destination, message } of diagnostics) {
-    // 여러 줄짜리 HTML 태그도 진단 한 건이 한 줄에 남게 한다. JSON 은 원문을 담는다.
-    const target = destination === undefined ? '' : ` → ${destination.replaceAll('\n', '\\n')}`
-    lines.push(`- ${code} ${path}:${String(line)}${target} (${message})`)
+    const target = destination === undefined ? '' : ` → ${destination}`
+    const entry = `- ${code} ${path}:${String(line)}${target} (${message})`
+    // 여러 줄 HTML 태그나 디코딩한 앵커에 개행이 있어도 진단 한 건은 한 줄에 남긴다. JSON 은 원문을 담는다.
+    lines.push(entry.replaceAll('\r', '\\r').replaceAll('\n', '\\n'))
   }
   return `${lines.join('\n')}\n`
 }

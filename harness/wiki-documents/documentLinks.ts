@@ -14,7 +14,6 @@ import nodePath from 'node:path'
 import type {
   DocumentDiagnostic,
   DocumentDiagnosticCode,
-  MarkdownHeading,
   MarkdownLink,
   ParsedDocumentMarkdown,
 } from './documentMarkdown.ts'
@@ -25,6 +24,10 @@ export interface LinkTargetDocument {
   status: 'active' | 'disable'
   /** h2~h6 의 기본 id. 빈 id 는 넣지 않는다. */
   headingIds: readonly string[]
+}
+
+interface ParsedLinkDocument extends LinkTargetDocument {
+  parsed: ParsedDocumentMarkdown
 }
 
 export type LinkIndex = ReadonlyMap<string, LinkTargetDocument>
@@ -43,7 +46,6 @@ interface Violation {
 type Step<T> = { violation: Violation } | { value: T }
 
 interface LinkContext {
-  path: string
   /** 검사 중인 문서 자신. 색인에 없어도 같은 문서 fragment 를 판정할 수 있다. */
   ownDocument: LinkTargetDocument
   index: LinkIndex
@@ -146,7 +148,7 @@ function resolvePath(rawPath: string, currentPath: string): Step<string> {
 /** 경로가 없으면 검사 중인 문서이고, 있으면 정규화한 경로를 색인에서 정확히 찾는다. */
 function findTarget(rawPath: string, context: LinkContext): Step<LinkTargetDocument> {
   if (rawPath === '') return { value: context.ownDocument }
-  const resolved = resolvePath(rawPath, context.path)
+  const resolved = resolvePath(rawPath, context.ownDocument.path)
   if ('violation' in resolved) return resolved
   const target = context.index.get(resolved.value)
   return target === undefined
@@ -190,10 +192,16 @@ function inspectLink({ kind, destination }: MarkdownLink, context: LinkContext):
   return inspectInternal(destination, context)
 }
 
-export function collectLinkHeadingIds(headings: readonly MarkdownHeading[]): string[] {
-  return headings
+/** 가시 문서 색인과 같은 문서 fragment 판정에서 쓸 제목 id 를 함께 준비한다. */
+export function prepareLinkDocument({
+  path,
+  status,
+  parsed,
+}: Omit<ParsedLinkDocument, 'headingIds'>): ParsedLinkDocument {
+  const headingIds = parsed.headings
     .filter(({ depth, id }) => depth >= MIN_TARGET_HEADING_DEPTH && id !== '')
     .map(({ id }) => id)
+  return { path, status, headingIds, parsed }
 }
 
 /** 문서 목록을 경로로 찾는 색인으로 만든다. 같은 경로가 여럿이면 뒤의 문서가 앞의 문서를 대신한다. */
@@ -203,22 +211,12 @@ export function buildLinkIndex(docs: readonly LinkTargetDocument[]): LinkIndex {
 
 /** 문서의 링크를 모두 판정한다. 진단은 줄 순서(같은 줄은 작성 순서)이고 입력은 바뀌지 않는다. */
 export function inspectDocumentLinks(
-  {
-    path,
-    status,
-    parsed,
-  }: Pick<LinkTargetDocument, 'path' | 'status'> & {
-    parsed: ParsedDocumentMarkdown
-  },
+  document: ParsedLinkDocument,
   index: LinkIndex,
 ): DocumentDiagnostic[] {
-  const context: LinkContext = {
-    path,
-    ownDocument: { path, status, headingIds: collectLinkHeadingIds(parsed.headings) },
-    index,
-  }
+  const context: LinkContext = { ownDocument: document, index }
   const diagnostics: DocumentDiagnostic[] = []
-  for (const link of parsed.links) {
+  for (const link of document.parsed.links) {
     const violation = inspectLink(link, context)
     if (violation === null) continue
     diagnostics.push({ ...violation, line: link.line, destination: link.destination })
