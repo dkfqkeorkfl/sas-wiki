@@ -570,3 +570,93 @@ describe('진단의 모양과 순서', () => {
     expect(parsed).toEqual(before)
   })
 })
+
+describe('위치 정보가 없는 노드', () => {
+  it('엔티티로 쪼개진 www 주소처럼 파서가 위치 없이 만든 링크도 예외 없이 감싼 블록의 줄로 낸다', () => {
+    const source = body('앞 www&#46;example.com 뒤', '', '## 제목', '', '[가](a.md)')
+
+    const parsed = parse(source)
+
+    expect(parsed.headings).toEqual([{ depth: 2, text: '제목', id: '제목', line: 3 }])
+    expect(kindsAndLines(parsed.links)).toEqual([
+      { kind: 'autolink', line: 1 },
+      { kind: 'inline', line: 5 },
+    ])
+    expect(parsed.links[0]?.destination).toMatch(/^https?:\/\/www\.example\.com$/u)
+    expect(parsed.links[1]?.destination).toBe('a.md')
+  })
+})
+
+describe('UTF-16 코드 단위와 선두 BOM', () => {
+  it('이모지가 든 코드 범위를 가려도 뒤쪽 위키링크의 위치가 밀리지 않는다', () => {
+    expect(parse(body('`😀` `x`[[가]]')).wikilinks).toEqual([{ line: 1, raw: '[[가]]' }])
+  })
+
+  it('선두 BOM 이 있어도 인라인 링크는 inline 이다', () => {
+    expect(parse(body('\u{FEFF}[링크](a.md)')).links).toEqual([
+      { kind: 'inline', destination: 'a.md', line: 1 },
+    ])
+  })
+
+  it('선두 BOM 이 있어도 코드 범위 밖의 첫 위키링크를 잡는다', () => {
+    expect(parse(body('\u{FEFF}[[밖]]`코드`')).wikilinks).toEqual([{ line: 1, raw: '[[밖]]' }])
+  })
+})
+
+describe('위키링크 탐색', () => {
+  it('이스케이프된 시작 괄호 뒤의 실제 위키링크를 놓치지 않는다', () => {
+    const source = body(String.raw`\[[예시 [[실제]]`)
+
+    expect(parse(source).wikilinks).toEqual([{ line: 1, raw: '[[실제]]' }])
+  })
+
+  it('닫는 괄호 없이 [ 가 2만 개 이어지는 줄도 위키링크 없이 끝난다', () => {
+    const source = body('['.repeat(20_000))
+
+    expect(parse(source).wikilinks).toEqual([])
+  })
+
+  it('코드 스팬이 든 위키링크의 raw 는 가린 사본이 아니라 원문 그대로다', () => {
+    expect(parse(body('[[앞 `코드` 뒤]]')).wikilinks).toEqual([
+      { line: 1, raw: '[[앞 `코드` 뒤]]' },
+    ])
+  })
+})
+
+describe('위치 없는 노드의 줄', () => {
+  it('여러 줄 문단 안에서 쪼개진 주소는 문단의 시작 줄을 따른다', () => {
+    // 파서는 이 문단의 모든 인라인 노드에서 위치를 지운다. 알 수 있는 가장 가까운 위치는 문단의 시작 줄이다.
+    const source = body('## 제목', '', '앞 문장', '둘째 www&#46;example.com 뒤')
+
+    expect(kindsAndLines(parse(source).links)).toEqual([{ kind: 'autolink', line: 3 }])
+  })
+
+  it('위치가 있는 강조 노드 안에서 쪼개진 주소는 그 강조의 시작 줄을 따른다', () => {
+    // 문단은 1줄에서 시작하지만 위치를 가진 가장 가까운 조상은 2줄에서 시작하는 강조다.
+    const source = body('시작 줄', '*강조 www&#46;example.com 끝* 후')
+
+    expect(kindsAndLines(parse(source).links)).toEqual([{ kind: 'autolink', line: 2 }])
+  })
+})
+
+describe('선두 BOM 이 여럿인 본문', () => {
+  const bom = '\u{FEFF}'
+
+  it.each([
+    { count: 2, prefix: `${bom}${bom}` },
+    { count: 3, prefix: `${bom}${bom}${bom}` },
+  ])('BOM $count 개가 앞서도 인라인 링크는 inline 이고 줄은 그대로다', ({ prefix }) => {
+    const source = body(`${prefix}[링크](a.md)`, '', '[[위키]]')
+
+    const parsed = parse(source)
+
+    expect(parsed.links).toEqual([{ kind: 'inline', destination: 'a.md', line: 1 }])
+    expect(parsed.wikilinks).toEqual([{ line: 3, raw: '[[위키]]' }])
+  })
+
+  it('BOM 두 개 뒤 코드 스팬 바로 앞의 위키링크를 잡는다', () => {
+    const source = body(`${bom}${bom}[[밖]]\`코드\``)
+
+    expect(parse(source).wikilinks).toEqual([{ line: 1, raw: '[[밖]]' }])
+  })
+})
