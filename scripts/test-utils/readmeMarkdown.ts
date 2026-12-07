@@ -1,39 +1,5 @@
-// README 앵커 정합(AC) 프리미티브 — GitHub 슬러그 **근사** + 마크다운 구조 추출.
-//
-// ★ **판정하지 않는다**. `expect` 가 없다 — 사실만 캔다.
-//
-// ★★ **프로덕션 `slugifyHeading`(`scripts/lib/parse.ts`)을 import 하지 않는다.**
-//   그것은 위키링크 앵커용이고 `-+ → -` 축약이 있어 GitHub 과 갈린다. 실측(N6): 36 heading 중
-//   **8개**에서 결과가 다르고, 현 README 에 **실재하는 링크 `#dev--prod`(2건)를 MISS 로 오판**한다.
-//   "이미 리포에 슬러거가 있는데 왜 또 만드나" 는 가장 자연스럽고 가장 틀린 선택이다 — 그 함정을
-//   **AC3 이 계약으로 못박는다**(여기 주석이 아니라 실행되는 단언이 재발을 막는다).
-//
-// 왜 `github-slugger` 를 안 쓰나: 의존성에 없고(전이 포함 확인) 이 리포는 의존성 추가에
-//   보수적이다(리소스 리포 · 9p 공유 `node_modules` 재설치 위험). 대신 방어를 셋으로 나눈다 —
-//   **AC2**(리터럴 코퍼스) · **AC6**(heading 구두점 allowlist — 새 문자가 들어오면 red) ·
-//   **H6-1**(GitHub 실렌더 육안). 실패 방향이 안전하다: 근사가 갈리면 **false red** 가 나지
-//   조용히 통과하지 않는다.
+// README 마크다운을 읽는 테스트용 스캔 헬퍼. 제목·앵커 링크·마커 블록을 추출하며 판정하지 않는다.
 import fs from 'node:fs'
-
-/**
- * GitHub 앵커 슬러그 근사.
- *
- * 규칙(현 README 코퍼스 전수로 검증 — AC2):
- *   1. `trim` → 소문자
- *   2. 문자·숫자·공백·`-`·`_` 를 **뺀 나머지 제거**(구두점은 사라지되 자리는 남지 않는다)
- *   3. 공백 **1자당 하이픈 1개**(★ 축약하지 않는다 — `dev / prod` → `dev--prod`)
- *
- * ★ 3번이 프로덕션 슬러거와 갈리는 지점이다. 축약하면 `#dev--prod` 를 못 찾는다.
- * ★ `→`(U+2192)의 GitHub 처리는 **우리가 검증하지 못했다**(현재 링크 대상이 아니다) — AC2 코퍼스에서
- *   `TODO: 사용자 확인`(H6-1 소유)으로 두고 기대값을 단언하지 않는다.
- */
-export function githubSlug(text: unknown): string {
-  return String(text)
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replaceAll(/\s/g, '-')
-}
 
 /**
  * 코드펜스 여는 줄의 마커를 잡는다 — CommonMark spec(§4.5 Fenced code blocks, spec.commonmark.org)
