@@ -69,7 +69,7 @@ N/A — 문서 변경.
 
 - 제품·하네스 코드와 위키 본문의 변경.
 - sas-webfront 수정, 이슈 #14 댓글, push·PR.
-- PRD Open Questions 의 후속 3건(검사기 맹점·excerpt 잔여 형태·파생 실패 시 진단 유실) 구현. 기록 위치는 사용자가 정한다.
+- PRD Open Questions 의 후속 3건(검사기 맹점·excerpt 잔여 형태·파생 실패 시 진단 유실) 구현. 기록 위치는 사용자가 정한다. (phase 완료 뒤 사용자 지시로 별도 `fix(audit)` 커밋에서 구현했다. PRD Open Questions 참고)
 - 문서 문구를 고정하는 새 테스트(잠금 테스트).
 
 ## Step-by-Step Tasks
