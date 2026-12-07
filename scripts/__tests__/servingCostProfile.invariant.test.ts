@@ -27,9 +27,11 @@
 // 관측 층: 이 파일은 **자식 프로세스 계측**(git argv · V8 coverage url)뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
-// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
+// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 7회만** 하고 각 케이스는
 //   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
-//   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례).
+//   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례). 공개 제목 id 모듈을
+//   직접 실행하는 양성 대조 1회만 그 케이스 안에서 띄운다(모듈이 없을 때 준비 단계가 아니라 그 케이스만
+//   실패하게).
 import { strictEqual } from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -63,6 +65,7 @@ const GIT_WALK = '/lib/gitWalk.ts'
 const GENERATOR = '/lib/generator.ts'
 const FEED_CURSOR = '/lib/feedCursor.ts'
 const FEED_DOC_IDS = '/lib/feedDocIds.ts'
+const HEADING_IDS = '/lib/headingIds.ts'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -73,6 +76,7 @@ let argumentErrorSummary: CliObservation
 let coldFeeds: CliObservation
 let hitFeeds: CliObservation
 let hitWiki: CliObservation
+let summaryStdout: CliObservation
 let warm: CliObservation
 let warmFeeds: CliObservation
 
@@ -116,6 +120,9 @@ beforeAll(() => {
   // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 파생을 여는 것이 계약(PU3)이라,
   // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
   argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
+  // 정상 summary 조회 — `--out` 없이 stdout 으로 응답을 낸다. 위 `warm` 은 산출물 쓰기 실행이라 소비자가
+  // 요청마다 띄우는 stdout 실행의 로드 집합은 따로 관측한다.
+  summaryStdout = runCliWithLoadLog('summary.ts', ['--env', 'dev'], { vault: control.vault })
 
   // `scripts/wiki.ts` 콜드 arm 을 제거해도 무감시가 되는 자식 계약은 없다. 아티팩트 부재 계약은 부모
   // `wiki.doc-serving.contract.test.ts` P-6 이 관측하고, 자식은 절대경로 문서만 파싱한다.
@@ -363,4 +370,43 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
     assertItemsPayload(payload)
     expect(payload.items.length).toBeGreaterThan(0)
   })
+})
+
+// 공개 제목 id 모듈은 소비자·문서 검사기용이다. 조회·생성 CLI 가 이 모듈을 열면 제목 id 패키지가 요청마다
+// 뜨는 프로세스에 들어와 기동 비용이 늘어난다. 모든 관찰자 실행(정상 stdout·`--out` 생성·인자 오류·
+// 산출물 없는 조회)이 그 모듈을 로드하지 않고, 허용 목록 밖 서드파티 패키지도 로드하지 않아야 한다.
+//
+// 관찰자별 0건이 관측기 사망이 아님은 두 겹으로 가른다. 각 실행의 로드 로그가 비어 있지 않고, 같은
+// 관측기가 그 모듈을 진입점으로 직접 실행하면 모듈과 그 패키지의 로드를 실제로 본다.
+describe('공개 제목 id 모듈은 조회·생성 실행에서 로드되지 않는다', () => {
+  const observers: [string, () => CliObservation, number][] = [
+    ['summary stdout(--env dev)', () => summaryStdout, 0],
+    ['summary --out', () => warm, 0],
+    ['feeds --out', () => warmFeeds, 0],
+    ['feeds 조회', () => hitFeeds, 0],
+    ['feeds 조회(산출물 없음)', () => coldFeeds, 0],
+    ['wiki 조회', () => hitWiki, 0],
+    ['summary 인자 오류', () => argumentErrorSummary, 2],
+  ]
+
+  it.each(observers)(
+    '%s 실행은 공개 제목 id 모듈과 허용 목록 밖 패키지를 로드하지 않는다',
+    (_label, observe, exitCode) => {
+      const observation = observe()
+      // 앵커: 의도한 갈래로 끝났고 이 실행의 로드 로그가 살아 있다.
+      expect(observation.exitCode, observation.stderr).toBe(exitCode)
+      expect(observation.loadedUrls.length).toBeGreaterThan(0)
+
+      expect(countUrls(observation, HEADING_IDS)).toBe(0)
+      expect(unexpectedNodeModuleUrls(observation.loadedUrls)).toEqual([])
+    },
+  )
+
+  it('같은 관측기는 공개 제목 id 모듈을 직접 실행하면 그 모듈과 허용 목록 밖 패키지의 로드를 본다', () => {
+    const anchor = runCliWithLoadLog('lib/headingIds.ts')
+
+    expect(anchor.exitCode, anchor.stderr).toBe(0)
+    expect(countUrls(anchor, HEADING_IDS)).toBeGreaterThan(0)
+    expect(unexpectedNodeModuleUrls(anchor.loadedUrls).length).toBeGreaterThan(0)
+  }, 120_000)
 })
