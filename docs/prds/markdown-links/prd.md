@@ -150,12 +150,12 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                          | Description                                                                                                                                | Status   | Parallel | Depends | PRP Plan                                                           |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------- | ------------------------------------------------------------------ |
-| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)     |
-| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md) |
-| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | complete | -        | 2       | [P3.wikilink-conversion/plan.md](P3.wikilink-conversion/plan.md)   |
-| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | pending  | -        | 3       | -                                                                  |
+| #   | Phase                          | Description                                                                                                                                | Status      | Parallel | Depends | PRP Plan                                                                     |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | -------- | ------- | ---------------------------------------------------------------------------- |
+| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete    | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)               |
+| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete    | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md)           |
+| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | complete    | -        | 2       | [P3.wikilink-conversion/plan.md](P3.wikilink-conversion/plan.md)             |
+| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | in-progress | -        | 3       | [P4.docs-handoff-verification/plan.md](P4.docs-handoff-verification/plan.md) |
 
 ### Phase Details
 
