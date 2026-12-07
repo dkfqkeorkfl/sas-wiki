@@ -282,15 +282,15 @@ function doc(asOf = '2026-08-28', extra: Record<string, unknown> = {}) {
   색인에 넣을 문서의 가시성(dev 는 draft 포함, prod 는 draft 제외)은 호출자가 정한다. `HeadDocument.relPath` 는 `.md` 가 없으므로 Phase 3 호출자가 `${relPath}.md` 로 만든다.
 
 - **테스트 케이스**:
-  - 정상: 같은 폴더(`b.md`·`./b.md`)·상위(`../x/b.md`)·하위(`sub/b.md`) 상대경로, 같은 문서 `#id`, `경로#id`, `%20` 경로(`27.%20원화%20강세.md`), `<…>` 로 감싼 공백 경로, 괄호·`#`·`%` 가 퍼센트 인코딩된 경로(`a%28b%29.md`·`a%23b.md`·`a%25b.md`), 한글 경로·한글 fragment(퍼센트 인코딩과 평문 모두), `https://`·`http://` 외부 링크. 비활성(`disable`) 문서로의 앵커 없는 링크.
+  - 정상: 같은 폴더(`b.md`·`./b.md`)·상위(`../x/b.md`)·하위(`sub/b.md`) 상대경로, 같은 문서 `#id`, `경로#id`, `%20` 경로(`27.%20원화%20강세.md`), `<…>` 로 감싼 공백 경로, 괄호·`#`·`%` 가 퍼센트 인코딩된 경로(`a%28b%29.md`·`a%23b.md`·`a%25b.md`), 한글 경로·한글 fragment(퍼센트 인코딩과 평문 모두), `https://` 외부 링크와 맨 www 자동 링크(GFM 이 `http://` 를 붙이므로 http 허용은 이것으로 확인한다. `http://` 리터럴은 ESLint 규칙이 막는다). 비활성(`disable`) 문서로의 앵커 없는 링크.
   - `LINK_DESTINATION_INVALID`: 빈 목적지, 내부 쿼리(`b.md?x=1`·`b.md?x=1#id`), 빈 fragment(`b.md#`·`#`), 퍼센트 디코딩 실패(`b%E0.md`·`b.md#%E0`), 인코딩된 구분자(`a%2Fb.md`·`a%5Cb.md`), 위키 밖으로 나가는 `../..`, 루트 기준 `/company/b.md`, 빈 세그먼트(`a//b.md`·끝 `/`), 호스트 없는 `https://`, 그리고 `kind` 가 `image`·`html` 인 링크(메시지가 「이미지·HTML 링크·수동 id 는 허용하지 않는다」).
-  - `LINK_SCHEME_INVALID`: `javascript:alert(1)`·`mailto:a@b.c`·`ftp://x`·`data:…`·`file:///x`·`//example.com`·`C:\x.md`.
+  - `LINK_SCHEME_INVALID`: `javascript:alert(1)`·`mailto:a@b.c`·`sftp://example.com`(`ftp://` 리터럴은 ESLint 규칙이 막는다)·`data:…`·`file:///x`·`//example.com`·`C:\x.md`.
   - `LINK_TARGET_MISSING`: 색인에 없는 경로(없는 문서, dev 에서만 있는 draft 가 prod 색인에 빠진 경우), 확장자 없는 `b`(확장자 추론 없음), 파일명만 쓴 `b.md` 가 다른 폴더에 있어도 현재 폴더 기준 정확 경로가 없으면 실패(파일명 전역 검색 없음), 대소문자가 다른 경로.
   - `LINK_ANCHOR_MISSING`: 대상 문서에 없는 fragment, 대소문자가 다른 fragment(정확 비교), 작성한 fragment 를 다시 슬러그화해 통과시키지 않음(`#달러인덱스(DXY) 메커니즘` 같은 원문 제목 표기는 실패), `^블록id`, 비활성 문서로의 fragment 링크, 같은 문서의 없는 `#id`. 퍼센트 디코딩은 한 번만(`%2523` → `%23` 비교). fragment 의 `+` 는 공백으로 바꾸지 않고 그대로 비교한다. 각주 자동 id(`#fn-1`·`#user-content-fn-1` 류)는 제목 색인 밖이라 앵커로 인정되지 않는다.
   - 정확도: 진단마다 `line`(원문 기준)과 `destination`(작성한 그대로)이 있고, 한 문서의 여러 위반이 줄 순으로 모두 보고된다. 위반이 없으면 빈 배열.
   - 참조 링크: 정의 한 개를 두 곳에서 써도 사용 위치마다 판정하고, 위반 정의는 사용 위치 줄에 보고된다.
 - **MIRROR**: 하네스 자체 회귀의 테스트 모양, `it.each` 표.
-- **GOTCHA**: 가시성·표시 규칙을 테스트에 다시 적지 않는다(색인을 입력으로 줄 뿐). 앵커 정확 비교는 정상·위반 짝으로 양쪽을 단언해 단언이 공허해지지 않게 한다.
+- **GOTCHA**: 가시성·표시 규칙을 테스트에 다시 적지 않는다(색인을 입력으로 줄 뿐). 앵커 정확 비교는 정상·위반 짝으로 양쪽을 단언해 단언이 공허해지지 않게 한다. 실제 슬러그는 `%`·`#`·`+` 를 만들지 않으므로(예: `slug('a+b')` 는 `ab`) 퍼센트 디코딩 한 번·`+` 보존 단언은 실제 제목이 아니라 색인에 합성 id(`%23`·`a+b`)를 넣어 비교 규칙만 본다.
 - **VALIDATE**: 사본에서 새 테스트만 실행 → 실패 사유가 모두 「모듈 미구현」이다.
 
 #### GREEN (`documentLinks.ts`)
