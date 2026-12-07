@@ -420,8 +420,27 @@ SAS Research: 생략 — (i) 파서 4개의 도입은 사용자 결정이고(상
 
 ## Task 1 결과 (조사 확정)
 
-(구현 단계에서 채운다. 이 plan 작성 시 확인한 사실: `mdast-util-from-markdown` 2.1.0·`mdast-util-to-string` 4.0.0 은 잠금 파일에 전이 의존으로 있고 `node_modules` 에 설치돼 있다. `mdast-util-gfm`·`micromark-extension-gfm` 은 설치돼 있지 않다. `@types/mdast` 4.0.4 는 전이 의존으로 설치돼 있으나 직접 선언은 없다. `unist-util-visit` 은 없다. `HeadDocument.relPath` 는 `wiki/`·`.md` 가 없는 경로다. `git tag` 는 비어 있다.)
+Task 2 설치 뒤 RED·GREEN 담당과 오케스트레이터가 직접 확인한 결과다(항목 번호는 Task 1 의 조사 항목).
+
+1. API 철자: plan 의 철자와 모두 같다. `fromMarkdown(value, options)` 는 `Root` 를 돌려주고, `gfmFromMarkdown()` 는 `mdast-util-gfm`, `gfm({ singleTilde })` 는 `micromark-extension-gfm` 에서 나온다(옵션은 `micromark-extension-gfm-strikethrough` 의 `singleTilde?: boolean`, 기본 true). `toString(value, { includeImageAlt, includeHtml })` 의 두 옵션은 기본 true 다.
+2. 타입: `@types/mdast` 를 직접 선언하지 않고 `ReturnType<typeof fromMarkdown>`(= `Root`)의 유니온으로 `type` 판별 재귀가 `tsc --strict` 를 통과한다. 이후 구현도 이 방식으로 끝났으므로 `@types/mdast`·`unist-util-visit` 은 필요하지 않다(`unist-util-visit` 은 전이 의존으로 호이스팅돼 있으나 직접 선언은 없다).
+3. 위치: `position.start.line` 은 본문 기준 1부터이고 표 셀·각주 정의·인용·목록 안 노드에도 있다. Setext `===` 는 depth 1, `---` 는 depth 2 다. CRLF 에서도 줄 번호가 같다. 예외: GFM 맨 URL 변환이 엔티티로 쪼개진 주소(`www&#46;example.com`)를 만나면 그 문단의 인라인 노드에서 위치가 사라진다(문단·강조 노드는 위치를 유지한다). 구현은 그런 노드를 가장 가까운 위치 있는 조상의 시작 줄에 보고한다.
+4. 목적지: `<a b.md>` 는 `a b.md` 가 되고 이스케이프·엔티티는 풀리며 `%20` 은 그대로 남는다. 맨 주소는 GFM 이 스킴을 붙인다(`www.x` → `http://www.x`, 이메일 → `mailto:…`). 인라인 링크와 자동 링크는 둘 다 `link` 노드라 원문 offset 의 첫 글자(`[` 여부)로 구분한다. 정의 없는 참조(`[없음][모름]`)는 text 로 남는다. `html` 은 태그 하나가 노드 하나다.
+5. `toString(heading)`: 인라인 코드 값·강조·링크 글자·엔티티 해석·이미지 alt 가 들어가고 인라인 HTML 원문도 들어간다. GitHub 렌더 제목과의 대조는 하지 않았다(소비자 몫, 미검증).
+6. 결속 가드: phase 마지막 회귀(`test:strict`·`test:harness:strict`)에서 `knipSettings`·`textRequirements`·`sasDevcManifest.guard`·`pnpmWorkspace`·`gitHooks.contract` 를 포함한 집행·자체 회귀가 모두 통과했다. 새 devDependency 4개가 깨뜨린 가드는 없다.
+7. 제품 코드의 devDependency import: 해석된 ESLint 설정에 이를 막는 규칙이 없다(`import-x/no-extraneous-dependencies` 비활성, `sonarjs/no-implicit-dependencies` 꺼짐). 그래서 Task 5 의 「제품 소스가 파서를 import 하지 않음」 단언을 만들었다(정적 분석 규칙이 생기면 대체되는 임시 테스트로 표시).
+8. 새 테스트 파일 이름: `documentMarkdown`·`documentLinks`·`documentMarkdown.source-scan` 모두 이름·토큰 검사를 통과한다. 미추적 신규 테스트는 `repositoryChecks` 의 추적 테스트 개수 단언을 스테이징 전까지 1건 어긋나게 하지만(공용 수집기는 Git 인덱스만 센다) 스테이징하면 풀린다.
+9. 커버리지·knip: `harness-self` 가 새 테스트를 수집하고 `vitest.config.strict-harness.ts` 의 `harness/**/*.ts`(테스트 제외)에 신규 모듈이 든다. 테스트가 변수 지정자 동적 import 로 모듈을 불러도 knip 은 사용으로 인정했다(미사용 파일·devDependency 보고 없음).
+
+이 plan 작성 시 확인한 사실: `mdast-util-from-markdown` 2.1.0·`mdast-util-to-string` 4.0.0 은 잠금 파일에 전이 의존으로 있고 `node_modules` 에 설치돼 있다. `mdast-util-gfm`·`micromark-extension-gfm` 은 설치돼 있지 않다. `@types/mdast` 4.0.4 는 전이 의존으로 설치돼 있으나 직접 선언은 없다. `unist-util-visit` 은 없다. `HeadDocument.relPath` 는 `wiki/`·`.md` 가 없는 경로다. `git tag` 는 비어 있다.)
 
 ## Task 6 결과 (일회성 AST 전수 조사)
 
-(구현 단계에서 채운다.)
+실제 `wiki/**/*.md` 67개 본문 전부에 `parseDocumentMarkdown`·`inspectDocumentMarkdown` 과 빈 색인의 `inspectDocumentLinks` 를 돌렸다(스크립트는 저장소 밖 스크래치에만 있다). 본문과 줄 오프셋은 기존 `parseMarkdownFile` 로 얻었다.
+
+- 파싱 예외 0건, 머리말을 읽지 못한 파일 0건. 파일은 67개다(PRD 의 「66문서」는 위키링크가 든 문서 수이고 링크가 없는 1개 차이로 보인다. 파일 수 자체는 위키링크 수에 영향이 없다).
+- 제목 845개(전부 h2~h6, 구 `extractHeadingsWithLines` 의 845와 같다). 본문 h1·빈 id·같은 id 중복 진단은 0건이라 R1 의 id 전수 확인과 일치한다. Setext 제목과 인용·목록 안 제목도 0건이다.
+- 링크 998건: 인라인 984, 자동 링크 14, 참조 링크·이미지·html 0. 전부 `https` 이고 `LINK_SCHEME_INVALID`·`LINK_DESTINATION_INVALID` 는 0건이다(이메일 자동 링크·html 노드 없음). Phase 3 변환 뒤에는 내부 링크가 이 998건에 더해진다.
+- 위키링크 289건. 구 `extractWikilinks` 의 289와 같고 문서별 차이도 없다. 표 행에 있는 것이 24건이라 표 셀 안 위키링크 변환(`|` 이스케이프)이 Phase 3 변환 스크립트의 실제 대상이다.
+- 진단은 `WIKILINK_REMAINS` 289건뿐이다(변환 전이라 예상된 값이고 Phase 3 완료 뒤 0이 되어야 한다).
+- 결론: 이 phase 모듈을 고쳐야 하는 정확성 결함은 발견되지 않았다. 예상과 다른 값(이메일 링크·html·이미지)도 없다.
