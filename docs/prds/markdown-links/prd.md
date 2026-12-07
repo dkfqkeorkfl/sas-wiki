@@ -185,7 +185,7 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
 - **Scope**: README 의 링크 작성법·제목 규칙·실패 정책·피드 앵커 주석·소비자 절, `docs/위키-작성-가이드.md`·`docs/위키-회사작성-가이드.md`, `docs/memory` 결정 기록, 소비자 전달 사항(응답 `md` 의 링크 형태, 제목 id 규칙과 공개 모듈, `updated`·`generatedAt` 변화, 접미사 차이, 비활성 문서 앵커), 수용 기준 대조표, `test`·`test:harness`·조회 로드 관측 최종 재확인. 호스트(Windows) 동작은 미검증으로 보고한다.
 - **Phase 3 인계**: README 에 남은 `[[ ]]` 작성법과 「없는 대상은 경고」 설명(「위키링크」 절, 「문서 검사」 절, 예제 브랜치 안내, feeds·불변식 절의 위키링크 언급)을 현재 동작으로 고친다. 소비자 전달 사항에 옛 제목 fragment 를 쓰는 저장소 밖 딥링크가 끊길 수 있음을 더한다.
 - **Success signal**: contract.md 수용 기준 전수에 고정 테스트나 산출물이 연결되어 있고 전체 검증이 초록이며, 미검증 범위가 보고에 명시된다.
-- **결과**: README·작성 가이드 2종·`docs/memory` 를 새 규칙에 맞췄고 [수용 기준 대조표](P4.docs-handoff-verification/acceptance.md)에서 AC14 만 「부분」(RED 커밋 2개)이다. 소비자 `sas-webfront` `main`(`873cee7`)은 `6504d9c` 를 고정하고 있으며 CLI·피드 계약 전환은 끝났고 위키 렌더러 전환이 남아 있다. Windows 호스트, 소비자 렌더, GitHub 제목 id 일치, 뮤테이션은 미검증이다.
+- **결과**: README·작성 가이드 2종·`docs/memory` 를 새 규칙에 맞췄고 [수용 기준 대조표](P4.docs-handoff-verification/acceptance.md)에서 AC14 만 「부분」(RED 커밋 2개)이다. 소비자 `sas-webfront` `main`(`873cee7`)은 `6504d9c` 를 고정하고 있으며 CLI·피드 계약 전환은 끝났고 위키 렌더러 전환이 남아 있다. 상류는 위키 의존성을 설치하지 않는데 이 브랜치의 `summary`·`feeds` 는 설치(`ajv`, `71570aa` 부터)가 필요해, 포인터를 올리기 전에 상류의 설치 정책을 정해야 한다. Windows 호스트, 소비자 렌더, GitHub 제목 id 일치, 뮤테이션은 미검증이다.
 
 ### Parallelism Notes
 
