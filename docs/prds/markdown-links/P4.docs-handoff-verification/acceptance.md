@@ -34,6 +34,7 @@
 | `cd709a2` 의 내용                        | `format:check`, README 관련 `scripts` 테스트 9파일, `documentGuidance`, `harness-enforce` | 89건, 5건, 478건 통과                                                                      |
 | `d4a757b` 의 내용                        | `format:check`, README 를 읽는 테스트 전부(`scripts`·`harness-self`), `harness-enforce`   | `scripts` 16파일 225건, `harness-self` 31파일 164건, 478건 통과                            |
 | `14ada59`·`8bf7428`·`189aa98`(각각 클론) | `harness-enforce`                                                                         | 커밋마다 19파일 478건 통과                                                                 |
+| `14ada59`·`8bf7428`(각각 클론)           | `typecheck`, `lint:strict`, `format:check`, `knip`, `dup:report`, `secretlint`, `test:ci` | 커밋마다 모두 통과                                                                         |
 | `189aa98` 과 후속 문서 변경              | `typecheck`, `lint:strict`, `format:check`, `knip`, `dup:report`, `secretlint`            | 모두 통과                                                                                  |
 | `189aa98` 과 후속 문서 변경              | `test:strict`, `test:harness:strict`                                                      | `scripts` 131파일 1690건, `harness-self` 43파일 574건, `harness-enforce` 19파일 478건 통과 |
 
