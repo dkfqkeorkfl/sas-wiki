@@ -61,12 +61,16 @@ const PATH_SEPARATOR_PATTERN = /[/\\]/u
 const OUTSIDE_WIKI_PATTERN = /^\.\.(?:\/|$)/u
 const MIN_TARGET_HEADING_DEPTH = 2
 
-function fail(code: LinkViolationCode, message: string): { violation: Violation } {
-  return { violation: { code, message } }
+/** 위반을 만드는 유일한 곳이다. 코드를 생략하면 목적지 작성 오류다. */
+function violationOf(
+  message: string,
+  code: LinkViolationCode = 'LINK_DESTINATION_INVALID',
+): Violation {
+  return { code, message }
 }
 
-function invalid(message: string): Violation {
-  return { code: 'LINK_DESTINATION_INVALID', message }
+function fail(message: string, code?: LinkViolationCode): { violation: Violation } {
+  return { violation: violationOf(message, code) }
 }
 
 /** 한 번만 디코딩한다. 이중 디코딩과 `+` → 공백 변환은 하지 않는다. */
@@ -74,7 +78,7 @@ function decodeOnce(text: string, failureMessage: string): Step<string> {
   try {
     return { value: decodeURIComponent(text) }
   } catch {
-    return fail('LINK_DESTINATION_INVALID', failureMessage)
+    return fail(failureMessage)
   }
 }
 
@@ -86,32 +90,26 @@ function isExternal(destination: string): boolean {
 /** 호스트가 있는 http·https 만 허용한다. 특수 스킴의 URL 은 호스트가 없으면 해석되지 않는다. */
 function inspectExternal(destination: string): Violation | null {
   if (!HTTP_SCHEME_PATTERN.test(destination)) {
-    return {
-      code: 'LINK_SCHEME_INVALID',
-      message:
-        '외부 링크는 호스트가 있는 http·https 만 쓸 수 있다(다른 스킴과 //host 는 허용하지 않는다)',
-    }
+    return violationOf(
+      '외부 링크는 호스트가 있는 http·https 만 쓸 수 있다(다른 스킴과 //host 는 허용하지 않는다)',
+      'LINK_SCHEME_INVALID',
+    )
   }
-  return URL.canParse(destination) ? null : invalid('유효한 http·https URL 로 해석할 수 없다')
+  return URL.canParse(destination) ? null : violationOf('유효한 http·https URL 로 해석할 수 없다')
 }
 
 /** 첫 리터럴 `#` 에서 경로와 fragment 로 나눈다. 루트 기준 경로·내부 쿼리·빈 fragment 는 작성 오류다. */
 function splitDestination(destination: string): Step<SplitDestination> {
   if (destination.startsWith('/')) {
-    return fail(
-      'LINK_DESTINATION_INVALID',
-      '루트 기준 경로(/ 로 시작)는 쓸 수 없다. 현재 문서 기준 상대경로를 쓴다',
-    )
+    return fail('루트 기준 경로(/ 로 시작)는 쓸 수 없다. 현재 문서 기준 상대경로를 쓴다')
   }
   const hashIndex = destination.indexOf('#')
   const path = hashIndex === -1 ? destination : destination.slice(0, hashIndex)
   if (path.includes('?')) {
-    return fail('LINK_DESTINATION_INVALID', '내부 링크에 쿼리(?)를 쓸 수 없다')
+    return fail('내부 링크에 쿼리(?)를 쓸 수 없다')
   }
   const fragment = hashIndex === -1 ? undefined : destination.slice(hashIndex + 1)
-  return fragment === ''
-    ? fail('LINK_DESTINATION_INVALID', '# 뒤의 fragment 가 비어 있다')
-    : { value: { path, fragment } }
+  return fragment === '' ? fail('# 뒤의 fragment 가 비어 있다') : { value: { path, fragment } }
 }
 
 function decodeFragment(fragment: string | undefined): Step<string | undefined> {
@@ -125,13 +123,12 @@ function resolvePath(rawPath: string, currentPath: string): Step<string> {
   const decoded: string[] = []
   for (const segment of rawPath.split('/')) {
     if (segment === '') {
-      return fail('LINK_DESTINATION_INVALID', '경로에 빈 세그먼트(// 또는 끝의 /)를 쓸 수 없다')
+      return fail('경로에 빈 세그먼트(// 또는 끝의 /)를 쓸 수 없다')
     }
     const step = decodeOnce(segment, '경로의 퍼센트 인코딩을 디코딩할 수 없다')
     if ('violation' in step) return step
     if (PATH_SEPARATOR_PATTERN.test(step.value)) {
       return fail(
-        'LINK_DESTINATION_INVALID',
         '경로 세그먼트에 구분자(/·\\)를 쓸 수 없다. 리터럴 \\ 와 %2F·%5C 로 디코딩되는 구분자도 허용하지 않는다',
       )
     }
@@ -139,7 +136,7 @@ function resolvePath(rawPath: string, currentPath: string): Step<string> {
   }
   const normalized = nodePath.posix.join(nodePath.posix.dirname(currentPath), decoded.join('/'))
   return OUTSIDE_WIKI_PATTERN.test(normalized)
-    ? fail('LINK_DESTINATION_INVALID', '경로가 위키 밖으로 나간다')
+    ? fail('경로가 위키 밖으로 나간다')
     : { value: normalized }
 }
 
@@ -151,8 +148,8 @@ function findTarget(rawPath: string, context: LinkContext): Step<LinkTargetDocum
   const target = context.index.get(resolved.value)
   return target === undefined
     ? fail(
-        'LINK_TARGET_MISSING',
         `대상 문서 ${resolved.value} 가 색인에 없다(없거나 이 환경에서 보이지 않는다)`,
+        'LINK_TARGET_MISSING',
       )
     : { value: target }
 }
@@ -160,16 +157,16 @@ function findTarget(rawPath: string, context: LinkContext): Step<LinkTargetDocum
 function inspectAnchor(target: LinkTargetDocument, fragment: string | undefined): Violation | null {
   if (fragment === undefined) return null
   if (target.status === 'disable') {
-    return {
-      code: 'LINK_ANCHOR_MISSING',
-      message: `비활성 문서 ${target.path} 는 제목 앵커의 대상이 될 수 없다`,
-    }
+    return violationOf(
+      `비활성 문서 ${target.path} 는 제목 앵커의 대상이 될 수 없다`,
+      'LINK_ANCHOR_MISSING',
+    )
   }
   if (target.headingIds.includes(fragment)) return null
-  return {
-    code: 'LINK_ANCHOR_MISSING',
-    message: `대상 문서 ${target.path} 에 제목 id "${fragment}" 가 없다(id 는 대소문자까지 정확히 비교한다)`,
-  }
+  return violationOf(
+    `대상 문서 ${target.path} 에 제목 id "${fragment}" 가 없다(id 는 대소문자까지 정확히 비교한다)`,
+    'LINK_ANCHOR_MISSING',
+  )
 }
 
 function inspectInternal(destination: string, context: LinkContext): Violation | null {
@@ -183,9 +180,9 @@ function inspectInternal(destination: string, context: LinkContext): Violation |
 
 function inspectLink({ kind, destination }: MarkdownLink, context: LinkContext): Violation | null {
   if (kind === 'image' || kind === 'html') {
-    return invalid('이미지·HTML 링크·수동 id 는 쓸 수 없다. 표준 마크다운 링크를 쓴다')
+    return violationOf('이미지·HTML 링크·수동 id 는 쓸 수 없다. 표준 마크다운 링크를 쓴다')
   }
-  if (destination === '') return invalid('링크 목적지가 비어 있다')
+  if (destination === '') return violationOf('링크 목적지가 비어 있다')
   if (isExternal(destination)) return inspectExternal(destination)
   return inspectInternal(destination, context)
 }

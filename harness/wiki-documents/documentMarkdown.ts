@@ -254,7 +254,6 @@ function collectWikilinks(
   bodyLineOffset: number,
 ): MarkdownWikilink[] {
   const masked = maskCode(body, located)
-  if (masked.length !== body.length) throw new Error('코드 가림 사본의 길이가 원문과 다르다')
   const wikilinks: MarkdownWikilink[] = []
   for (const [index, { start, end }] of lineRanges(body).entries()) {
     const line = index + 1 + bodyLineOffset
@@ -281,36 +280,46 @@ export function parseDocumentMarkdown(source: string, bodyLineOffset = 0): Parse
   }
 }
 
+/** 제목 하나만 보고 가리는 규칙(본문 h1·빈 id)의 진단. 해당하지 않으면 `null` 이다. */
+function inspectHeadingForm({ depth, id, line }: MarkdownHeading): DocumentDiagnostic | null {
+  if (depth === 1) {
+    return {
+      code: 'HEADING_H1',
+      line,
+      message: '본문에 h1 제목을 쓸 수 없다. 문서 제목은 파일명이 맡으므로 h2 이하를 쓴다',
+    }
+  }
+  if (id === '') {
+    return {
+      code: 'HEADING_ID_EMPTY',
+      line,
+      message: '제목에서 만든 id 가 비어 있다. 링크 대상이 될 수 있게 글자를 더한다',
+    }
+  }
+  return null
+}
+
 function inspectHeadings(headings: readonly MarkdownHeading[]): DocumentDiagnostic[] {
   const diagnostics: DocumentDiagnostic[] = []
   const firstLineById = new Map<string, number>()
   // 입력 순서와 무관하게 먼저 나온 제목을 첫 제목으로 삼는다.
   const ordered = headings.toSorted((a, b) => a.line - b.line)
   for (const heading of ordered) {
-    if (heading.depth === 1) {
-      diagnostics.push({
-        code: 'HEADING_H1',
-        line: heading.line,
-        message: '본문에 h1 제목을 쓸 수 없다. 문서 제목은 파일명이 맡으므로 h2 이하를 쓴다',
-      })
-    } else if (heading.id === '') {
-      diagnostics.push({
-        code: 'HEADING_ID_EMPTY',
-        line: heading.line,
-        message: '제목에서 만든 id 가 비어 있다. 링크 대상이 될 수 있게 글자를 더한다',
-      })
-    } else {
-      const firstLine = firstLineById.get(heading.id)
-      if (firstLine === undefined) {
-        firstLineById.set(heading.id, heading.line)
-      } else {
-        diagnostics.push({
-          code: 'HEADING_ID_DUPLICATE',
-          line: heading.line,
-          message: `제목 id "${heading.id}" 가 ${String(firstLine)}줄의 제목과 같다. 제목 글자를 다르게 쓴다`,
-        })
-      }
+    const formDiagnostic = inspectHeadingForm(heading)
+    if (formDiagnostic !== null) {
+      diagnostics.push(formDiagnostic)
+      continue
     }
+    const firstLine = firstLineById.get(heading.id)
+    if (firstLine === undefined) {
+      firstLineById.set(heading.id, heading.line)
+      continue
+    }
+    diagnostics.push({
+      code: 'HEADING_ID_DUPLICATE',
+      line: heading.line,
+      message: `제목 id "${heading.id}" 가 ${String(firstLine)}줄의 제목과 같다. 제목 글자를 다르게 쓴다`,
+    })
   }
   return diagnostics
 }
