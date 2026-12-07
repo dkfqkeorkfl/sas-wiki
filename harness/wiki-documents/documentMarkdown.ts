@@ -48,7 +48,7 @@ export interface MarkdownLink {
   line: number
 }
 
-export interface MarkdownWikilink {
+interface MarkdownWikilink {
   line: number
   /** 대괄호를 포함한 원문 */
   raw: string

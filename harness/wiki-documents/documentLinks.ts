@@ -57,6 +57,7 @@ interface SplitDestination {
 
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/u
 const HTTP_SCHEME_PATTERN = /^https?:/iu
+const HTTP_AUTHORITY_PATTERN = /^https?:\/\/[^\s/\\?#]/iu
 const PATH_SEPARATOR_PATTERN = /[/\\]/u
 const OUTSIDE_WIKI_PATTERN = /^\.\.(?:\/|$)/u
 const MIN_TARGET_HEADING_DEPTH = 2
@@ -87,7 +88,7 @@ function isExternal(destination: string): boolean {
   return SCHEME_PATTERN.test(destination) || destination.startsWith('//')
 }
 
-/** 호스트가 있는 http·https 만 허용한다. 특수 스킴의 URL 은 호스트가 없으면 해석되지 않는다. */
+/** http·https URL 은 슬래시 두 개 바로 뒤에 호스트가 있어야 한다. */
 function inspectExternal(destination: string): Violation | null {
   if (!HTTP_SCHEME_PATTERN.test(destination)) {
     return violationOf(
@@ -95,7 +96,9 @@ function inspectExternal(destination: string): Violation | null {
       'LINK_SCHEME_INVALID',
     )
   }
-  return URL.canParse(destination) ? null : violationOf('유효한 http·https URL 로 해석할 수 없다')
+  return HTTP_AUTHORITY_PATTERN.test(destination) && URL.canParse(destination)
+    ? null
+    : violationOf('유효한 http·https URL 로 해석할 수 없다')
 }
 
 /** 첫 리터럴 `#` 에서 경로와 fragment 로 나눈다. 루트 기준 경로·내부 쿼리·빈 fragment 는 작성 오류다. */

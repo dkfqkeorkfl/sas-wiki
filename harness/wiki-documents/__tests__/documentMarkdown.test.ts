@@ -15,87 +15,13 @@
 //
 // 기대값은 모두 리터럴이다. 패키지나 구현에서 유도하면 규칙이 바뀌어도 기대가 함께 바뀐다. 코드 블록 제외
 // 같은 「없어야 한다」 단언은 코드 밖 같은 구문이 잡히는 단언과 한 문서에 묶어 공허해지지 않게 한다.
-import { fileURLToPath } from 'node:url'
-
 import { describe, expect, it } from 'vitest'
 
-// 테스트가 요구하는 검사기 표면. 모듈의 타입 선언이 아니라 이 테스트의 계약이다.
-interface MarkdownHeading {
-  depth: number
-  text: string
-  id: string
-  line: number
-}
-
-interface MarkdownLink {
-  kind: 'inline' | 'reference' | 'autolink' | 'image' | 'html'
-  destination: string
-  line: number
-}
-
-interface MarkdownWikilink {
-  line: number
-  raw: string
-}
-
-interface ParsedDocumentMarkdown {
-  headings: MarkdownHeading[]
-  links: MarkdownLink[]
-  wikilinks: MarkdownWikilink[]
-}
-
-interface DocumentDiagnostic {
-  code: string
-  line: number
-  message: string
-  destination?: string
-}
-
-interface DocumentMarkdownModule {
-  parseDocumentMarkdown: (body: string, bodyLineOffset?: number) => ParsedDocumentMarkdown
-  inspectDocumentMarkdown: (parsed: ParsedDocumentMarkdown) => DocumentDiagnostic[]
-}
-
-// 검사기를 정적 import 하면 모듈이 없거나 표면이 틀릴 때 파일 전체가 수집 오류로 사라진다. 동적 import 로
-// 불러 오류를 붙들어 두었다가 케이스가 모듈을 쓰는 순간 던져 케이스마다 실패하게 한다.
-const MODULE_PATH = fileURLToPath(new URL('../documentMarkdown.ts', import.meta.url))
-
-function assertDocumentMarkdownModule(value: unknown): asserts value is DocumentMarkdownModule {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('parseDocumentMarkdown' in value) ||
-    typeof value.parseDocumentMarkdown !== 'function' ||
-    !('inspectDocumentMarkdown' in value) ||
-    typeof value.inspectDocumentMarkdown !== 'function'
-  ) {
-    throw new TypeError(
-      `${MODULE_PATH} 가 parseDocumentMarkdown·inspectDocumentMarkdown 함수를 내보내지 않는다`,
-    )
-  }
-}
-
-async function loadDocumentMarkdown(): Promise<() => DocumentMarkdownModule> {
-  try {
-    const loaded: unknown = await import(MODULE_PATH)
-    assertDocumentMarkdownModule(loaded)
-    return () => loaded
-  } catch (error: unknown) {
-    return () => {
-      throw error
-    }
-  }
-}
-
-const documentMarkdown = await loadDocumentMarkdown()
-
-function parse(body: string, bodyLineOffset?: number): ParsedDocumentMarkdown {
-  return documentMarkdown().parseDocumentMarkdown(body, bodyLineOffset)
-}
+import type { DocumentDiagnostic, MarkdownLink } from '../documentMarkdown.ts'
+import { inspectDocumentMarkdown, parseDocumentMarkdown as parse } from '../documentMarkdown.ts'
 
 function inspect(body: string, bodyLineOffset?: number): DocumentDiagnostic[] {
-  const { inspectDocumentMarkdown, parseDocumentMarkdown } = documentMarkdown()
-  return inspectDocumentMarkdown(parseDocumentMarkdown(body, bodyLineOffset))
+  return inspectDocumentMarkdown(parse(body, bodyLineOffset))
 }
 
 /** 줄 목록을 본문으로 잇는다. 배열 위치 + 1 이 본문 줄 번호라 기대 줄을 눈으로 대조할 수 있다. */
@@ -103,13 +29,11 @@ function body(...lines: string[]): string {
   return `${lines.join('\n')}\n`
 }
 
-function codesAndLines(
-  diagnostics: readonly DocumentDiagnostic[],
-): { code: string; line: number }[] {
+function codesAndLines(diagnostics: readonly DocumentDiagnostic[]) {
   return diagnostics.map(({ code, line }) => ({ code, line }))
 }
 
-function kindsAndLines(links: readonly MarkdownLink[]): { kind: string; line: number }[] {
+function kindsAndLines(links: readonly MarkdownLink[]) {
   return links.map(({ kind, line }) => ({ kind, line }))
 }
 
@@ -447,11 +371,11 @@ describe('링크 추출', () => {
       '</div>',
     )
 
-    expect(kindsAndLines(parse(source).links)).toEqual([
-      { kind: 'html', line: 1 },
-      { kind: 'html', line: 1 },
-      { kind: 'html', line: 1 },
-      { kind: 'html', line: 3 },
+    expect(parse(source).links).toEqual([
+      { kind: 'html', destination: '<a href="x.md">', line: 1 },
+      { kind: 'html', destination: '<img src="z.png">', line: 1 },
+      { kind: 'html', destination: '<span id="anc">', line: 1 },
+      { kind: 'html', destination: '<div id="블록">\n본문\n</div>', line: 3 },
     ])
   })
 
@@ -550,23 +474,25 @@ describe('진단의 모양과 순서', () => {
     for (const { message } of diagnostics) expect(message).toMatch(/\p{Script=Hangul}/u)
   })
 
-  it('직접 만든 파싱 결과도 판정하고 입력을 바꾸지 않는다', () => {
+  it('제목이 역순이어도 원문에서 먼저 나온 제목을 기준으로 중복을 진단하고 입력을 바꾸지 않는다', () => {
     const parsed = deepFreeze({
       headings: [
-        { depth: 2, text: '가', id: '가', line: 4 },
         { depth: 3, text: '가', id: '가', line: 9 },
+        { depth: 2, text: '가', id: '가', line: 4 },
         { depth: 1, text: '나', id: '나', line: 2 },
       ],
       links: [],
       wikilinks: [{ line: 6, raw: '[[다]]' }],
     })
     const before = structuredClone(parsed)
+    const diagnostics = inspectDocumentMarkdown(parsed)
 
-    expect(codesAndLines(documentMarkdown().inspectDocumentMarkdown(parsed))).toEqual([
+    expect(codesAndLines(diagnostics)).toEqual([
       { code: 'HEADING_H1', line: 2 },
       { code: 'WIKILINK_REMAINS', line: 6 },
       { code: 'HEADING_ID_DUPLICATE', line: 9 },
     ])
+    expect(diagnostics[2]?.message).toContain('4줄의 제목')
     expect(parsed).toEqual(before)
   })
 })

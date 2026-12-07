@@ -16,10 +16,10 @@
 // 기대값은 모두 리터럴이다. 「통과해야 한다」 와 「실패해야 한다」 는 같은 색인에서 짝으로 둔다. 짝이 없으면
 // 정확 비교·단일 디코딩 같은 규칙을 어겨도 단언이 공허하게 통과한다. 위반 입력은 한 규칙만 어기도록 나머지
 // 조건(대상 존재, 앵커 존재)을 채운다.
-import { fileURLToPath } from 'node:url'
-
 import { describe, expect, it } from 'vitest'
 
+import type { LinkTargetDocument } from '../documentLinks.ts'
+import { buildLinkIndex, inspectDocumentLinks } from '../documentLinks.ts'
 import type {
   DocumentDiagnostic,
   MarkdownHeading,
@@ -27,56 +27,6 @@ import type {
   ParsedDocumentMarkdown,
 } from '../documentMarkdown.ts'
 import { parseDocumentMarkdown } from '../documentMarkdown.ts'
-
-// 테스트가 요구하는 검사기 표면. 모듈의 타입 선언이 아니라 이 테스트의 계약이다.
-interface LinkTargetDocument {
-  path: string
-  status: 'active' | 'disable'
-  headingIds: readonly string[]
-}
-
-type LinkIndex = ReadonlyMap<string, LinkTargetDocument>
-
-interface DocumentLinksModule {
-  buildLinkIndex: (docs: readonly LinkTargetDocument[]) => LinkIndex
-  inspectDocumentLinks: (
-    input: { path: string; parsed: ParsedDocumentMarkdown },
-    index: LinkIndex,
-  ) => DocumentDiagnostic[]
-}
-
-// 검사기를 정적 import 하면 모듈이 없거나 표면이 틀릴 때 파일 전체가 수집 오류로 사라진다. 동적 import 로
-// 불러 오류를 붙들어 두었다가 케이스가 모듈을 쓰는 순간 던져 케이스마다 실패하게 한다.
-const MODULE_PATH = fileURLToPath(new URL('../documentLinks.ts', import.meta.url))
-
-function assertDocumentLinksModule(value: unknown): asserts value is DocumentLinksModule {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('buildLinkIndex' in value) ||
-    typeof value.buildLinkIndex !== 'function' ||
-    !('inspectDocumentLinks' in value) ||
-    typeof value.inspectDocumentLinks !== 'function'
-  ) {
-    throw new TypeError(
-      `${MODULE_PATH} 가 buildLinkIndex·inspectDocumentLinks 함수를 내보내지 않는다`,
-    )
-  }
-}
-
-async function loadDocumentLinks(): Promise<() => DocumentLinksModule> {
-  try {
-    const loaded: unknown = await import(MODULE_PATH)
-    assertDocumentLinksModule(loaded)
-    return () => loaded
-  } catch (error: unknown) {
-    return () => {
-      throw error
-    }
-  }
-}
-
-const documentLinks = await loadDocumentLinks()
 
 /** 검사 중인 문서. 색인에는 넣지 않는다 — 같은 문서 fragment 는 이 문서의 파싱된 제목으로 판정된다. */
 const CURRENT_PATH = 'market/환율/현재.md'
@@ -125,7 +75,6 @@ function inspectParsed(
   parsed: ParsedDocumentMarkdown,
   { path = CURRENT_PATH, docs = DOCS }: Omit<InspectOptions, 'headings'> = {},
 ): DocumentDiagnostic[] {
-  const { buildLinkIndex, inspectDocumentLinks } = documentLinks()
   return inspectDocumentLinks({ path, parsed }, buildLinkIndex(docs))
 }
 
@@ -151,9 +100,7 @@ function body(...lines: string[]): string {
   return `${lines.join('\n')}\n`
 }
 
-function summarize(
-  diagnostics: readonly DocumentDiagnostic[],
-): { code: string; line: number; destination: string | undefined }[] {
+function summarize(diagnostics: readonly DocumentDiagnostic[]) {
   return diagnostics.map(({ code, line, destination }) => ({ code, line, destination }))
 }
 
@@ -218,6 +165,22 @@ describe('통과하는 목적지', () => {
 })
 
 describe('목적지 작성 오류', () => {
+  it('http·https 외부 링크는 슬래시 두 개 바로 뒤에 호스트가 있어야 한다', () => {
+    const diagnostics = inspectLinks([
+      inline('https:example.com', 1),
+      inline('https:/example.com', 2),
+      inline('https:///example.com', 3),
+      inline('https://example.com/a?b#c', 4),
+      inline('HTTP://example.com', 5),
+    ])
+
+    expect(summarize(diagnostics)).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 1, destination: 'https:example.com' },
+      { code: 'LINK_DESTINATION_INVALID', line: 2, destination: 'https:/example.com' },
+      { code: 'LINK_DESTINATION_INVALID', line: 3, destination: 'https:///example.com' },
+    ])
+  })
+
   it.each([
     { destination: '', why: '빈 목적지' },
     { destination: 'b.md?x=1', why: '내부 쿼리' },

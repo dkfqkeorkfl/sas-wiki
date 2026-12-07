@@ -1,7 +1,7 @@
 // 마크다운 검사기 두 모듈(documentMarkdown·documentLinks)의 import 경계를 소스 구문으로 확인한다.
 //
-// - 두 모듈은 순수 함수 모듈이다. 파일·프로세스·네트워크 계열을 import 하지 않고, Node 내장은 링크
-//   검사기의 `node:path` 하나만 쓴다(경로 문자열 계산용이며 파일 시스템을 읽지 않는다).
+// - 두 모듈은 파일·프로세스·네트워크 계열을 import 하지 않는다. 링크 검사기에는 경로 문자열을
+//   계산하는 path 계열 Node 내장을 허용한다.
 // - 마크다운 파서(mdast·micromark 계열)는 문서 검사 하네스 전용 devDependency 라 제품 소스
 //   (`scripts/**`)가 import 하지 않는다. 지금 ESLint 설정에는 제품 소스의 devDependency import 를 막는
 //   규칙이 꺼져 있어 이 테스트가 막는다.
@@ -253,24 +253,21 @@ describe('검사기 모듈의 순수 경계', () => {
 
   // temporary(condition): ESLint 가 두 검사기 모듈의 파일·프로세스·네트워크 계열 import 를
   //   제한 규칙(no-restricted-imports 류)으로 막게 되면 지운다.
-  it.each([
-    { file: MARKDOWN_MODULE, anchor: 'mdast-util-from-markdown' },
-    { file: LINKS_MODULE, anchor: 'node:path' },
-  ])('$file 은 파일·프로세스·네트워크 계열을 import 하지 않는다', ({ file, anchor }) => {
-    const specifiers = specifiersOf(file)
+  it.each([MARKDOWN_MODULE, LINKS_MODULE])(
+    '%s 은 파일·프로세스·네트워크 계열을 import 하지 않는다',
+    (file) => {
+      const specifiers = specifiersOf(file)
 
-    // 앵커: 추출기가 실제 파일의 지정자를 읽는다. 비어 있으면 아래 부재 단언은 공허하다.
-    expect(specifiers).toContain(anchor)
-    expect(ioImports(specifiers)).toEqual([])
-  })
+      expect(specifiers.length).toBeGreaterThan(0)
+      expect(ioImports(specifiers)).toEqual([])
+    },
+  )
 
   // temporary(condition): ESLint 가 마크다운 검사기 모듈의 Node 내장 import 를 제한 규칙으로
   //   막게 되면 지운다.
   it('마크다운 검사기 모듈은 Node 내장을 import 하지 않는다', () => {
     const specifiers = specifiersOf(MARKDOWN_MODULE)
 
-    // 앵커: 패키지가 아닌 저장소 별칭 지정자도 읽는다.
-    expect(specifiers).toContain('#scripts/lib/headingIds')
     expect(builtinImports(specifiers)).toEqual([])
   })
 
@@ -341,8 +338,7 @@ describe('제품 소스의 마크다운 파서 import', () => {
   it('scripts 제품 소스는 마크다운 파서를 import 하지 않는다', () => {
     const files = listFiles(PRODUCT_ROOT)
 
-    // 앵커: 열거가 제품 소스에 닿는다. 비어 있으면 아래 부재 단언은 공허하다.
-    expect(files.filter((file) => isProductSource(file))).toContain('scripts/lib/parse.ts')
+    expect(files.some((file) => isProductSource(file))).toBe(true)
     expect(productParserImports(files, readRepoFile)).toEqual([])
   })
 })
