@@ -15,7 +15,11 @@ export interface HeadingSlugger {
   slug(text: string): string
 }
 
-/** 제목 평문의 기본 id. 상태가 없어 같은 입력은 항상 같은 값이다(중복 접미사 없음). */
+/**
+ * 제목 평문의 기본 id. 상태가 없어 같은 입력은 항상 같은 값이다(중복 접미사 없음).
+ * 입력은 마크다운 원문이 아니라 제목 평문이다. 빈 제목이나 지워지는 문자로만 된 제목은 빈 id 를 돌려주므로
+ * 유효한 링크 대상인지는 호출자가 확인한다.
+ */
 export function slug(text: string): string {
   return packageSlug(text)
 }

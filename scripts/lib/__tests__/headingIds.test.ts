@@ -8,52 +8,12 @@
 // 기대값은 패키지를 불러 유도하지 않고 리터럴로 적는다. 유도하면 모듈이 규칙을 바꿔도 기대가 함께
 // 바뀐다. 리터럴은 위키·README 의 실제 제목과 규칙의 경계(기호 삭제·연속 공백·대소문자·빈 문자열)에서
 // 골랐다. 실제 위키 제목 전수가 패키지와 같은 값인지는 `headingIds.contract.test.ts` 가 본다.
-import { fileURLToPath } from 'node:url'
-
 import { describe, expect, it } from 'vitest'
 
-/** 이 테스트가 기대하는 공개 모듈 표면. 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
-interface HeadingSlugger {
-  slug: (text: string) => string
-}
+import { loadHeadingIds } from '#scripts/test-utils/headingIdsModule'
 
-interface HeadingIdsModule {
-  createSlugger: () => HeadingSlugger
-  slug: (text: string) => string
-}
-
-const MODULE_PATH = fileURLToPath(new URL('../headingIds.ts', import.meta.url))
-
-function assertHeadingIdsModule(value: unknown): asserts value is HeadingIdsModule {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('slug' in value) ||
-    typeof value.slug !== 'function' ||
-    !('createSlugger' in value) ||
-    typeof value.createSlugger !== 'function'
-  ) {
-    throw new TypeError(`${MODULE_PATH} 가 slug·createSlugger 함수를 내보내지 않는다`)
-  }
-}
-
-// 모듈이 없을 때 수집 오류로 파일 전체가 사라지지 않고 케이스마다 실패하게 한다.
-async function loadHeadingIds(): Promise<HeadingIdsModule | { loadError: unknown }> {
-  try {
-    const loaded: unknown = await import(MODULE_PATH)
-    assertHeadingIdsModule(loaded)
-    return loaded
-  } catch (error: unknown) {
-    return { loadError: error }
-  }
-}
-
-const loaded = await loadHeadingIds()
-
-function headingIds(): HeadingIdsModule {
-  if ('loadError' in loaded) throw loaded.loadError
-  return loaded
-}
+// 모듈이 없을 때 수집 오류로 파일 전체가 사라지지 않고 케이스마다 실패한다.
+const headingIds = await loadHeadingIds()
 
 describe('slug — 제목 평문을 id 로 바꾼다', () => {
   it.each([
@@ -99,6 +59,12 @@ describe('createSlugger — 한 문서 안의 중복 제목에 접미사를 붙�
     const slugger = headingIds().createSlugger()
 
     expect(['a', 'a', 'a-1'].map((text) => slugger.slug(text))).toEqual(['a', 'a-1', 'a-1-1'])
+  })
+
+  it('중복 제목의 접미사가 이미 쓰인 id 와 겹치면 다음 번호로 넘어간다', () => {
+    const slugger = headingIds().createSlugger()
+
+    expect(['a', 'a-1', 'a'].map((text) => slugger.slug(text))).toEqual(['a', 'a-1', 'a-2'])
   })
 
   it('접미사를 붙이기 전 id 는 slug 와 같은 규칙으로 만든다', () => {

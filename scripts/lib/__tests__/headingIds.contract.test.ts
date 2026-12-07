@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import PackageSlugger, { slug as packageSlug } from 'github-slugger'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { loadHeadingIds } from '#scripts/test-utils/headingIdsModule'
 import {
   collectMarkdownFilesRecursive,
   extractHeadingsWithLines,
@@ -29,48 +30,8 @@ const MIN_HEADINGS = 800
 // 「모듈이 옛 규칙을 그대로 쓴다」를 이 테스트가 잡는다.
 const MIN_DIVERGENT_FROM_LEGACY = 100
 
-/** 이 테스트가 기대하는 공개 모듈 표면. 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
-interface HeadingSlugger {
-  slug: (text: string) => string
-}
-
-interface HeadingIdsModule {
-  createSlugger: () => HeadingSlugger
-  slug: (text: string) => string
-}
-
-const MODULE_PATH = fileURLToPath(new URL('../headingIds.ts', import.meta.url))
-
-function assertHeadingIdsModule(value: unknown): asserts value is HeadingIdsModule {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('slug' in value) ||
-    typeof value.slug !== 'function' ||
-    !('createSlugger' in value) ||
-    typeof value.createSlugger !== 'function'
-  ) {
-    throw new TypeError(`${MODULE_PATH} 가 slug·createSlugger 함수를 내보내지 않는다`)
-  }
-}
-
-// 모듈이 없을 때 수집 오류로 파일 전체가 사라지지 않고 케이스마다 실패하게 한다.
-async function loadHeadingIds(): Promise<HeadingIdsModule | { loadError: unknown }> {
-  try {
-    const loaded: unknown = await import(MODULE_PATH)
-    assertHeadingIdsModule(loaded)
-    return loaded
-  } catch (error: unknown) {
-    return { loadError: error }
-  }
-}
-
-const loaded = await loadHeadingIds()
-
-function headingIds(): HeadingIdsModule {
-  if ('loadError' in loaded) throw loaded.loadError
-  return loaded
-}
+// 모듈이 없을 때 수집 오류로 파일 전체가 사라지지 않고 케이스마다 실패한다.
+const headingIds = await loadHeadingIds()
 
 interface WikiHeading {
   file: string
