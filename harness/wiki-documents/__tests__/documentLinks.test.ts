@@ -165,19 +165,22 @@ describe('통과하는 목적지', () => {
 })
 
 describe('목적지 작성 오류', () => {
-  it('http·https 외부 링크는 슬래시 두 개 바로 뒤에 호스트가 있어야 한다', () => {
+  it('http·https 외부 링크는 `://` 뒤에 URL 로 해석되는 호스트가 있어야 한다', () => {
     const diagnostics = inspectLinks([
       inline('https:example.com', 1),
       inline('https:/example.com', 2),
       inline('https:///example.com', 3),
-      inline('https://example.com/a?b#c', 4),
-      inline('HTTP://example.com', 5),
+      inline('https://example.com:65536/', 4),
+      inline('https://example.com/a?b#c', 5),
+      inline('HTTP://example.com', 6),
+      inline('https://user@example.com:8443/', 7),
     ])
 
     expect(summarize(diagnostics)).toEqual([
       { code: 'LINK_DESTINATION_INVALID', line: 1, destination: 'https:example.com' },
       { code: 'LINK_DESTINATION_INVALID', line: 2, destination: 'https:/example.com' },
       { code: 'LINK_DESTINATION_INVALID', line: 3, destination: 'https:///example.com' },
+      { code: 'LINK_DESTINATION_INVALID', line: 4, destination: 'https://example.com:65536/' },
     ])
   })
 

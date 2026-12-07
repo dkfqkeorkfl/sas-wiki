@@ -88,7 +88,7 @@ function isExternal(destination: string): boolean {
   return SCHEME_PATTERN.test(destination) || destination.startsWith('//')
 }
 
-/** http·https URL 은 슬래시 두 개 바로 뒤에 호스트가 있어야 한다. */
+/** http·https URL 은 `://` 뒤에 호스트(사용자 정보·포트 허용)가 있고 URL 로 해석돼야 한다. */
 function inspectExternal(destination: string): Violation | null {
   if (!HTTP_SCHEME_PATTERN.test(destination)) {
     return violationOf(
