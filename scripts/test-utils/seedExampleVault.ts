@@ -92,7 +92,7 @@ const DOC_TSMC = 'company/TSMC'
 //   · 최상위 키는 들여쓰기 0, 중첩 맵은 1단계까지 · `meta:` 하위는 **정확히 2칸**.
 //   · 숫자로만 이뤄진 값(`005930`)은 따옴표 없이 쓰면 **number 로 파싱**된다 → 스키마의 string 위반.
 //   · `created`/`updated` 를 쓰면 build 가 throw 한다(git 이 채운다). `id` 는 frontmatter 에 저작한
-//     불변 UUIDv7 이다(D1) — 결정성을 위해 고정 리터럴을 쓴다(랜덤 금지 → SHA 흔들림 방지).
+//     불변 UUIDv7 이다 — 결정성을 위해 고정 리터럴을 쓴다(랜덤 금지 → SHA 흔들림 방지).
 //   · `type: company` 는 `meta.{ticker,sector,exchange}` **3키 전부** 필요(값 null 은 허용, 키 부재 불허).
 // 본문은 `##` 헤딩 2~3개를 갖는다.
 const DOCUMENTS = {

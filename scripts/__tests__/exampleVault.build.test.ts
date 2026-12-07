@@ -86,7 +86,7 @@ function docFile(relDoc: string) {
   return `wiki/${relDoc}.md`
 }
 
-/** 문서 id = frontmatter 에 저작된 불변 UUIDv7 (D1). 이동해도 파일과 함께 옮겨간다 → working tree 에서 읽는다. */
+/** 문서 id = frontmatter 에 저작된 불변 UUIDv7. 이동해도 파일과 함께 옮겨간다 → working tree 에서 읽는다. */
 function docId(relDoc: string) {
   const file = docFile(relDoc)
   const raw = readFileSync(path.join(ctx.vault, file), 'utf8')
