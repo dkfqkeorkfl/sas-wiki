@@ -39,12 +39,6 @@ export function readSchemaProperty(schema: JsonSchema, key: string): JsonSchema 
   return value
 }
 
-export function readSchemaRequired(schema: JsonSchema): readonly string[] {
-  const { required } = schema
-  if (required === undefined) throw new Error('필수 키 목록이 없다')
-  return required
-}
-
 export function readSchemaProperties(schema: JsonSchema): Record<string, JsonSchemaValue> {
   const { properties } = schema
   if (properties === undefined) throw new Error('속성 목록이 없다')

@@ -4,7 +4,8 @@
 // summary 마커는 봉투 예시와 키 설명표를, feeds 마커는 봉투·items 예시와 docs[] 표 및 산문을 감싼다.
 // wiki 마커에는 마크다운 원문 필드 `md` 를 담은 CLI 응답 예시가 있어야 한다.
 // 마커가 사라지면 마커 전용 테스트가 실패하고, 다른 테스트는 절 경계로 돌아가 내용 차이도 보고한다.
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -12,8 +13,15 @@ import { describe, expect, it } from 'vitest'
 
 import { parseArgsOptionKeys } from '../test-utils/sourceSyntax.ts'
 import type { JsonSchema } from '../lib/schemaValidator.ts'
-import { loadSchema } from '../lib/schemaValidator.ts'
+import { loadSchema, validateItem } from '../lib/schemaValidator.ts'
+import { buildFeedsPage, buildSummary, SCHEMA_VERSION } from '../lib/payloads.ts'
+import { wiki } from '../wiki.ts'
+import { endpointOf, requirePublicContract } from '../test-utils/contractFile.ts'
+import type { ContractOption } from '../test-utils/contractFile.ts'
 import {
+  DOC_A,
+  GENERATED_AT,
+  SOURCE_COMMIT,
   assertDocRecordsPayload,
   assertObjectRecord,
   assertSchemaObject,
@@ -22,8 +30,6 @@ import {
   parseObjectJson,
   readFirst,
   readSchemaDefinition,
-  readSchemaProperties,
-  readSchemaRequired,
 } from '../test-utils/payloadBuilders.ts'
 
 /** 이 테스트가 쓰는 README 마크다운 헬퍼 표면. 헬퍼 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
@@ -43,8 +49,8 @@ function assertReadmeMarkdownHelpers(value: unknown): asserts value is ReadmeMar
   }
 }
 
-// 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
-//   `readme.contract.source-scan.test.ts` 의 `loadMarkdownHelpers` 와 같은 지연 로드 형태를 쓴다.
+// 수집 오류가 나면 러너 요약이 테스트 0건 통과로 오보고할 수 있다.
+// 헬퍼 로드 오류를 저장하고 케이스 안에서 던진다.
 async function loadMarkdownHelpers(): Promise<ReadmeMarkdownHelpers | { loadError: unknown }> {
   try {
     const loaded: unknown = await import(HELPER_PATH)
@@ -66,7 +72,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 const README_PATH = path.join(REPO_ROOT, 'README.md')
 
-/** README 원문 — 헬퍼 경유(규범: 중복 구현 금지)라 **지연**이다(위 C10 과 한 몸). */
+/** 케이스에서 공용 헬퍼로 README를 처음 읽을 때 원문을 저장한다. */
 let readmeCache: string | null = null
 function readme() {
   readmeCache ??= markdownHelpers().readMarkdown(README_PATH)
@@ -82,7 +88,6 @@ function readSchema(name: string) {
   return schema
 }
 
-const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const sorted = <T>(values: readonly T[]) =>
   values.toSorted((a, b) => {
     const left = String(a)
@@ -127,10 +132,10 @@ const SCOPE_BOUNDS = {
  * `offset` 은 `lines[0]` 의 **README 0-based 줄 인덱스**다 — 실패 메시지가 구간 상대 위치가 아니라
  * `README.md:<줄>` 을 찍게 하려고 함께 돌려준다(상대 위치는 다음 사람이 세어야 한다 = 행동 불가).
  */
-function docScope(marker: keyof typeof SCOPE_BOUNDS) {
+function docScope(marker: keyof typeof SCOPE_BOUNDS, markdown = readme()) {
   const { extractMarkerBlock } = markdownHelpers()
-  const lines = readme().split('\n')
-  const block: string[] | null = extractMarkerBlock(readme(), marker)
+  const lines = markdown.split('\n')
+  const block = extractMarkerBlock(markdown, marker)
   if (block !== null) {
     const open = lines.findIndex((line) => line.includes(`<!-- contract:${marker} -->`))
     return { lines: block, offset: open + 1, via: 'marker' } satisfies DocScope
@@ -279,9 +284,7 @@ function tableKeyRows(scope: TextScope) {
  * 문서 키 집합 ↔ 스키마의 **양방향** 차이.
  *
  * `missing`(스키마 required 인데 문서에 없음)과 `ghost`(스키마 properties 에 없는데 문서에 있음)를
- * 나눠 돌려준다 — "다르다" 가 아니라 **어느 키가 어느 방향으로 어긋났는지** 를 실패 메시지에 싣기
- * 위해서다. optional 키(properties ∖ required)를 문서가 적는 것은 정상이므로 유령이 아니다
- * (`feeds.nextCursor` 가 그 자리다 — 이 구분이 없으면 정당한 서술이 거짓양성이 된다).
+ * 나눠 돌려주면 빠진 필수 키와 스키마에 없는 키를 각각 안내할 수 있다. 문서 예시는 선택 키를 생략할 수 있다.
  */
 function keyDiff(documented: readonly string[], schemaNode: JsonSchema) {
   const required = schemaNode.required ?? []
@@ -308,20 +311,6 @@ const diffMessage = (label: string, diff: KeyDifference) =>
 const lineMessage = (label: string, hits: readonly string[]) =>
   `${label} — ${String(hits.length)}건\n${hits.join('\n')}`
 
-/** `<파일>:<줄>  <내용>` — 실패 메시지가 그대로 수정 지시서가 되게 한다. */
-function hitsWithLines(pattern: RegExp) {
-  return readme()
-    .split('\n')
-    .map((line, index) => ({ line, number: index + 1 }))
-    .filter((entry) => pattern.test(entry.line))
-    .map((entry) => `README.md:${String(entry.number)}  ${entry.line.trim().slice(0, 90)}`)
-}
-
-/** `scripts/lib/payloads.ts` 소스가 말하는 계약 버전(문자열 — 소스 텍스트에서 캔 그대로). */
-function schemaVersionFromSource() {
-  return captures(readSource('scripts/lib/payloads.ts'), /SCHEMA_VERSION = (\d+)/g)
-}
-
 describe('jsonc 정규화 — 미종결 블록 주석 (normalizeJsonc 계약)', () => {
   it('종결된 블록 주석은 지워지고, 미종결 주석은 silently 정상 JSON 으로 정규화되지 않는다', () => {
     // 회귀 없음 확인 — 정상 종결 주석은 그대로 지워진다.
@@ -334,386 +323,368 @@ describe('jsonc 정규화 — 미종결 블록 주석 (normalizeJsonc 계약)', 
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// SP — summary 반환값 ↔ `summary.schema.json`
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('결속 — summary 반환값 (SP)', () => {
-  it('SP0: README 에 `contract:summary-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    const { extractMarkerBlock } = markdownHelpers()
-    const block = extractMarkerBlock(readme(), 'summary-payload')
+function assertDocumentedKeys(documented: readonly string[], schema: JsonSchema, label: string) {
+  expect(documented.length, label).toBeGreaterThan(0)
+  const diff = keyDiff(documented, schema)
+  expect(diff, diffMessage(label, diff)).toEqual(NO_DIFF)
+}
 
-    expect(
-      block,
-      'README `### summary 반환값` 절을 `<!-- contract:summary-payload -->` … `<!-- /contract:summary-payload -->` 로 감싸라(봉투 예시 + 키 설명표를 둘 다 포함).',
-    ).not.toBeNull()
-    if (block === null) throw new Error('summary 예시 구간이 없다')
-    expect(block.join('\n')).toContain('"schemaVersion"')
-  })
+function assertRequiredKeys(payload: Record<string, unknown>, schema: JsonSchema) {
+  expect(validateItem(payload, schema)).toEqual([])
+  const entries = Object.entries(payload)
+  for (const [key] of entries) {
+    const incomplete = Object.fromEntries(entries.filter(([property]) => property !== key))
+    expect(validateItem(incomplete, schema)).toContain(`$: 필수 필드 누락 "${key}"`)
+  }
+}
 
-  it('SP1: 봉투 예시의 top-level 키 == `summary.schema.json` 계약 (양방향)', () => {
-    const schema = readSchema('summary.schema.json')
-    expect(schema.required).toHaveLength(7)
-    expect(readSchemaRequired(schema).toSorted()).toEqual([
-      'docs',
-      'env',
-      'generatedAt',
-      'schemaVersion',
-      'sourceCommit',
-      'tags',
-      'tree',
-    ])
+function assertExampleVersion(example: Record<string, unknown>, version: number) {
+  expect(example.schemaVersion, '봉투 예시의 wire 계약 버전').toBe(version)
+}
 
-    const scope = docScope('summary-payload')
-    const documented = sorted(
-      Object.keys(exampleObject(scope, 'summary-payload', '"schemaVersion"')),
+describe('README 봉투 예시와 키 설명표', () => {
+  it.each(['summary-payload', 'feeds-payload', 'wiki-payload'] as const)(
+    '%s 마커가 중복 없이 실제 JSON 예시를 감싼다',
+    (marker) => {
+      const scope = docScope(marker)
+      expect(scope.via, `비어 있지 않은 contract:${marker} 마커 구간이 필요하다`).toBe('marker')
+      const key = marker === 'wiki-payload' ? '"md"' : '"schemaVersion"'
+      expect(Object.keys(exampleObject(scope, marker, key)).length).toBeGreaterThan(0)
+    },
+  )
+
+  it.each(['summary', 'feeds'] as const)(
+    '%s 봉투 예시의 키와 버전이 실제 출력 계약과 일치한다',
+    (endpoint) => {
+      const schema = readSchema(`${endpoint}.schema.json`)
+      const marker = `${endpoint}-payload` as const
+      const scope = docScope(marker)
+      const envelope = exampleObject(scope, marker, '"schemaVersion"')
+      assertDocumentedKeys(Object.keys(envelope), schema, `${endpoint} 봉투 예시(${scope.via})`)
+      expect(() => {
+        assertExampleVersion(envelope, SCHEMA_VERSION)
+      }).not.toThrow()
+    },
+  )
+
+  it('요약 봉투와 피드 페이지는 필수 키를 모두 싣고 피드 페이지는 env를 거부한다', () => {
+    const summary = buildSummary({
+      docs: [],
+      env: 'dev',
+      generatedAt: GENERATED_AT,
+      sourceCommit: SOURCE_COMMIT,
+      tags: {},
+      tree: [],
+    })
+    const feeds = buildFeedsPage({ items: [], nextCursor: null, sourceCommit: SOURCE_COMMIT })
+    assertRequiredKeys({ ...summary }, readSchema('summary.schema.json'))
+    const feedsSchema = readSchema('feeds.schema.json')
+    assertRequiredKeys({ ...feeds }, feedsSchema)
+    // null은 페이지 순회의 끝을 알린다. 키가 없으면 소비자가 끝인지 알 수 없다.
+    expect(validateItem({ ...feeds, nextCursor: undefined }, feedsSchema)).toContain(
+      '$: 필수 필드 누락 "nextCursor"',
     )
-
-    expect(documented.length, `문서 결속면(${scope.via}) — 예시가 비었다`).toBeGreaterThan(0)
-    const diff = keyDiff(documented, schema)
-    expect(diff, diffMessage(`summary 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
+    expect(validateItem({ ...feeds, env: summary.env }, feedsSchema)).toContain(
+      '$.env: 정의되지 않은 필드 "env"',
+    )
   })
 
-  it('SP3: 키 설명표의 행 == `summary.schema.json` 계약 (양방향)', () => {
-    const schema = readSchema('summary.schema.json')
+  it('summary 키 설명표는 필수 키를 모두 설명하고 정의되지 않은 키를 안내하지 않는다', () => {
     const scope = docScope('summary-payload')
-    const documented = sorted(unique(tableKeyRows(scope)))
+    expect(() => {
+      assertDocumentedKeys(
+        tableKeyRows(scope),
+        readSchema('summary.schema.json'),
+        `summary 키 설명표(${scope.via})`,
+      )
+    }).not.toThrow()
+  })
 
-    expect(
-      documented.length,
-      `문서 결속면(${scope.via}) — 키 설명표를 찾지 못했다(마커 span 확인)`,
-    ).toBeGreaterThan(0)
-    const diff = keyDiff(documented, schema)
-    expect(diff, diffMessage(`summary 키 설명표(${scope.via})`, diff)).toEqual(NO_DIFF)
+  it('키와 버전 검사는 필수 키 누락, 없는 키 안내, 버전 불일치를 잡는다', () => {
+    const schema = { properties: { title: {}, subtitle: {} }, required: ['title'] }
+    assertDocumentedKeys(['title'], schema, '예시')
+    assertDocumentedKeys(['title', 'subtitle'], schema, '예시')
+    expect(() => {
+      assertDocumentedKeys(['subtitle'], schema, '예시')
+    }).toThrow(/missing.*\[title\]/)
+    expect(() => {
+      assertDocumentedKeys(['title', 'ghost'], schema, '예시')
+    }).toThrow(/ghost.*\[ghost\]/)
+    assertExampleVersion({ schemaVersion: 42 }, 42)
+    expect(() => {
+      assertExampleVersion({ schemaVersion: 41 }, 42)
+    }).toThrow(/wire 계약 버전/)
+    expect(() => {
+      assertExampleVersion({}, 42)
+    }).toThrow(/wire 계약 버전/)
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// FP — feeds 반환값 ↔ `feeds.schema.json`
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('결속 — feeds 반환값 (FP)', () => {
-  it('FP0: README 에 `contract:feeds-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    const { extractMarkerBlock } = markdownHelpers()
-    const block = extractMarkerBlock(readme(), 'feeds-payload')
-
-    expect(
-      block,
-      'README `### feeds 반환값` 절을 `<!-- contract:feeds-payload -->` … `<!-- /contract:feeds-payload -->` 로 감싸라(봉투 예시 + items 예시 + docs[] 표 + 그 아래 산문까지).',
-    ).not.toBeNull()
-    if (block === null) throw new Error('feeds 예시 구간이 없다')
-    expect(block.join('\n')).toContain('"importance"')
-  })
-
-  it('FP1: 봉투 예시의 top-level 키 == `feeds.schema.json` 계약 (양방향)', () => {
-    const schema = readSchema('feeds.schema.json')
-    expect(readSchemaRequired(schema).toSorted()).toEqual([
-      'generatedAt',
-      'items',
-      'nextCursor',
-      'schemaVersion',
-      'sourceCommit',
-    ])
-    // feeds 는 환경을 모른다 — 스키마에 `env` 가 선언돼 있지 않다.
-    expect(Object.keys(readSchemaProperties(schema))).not.toContain('env')
-    expect(Object.keys(readSchemaProperties(schema))).toContain('nextCursor')
-
-    const scope = docScope('feeds-payload')
-    const documented = sorted(Object.keys(exampleObject(scope, 'feeds-payload', '"schemaVersion"')))
-
-    expect(documented, '봉투 예시가 `nextCursor` 를 보여줘야 한다(required 5종)').toContain(
-      'nextCursor',
-    )
-    const diff = keyDiff(documented, schema)
-    expect(diff, diffMessage(`feeds 봉투 예시(${scope.via})`, diff)).toEqual(NO_DIFF)
-  })
-
-  it('FP3: `items[]` 예시의 `docs[0]` 키 == `definitions.docRef` (양방향)', () => {
-    const schema = readSchema('feeds.schema.json')
-    const docRef = readSchemaDefinition(schema, 'docRef')
-    expect(docRef.required).toEqual(['id'])
-
+describe('README 피드 문서 참조', () => {
+  it('items 예시의 문서 참조와 docs 설명표가 스키마의 키를 안내한다', () => {
+    const docRef = readSchemaDefinition(readSchema('feeds.schema.json'), 'docRef')
     const scope = docScope('feeds-payload')
     const item = exampleObject(scope, 'feeds-payload', '"importance"')
     assertDocRecordsPayload(item)
-    expect(Array.isArray(item.docs), 'items 예시에 `docs` 배열이 없다').toBe(true)
-    expect(
-      item.docs.length,
-      'items 예시의 `docs` 가 비어 있어 키를 대조할 수 없다',
-    ).toBeGreaterThan(0)
+    expect(item.docs.length, 'items 예시에 문서 참조가 있어야 한다').toBeGreaterThan(0)
 
-    const firstDocKeys = Object.keys(readFirst(item.docs))
-    const diff = keyDiff(sorted(firstDocKeys), docRef)
-    expect(diff, diffMessage(`feeds items 예시의 docs[0](${scope.via})`, diff)).toEqual(NO_DIFF)
+    for (const doc of item.docs) {
+      assertDocumentedKeys(Object.keys(doc), docRef, `feeds items 예시의 docs[](${scope.via})`)
+      expect(validateItem(doc, docRef), '문서 참조 예시').toEqual([])
+    }
+    assertDocumentedKeys(tableKeyRows(scope), docRef, `docs[] 설명표(${scope.via})`)
   })
 
-  it('FP4: `docs[]` 설명표의 키 행 == `definitions.docRef` (양방향)', () => {
+  it('문서 참조는 id가 있어야 하고 문서 내부 위치는 받지 않는다', () => {
     const docRef = readSchemaDefinition(readSchema('feeds.schema.json'), 'docRef')
-    const scope = docScope('feeds-payload')
-    const documented = sorted(unique(tableKeyRows(scope)))
-
-    expect(documented, 'docs[] 표에서 `id` 행을 찾지 못했다(마커 span 확인)').toContain('id')
-    const diff = keyDiff(documented, docRef)
-    expect(diff, diffMessage(`docs[] 설명표(${scope.via})`, diff)).toEqual(NO_DIFF)
+    expect(validateItem({ id: DOC_A.id }, docRef)).toEqual([])
+    expect(validateItem({}, docRef)).toContain('$: 필수 필드 누락 "id"')
+    expect(validateItem({ id: DOC_A.id, anchor: 'example' }, docRef)).toContain(
+      '$.anchor: 정의되지 않은 필드 "anchor"',
+    )
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// 봉투 예시가 소스와 같은 계약 버전을 명시하는지 확인한다.
-it.each([
-  ['SP2', 'summary'],
-  ['FP2', 'feeds'],
-] as const)(
-  '%s(=CV2): %s 봉투 예시의 schemaVersion 은 소스의 계약 버전 1과 같다',
-  (_caseId, endpoint) => {
-    const fromSource = schemaVersionFromSource()
-    expect(fromSource).toHaveLength(1)
-    expect(fromSource).toEqual(['1'])
-
-    const marker = `${endpoint}-payload` as const
-    const scope = docScope(marker)
-    const envelope = exampleObject(scope, marker, '"schemaVersion"')
-
-    expect(
-      envelope.schemaVersion,
-      `${endpoint} 봉투 예시(${scope.via})의 schemaVersion 을 ${String(fromSource[0])} 로 고쳐라`,
-    ).toBe(Number(fromSource[0]))
-  },
-)
-
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// AN — 피드에서 폐기한 앵커 필드
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('피드에서 폐기한 앵커 필드 (AN)', () => {
-  it('AN1: feeds 구간에 `anchor` 가 0건이고, README 전문에 `anchorText` 가 0건이다', () => {
-    // `anchor` 는 위키링크를 설명할 때도 쓰이므로 feeds 절에서만 검사한다.
-    const scope = docScope('feeds-payload')
-    // 앵커 ①: 구간이 실재한다 — 절을 통째로 지워 통과하는 길을 막는다.
-    expect(scopeText(scope), `feeds 결속면(${scope.via})이 비었거나 봉투 예시가 없다`).toContain(
-      '"schemaVersion"',
-    )
-
-    const anchorInFeeds = scope.lines
-      .map((line, index) => ({ index, line }))
-      .filter((entry) => /\banchor(?:Text)?\b/i.test(entry.line))
-      .map(
-        (entry) =>
-          `README.md:${String(scope.offset + entry.index + 1)}  ${entry.line.trim().slice(0, 90)}`,
-      )
-
-    expect(
-      anchorInFeeds,
-      lineMessage('feeds 예시·표·산문에서 `docs[]` 의 옛 앵커 필드 설명을 지워라', anchorInFeeds),
-    ).toEqual([])
-
-    const anchorTextHits = hitsWithLines(/anchorText/)
-    expect(
-      anchorTextHits,
-      lineMessage('README 에서 폐기된 `anchorText` 필드 설명을 지워라', anchorTextHits),
-    ).toEqual([])
-  })
-})
-
-/**
- * `return { ... }` 블록의 최상위 키를 읽는다. `key: value` 와 축약 표기를 모두 지원한다.
- * spread(`...x`)를 만나면 최상위 키를 정적으로 알 수 없으므로 실패한다.
- */
-function topLevelReturnKeys(returnBlock: string) {
-  if (/^ {4}\.\.\./m.test(returnBlock)) {
-    throw new Error(
-      'return 블록에 spread(`...`)가 있다 — 정적 텍스트 스캔으로는 키를 셀 수 없다. WP1 파서를 갱신하라.',
-    )
-  }
-  const colonForm = captures(returnBlock, /^ {4}([A-Z]\w*):/gim)
-  const shorthandForm = captures(returnBlock, /^ {4}([A-Z]\w*)(?:\s*,|[^\S\n]*\n\s*\})/gim)
-  return sorted(unique([...colonForm, ...shorthandForm]))
+function hitsWithLines(markdown: string, pattern: RegExp, offset = 0) {
+  return markdown
+    .split('\n')
+    .map((line, index) => ({ line, number: offset + index + 1 }))
+    .filter(({ line }) => pattern.test(line))
+    .map(({ line, number }) => `README.md:${String(number)}  ${line.trim().slice(0, 90)}`)
 }
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// WP — wiki CLI 반환값 ↔ `scripts/wiki.ts` (양방향)
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('결속 — wiki 반환값 (WP · pin)', () => {
-  it('WP0′: README 에 `contract:wiki-payload` 마커가 열림/닫힘 각 1개이고 구간이 비어 있지 않다', () => {
-    const { extractMarkerBlock } = markdownHelpers()
-    const block = extractMarkerBlock(readme(), 'wiki-payload')
+function assertNoRetiredAnchorDocumentation(markdown: string) {
+  const scope = docScope('feeds-payload', markdown)
+  // 봉투 예시가 구간에 있어야 폐기된 필드 검사도 적용할 수 있다.
+  exampleObject(scope, 'feeds-payload', '"schemaVersion"')
+  const anchorInFeeds = hitsWithLines(scopeText(scope), /\banchor(?:Text)?\b/i, scope.offset)
+  expect(anchorInFeeds, lineMessage('feeds 구간의 옛 앵커 필드 설명', anchorInFeeds)).toEqual([])
+  const retiredFields = hitsWithLines(markdown, /anchorText|docs\[\]\.anchor/)
+  expect(retiredFields, lineMessage('README의 폐기된 문서 참조 필드 설명', retiredFields)).toEqual(
+    [],
+  )
+}
 
-    expect(
-      block,
-      'README `### wiki 반환값` 절을 `<!-- contract:wiki-payload -->` … `<!-- /contract:wiki-payload -->` 로 감싸라(active 문서 예시 포함).',
-    ).not.toBeNull()
-    if (block === null) throw new Error('wiki 예시 구간이 없다')
-    expect(block.join('\n'), 'wiki 응답 예시가 본문 원문 키(`"md"`)를 보여줘야 한다').toContain(
-      '"md"',
-    )
+describe('README에서 폐기된 피드 문서 앵커', () => {
+  it('feeds 구간과 README에 폐기된 앵커 필드 안내가 없다', () => {
+    expect(() => {
+      assertNoRetiredAnchorDocumentation(readme())
+    }).not.toThrow()
   })
 
-  // 소비자 서버는 CLI 응답에 `feed`·`path` 를 추가한다.
-  it('WP1″: CLI 예시의 키 == 코드 반환 **3키**(양방향)', () => {
-    // ⓐ 코드 축 — `scripts/wiki.ts` 의 **마지막** return 블록(정적 텍스트 스캔).
-    const source = readSource('scripts/wiki.ts')
-    const returnStart = source.lastIndexOf('  return {')
-    const returnEnd = source.indexOf('\n  }\n}', returnStart)
-    const returnBlock = source.slice(returnStart, returnEnd + '\n  }'.length)
-    const projection = topLevelReturnKeys(returnBlock)
-
-    // 리터럴 축 + 앵커 겸용: 파서가 죽어 빈 배열을 냈다면 이 정확 일치가 즉시 red 다.
-    expect(projection, 'wiki CLI 응답 계약은 정확히 3키다').toEqual(['md', 'meta', 'status'])
-
-    // ⓑ 문서 축 — README 예시와 **양방향** 정확 일치.
-    const scope = docScope('wiki-payload')
-    const documented = sorted(Object.keys(exampleObject(scope, 'wiki-payload', '"md"')))
-
-    expect(documented, `wiki CLI 예시(${scope.via}) — 실제 응답 3키와 대조`).toEqual(projection)
-  })
-})
-
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// MP — 커밋 ↔ 피드 매핑표. 반환값 마커 밖의 표를 찾기 위해 README 전문을 읽는다.
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('커밋↔피드 매핑표 (MP)', () => {
-  it('MP1: 매핑표가 `docs[].id` 를 산출로 적고, 없는 필드 `docs[].anchor` 는 적지 않는다', () => {
-    // `docs[].id` 행도 확인해 매핑표 자체가 사라진 경우를 잡는다.
-    expect(
-      hitsWithLines(/`docs\[\]\.id`/),
-      '매핑표에서 `docs[].id` 행이 사라졌다(표를 지워 통과시키지 마라)',
-    ).not.toEqual([])
-
-    const phantom = hitsWithLines(/docs\[\]\.anchor/)
-    expect(
-      phantom,
-      lineMessage('없는 필드를 산출물로 약속하는 행이다 — 삭제하라', phantom),
-    ).toEqual([])
+  it('위키링크 앵커 설명은 허용하고 폐기된 피드 필드 안내는 잡는다', () => {
+    const lines = [
+      '<!-- contract:feeds-payload -->',
+      '```json',
+      '{"schemaVersion": 42}',
+      '```',
+      '<!-- /contract:feeds-payload -->',
+      '위키링크의 anchor 설명',
+    ]
+    assertNoRetiredAnchorDocumentation(lines.join('\n'))
+    expect(() => {
+      assertNoRetiredAnchorDocumentation(lines.toSpliced(4, 0, '피드의 `anchor` 필드').join('\n'))
+    }).toThrow(/옛 앵커/)
+    expect(() => {
+      assertNoRetiredAnchorDocumentation([...lines, '피드의 `anchorText` 필드'].join('\n'))
+    }).toThrow(/폐기된 문서 참조 필드/)
+    expect(() => {
+      assertNoRetiredAnchorDocumentation([...lines, '피드의 `docs[].anchor` 필드'].join('\n'))
+    }).toThrow(/폐기된 문서 참조 필드/)
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// IV — 불변식 번호 상호참조
-// ────────────────────────────────────────────────────────────────────────────────────────────
-describe('불변식 번호 상호참조 (IV)', () => {
-  it('IV1: `[불변식](#…) N` 의 N 이 전부 불변식 표에 실재하는 번호다', () => {
-    // 이 테스트는 링크 뒤 번호를 표와 대조한다. 링크 목적지는 readme.invariant 테스트가 확인한다.
-    const { extractMarkerBlock } = markdownHelpers()
-    const table: string[] | null = extractMarkerBlock(readme(), 'invariants')
-    expect(
-      table,
-      '`contract:invariants` 마커가 사라졌다 — 번호 집합을 유도할 곳이 없다',
-    ).not.toBeNull()
-    if (table === null) throw new Error('불변식 표가 없다')
+function assertWikiExample(
+  example: Record<string, unknown>,
+  emitted: readonly string[],
+  schema: JsonSchema,
+) {
+  expect(Object.keys(example).toSorted(), 'wiki 응답 예시의 키').toEqual(emitted.toSorted())
+  expect(validateItem(example, schema), 'wiki 응답 예시의 스키마 위반').toEqual([])
+}
 
-    const numbers = table
-      .map((line) => /^\|\s*(\d+)\s*\|/.exec(line))
-      .filter((match) => match !== null)
-      .map((match) => Number(match[1]))
-    // 앵커: 표가 5행이고 **1번·2번·6번 구멍이 실재한다**(리터럴 축 — 이 가드의 감도를 못박는다).
-    //   1번(피드 문서 id 대조)은 draft·삭제 판정이 summary 로 옮겨가며, 2번(본문 맵 키 정합)은 내부 HTML
-    //   본문 페이로드와 함께 폐기했다. 번호는 재사용하지 않는다.
-    expect(numbers).toEqual([3, 4, 5, 7, 8])
+describe('README wiki 응답', () => {
+  it('CLI 예시가 실제 wiki 응답의 키와 응답 스키마를 따른다', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'sas-wiki-readme-'))
+    try {
+      const file = path.join(directory, 'note.md')
+      writeFileSync(file, '---\nstatus: active\nmeta: {}\n---\n\n# 예제 본문\n')
+      const emitted = wiki(file)
+      if (emitted === null) throw new Error('유효한 머리말이 있는 문서의 wiki 응답이 비었다')
+      const scope = docScope('wiki-payload')
+      const example = exampleObject(scope, 'wiki-payload', '"md"')
+      expect(() => {
+        assertWikiExample(example, Object.keys(emitted), readSchema('wiki.schema.json'))
+      }).not.toThrow()
+    } finally {
+      rmSync(directory, { recursive: true })
+    }
+  })
 
-    const references = readme()
-      .split('\n')
-      .flatMap((line, index) =>
-        line
-          .matchAll(/\[불변식\]\(#[^)]+\)\s*(\d+)/g)
-          .map((match) => ({
-            number: Number(match[1]),
-            where: `README.md:${String(index + 1)}  …불변식 ${String(match[1])}`,
-          }))
-          .toArray(),
-      )
-    // 앵커: 참조가 실재한다 — 참조를 다 지워 통과하는 길을 막는다.
-    expect(references.length, '불변식 번호 상호참조가 한 건도 없다').toBeGreaterThan(0)
-
-    const dangling = references
-      .filter((reference) => !numbers.includes(reference.number))
-      .map((reference) => reference.where)
-    expect(
-      dangling,
-      lineMessage(`표에 없는 불변식 번호를 가리킨다(실재 번호: ${numbers.join('·')})`, dangling),
-    ).toEqual([])
+  it('wiki 예시 검사는 본문 누락, 추가 키와 본문 자료형 오류를 잡는다', () => {
+    const schema = readSchema('wiki.schema.json')
+    const emitted = ['meta', 'status', 'md']
+    const example = { md: '# 예제', meta: {}, status: 'active' }
+    assertWikiExample(example, emitted, schema)
+    expect(() => {
+      assertWikiExample({ meta: {}, status: 'active' }, emitted, schema)
+    }).toThrow(/응답 예시의 키/)
+    expect(() => {
+      assertWikiExample({ ...example, html: '<p>본문</p>' }, emitted, schema)
+    }).toThrow(/응답 예시의 키/)
+    expect(() => {
+      assertWikiExample({ ...example, md: 42 }, emitted, schema)
+    }).toThrow(/스키마 위반/)
   })
 })
 
-// ────────────────────────────────────────────────────────────────────────────────────────────
-// LZ8 — 텍스트 결속: README `### feeds` **플래그표** ↔ CLI 옵션 계약 (양방향)
-//
-// **표 행만 결속하고 산문은 리뷰로 확인한다.** 그래서 이 케이스는 플래그표의 *행*과
-//   `scripts/feeds.ts` `parseArgs` 옵션 *키*만 대조하고, 설명 문장은 한 글자도 정규식으로 박제하지 않는다.
-//
-// 🔴 왜 지금 red 인가 (README:219-225 실측):
-//   ① `--count` 행의 기본값 칸이 `` `50` `` 이다 — D15 로 **필수 인자**가 되므로 기본값이 없다.
-//   ② `--from`·`--to` 행이 살아 있다 — D6 이 그 인자를 없앤다.
-//   ③ `--ignore` 행이 없다 — D20 이 그 인자를 신설한다.
-// ✅ 지금도 green 인 축(앵커): 표가 파싱되고 · `--after`·`--out` 행이 실재하며 · **양방향 대조가
-//   성립한다**(표 ⊆ 옵션 · 창(window) 옵션 ⊆ 표). 이 축이 있어야 "표를 통째로 지워 통과" 가 막힌다.
-// ────────────────────────────────────────────────────────────────────────────────────────────
-
-/** 사용법 코드블록이 소유하는 공통 플래그 — 플래그표의 결속 대상이 아니다(리터럴). */
-const COMMON_FLAGS = new Set(['env', 'vault'])
-
-/** `### feeds` CLI 절(=`### wiki` 직전까지). `### feeds 반환값` 과 **정확 일치로** 가른다. */
-function feedsCliScope() {
-  const lines = readme().split('\n')
-  const start = lines.findIndex((line) => line.trim() === '### feeds')
-  if (start === -1) return { lines: [], offset: 0 }
+function readSection(markdown: string, heading: string) {
+  const lines = markdown.split('\n')
+  const start = lines.findIndex((line) => line.trim() === heading)
+  if (start === -1) throw new Error(`README 절 제목 누락: ${heading}`)
   const rest = lines.slice(start + 1)
-  const end = rest.findIndex((line) => line.trim() === '### wiki')
-  return { lines: end === -1 ? rest : rest.slice(0, end), offset: start + 1 }
+  const end = rest.findIndex((line) => /^#{1,6}\s/.test(line))
+  return end === -1 ? rest : rest.slice(0, end)
 }
 
-/** 플래그표 행 → `{ flag, cells }`. `` | `--count` | `50` | … | `` 형태만 잡는다. */
-function flagRow(line: string) {
-  const match = /^\|\s*`--([^`]*)`\s*\|(.*)$/.exec(line)
-  if (match === null) return null
-  const [, field, cells] = match
-  assertString(field)
-  assertString(cells)
-  const flag = /^[a-z][a-z-]*/.exec(field)?.[0]
-  return flag === undefined ? null : { cells: cells.split('|').map((cell) => cell.trim()), flag }
+function assertFeedMapping(markdown: string, docRef: JsonSchema) {
+  const rows = readSection(markdown, '### feed 커밋 메시지 → 피드 필드')
+  const documented = captures(rows.join('\n'), /^\|[^|\n]+\|\s*`docs\[\]\.([^`]+)`\s*\|/gm)
+  assertDocumentedKeys(documented, docRef, '피드 매핑표의 문서 참조')
 }
 
-function flagRows(scope: TextScope) {
-  return scope.lines.map((line) => flagRow(line)).filter((row) => row !== null)
+describe('README 피드 매핑표', () => {
+  it('매핑표의 docs[] 필드는 실제 문서 참조 스키마와 일치한다', () => {
+    expect(() => {
+      assertFeedMapping(readme(), readSchemaDefinition(readSchema('feeds.schema.json'), 'docRef'))
+    }).not.toThrow()
+  })
+
+  it('매핑표 검사는 피드에 없는 문서 참조 필드나 매핑 누락을 잡는다', () => {
+    const schema = { properties: { key: {} }, required: ['key'] }
+    const markdown = '### feed 커밋 메시지 → 피드 필드\n| 문서 파일 | `docs[].key` |'
+    assertFeedMapping(markdown, schema)
+    expect(() => {
+      assertFeedMapping(markdown.replace('docs[].key', 'docs[].extra'), schema)
+    }).toThrow(/ghost.*\[extra\]/)
+    expect(() => {
+      assertFeedMapping(markdown.replace('`docs[].key`', '—'), schema)
+    }).toThrow(/피드 매핑표/)
+  })
+})
+
+function assertInvariantReferences(markdown: string, retired: readonly number[]) {
+  const rows = markdownHelpers().extractMarkerBlock(markdown, 'invariants')
+  if (rows === null) throw new Error('contract:invariants 마커 구간이 없다')
+  const activeNumbers = captures(rows.join('\n'), /^\|\s*(\d+)\s*\|/gm).map(Number)
+  const active = new Set(activeNumbers)
+  expect(active.size, '불변식 표가 비었다').toBeGreaterThan(0)
+  expect(active.size, '불변식 번호 중복').toBe(activeNumbers.length)
+  expect(
+    retired.filter((number) => active.has(number)),
+    '폐기된 불변식 번호 재사용',
+  ).toEqual([])
+
+  const references = markdown.split('\n').flatMap((line, index) =>
+    captures(line, /\[불변식\]\(#[^)]+\)\s*(\d+)/g).map((number) => ({
+      number: Number(number),
+      where: `README.md:${String(index + 1)} 불변식 ${number}`,
+    })),
+  )
+  expect(references.length, '불변식 번호 상호참조가 한 건도 없다').toBeGreaterThan(0)
+  const dangling = references.filter(({ number }) => !active.has(number)).map(({ where }) => where)
+  expect(dangling, lineMessage('표에 없는 불변식 번호 참조', dangling)).toEqual([])
 }
 
-/** `feeds.ts` **소스**의 `parseArgs` 호출 인자에서 읽은 옵션 키. 상수를 import 하지 않는다. */
-function feedsCliOptions() {
-  return sorted(parseArgsOptionKeys(readSource('scripts/feeds.ts')))
+describe('README 불변식 상호참조', () => {
+  it('링크 뒤 번호는 표에 있어야 하고 과거 진단에 쓰인 폐기 번호는 재사용하지 않는다', () => {
+    // 과거 로그에서 1은 피드 문서 id 대조, 2는 본문 맵 검사, 6은 피드 앵커 대조를 뜻한다.
+    // 번호를 새 규칙에 주면 기존 진단이 다른 위반을 뜻하게 된다.
+    expect(() => {
+      assertInvariantReferences(readme(), [1, 2, 6])
+    }).not.toThrow()
+  })
+
+  it('번호 검사는 새 번호를 허용하고 없는 번호 참조와 폐기 번호 재사용을 잡는다', () => {
+    const markdown =
+      '<!-- contract:invariants -->\n| 31 | 문서 검사 |\n<!-- /contract:invariants -->\n[불변식](#검사) 31'
+    assertInvariantReferences(markdown, [14])
+    expect(() => {
+      assertInvariantReferences(markdown.replace(') 31', ') 32'), [14])
+    }).toThrow(/표에 없는 불변식 번호/)
+    expect(() => {
+      assertInvariantReferences(markdown.replaceAll('31', '14'), [14])
+    }).toThrow(/폐기된 불변식 번호 재사용/)
+  })
+})
+
+function assertFeedsFlags(
+  markdown: string,
+  options: readonly ContractOption[],
+  commonFlags: readonly string[],
+) {
+  const lines = readSection(markdown, '### feeds')
+  const rows = Array.from(
+    lines.join('\n').matchAll(/^\|\s*`(--[a-z][a-z-]*)`\s*\|([^|\n]*)\|/gm),
+    ([, flag, cell]) => {
+      assertString(flag)
+      assertString(cell)
+      return { flag, cell: cell.trim().replaceAll('**', '').replaceAll('`', '') }
+    },
+  )
+  expect(rows.length, 'feeds 플래그표가 비었다').toBeGreaterThan(0)
+  const declared = new Map(options.map((option) => [option.name, option]))
+  const documented = new Set(rows.map(({ flag }) => flag))
+  expect(documented.size, '플래그표에 중복 행이 있다').toBe(rows.length)
+  expect(
+    [...documented].filter((flag) => !declared.has(flag)),
+    'CLI가 모르는 플래그',
+  ).toEqual([])
+  expect(
+    declared
+      .keys()
+      .filter((flag) => !commonFlags.includes(flag) && !documented.has(flag))
+      .toArray(),
+    '표에 없는 CLI 플래그',
+  ).toEqual([])
+
+  for (const { flag, cell } of rows) {
+    const option = declared.get(flag)
+    if (option?.required) expect(cell, `${flag}에 실제 기본값이 없다`).toBe('필수')
+    if (option?.default !== undefined) expect(cell, `${flag} 기본값`).toBe(option.default)
+  }
 }
 
-describe('결속 — feeds 플래그표 ↔ CLI 옵션 (LZ8)', () => {
-  it('LZ8: `--count` 에 기본값이 없고 `--from`/`--to` 가 없고 `--ignore` 가 있다 (양방향)', () => {
-    const scope = feedsCliScope()
-    const rows = flagRows(scope)
-
-    // ── 앵커 ①: 표가 실제로 파싱됐다(행 수 > 0). 표를 지워 부재 단언을 자동 참으로 만드는 길을 막는다.
-    expect(rows.length, 'README `### feeds` 절에서 플래그표를 찾지 못했다').toBeGreaterThan(0)
-    // ── 앵커 ②: 살아남는 행이 **실재한다**.
-    const documented = sorted(unique(rows.map((row) => row.flag)))
-    expect(documented, '`--after` 행이 없다').toContain('after')
-    expect(documented, '`--out` 행이 없다').toContain('out')
-
-    // ── 앵커 ③(양방향 결속): 표의 모든 행이 실제 옵션이고, 창 옵션은 전부 표에 있다 ──────────
-    const options = feedsCliOptions()
-    expect(options.length, '`feeds.ts` 의 parseArgs options 를 읽지 못했다').toBeGreaterThan(2)
-    const ghost = documented.filter((flag) => !options.includes(flag))
-    expect(ghost, `표에 있는데 CLI 가 모르는 플래그: ${ghost.join('·')}`).toEqual([])
-    const undocumented = options.filter(
-      (flag) => !COMMON_FLAGS.has(flag) && !documented.includes(flag),
+describe('README feeds 플래그표', () => {
+  it('표는 CLI 옵션과 일치하고 필수 옵션에 기본값을 약속하지 않는다', () => {
+    const contract = requirePublicContract()
+    const feeds = endpointOf(contract, 'feeds')
+    const sourceOptions = parseArgsOptionKeys(readSource(feeds.entry)).map((key) => `--${key}`)
+    expect(feeds.options.map(({ name }) => name).toSorted(), '공개 계약과 CLI 옵션').toEqual(
+      sourceOptions.toSorted(),
     )
-    expect(undocumented, `CLI 가 받는데 표에 없는 플래그: ${undocumented.join('·')}`).toEqual([])
 
-    // ── 본 축 ─────────────────────────────────────────────────────────────────────────────
-    // D15 — `--count` 는 필수다. 기본값 칸에 값이 남아 있으면 독자는 "생략 가능" 으로 읽는다.
-    const count = rows.find((row) => row.flag === 'count')
-    expect(count, '`--count` 행이 사라졌다 — 필수 인자는 표에 남아야 한다').toBeDefined()
-    if (count === undefined) throw new Error('count 행이 없다')
-    // ★ "숫자가 없다" 만으로는 부족하다 — `많음`·`Infinity`·공백 같은 비숫자 값도 통과해 버린다.
-    //   이 칸이 실제로 "필수(기본값 없음)" 를 말하는지 **직접** 문다.
-    expect(count.cells[0], `기본값 칸: ${String(count.cells[0])}`).toMatch(/필수/)
+    const common = readSection(readme(), '### 공통 계약')
+    const commonFlags = captures(common.join('\n'), /^\|\s*`(--[a-z][a-z-]*)`\s*\|/gm)
+    assertFeedsFlags(readme(), feeds.options, commonFlags)
+  })
 
-    // D6 — 날짜 구간 소멸.
-    expect(documented, '`--from` 행이 남아 있다').not.toContain('from')
-    expect(documented, '`--to` 행이 남아 있다').not.toContain('to')
-
-    // D20 — 억제 인자 신설.
-    expect(documented, '`--ignore` 행이 없다').toContain('ignore')
+  it('플래그표 검사는 누락된 옵션, 폐기한 옵션, 필수 옵션의 기본값 안내를 잡는다', () => {
+    const options = [
+      { name: '--limit', required: true, value: 'integer' },
+      { name: '--folder', required: false, value: 'path' },
+    ] as const
+    const commonFlags = ['--folder']
+    const markdown = '### feeds\n| `--limit` | **필수** | 페이지 크기 |'
+    assertFeedsFlags(markdown, options, commonFlags)
+    expect(() => {
+      assertFeedsFlags(markdown, options, [])
+    }).toThrow(/표에 없는 CLI 플래그/)
+    expect(() => {
+      assertFeedsFlags(markdown + '\n| `--from` | — | 날짜 |', options, commonFlags)
+    }).toThrow(/CLI가 모르는 플래그/)
+    expect(() => {
+      assertFeedsFlags(markdown.replace('**필수**', '`50`'), options, commonFlags)
+    }).toThrow(/실제 기본값이 없다/)
   })
 })
