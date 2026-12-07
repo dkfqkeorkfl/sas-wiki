@@ -498,3 +498,13 @@ describe('참조 링크', () => {
     ])
   })
 })
+
+describe('아주 긴 목적지', () => {
+  it('./ 를 20만 번 붙인 목적지도 예외 없이 판정하고 뒤의 링크 진단을 계속 보고한다', () => {
+    const links = [inline(`${'./'.repeat(200_000)}b.md`, 2), inline('없는.md', 5)]
+
+    expect(summarize(inspectLinks(links))).toEqual([
+      { code: 'LINK_TARGET_MISSING', line: 5, destination: '없는.md' },
+    ])
+  })
+})
