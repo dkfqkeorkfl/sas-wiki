@@ -1,10 +1,10 @@
 ---
 title: 상류 개발 서버의 호출과 계약 이전
-tags: [follow-up, upstream, cli, contract]
+tags: [follow-up, upstream, cli, contract, markdown]
 status: waiting
-trigger: sas-webfront가 TypeScript 진입점과 환경 없는 피드 계약을 쓰는 sas-wiki 리비전으로 서브모듈을 갱신할 때
+trigger: sas-webfront가 TypeScript 진입점과 환경 없는 피드 계약, 표준 마크다운 링크를 쓰는 sas-wiki 리비전으로 서브모듈을 갱신할 때
 decided: 2026-11-22
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # 상류 개발 서버의 호출과 계약 이전
@@ -27,6 +27,18 @@ sas-webfront `main`의 `e249a61`에서 sas-wiki 포인터는 `.mjs` 진입점을
 - 소비 로직에서 `docs[]`는 1개 이상이라는 점과 summary에 없는 id가 섞일 수 있다는 점을 확인한다. 두 응답의 세대는 `sourceCommit`으로 판별한다. `generatedAt`은 응답마다 별도로 계산되므로 달라도 된다. [README 「feeds 반환값」](../../../README.md)
 - 포인터를 올린 뒤 계약 문서에 지정된 환경별 빌드로 피드 캐시를 다시 만든다. `schemaVersion`은 `1`이므로 번호 비교만으로 옛 캐시를 식별할 수 없다. 빌드 명령과 출력 스키마를 검사하는 위치는 계약 문서에서 확인한다. [README 「계약 버전의 의미」](../../../README.md)
 - 삭제한 문서의 id를 새 공개 문서에 재사용한 경우의 카드 재노출도 함께 확인한다. 피드가 문서 id로 이어지는 규칙은 [[feed-document-resolution]]에 있다.
+
+### 위키 렌더러 전환
+
+작성 규칙은 [README 「문서 간 링크와 제목」](../../../README.md)에 있고, 소비자 배포 조건은 [README 「본문 링크와 제목 id」](../../../README.md)에서 확인한다. 설계 이유는 [[wiki-markdown-link-contract]]에 있다.
+
+- 실제 `wiki` 응답의 `md`로 README의 링크 유형별 라우트와 제목 점프를 대조한다. 퍼센트 인코딩한 경로와 fragment도 포함한다. 배포 전에 옛 제목 ID가 들어간 외부 딥링크를 찾아 호환 처리가 필요한지 확인한다. [wiki 응답](../../../scripts/wiki.ts), [링크 판정](../../../harness/wiki-documents/documentLinks.ts)
+- 제목 fixture에 같은 제목이 있는 두 문서를 연달아 렌더하는 경우를 넣어 본문과 목차의 ID가 일치하고 문서 간에 생성 상태가 이어지지 않는지 확인한다. 검사 전에 중복 제목을 렌더할 수 있는 미리보기에서는 첫 접미사 `-2`로 만든 링크가 공개 모듈의 `-1`로 바뀌는 영향을 확인한다. [제목 파싱 예제](../../../harness/wiki-documents/__tests__/documentMarkdown.test.ts), [공개 모듈](../../../scripts/lib/headingIds.ts), [기존 소비자 복사본](https://github.com/dkfqkeorkfl/sas-webfront/blob/e249a61af862830a4d33ffa0c65a4a04a222f9d2/src/pages/news/wiki/markdown/slug.ts)
+- 엄격한 계약 판독기가 새 `modules` 키를 받는지 확인한다. 새 캐시에서 README에 적힌 `updated`, `excerpt`, summary `generatedAt` 변화가 목록 정렬과 미리보기에 미치는 영향도 확인한다. [공개 호출 계약](../../../scripts/contract.json), [문서 메타데이터 파생](../../../scripts/lib/derive.ts), [summary 시각 계산](../../../scripts/lib/parseVault.ts)
+- README에 적힌 미확인 항목에 더해 내부 쿼리를 쓰는 기능이 있는지 확인한다. 참조 링크는 문서 집행을 통과한 fixture를 실제 소비자에서 렌더해 목적지로 이동하는지 확인한다. [본문과 참조 링크 파싱](../../../harness/wiki-documents/documentMarkdown.ts), [링크 판정](../../../harness/wiki-documents/documentLinks.ts)
+- 새 피드 본문에 링크를 쓰기 전에 카드에서 해당 문법이 렌더되는지 확인한다. 롤백을 준비할 때도 이미 발행한 문법을 읽을 수 있는지 확인한다. [피드 본문 파싱](../../../scripts/lib/feed.ts)
+
+Windows 호스트에서 확인할 때는 [[windows-host-verification]]의 실행 환경 점검도 따른다.
 
 ## sas-wiki 쪽 후속
 
