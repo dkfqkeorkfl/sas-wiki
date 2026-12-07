@@ -149,12 +149,12 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                          | Description                                                                                                                                | Status   | Parallel | Depends | PRP Plan                                                           |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------- | ------------------------------------------------------------------ |
-| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)     |
-| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md) |
-| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | pending  | -        | 2       | -                                                                  |
-| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | pending  | -        | 3       | -                                                                  |
+| #   | Phase                          | Description                                                                                                                                | Status      | Parallel | Depends | PRP Plan                                                           |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | -------- | ------- | ------------------------------------------------------------------ |
+| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete    | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)     |
+| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete    | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md) |
+| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | in-progress | -        | 2       | [P3.wikilink-conversion/plan.md](P3.wikilink-conversion/plan.md)   |
+| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | pending     | -        | 3       | -                                                                  |
 
 ### Phase Details
 
@@ -175,7 +175,7 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
 - **Goal**: 위키링크를 없애고 새 규칙을 실제 위키에 집행하는 상태를 한 커밋에서 완성한다.
 - **Scope**: `/tmp` 변환기(대상 제목에서 id 계산, 표시 글자·작성 글자 규칙, `%20`, 표 안 `\|`, 치환 뒤 재파싱, dry-run 표, 멱등성), 66개 문서 289건 변환, 실제 가드에 새 실패 조건 연결, `deriveExcerpt` 의 링크 표시문 추출(상한 있음), `parse.ts`·`derive.ts`·`parseVault.ts` 의 위키링크·블록 id·대상 해석 코드와 해당 테스트·시드 제거, 조회 경로 로드 재검증. 변환 커밋은 내용 개정·피드 발행과 분리한다.
 - **Success signal**: 위키링크 0건, 실제 가드의 새 실패 조건이 모두 0건으로 통과, dry-run 표와 실제 diff 가 일치, 재실행 변경 0건, 조회 CLI 가드 불변.
-- **Phase 2 조사 입력**: 실제 위키 67개 본문 전수 조사에서 변환 대상은 위키링크 289건(표 행 안 24건)이고, 기존 https 링크 998건은 새 검사기를 모두 통과하며, 본문 h1·빈 id·중복 제목은 0건이다. 알려진 깨진 앵커 `[[환율-체제#달러인덱스dxy-메커니즘]]` 는 변환 때 새 id 로 고친다.
+- **Phase 2 조사 입력**: 실제 위키 67개 본문 전수 조사에서 변환 대상은 위키링크 289건(표 행 안 24건)이고, 기존 https 링크 998건은 새 검사기를 모두 통과하며, 본문 h1·빈 id·중복 제목은 0건이다. 앵커 9건 중 새 id 로 바뀌는 것은 `·` 가 든 3건뿐이며, `[[환율-체제#달러인덱스dxy-메커니즘]]` 은 현재 깨져 있지 않다(새 id 가 같다). 위키 문서는 67건(active 66·disable 1·draft 6)이다.
 
 **Phase 4: 문서·소비자 인계·최종 검증**
 
