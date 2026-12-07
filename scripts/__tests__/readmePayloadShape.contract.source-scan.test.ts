@@ -15,6 +15,7 @@ import type { JsonSchema } from '../lib/schemaValidator.ts'
 import { loadSchema } from '../lib/schemaValidator.ts'
 import {
   assertDocRecordsPayload,
+  assertObjectRecord,
   assertSchemaObject,
   assertString,
   isErrorObject,
@@ -25,21 +26,40 @@ import {
   readSchemaRequired,
 } from '../test-utils/payloadBuilders.ts'
 
+/** 이 테스트가 쓰는 README 마크다운 헬퍼 표면. 헬퍼 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
+interface ReadmeMarkdownHelpers {
+  extractMarkerBlock: (markdown: string, name: string) => string[] | null
+  readMarkdown: (filePath: string) => string
+}
+
+const HELPER_PATH = fileURLToPath(new URL('../test-utils/readmeMarkdown.ts', import.meta.url))
+const HELPER_NAMES = ['extractMarkerBlock', 'readMarkdown'] as const
+
+function assertReadmeMarkdownHelpers(value: unknown): asserts value is ReadmeMarkdownHelpers {
+  assertObjectRecord(value)
+  const missing = HELPER_NAMES.filter((name) => typeof value[name] !== 'function')
+  if (missing.length > 0) {
+    throw new TypeError(`${HELPER_PATH} 가 ${missing.join(', ')} 함수를 내보내지 않는다`)
+  }
+}
+
 // 규범 C10 — 헬퍼 부재가 **collection error** 가 되면 러너 요약이 "테스트 0건 = PASS" 로 오보고한다.
-//   `readme.contract.source-scan.test.ts` 의 `loadSlugModule` 과 같은 지연 로드 형태를 쓴다.
-async function loadSlugModule() {
+//   `readme.contract.source-scan.test.ts` 의 `loadMarkdownHelpers` 와 같은 지연 로드 형태를 쓴다.
+async function loadMarkdownHelpers(): Promise<ReadmeMarkdownHelpers | { loadError: unknown }> {
   try {
-    return await import('../test-utils/githubSlug.ts')
+    const loaded: unknown = await import(HELPER_PATH)
+    assertReadmeMarkdownHelpers(loaded)
+    return loaded
   } catch (error: unknown) {
     return { loadError: error }
   }
 }
 
-const slugModule = await loadSlugModule()
+const helperModule = await loadMarkdownHelpers()
 
-function markdownHelpers() {
-  if ('loadError' in slugModule) throw slugModule.loadError
-  return slugModule
+function markdownHelpers(): ReadmeMarkdownHelpers {
+  if ('loadError' in helperModule) throw helperModule.loadError
+  return helperModule
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))

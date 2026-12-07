@@ -9,23 +9,42 @@ import {
   DOC_A,
   aFeedItem,
   aFeeds,
+  assertObjectRecord,
   assertSchemaObject,
   assertString,
   readSchemaDefinition,
   readSchemaProperty,
 } from '../test-utils/payloadBuilders.ts'
 import { CONTRACT_REL_PATH, requirePublicContract } from '../test-utils/contractFile.ts'
-async function loadSlugModule() {
+
+/** 이 테스트가 쓰는 README 마크다운 헬퍼 표면. 헬퍼 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
+interface ReadmeMarkdownHelpers {
+  extractMarkerBlock: (markdown: string, name: string) => string[] | null
+}
+
+const HELPER_PATH = fileURLToPath(new URL('../test-utils/readmeMarkdown.ts', import.meta.url))
+
+function assertReadmeMarkdownHelpers(value: unknown): asserts value is ReadmeMarkdownHelpers {
+  assertObjectRecord(value)
+  if (typeof value.extractMarkerBlock !== 'function') {
+    throw new TypeError(`${HELPER_PATH} 가 extractMarkerBlock 함수를 내보내지 않는다`)
+  }
+}
+
+// 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다.
+async function loadMarkdownHelpers(): Promise<ReadmeMarkdownHelpers | { loadError: unknown }> {
   try {
-    return await import('../test-utils/githubSlug.ts')
+    const loaded: unknown = await import(HELPER_PATH)
+    assertReadmeMarkdownHelpers(loaded)
+    return loaded
   } catch (error: unknown) {
     return { loadError: error }
   }
 }
-const slugModule = await loadSlugModule()
-function markdownHelpers() {
-  if ('loadError' in slugModule) throw slugModule.loadError
-  return slugModule
+const helperModule = await loadMarkdownHelpers()
+function markdownHelpers(): ReadmeMarkdownHelpers {
+  if ('loadError' in helperModule) throw helperModule.loadError
+  return helperModule
 }
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')

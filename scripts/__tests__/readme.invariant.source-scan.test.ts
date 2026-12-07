@@ -1,111 +1,93 @@
 // @vitest-environment node
 //
-// README 절간 앵커 정합 (AC0~AC7)
+// README 절간 앵커 정합
 //
 // ── README 제목을 바꿀 때 링크도 함께 검사해야 하는 이유 ────────────────────────────────
-// README 제목 `### 불변식 8종` 을 `7종` 으로 바꾸는 순간 `](#불변식-8종)` 링크 **5개**가 동시에
-// 깨진다(실측 :98·:234·:256·:266·:395). 마크다운 앵커는 **깨져도 아무 도구가 red 를 내지 않는다** —
-// 클릭하면 아무 데도 가지 않을 뿐이다. 그래서 §5.1 [3] 은 "AC 가드가 green 임을 확인한 **뒤에**
-// README 를 뜯는다" 를 순서로 못박았다. 그물을 치고 나서 지붕을 뜯는다.
+// README 제목 하나를 바꾸면 그 제목을 가리키던 `](#…)` 링크가 모두 동시에 깨진다. 마크다운 앵커는
+// **깨져도 아무 도구가 red 를 내지 않는다** — 클릭하면 아무 데도 가지 않을 뿐이다. 그래서 링크가 가리키는
+// id 가 README 제목에서 만든 id 집합에 있는지를 실행되는 단언으로 지킨다.
 //
-// ── ★ 프로덕션 슬러거를 **쓰지 않는다** (R-4 가 경고한 거짓양성의 정체) ────────────────────
-// 가장 자연스러운 오구현은 "이미 리포에 슬러거가 있으니 그걸 쓰자"(`scripts/lib/parse.ts:slugifyHeading`)다.
-// 그것은 위키링크 앵커용이고 `-+ → -` 축약이 있어 GitHub 과 **8개 heading 에서 갈린다**. 특히 현
-// README 에 **실재하는 링크 `#dev--prod`(2건)를 MISS 로 오판**한다 — 즉 그 선택은 가드를 세우자마자
-// 거짓양성 2건을 만든다. **AC3 이 그 차이를 계약으로 못박는다**(주석이 아니라 실행되는 단언이라야
-// 다음 사람이 "왜 또 만들었나" 며 되돌리지 못한다).
+// ── 제목 id 규칙 ─────────────────────────────────────────────────────────────────────────
+// 규칙의 정의는 공개 제목 id 모듈의 `slug`(github-slugger 2.0.0 동작)다. 소비자 화면·문서 링크 검사·
+// README 검사가 같은 함수를 부르므로 규칙이 갈라지지 않는다. GitHub 이 README 를 실제로 렌더할 때의 id 와
+// 완전히 같은지는 이 테스트가 보장하지 않는다 — 새 구두점이 든 제목이 GitHub 에서 같은 id 로 점프하는지는
+// GitHub 화면에서 사람이 확인하는 영역이다.
 //
 // ── 결속 방향 ─────────────────────────────────────────────────────────────────────────────
-// AC1 은 **단방향**이다 — 링크 → heading 만 본다. 고아 heading(링크가 없는 절)은 정상이므로 반대
-// 방향은 의미가 없다(억지로 만들면 "모든 절에 링크를 달아라" 가 된다). 그 대신 **슬러거 자신의
-// 감도**(AC2·AC3)와 **입력 위생**(AC4·AC5·AC6)이 짝이다.
-//
-// ── 케이스별 검증 대상 ───────────────────────────────────────────────────────────────────
-//   AC0·AC1·AC3·AC4·AC6·AC7  pin  — **지금도 green**(깨진 앵커 0 · heading 36 전부 유일).
-//   AC2·AC5                        헬퍼가 생기는 순간 green — 슬러거·펜스 처리의 **감도 증명**이 본분.
-//   ★ CX-6I(제목만 바꾸고 링크 5개는 안 고침) · CX-6J(프로덕션 슬러거로 교체)가 물림을 증명한다.
+// 링크 → 제목 **단방향**이다. 고아 제목(링크가 없는 절)은 정상이므로 반대 방향은 보지 않는다(억지로 만들면
+// "모든 절에 링크를 달아라" 가 된다). 그 대신 **규칙의 리터럴 감도**와 **입력 위생**(제목 기본 id 유일·
+// 코드펜스 제외·외부 링크 제외)이 짝이다.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-// ★ 유일하게 프로덕션 슬러거를 부르는 자리 — **쓰기 위해서가 아니라 다름을 관측하기 위해서**다(AC3).
-import { slugifyHeading } from '../lib/parse.ts'
+import { slug } from '../lib/headingIds.ts'
+import { assertObjectRecord } from '../test-utils/payloadBuilders.ts'
 
-// 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다(§7.3).
-async function loadSlugModule() {
+/** 이 테스트가 쓰는 README 마크다운 헬퍼 표면. 헬퍼 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
+interface ReadmeMarkdownHelpers {
+  extractAnchorLinks: (markdown: string) => string[]
+  extractHeadings: (markdown: string) => string[]
+  readMarkdown: (filePath: string) => string
+}
+
+const HELPER_PATH = fileURLToPath(new URL('../test-utils/readmeMarkdown.ts', import.meta.url))
+const HELPER_NAMES = ['extractAnchorLinks', 'extractHeadings', 'readMarkdown'] as const
+
+function assertReadmeMarkdownHelpers(value: unknown): asserts value is ReadmeMarkdownHelpers {
+  assertObjectRecord(value)
+  const missing = HELPER_NAMES.filter((name) => typeof value[name] !== 'function')
+  if (missing.length > 0) {
+    throw new TypeError(`${HELPER_PATH} 가 ${missing.join(', ')} 함수를 내보내지 않는다`)
+  }
+}
+
+// 규범 C10 — 헬퍼 부재를 collection error 가 아니라 케이스 실패로 만든다.
+async function loadMarkdownHelpers(): Promise<ReadmeMarkdownHelpers | { loadError: unknown }> {
   try {
-    return await import('../test-utils/githubSlug.ts')
+    const loaded: unknown = await import(HELPER_PATH)
+    assertReadmeMarkdownHelpers(loaded)
+    return loaded
   } catch (error: unknown) {
     return { loadError: error }
   }
 }
 
-const slugModule = await loadSlugModule()
+const helperModule = await loadMarkdownHelpers()
 
-function anchors() {
-  if ('loadError' in slugModule) throw slugModule.loadError
-  return slugModule
+function markdownHelpers(): ReadmeMarkdownHelpers {
+  if ('loadError' in helperModule) throw helperModule.loadError
+  return helperModule
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 const README_PATH = path.join(REPO_ROOT, 'README.md')
 
-const readReadme = () => anchors().readMarkdown(README_PATH)
+const readReadme = () => markdownHelpers().readMarkdown(README_PATH)
 
 /**
- * ★ AC2 의 리터럴 코퍼스. **프로덕션에서 유도하지 않는다** — 유도하면 슬러거가 틀려도
- * 기대가 함께 틀린다.
- *
- * `expected: null`은 GitHub 실렌더 미확인 표식이다. 그 문자의 GitHub 처리를 우리가 검증하지 못했고
- * (현재 링크 대상이 아니다) 추측으로 기대를 채우지 않는다 — 필요한 확인은 **H6-1**(GitHub 실렌더 육안)
- * 이다. 값을 단언하지 않되 **코퍼스에는 남긴다**: 언젠가 그 문자가 링크 대상이 되면 여기가 출발점이다.
- *
- * ★ `expected: null` 항목도 `pin` 은 갖는다 — **오늘 `githubSlug()` 가 실제로 내는 값**의 회귀
- * 방지용이다(GitHub 이 진짜 그 값으로 렌더한다는 보증은 아니다). 이 pin 이 없으면 이 세 항목은
- * `githubSlug(text) === githubSlug(text)` 라는 자기비교만 남아 — 슬러거가 이 문자들에서 깨져도
- * (예: 빈 문자열·예외·다른 문자로 치환) 조용히 통과한다.
+ * 리터럴 코퍼스. 기대값은 **공개 slug 를 불러 유도하지 않는다** — 유도하면 규칙이 틀려도 기대가 함께
+ * 틀린다. README 에 쓰였거나 쓰이는 모양의 제목에서 골랐다.
  */
 const SLUG_CORPUS = [
   {
     expected: 'dev--prod',
-    note: '★ README 에 실재하는 링크 `#dev--prod`(2건)가 이 값을 검증한다',
+    note: 'README 에 실재하는 링크 `#dev--prod` 가 이 값을 쓴다 — 공백마다 하이픈 하나, 축약하지 않는다',
     text: 'dev / prod',
   },
-  { expected: '불변식-8종', note: '한글 + 숫자 — 링크 5건이 걸려 있다', text: '불변식 8종' },
+  { expected: '불변식-8종', note: '한글 + 숫자', text: '불변식 8종' },
   { expected: 'feeds', note: '구두점 없는 단일 토큰', text: 'feeds' },
   { expected: '게이트는-언제-도는가', note: '공백 1자 → 하이픈 1개', text: '게이트는 언제 도는가' },
   { expected: 'sas-wiki', note: '하이픈은 **보존**된다(축약 금지)', text: 'sas-wiki' },
-  {
-    expected: null,
-    note: 'TODO: 사용자 확인 — U+2014 em dash. 현재 링크 대상 아님(P4 H6-1)',
-    pin: '문서--위키의-단위',
-    text: '문서 — 위키의 단위',
-  },
-  {
-    expected: null,
-    note: 'TODO: 사용자 확인 — U+003D. 현재 링크 대상 아님(P4 H6-1)',
-    pin: '각주--출처',
-    text: '각주 = 출처',
-  },
-  {
-    expected: null,
-    note: 'TODO: 사용자 확인 — U+2192. GitHub 정규식 범위 미확인(P4 H6-1)',
-    pin: 'feed-커밋-메시지--피드-필드',
-    text: 'feed 커밋 메시지 → 피드 필드',
-  },
 ]
-
-/** ★ AC6 의 allowlist — 현 README heading 에 실제로 등장하는 구두점 **전수**(실측 5종). */
-const HEADING_PUNCTUATION_ALLOWLIST = new Set(['-', '—', '=', '→', '/'])
 
 describe('README 앵커 — 코퍼스 비공허 (AC0 · H3)', () => {
   it('AC0: 링크와 heading 이 실제로 파싱됐다', () => {
-    // 하한은 **리터럴**이다(실측 heading 36 · 링크 15 · distinct 9). 파서가 죽으면 AC1 이
+    // 하한은 **리터럴**이다(실측 heading 41 · distinct 링크 16). 파서가 죽으면 AC1 이
     //   "0개 링크가 전부 해석됐다" 로 **조용히 통과**한다 — 부재 가드의 전형적 공허다.
-    const { extractAnchorLinks, extractHeadings } = anchors()
-    expect(typeof extractHeadings).toBe('function')
+    const { extractAnchorLinks, extractHeadings } = markdownHelpers()
 
     const markdown = readReadme()
     expect(extractHeadings(markdown).length).toBeGreaterThanOrEqual(30)
@@ -116,97 +98,89 @@ describe('README 앵커 — 코퍼스 비공허 (AC0 · H3)', () => {
 describe('README 앵커 — 링크가 전부 절에 닿는다 (AC1 pin · CX-6I)', () => {
   it('AC1: 모든 `](#slug)` 가 heading slug 집합에 있다', () => {
     // ✅ 깨진 앵커를 검출해 README 제목 개정의 안전망으로 쓴다.
-    // ★ 실패 메시지가 링크·슬러그·근접 후보를 담는다(H9) — "어디가 깨졌나" 를 찾느라 README 를
+    // ★ 실패 메시지가 링크·슬러그·근접 후보를 담는다 — "어디가 깨졌나" 를 찾느라 README 를
     //   훑게 만들면 구현자는 가드를 끄는 쪽을 고른다.
-    const { extractAnchorLinks, extractHeadings, githubSlug } = anchors()
+    const { extractAnchorLinks, extractHeadings } = markdownHelpers()
     const markdown = readReadme()
-    const slugs: string[] = extractHeadings(markdown).map((heading: string) => githubSlug(heading))
+    const slugs = extractHeadings(markdown).map((heading) => slug(heading))
     const known = new Set(slugs)
 
-    const missing = [...new Set<string>(extractAnchorLinks(markdown))]
-      .filter((slug) => !known.has(slug))
-      .map((slug) => {
-        const [prefix = ''] = slug.split('-', 1)
+    const missing = [...new Set(extractAnchorLinks(markdown))]
+      .filter((link) => !known.has(link))
+      .map((link) => {
+        const [prefix = ''] = link.split('-', 1)
         const near = slugs.filter((candidate) => candidate.includes(prefix))
-        return `](#${slug}) → 없음. 근접 후보: ${near.length > 0 ? near.join(', ') : '없음'}`
+        return `](#${link}) → 없음. 근접 후보: ${near.length > 0 ? near.join(', ') : '없음'}`
       })
 
     expect(
       missing,
-      '깨진 절간 링크 — 제목을 바꿨으면 그 제목을 가리키는 링크도 **같은 커밋에서** 고쳐라.\n' +
-        '  (실측: `### 불변식 8종` 제목 한 줄이 링크 5개를 동시에 물고 있다)',
+      '깨진 절간 링크 — 제목을 바꿨으면 그 제목을 가리키는 링크도 **같은 커밋에서** 고쳐라.',
     ).toEqual([])
   })
 })
 
-describe('슬러거 감도 — 리터럴 코퍼스 (AC2 · H8)', () => {
-  it('AC2: 알려진 heading 이 알려진 slug 로 간다(검증 불가 문자는 단언하지 않는다)', () => {
-    const { githubSlug } = anchors()
-
-    // 앵커: 값이 검증된 항목이 **4개 이상**이다(코퍼스가 미확인 항목만 남아 공허해지는 것을 배제).
-    const asserted = SLUG_CORPUS.filter((entry) => entry.expected !== null)
-    expect(asserted.length).toBeGreaterThanOrEqual(4)
-
-    for (const entry of asserted) {
-      expect(githubSlug(entry.text), `${entry.text} — ${entry.note}`).toBe(entry.expected)
-    }
-
-    // 미확인 항목은 GitHub 실렌더 값을 단언하지 않는다. 대신
-    //   **오늘의 근사 출력을 pin** 한다 — `githubSlug(text) === githubSlug(text)` 같은 자기비교는
-    //   슬러거가 이 문자에서 깨져도(예외·빈 문자열·다른 치환) 조용히 통과한다.
-    const unverified = SLUG_CORPUS.filter((item) => item.expected === null)
-    for (const entry of unverified) {
-      expect(githubSlug(entry.text), entry.note).toBe(entry.pin)
-      expect(entry.note).toMatch(/TODO: 사용자 확인/)
-    }
+describe('제목 id 규칙 감도 — 리터럴 코퍼스 (AC2 · H8)', () => {
+  it.each(SLUG_CORPUS)('AC2: $text 는 $expected 로 간다', ({ expected, note, text }) => {
+    expect(slug(text), `${text} — ${note}`).toBe(expected)
   })
 })
 
-describe('슬러거 오용 배제 — 프로덕션 슬러거는 답이 다르다 (AC3 pin · CX-6J)', () => {
-  it('AC3: `parse.ts:slugifyHeading` 은 `dev / prod` 를 다르게 슬러그한다', () => {
-    // ✅ 오늘도 green. ★ **R-4 가 경고한 "거짓양성 2건" 의 정체를 계약으로 못박는다.**
-    //   프로덕션 슬러거는 `-+ → -` 축약이 있어 `dev--prod` 를 `dev-prod` 로 만든다. 그것으로 앵커를
-    //   검사하면 README 에 **실재하는** 링크 `#dev--prod` 2건이 MISS 로 뜬다 — 문서는 멀쩡한데
-    //   가드가 거짓말을 하는 상태다. 그때 사람이 고르는 것은 대개 "가드를 끈다" 이다.
-    const { extractHeadings, githubSlug } = anchors()
-
-    // ★ `slugifyHeading` 의 **정확한 출력값**은 여기서 pin 하지 않는다 — 그 함수는 우리가 소유하지
-    //   않는 프로덕션 위키링크 슬러거다. 값을 pin 하면 그 함수가 (이 파일과 무관한 이유로) 개선되는
-    //   순간 이 케이스가 역방향으로 깨진다(역방향 결합). 대신 **우리가 소유한 `githubSlug` 의 값**과
-    //   **둘이 다르다는 사실**만 문다 — 그것이 "프로덕션 슬러거를 앵커 검사에 쓰지 마라"는 AC3 의
-    //   실제 계약이다. 두 슬러거가 언젠가 이 입력에서 일치하게 되면(즉 `slugifyHeading` 이 GitHub 과
-    //   같은 결과를 내도록 고쳐지면) 이 단언이 **의도대로** red 가 되어 그 사실을 알린다.
-    expect(githubSlug('dev / prod')).toBe('dev--prod')
-    expect(slugifyHeading('dev / prod')).not.toBe(githubSlug('dev / prod'))
-
-    // 앵커: 그 차이가 **실제 README 에서 오판을 만든다**(이론적 차이가 아니라 관측된 결함이다).
+describe('README 의 `#dev--prod` 링크는 공개 slug 로 만든 제목 id 에 닿는다', () => {
+  it('공개 slug 는 `dev / prod` 를 `dev--prod` 로 만들고 README 의 `](#dev--prod)` 링크가 제목 id 집합에 있다', () => {
+    // 공백마다 하이픈 하나를 남기고 연속 하이픈을 줄이지 않는 규칙이라야 README 에 실재하는 이 링크가 닿는다.
+    //   연속 하이픈을 축약하는 규칙(`dev-prod`)으로 바꾸면 문서는 멀쩡한데 이 단언이 red 가 된다.
+    const { extractAnchorLinks, extractHeadings } = markdownHelpers()
     const markdown = readReadme()
-    const productionSlugs = new Set<string>(
-      extractHeadings(markdown).map((h: string) => slugifyHeading(h)),
-    )
-    expect(markdown).toContain('](#dev--prod)')
-    expect(productionSlugs.has('dev--prod')).toBe(false)
+    const ids = new Set(extractHeadings(markdown).map((heading) => slug(heading)))
+
+    expect(slug('dev / prod')).toBe('dev--prod')
+    expect(extractAnchorLinks(markdown)).toContain('dev--prod')
+    expect(ids.has('dev--prod')).toBe(true)
   })
 })
 
-describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
-  it('AC4: heading 텍스트가 전부 유일하다 (pin)', () => {
-    // ✅ 오늘도 green(36/36). 중복이면 GitHub 이 `-1` 접미사를 붙여 slug 가 갈린다 — 우리 근사는
-    //   그 접미사를 만들지 않으므로 **중복 heading 이 생기는 순간 근사가 틀려진다**.
-    //   (같은 문제를 프로덕션은 `withDedupSuffix` 로 푼다 — 여기서는 **금지**로 푼다.)
-    const { extractHeadings } = anchors()
-    const headings: string[] = extractHeadings(readReadme())
+/** 앞선 제목과 같은 기본 id(`slug`)를 내는 제목. 나온 순서대로 둘째 이후만 담는다. */
+function duplicateBaseIds(headings: readonly string[]) {
+  const seen = new Set<string>()
+  return headings.filter((heading) => {
+    const id = slug(heading)
+    if (seen.has(id)) return true
+    seen.add(id)
+    return false
+  })
+}
+
+describe('앵커 입력 위생 (AC4·AC5·AC7)', () => {
+  it('AC4: heading 의 기본 id 가 전부 유일하다 (pin)', () => {
+    // 같은 기본 id 를 내는 제목이 둘 있으면 GitHub 과 공개 slugger 는 둘째부터 `-1` 접미사를 붙인다.
+    //   링크는 접미사 없는 기본 id 를 가리키므로 둘째 절로는 링크가 닿지 않는다 — 접미사로 통과시키지 않고
+    //   기본 id 중복을 실패로 본다. 제목 글자가 달라도 구두점만 다르면 기본 id 가 같을 수 있어 제목 글자가
+    //   아니라 기본 id 를 비교한다.
+    const { extractHeadings } = markdownHelpers()
+    const headings = extractHeadings(readReadme())
 
     expect(headings.length).toBeGreaterThanOrEqual(30)
-    const duplicates = headings.filter((heading, index) => headings.indexOf(heading) !== index)
-    expect(duplicates, 'heading 중복 — GitHub 은 두 번째부터 `-1` 접미사를 붙인다').toEqual([])
+    expect(
+      duplicateBaseIds(headings),
+      '기본 id 가 겹치는 heading — 둘째부터 `-1` 접미사가 붙어 링크가 닿지 않는다',
+    ).toEqual([])
+  })
+
+  it('기본 id 중복 검사는 글자가 달라도 같은 기본 id 를 내는 제목을 잡는다', () => {
+    // 리터럴 코퍼스로 감도를 보인다 — 실 README 에 중복이 없어도 검사가 공허하지 않다.
+    //   가운뎃점은 id 에서 지워지므로 두 제목은 글자가 달라도 같은 기본 id 를 낸다.
+    expect(duplicateBaseIds(['교차 투자·중복 관계', '개요', '교차 투자중복 관계'])).toEqual([
+      '교차 투자중복 관계',
+    ])
+    expect(duplicateBaseIds(['개요', '배경'])).toEqual([])
   })
 
   it('AC5: 코드펜스 안의 `#` 줄을 heading 으로 세지 않는다', () => {
-    // ★ 앵커가 실재한다: `README.md` 의 bash 코드펜스에 주석 `# 1페이지 → items: …` 가 **실제로 있다**.
+    // ★ 앵커가 실재한다: `README.md` 의 bash 코드펜스에 `#` 주석 줄이 **실제로 있다**.
     //   펜스를 안 보면 heading 수가 부풀고 slug 집합이 오염되어 AC1 이 조용히 넓어진다.
-    const { extractHeadings } = anchors()
-    const markdown: string = readReadme()
+    const { extractHeadings } = markdownHelpers()
+    const markdown = readReadme()
 
     const fenceBlind = markdown.split('\n').filter((line) => /^#{1,6}\s+/.test(line)).length
     const parsed = extractHeadings(markdown).length
@@ -219,32 +193,11 @@ describe('앵커 입력 위생 (AC4·AC5·AC6)', () => {
     ])
   })
 
-  it('AC6: heading 구두점이 allowlist 5종을 넘지 않는다 (pin)', () => {
-    // ✅ 구두점 허용목록은 **자작 슬러거의 미래 방어**다 — 새 구두점이
-    //   들어오면 근사가 갈릴 수 있는데, 그때 **조용히 통과하지 않고 red** 가 난다(실패 방향이 안전).
-    const { extractHeadings } = anchors()
-    const used = new Set<string>()
-    for (const heading of extractHeadings(readReadme())) {
-      for (const char of heading) {
-        if (!/[\p{L}\p{N}\s]/u.test(char)) used.add(char)
-      }
-    }
-
-    expect(used.size).toBeGreaterThan(0) // 앵커: 구두점이 실제로 있다(빈 집합의 공허한 통과 배제)
-    const unknown = [...used.difference(HEADING_PUNCTUATION_ALLOWLIST)]
-    expect(
-      unknown,
-      `heading 에 새 구두점 ${unknown.map((c) => JSON.stringify(c)).join(', ')} 이 들어왔다.\n` +
-        '  → AC2 코퍼스에 그 문자를 추가하고, GitHub 실렌더에서 링크가 실제로 점프하는지\n' +
-        '     육안 확인하라(P4 H6-1). 확인 전에는 `expected: null`(TODO: 사용자 확인)로 둔다.',
-    ).toEqual([])
-  })
-
   it('AC7: 외부 링크(`](http…`)는 검사 대상이 아니다 (pin · 범위 못)', () => {
     // ★ 다음 사람이 "왜 외부 링크는 안 보나" 로 범위를 넓히는 것을 막는다 — 네트워크 의존은
     //   비결정적이고 느리며, 이 가드의 주제(문서 내부 정합)와 축이 다르다. 결정을 **주석이 아니라
     //   실행되는 단언**으로 남긴다.
-    const { extractAnchorLinks } = anchors()
+    const { extractAnchorLinks } = markdownHelpers()
 
     expect(extractAnchorLinks('[안](#내부-절) 과 [밖](https://example.com/#조각)')).toEqual([
       '내부-절',
