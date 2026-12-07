@@ -116,4 +116,111 @@ describe('문서 검사 계약 회귀', () => {
       expect(validateItem({ ...report, extraKey: 'evil/forged' }, schema, '$')).not.toEqual([])
     },
   )
+
+  it('본문 진단은 제외 사유를 바꾸거나 포함·제외 집계에 더해지지 않는다', () => {
+    const vault = initVault()
+    const reportDir = mkdtempSync(path.join(tmpdir(), 'wiki-body-report-'))
+    try {
+      writeDoc(vault, 'concept/source', {
+        id: ID_A,
+        body: '## 개요\n\n[누락](missing.md)\n',
+      })
+      writeDoc(vault, 'concept/tampered', { id: '0192b000-0000-7000-8000-0000000000bb' })
+      commit(vault, 'chore: 원본 문서 생성')
+
+      writeDoc(vault, 'concept/tampered', { id: '0192c000-0000-7000-8000-0000000000cc' })
+      const duplicateId = '0192d000-0000-7000-8000-0000000000dd'
+      writeDoc(vault, 'concept/duplicate-a', { id: duplicateId })
+      writeDoc(vault, 'concept/duplicate-b', { id: duplicateId })
+      writeFileSync(path.join(vault, 'wiki/concept/notes.md'), '프론트매터가 없는 메모다.\n')
+      commit(vault, 'chore: 문서 변경과 메모 추가')
+
+      let failure: unknown
+      try {
+        inspectVault({ vault, env: 'dev', reportDir })
+      } catch (error) {
+        failure = error
+      }
+      const report = parseObjectJson(
+        readFileSync(path.join(reportDir, 'wiki-validation-report.dev.json'), 'utf8'),
+      )
+      assertObjectArray(report.excluded)
+      const koreanMessage: unknown = expect.stringMatching(/\p{Script=Hangul}/u)
+
+      expect({
+        exclusionFailed:
+          failure instanceof Error && failure.message.includes('INVALID_FRONTMATTER'),
+        diagnostics: report.diagnostics,
+        summary: report.summary,
+        excluded: report.excluded
+          .map(({ path, reasonCode }) => `${String(path)} ${String(reasonCode)}`)
+          .toSorted(),
+      }).toEqual({
+        exclusionFailed: true,
+        diagnostics: [
+          {
+            path: 'wiki/concept/source.md',
+            line: 10,
+            code: 'LINK_TARGET_MISSING',
+            message: koreanMessage,
+            destination: 'missing.md',
+          },
+        ],
+        summary: { total: 5, included: 1, excluded: 4 },
+        excluded: [
+          'wiki/concept/duplicate-a.md DUPLICATE_ID',
+          'wiki/concept/duplicate-b.md DUPLICATE_ID',
+          'wiki/concept/notes.md INVALID_FRONTMATTER',
+          'wiki/concept/tampered.md ID_TAMPERED',
+        ],
+      })
+    } finally {
+      cleanup(vault, reportDir)
+    }
+  })
+
+  it('이전 리포트와 진단이 추가된 리포트를 읽되 선언하지 않은 키는 거부한다', () => {
+    const schema = loadSchema(REPORT_SCHEMA)
+    const previous = {
+      schemaVersion: 1,
+      env: 'prod',
+      generatedAt: '2026-05-01T01:00:00.000Z',
+      sourceCommit: '0123456789abcdef0123456789abcdef01234567',
+      summary: { total: 1, included: 1, excluded: 0 },
+      excluded: [],
+    }
+    const link = {
+      path: 'wiki/concept/source.md',
+      line: 11,
+      code: 'LINK_ANCHOR_MISSING',
+      message: '앵커를 찾을 수 없다',
+      destination: 'target.md#missing',
+    }
+    const current = {
+      ...previous,
+      diagnostics: [
+        link,
+        {
+          path: 'wiki/concept/target.md',
+          line: 8,
+          code: 'HEADING_H1',
+          message: '본문에 h1을 쓸 수 없다',
+        },
+      ],
+    }
+
+    expect({
+      previous: validateItem(previous, schema, '$'),
+      current: validateItem(current, schema, '$'),
+      unknownReportKey: validateItem({ ...current, unexpected: true }, schema, '$').length > 0,
+      unknownDiagnosticKey:
+        validateItem({ ...current, diagnostics: [{ ...link, unexpected: true }] }, schema, '$')
+          .length > 0,
+    }).toEqual({
+      previous: [],
+      current: [],
+      unknownReportKey: true,
+      unknownDiagnosticKey: true,
+    })
+  })
 })

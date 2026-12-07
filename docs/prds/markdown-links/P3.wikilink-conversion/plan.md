@@ -196,7 +196,7 @@ dev 는 draft 까지, prod 는 draft 를 뺀 `visibleDocs` 를 **출발 문서�
 - **테스트 케이스**(합성 입력, 리터럴 기대):
   - `deriveExcerpt`: `[표시](../a.md#id)` → `표시`, 표시문 안 이스케이프(`\|`·`\]`), 한 줄에 링크 여럿, 목적지에 괄호·`%20` 이 든 링크, 외부 `[글](https://example.com/a?b#c)` → `글`, 이미지 `![alt](x)` 와의 구분, 링크 원문 `](` 이 결과에 남지 않는다. 기존 계약(불릿·강조·각주·160자 상한·disable 스텁)은 그대로다.
   - 비용: 긴 표시문·긴 목적지·종료되지 않은 `[글](` 입력에서도 구문 인식 한도(256) 안에서 끝난다(상한이 있다는 것을 입력 길이로 보이는 함수 시험, 시간 측정 아님).
-  - 시드 예제 vault: 변환된 링크가 파일 이동 전·후 트리에서 각각 유효하고 rename 전용 커밋 계약이 유지된다. 빌드 산출물의 MOC excerpt 기대값은 표시문만 남는다.
+  - 시드 예제 vault: 변환된 링크가 최종 HEAD 트리에서 유효하고(이동 전 중간 커밋 트리의 링크 유효성은 보장하지 않는다), 이동 커밋이 `git mv` 만 담는 rename 전용이라는 점이 이동 커밋의 변경 목록 단언으로 확인된다(기존 테스트는 rename 존재만 본다). 빌드 산출물의 MOC excerpt 기대값은 표시문만 남는다.
 - **GOTCHA**: 옛 위키링크 excerpt 사례를 새 기대로 맞추기만 하지 말고(값 재기입) 새 계약의 정상·위반 짝으로 쓴다.
 - **VALIDATE**: 사본에서 새·변경 테스트만 실행 → 실패 사유가 「새 동작 미구현」.
 
@@ -258,12 +258,12 @@ dev 는 draft 까지, prod 는 draft 를 뺀 `visibleDocs` 를 **출발 문서�
 
 ### 제품 테스트 (Task 4)
 
-| Test                 | Input                                | Expected Output                    | Edge Case? |
-| -------------------- | ------------------------------------ | ---------------------------------- | ---------- |
-| 링크 표시문          | `[표시](../a.md#id)`                 | `표시`, `](` 미노출                | -          |
-| 이스케이프·여러 링크 | `[a\|b](x.md)`·한 줄 3개             | 표시문 모두, 순서 유지             | ✔          |
-| 상한                 | 256자 초과 표시문·종료 안 된 `[글](` | 한도 안에서 끝남, 입력 그대로 남음 | ✔          |
-| 시드 이동 전·후      | 이동 커밋 전 트리·후 HEAD            | 두 시점 모두 링크 유효             | ✔          |
+| Test                 | Input                                | Expected Output                            | Edge Case? |
+| -------------------- | ------------------------------------ | ------------------------------------------ | ---------- |
+| 링크 표시문          | `[표시](../a.md#id)`                 | `표시`, `](` 미노출                        | -          |
+| 이스케이프·여러 링크 | `[a\|b](x.md)`·한 줄 3개             | 표시문 모두, 순서 유지                     | ✔          |
+| 상한                 | 256자 초과 표시문·종료 안 된 `[글](` | 한도 안에서 끝남, 입력 그대로 남음         | ✔          |
+| 시드 HEAD·이동 커밋  | 최종 HEAD 트리·이동 커밋의 변경 목록 | HEAD 에서 링크 유효, 이동 커밋은 rename 만 | ✔          |
 
 ### Edge Cases Checklist
 
@@ -338,17 +338,17 @@ EXPECT: 실제 위키 집행 포함 초록, 하네스 커버리지 하한(문장
 
 ## Risks
 
-| Risk                                                                        | Likelihood | Impact | Mitigation                                                                                                                  |
-| --------------------------------------------------------------------------- | ---------- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
-| 변환기 오변환이 검사기의 맹점(파싱되지 않은 텍스트)으로 통과한다            | M          | H      | 변환기가 만든 링크를 mdast 로 재독해 자체 검사하고 dry-run 표와 실제 diff 를 대조한다                                       |
-| 한 커밋이 커서 리뷰가 어렵다                                                | H          | M      | dry-run 표·건별 목록·위키 diff 가 본문 링크 줄뿐이라는 기계 검증을 커밋 본문에 남긴다. 코드와 위키 diff 를 구분해 읽게 한다 |
-| 시드 vault 의 이동(rename) 뒤 상대 링크 끊김                                | M          | M      | 이동 전·후 트리 모두에서 유효하도록 링크를 설계하고 rename 전용 커밋 계약을 테스트로 확인한다                               |
-| 삭제 순서 오류로 중간 상태에서 `tsc`·`knip` 이 깨진다                       | M          | L      | 호출 전환과 마지막 호출자·export 삭제를 같은 변경에 둔다. 작업 트리에서 `typecheck`·`knip` 을 반복 확인한다                 |
-| 66개 문서의 `updated` 가 변환 커밋 시각으로 바뀐다                          | H          | L      | 피할 수 없음(히스토리 재작성 금지). Phase 4 소비자 전달 사항에 남긴다                                                       |
-| 제목 id 227개가 변경돼 저장소 밖 딥링크가 끊길 수 있다                      | L          | L      | 변환기가 앵커를 대상 제목에서 재계산한다. 저장소 밖 링크는 확인할 수 없으므로 보고에 남긴다                                 |
-| excerpt 추출 정규식이 긴·종료 안 된 입력에서 느려진다                       | L          | M      | 절마다 상한(구문 인식 256)·탐색 범위 제한, 비용 테스트를 둔다                                                               |
-| `harness-self` 는 자동 게이트에 없어 가드 변경 회귀를 pre-push 가 못 잡는다 | M          | M      | Task 6 에서 `test:harness:strict` 를 직접 실행한다                                                                          |
-| 호스트(Windows)·소비자 렌더링은 검증되지 않는다                             | -          | L      | 미검증으로 보고한다                                                                                                         |
+| Risk                                                                        | Likelihood | Impact | Mitigation                                                                                                                                                                                            |
+| --------------------------------------------------------------------------- | ---------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 변환기 오변환이 검사기의 맹점(파싱되지 않은 텍스트)으로 통과한다            | M          | H      | 변환기가 만든 링크를 mdast 로 재독해 자체 검사하고 dry-run 표와 실제 diff 를 대조한다                                                                                                                 |
+| 한 커밋이 커서 리뷰가 어렵다                                                | H          | M      | dry-run 표·건별 목록·위키 diff 가 본문 링크 줄뿐이라는 기계 검증을 커밋 본문에 남긴다. 코드와 위키 diff 를 구분해 읽게 한다                                                                           |
+| 시드 vault 의 이동(rename) 때문에 이동 전 중간 트리에서 상대 링크가 끊긴다  | M          | L      | 다른 문서가 HBM 을 가리키는 링크는 이동 전후 경로가 달라 한 링크로 양쪽을 만족할 수 없다. 가드는 HEAD 트리만 검사하므로 HEAD 기준으로 쓰고, 이동 커밋이 rename 전용으로 남는 계약만 단언으로 보강한다 |
+| 삭제 순서 오류로 중간 상태에서 `tsc`·`knip` 이 깨진다                       | M          | L      | 호출 전환과 마지막 호출자·export 삭제를 같은 변경에 둔다. 작업 트리에서 `typecheck`·`knip` 을 반복 확인한다                                                                                           |
+| 66개 문서의 `updated` 가 변환 커밋 시각으로 바뀐다                          | H          | L      | 피할 수 없음(히스토리 재작성 금지). Phase 4 소비자 전달 사항에 남긴다                                                                                                                                 |
+| 제목 id 227개가 변경돼 저장소 밖 딥링크가 끊길 수 있다                      | L          | L      | 변환기가 앵커를 대상 제목에서 재계산한다. 저장소 밖 링크는 확인할 수 없으므로 보고에 남긴다                                                                                                           |
+| excerpt 추출 정규식이 긴·종료 안 된 입력에서 느려진다                       | L          | M      | 절마다 상한(구문 인식 256)·탐색 범위 제한, 비용 테스트를 둔다                                                                                                                                         |
+| `harness-self` 는 자동 게이트에 없어 가드 변경 회귀를 pre-push 가 못 잡는다 | M          | M      | Task 6 에서 `test:harness:strict` 를 직접 실행한다                                                                                                                                                    |
+| 호스트(Windows)·소비자 렌더링은 검증되지 않는다                             | -          | L      | 미검증으로 보고한다                                                                                                                                                                                   |
 
 ## Notes
 
@@ -361,3 +361,16 @@ EXPECT: 실제 위키 집행 포함 초록, 하네스 커버리지 하한(문장
 - **GREEN 커밋은 하나다**: PRD 결정(변환과 가드 전환은 한 커밋)에 따라 Task 3~5 의 GREEN 변경은 중간 커밋 없이 작업 트리에 두고 Task 6 에서 변환과 함께 `feat(P3)` 한 커밋으로 남긴다. RED 커밋(`test(P3)`)만 앞서 만든다. 리서치가 제안한 3단계 절충안(검사기 연결 → 변환 → 집행 켜기)은 PRD 결정과 달라 채택하지 않았다.
 - **후속 후보(이번 범위 밖, 사용자 판단 필요)**: 검사기는 링크로 파싱되지 않는 텍스트(예: 공백을 인코딩하지 않은 `[글](a b.md)`)에 진단을 내지 않는다. 변환기는 자체 검사로 막지만 이후 작성자가 직접 쓰는 링크에는 같은 맹점이 있다. 대응(`](` 패턴 탐지)은 Phase 2 모듈과 contract 를 건드리므로 이 phase 에서는 하지 않고 완료 보고에서 사용자에게 묻는다.
 - **PRD 정정 1건**: Phase 3 상세의 「Phase 2 조사 입력」이 말한 "알려진 깨진 앵커 `[[환율-체제#달러인덱스dxy-메커니즘]]` 를 변환 때 새 id 로 고친다"는 사실과 다르다(현재 깨져 있지 않다). 이 plan 의 커밋에서 PRD 문구를 정정한다.
+
+## Task 1 결과
+
+조사 주체는 Codex 루나(high, 읽기 전용)이고, 시드·삭제 순서 등 설계에 걸린 항목은 메인이 확인했다. Serena 심볼 조회는 보호 훅에 차단돼 6번은 `rg` 호출 참조로 대신했다(심볼 참조 수가 아니라 텍스트 참조다).
+
+1. **기준선**: HEAD `85545c5e7b9a3244508d241d80b36a30804ba162`, 작업 트리 변경은 사용자 소유 보호 설정 파일 하나뿐. 문서 67(활성 66·비활성 1, draft 6은 활성 문서의 `draft: true` 표기), 위키링크 289(경로형 276·파일명만 11·같은 문서 2, 앵커 9·표시 글자 8·표 행 안 24)로 계획값과 일치.
+2. **`inspectVault`**: 이력·문서·파생·피드를 모은 뒤 리포트를 먼저 쓰고 `onReport` 를 부른 다음 커밋 규약 → 제외 → 데드링크 → 피드 억제·누락 → payload 스키마 → 불변식 순으로 검사한다(`documentIntegrity.ts:96·106·119`). `documentEnforcement.test.ts` 의 `withProbe` 는 `documentIntegrity.ts` 를 합성 구현으로 통째로 대체한다(14·46행). 실제 `inspectVault` 를 돌리는 최소 경로는 `scripts/test-utils/tmpGitVault.ts` 의 `initVault`·`writeDoc`·`commit` 이고 `documentIntegrity.integration.test.ts`(30·127행)가 같은 방식으로 호출한다. Task 3 RED 의 실제 경로는 이것을 쓴다.
+3. **리포트 `diagnostics`**: 스키마(`required` 는 그대로, 선택 속성 추가), `documentReport.ts` 의 `buildReport`(44행)·`formatReportText`(72행), 테스트·픽스처 `documentReport.test.ts`·`documentReport.contract.test.ts`·`scripts/__tests__/deadValues.guard.test.ts`(`REPORT_ENVELOPE`)·`wikiDocuments.guard.test.ts`·`documentGuidance.contract.test.ts` 와 README 경고 라벨 블록이 영향 범위다.
+4. **시드 vault**: `DOCUMENTS` 의 위키링크 리터럴은 `seedExampleVault.ts` 117·138·150~157·198·235행. HBM 은 12번째 예제 커밋에서 `concept/HBM` → `tech/HBM` 으로 `git mv` 된다(345행). **결정**: 다른 문서가 HBM 을 가리키는 링크는 이동 전(`../concept/HBM.md`)·후(`../tech/HBM.md`) 경로가 달라 한 링크로 양쪽을 만족할 수 없고 가드는 HEAD 트리만 검사하므로, 링크는 최종 HEAD 기준으로 쓴다. HBM 문서 안에서 나가는 링크는 폴더 깊이가 같아 양쪽 모두 유효하다. 기존 rename 테스트는 rename 존재만 단언하고 이동 커밋이 rename 만 담는지는 단언하지 않으므로 Task 4 RED 에 그 단언을 더한다. 예제 커밋 17개(루트 포함 18)는 테스트가 단언한다. 과거 피드의 문서 참조(`exampleVault.build.test.ts` 253·278·322행)는 이동 전 경로 → 현재 id, 피드별 비어 있지 않은 참조, 삼성전자·SK하이닉스 다중 문서 집합이며 본문 링크 문자열과 무관하다.
+5. **`servingCostProfile`**: 일곱 관측 실행 각각에서 `headingIds` 로드 0건·허용 목록 밖 패키지 0건을 단언한다(`servingCostProfile.invariant.test.ts:381`, 판정 `runtimeLoad.ts:52`). 파서·하네스·`headingIds`·새 패키지를 로드하지 않는 상한 있는 추출기는 충돌하지 않는다.
+6. **삭제 호출 그래프(`rg`)**: `documentIntegrity` → `extractWikilinks`·`checkAnchorExists`·`resolveTargetPath`, `derive` → `extractBlockIds`·`extractHeadingsWithLines`·`pathToDoc`·`buildBasenameIndex`·`makeTargetResolver`, `parseVault` → `context.derived`, `derive` 내부의 `withDedupSuffix`. 테스트 호출자는 `parse.test.ts`·`derive.test.ts`·`headingIds.contract.test.ts`. 승인·결속 JSON 다섯 개(`rule-decisions`·`case-ids`·`inline.grants`·`restricted-messages.project`·`text-requirements.project`)에는 삭제 심볼·테스트를 가리키는 항목이 없다.
+7. **README 결속**: `documentGuidance.contract.test.ts`(44·76행)가 README 경고 라벨 블록과 실제 가드 출력의 라벨 집합을 맞추며 `deadlink` 라벨 제거도 감지한다. 계약에 묶인 최소 README 위치는 경고 예시(`README.md` 328~331행). 위키링크 설명은 `readmePayloadShape.contract.source-scan.test.ts`(475행)가 관련 표현 허용만 보고 문구를 고정하지 않는다.
+8. **`documentLinks.ts` 경계**: `inspectDocumentLinks` 가 `ownDocument.status` 를 `active` 로 고정(160행)해 disable 문서의 같은 문서 `#fragment` 가 active 처럼 판정된다. 색인의 disable 대상에 붙인 fragment 는 실패한다(205행). HTML 위반은 `<a>`·`<img>` 또는 `href`·`src`·`id`·`name` 속성이 있는 HTML 노드다(`documentMarkdown.ts:66·67·151`, `documentLinks.ts:184`). **plan 정정**: HTML 속성 목록에 `name` 이 빠져 있었다(이 절이 정본). 방침은 그대로 — HTML 은 링크·id 위반만 유지하고, disable 문서의 같은 문서 fragment 는 대상이 disable 일 때와 같은 규칙(실패)으로 맞춘다.

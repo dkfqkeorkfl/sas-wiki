@@ -75,7 +75,8 @@ function inspectParsed(
   parsed: ParsedDocumentMarkdown,
   { path = CURRENT_PATH, docs = DOCS }: Omit<InspectOptions, 'headings'> = {},
 ): DocumentDiagnostic[] {
-  return inspectDocumentLinks({ path, parsed }, buildLinkIndex(docs))
+  const document = { path, parsed, status: 'active' as const }
+  return inspectDocumentLinks(document, buildLinkIndex(docs))
 }
 
 /** 손으로 만든 링크 목록을 검사한다. 제목은 기본으로 검사 중인 문서의 제목을 쓴다. */
@@ -237,6 +238,29 @@ describe('목적지 작성 오류', () => {
       { code: 'LINK_DESTINATION_INVALID', line: 1, destination: 'b.md' },
       { code: 'LINK_DESTINATION_INVALID', line: 1, destination: '<a href="b.md">' },
     ])
+  })
+})
+
+it('색인에 없는 자기 문서의 제목은 활성 문서에서만 앵커가 된다', () => {
+  const parsed = parseDocumentMarkdown(body('## 개요', '', '[제목](#개요)'))
+  const activeDocument = { path: 'source.md', parsed, status: 'active' as const }
+  const disabledDocument = { ...activeDocument, status: 'disable' as const }
+  const index = buildLinkIndex([])
+
+  const activeDiagnostics = inspectDocumentLinks(activeDocument, index)
+  const disabledDiagnostics = inspectDocumentLinks(disabledDocument, index)
+  const disabledReason: unknown = expect.stringMatching(/비활성/u)
+
+  expect({ activeDiagnostics, disabledDiagnostics }).toEqual({
+    activeDiagnostics: [],
+    disabledDiagnostics: [
+      {
+        code: 'LINK_ANCHOR_MISSING',
+        line: 3,
+        destination: '#개요',
+        message: disabledReason,
+      },
+    ],
   })
 })
 

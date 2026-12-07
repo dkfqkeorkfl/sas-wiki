@@ -287,4 +287,45 @@ describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => 
       cleanup(dir)
     }
   })
+
+  it('링크 목적지와 사유를 JSON에 보존하고 TXT에서는 경로와 원문 줄에 붙인다', () => {
+    const dir = makeOut()
+    try {
+      const input = {
+        env: 'dev' as const,
+        excluded: [],
+        sourceCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+        total: 1,
+        diagnostics: [
+          {
+            path: 'wiki/concept/source.md',
+            line: 12,
+            code: 'LINK_TARGET_MISSING' as const,
+            message: '이 환경에서 대상 문서를 찾을 수 없다',
+            destination: 'missing.md',
+          },
+        ],
+      }
+      const written = writeReport({ dir, env: 'dev', report: buildReport(input) })
+      assertString(written.jsonPath)
+      assertString(written.txtPath)
+      const json = parseObjectJson(readFileSync(written.jsonPath, 'utf8'))
+      const text = readFileSync(written.txtPath, 'utf8')
+
+      expect(json.diagnostics).toEqual([
+        {
+          path: 'wiki/concept/source.md',
+          line: 12,
+          code: 'LINK_TARGET_MISSING',
+          message: '이 환경에서 대상 문서를 찾을 수 없다',
+          destination: 'missing.md',
+        },
+      ])
+      expect(text).toContain(
+        'wiki/concept/source.md:12 → missing.md (이 환경에서 대상 문서를 찾을 수 없다)',
+      )
+    } finally {
+      cleanup(dir)
+    }
+  })
 })

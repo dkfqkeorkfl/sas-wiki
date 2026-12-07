@@ -130,6 +130,7 @@ function prepareSeedRepo() {
   const repo = mkdtempSync(path.join(tmpdir(), 'wiki-vault-repo-'))
   execFileSync('git', ['init', '-q', '-b', 'main', repo], {
     encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
     timeout: GIT_SUBPROCESS_TIMEOUT_MS,
   })
   writeFileSync(path.join(repo, 'README.md'), '# sas-wiki\n', 'utf8')
@@ -245,8 +246,18 @@ describe('실 vault ① 문서 집합', () => {
     expect(activeDocOf(HBM).excerpt).toBe(
       'HBM(High Bandwidth Memory)은 DRAM 다이를 수직으로 적층해 대역폭을 크게 끌어올린 메모리다.',
     )
-    // 불릿 + 위키링크 블록 → 마커가 전부 스트립된 평문
-    expect(activeDocOf(MOC).excerpt).toBe('삼성전자 SK하이닉스 TSMC')
+  })
+
+  it('MOC의 표준 링크 목록은 빌드 excerpt에 표시문만 남긴다', () => {
+    const moc = git(ctx.vault, ['show', 'HEAD:' + docFile(MOC)])
+
+    expect({
+      excerpt: activeDocOf(MOC).excerpt,
+      hasMarkdownLink: moc.includes('[삼성전자]('),
+    }).toEqual({
+      excerpt: '삼성전자 SK하이닉스 TSMC',
+      hasMarkdownLink: true,
+    })
   })
 })
 

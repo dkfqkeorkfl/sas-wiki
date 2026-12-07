@@ -18,7 +18,6 @@ function probe({
   parseError = false,
   buildError = false,
   reportError = false,
-  warning = false,
   dropped = false,
 } = {}) {
   return withProbe(({ root, write, copy, run }) => {
@@ -56,11 +55,11 @@ function probe({
            stats: { warnings: [],
              unpublishedFeedCommits: [],
              droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'},
-             deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }
+             deadlinks: [] }
          }
        }`,
     )
-    const result = run()
+    const result = run(['run', '-t', '실제 위키 문서'])
     return {
       ...result,
       parses: existsSync(path.join(root, 'parses'))
@@ -116,15 +115,6 @@ describe('문서 집행의 검출력과 실패 전달', () => {
     const result = probe({ reportError: true })
     expect(result.status, result.output).not.toBe(0)
     expect(result.output).toContain('fixture report write failure')
-  })
-
-  it('링크 경고는 출력하면서 성공을 유지한다', () => {
-    const result = probe({ warning: true })
-    expect(result.status, result.output).toBe(0)
-    expect(result.output).toContain('fixture warning')
-    expect(result.output).toContain('missing')
-    expect(result.output).toContain('total=1 included=1 excluded=0')
-    expect(result.output).toContain('warnings=1')
   })
 
   it('빠진 피드는 요약과 상세 줄로 출력하면서 성공을 유지한다', () => {

@@ -19,7 +19,7 @@ let snapshot: HeadDocumentSnapshot
 let runGit: RunGit
 let initialized = false
 
-beforeEach(() => {
+function prepareVault() {
   const rawCount = process.env.GIT_CONFIG_COUNT ?? '0'
   const count = Number(rawCount)
   if (
@@ -39,9 +39,65 @@ beforeEach(() => {
     makeGitRunner(root, { timeoutMs: GIT_HISTORY_TIMEOUT_MS, killSignal: 'SIGKILL' }),
   )
   initialized = true
+}
+
+const logReport: NonNullable<Parameters<typeof inspectVault>[0]['onReport']> = (payload, write) => {
+  console.log(
+    `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
+      ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
+      ` sourceCommit=${String(payload.sourceCommit)}`,
+  )
+  for (const entry of payload.excluded) {
+    console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
+  }
+  if (write.error) console.error(`[wiki] report error (${payload.env}): ${write.error}`)
+}
+
+it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드를 한 줄에 출력한다', () => {
+  const output: string[] = []
+  function capture(...args: unknown[]) {
+    output.push(args.join(' '))
+  }
+  const report = {
+    generatedAt: '2026-05-01T01:00:00.000Z',
+    sourceCommit: '0123456789abcdef0123456789abcdef01234567',
+    schemaVersion: 1,
+    summary: { total: 1, included: 1, excluded: 0 },
+    excluded: [],
+  }
+  const written = { error: null, jsonPath: null, txtPath: null }
+  const clean = { ...report, env: 'dev' as const, diagnostics: [] }
+  const invalid = {
+    ...report,
+    env: 'prod' as const,
+    diagnostics: [
+      {
+        path: 'wiki/concept/source.md',
+        line: 9,
+        destination: 'missing.md',
+        code: 'LINK_TARGET_MISSING' as const,
+        message: '대상 문서를 찾을 수 없다',
+      },
+    ],
+  }
+
+  vi.spyOn(console, 'log').mockImplementation(capture)
+  vi.spyOn(console, 'warn').mockImplementation(capture)
+  vi.spyOn(console, 'error').mockImplementation(capture)
+  logReport(clean, written)
+  logReport(invalid, written)
+  const diagnosticLines = output.filter((line) => line.includes('LINK_TARGET_MISSING'))
+
+  expect(diagnosticLines).toHaveLength(1)
+  expect(diagnosticLines[0]).toMatch(/\bprod\b/u)
+  expect(diagnosticLines[0]).toContain(
+    'wiki/concept/source.md:9 → missing.md (대상 문서를 찾을 수 없다)',
+  )
 })
 
 describe('실제 위키 문서', () => {
+  beforeEach(prepareVault)
+
   it('집행할 마크다운 문서가 존재한다', () => {
     expect(files.length, `${wikiDir}: 검사할 마크다운 문서가 없습니다.`).toBeGreaterThan(0)
   })
@@ -63,17 +119,7 @@ describe('실제 위키 문서', () => {
         env,
         snapshot,
         runGit,
-        onReport(payload, write) {
-          console.log(
-            `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
-              ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
-              ` sourceCommit=${String(payload.sourceCommit)}`,
-          )
-          for (const entry of payload.excluded) {
-            console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
-          }
-          if (write.error) console.error(`[wiki] report error (${env}): ${write.error}`)
-        },
+        onReport: logReport,
         reportDir: path.join(root, 'logs'),
         vault: root,
       })

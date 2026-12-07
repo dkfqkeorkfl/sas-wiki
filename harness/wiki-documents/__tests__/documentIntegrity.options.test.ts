@@ -1,211 +1,251 @@
-// 문서 검사 정책의 정상·위반 회귀. 실제 wiki 대신 격리 fixture를 사용한다.
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import { describe, expect, it } from 'vitest'
-
+import { parseObjectJson } from '#scripts/test-utils/payloadBuilders'
+import { cleanup, commit, git, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
-import type { InspectionStats } from '../documentIntegrity.ts'
 
-import { cleanup, commit, git, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
+const sourcePath = 'wiki/concept/source.md'
+const sourceId = '0192a000-0000-7000-8000-0000000000aa'
+const aId = '0192b000-0000-7000-8000-0000000000bb'
+const disabledId = '0192c000-0000-7000-8000-0000000000cc'
+const tmpDirs: string[] = []
+const koreanMessage: unknown = expect.stringMatching(/\p{Script=Hangul}/u)
 
-const ID_A = '0192a000-0000-7000-8000-0000000000aa'
+afterEach(() => {
+  cleanup(...tmpDirs.splice(0))
+})
 
-const ID_B = '0192b000-0000-7000-8000-0000000000bb'
-
-const ID_C = '0192c000-0000-7000-8000-0000000000cc'
-
-const reasonsOf = (stats: Pick<InspectionStats, 'deadlinks'>) =>
-  stats.deadlinks.map((entry) => entry.reason)
-
-/** DEAD-BASE — 대상 문서가 **없는** 위키링크 1건(가장 흔한 저작 중 상태). */
-function seedDeadlinkVault() {
+function seedVault(body: string) {
   const vault = initVault()
-  writeDoc(vault, 'company/삼성', {
-    body: '## 정의\n\n[[없는문서]] 를 참조한다.\n',
-    id: ID_A,
-    wikiRoot: 'wiki',
-  })
+  tmpDirs.push(vault)
+  writeDoc(vault, 'concept/source', { body, id: sourceId })
+  writeDoc(vault, 'concept/a', { body: '## 전망\n\n대상 문서다.\n', id: aId })
+  writeDoc(vault, 'tech/disabled', { status: 'disable', id: disabledId })
   commit(vault, 'chore: 문서 생성')
   return vault
 }
 
-/** AMBIG-BASE — 같은 basename 문서 2건 + 그것을 가리키는 `[[중복]]`(동명 충돌). */
-function seedAmbiguousVault() {
-  const vault = initVault()
-  writeDoc(vault, 'company/중복', { id: ID_B, wikiRoot: 'wiki' })
-  writeDoc(vault, 'tech/중복', { id: ID_C, wikiRoot: 'wiki' })
-  writeDoc(vault, 'company/삼성', {
-    body: '## 정의\n\n[[중복]] 을 참조한다.\n',
-    id: ID_A,
-    wikiRoot: 'wiki',
-  })
-  commit(vault, 'chore: 초기 문서 3건')
-  return vault
+function inspectAndReadReports(vault: string, env: 'dev' | 'prod' = 'dev') {
+  const reportDir = makeOut()
+  tmpDirs.push(reportDir)
+  let failure: unknown
+  try {
+    inspectVault({ env, reportDir, vault })
+  } catch (error) {
+    failure = error
+  }
+  const json = parseObjectJson(
+    readFileSync(path.join(reportDir, `wiki-validation-report.${env}.json`), 'utf8'),
+  )
+  const text = readFileSync(path.join(reportDir, `wiki-validation-report.${env}.txt`), 'utf8')
+  return { failure, json, text }
 }
 
-describe('데드링크는 빌드를 죽이지 않는다', () => {
-  it('DK1: 옵션 미지정이면 throw 하지 않고 데드링크 1건이 관측 가능하다 )', () => {
-    const vault = seedDeadlinkVault()
-    try {
-      // ★ 위험 실재 앵커: 이 픽스처가 **정말** 데드링크를 만든다 — `error` 로 세우면 건수와
-      //   함께 죽는다. 이 앵커가 없으면 링크가 아예 없는 픽스처로 "안 죽는다" 를 공허 통과시킨다.
-      expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/데드링크/)
+describe('실제 문서 검사에서 표준 링크와 제목을 집행한다', () => {
+  it('정확한 상대 경로와 자기 제목, 비활성 문서, 외부 https를 허용한다', () => {
+    const vault = seedVault(
+      '## 개요\n\n[대상](a.md) [제목](a.md#전망) [자기 제목](#개요) ' +
+        '[비활성](../tech/disabled.md) [외부](https://example.com/a?q=1#b)\n',
+    )
+    // 다른 폴더에 파일명이 같은 문서가 있어도 각 상대 경로는 정확한 대상을 가리킨다.
+    writeDoc(vault, 'tech/a', {
+      body: '## 구조\n\n다른 폴더의 동명 문서다.\n',
+      id: '0192d000-0000-7000-8000-0000000000dd',
+    })
+    commit(vault, 'chore: 동명 문서 생성')
 
-      const { stats } = inspectVault({ env: 'dev', vault })
-
-      expect(reasonsOf(stats)).toEqual(['대상 문서 없음'])
-    } finally {
-      cleanup(vault)
-    }
+    const result = inspectAndReadReports(vault)
+    expect({ failure: result.failure, diagnostics: result.json.diagnostics }).toEqual({
+      failure: undefined,
+      diagnostics: [],
+    })
   })
 
-  it('DK2: `--deadlinks error` 로 되돌리면 건수와 **탈출구 옵션명**을 함께 말하며 죽는다', () => {
-    // R3 전이 패턴: 실패 메시지에 탈출구 설정 이름을 함께 출력한다. "옵션을 받지만 무시" 하는 구현을
-    //   red 로 만든다 — 옵션명이 없으면 사용자는 무엇을 눌러야 넘어가는지 모른다.
-    const vault = seedDeadlinkVault()
-    try {
-      expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/데드링크 1건/)
-      expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/warn.*ignore/)
-    } finally {
-      cleanup(vault)
-    }
-  })
+  it.each([
+    { name: '위키링크 잔존', body: '## 개요\n\n[[a]]\n', code: 'WIKILINK_REMAINS', line: 10 },
+    {
+      name: '금지 스킴',
+      body: '## 개요\n\n[글](javascript:x)\n',
+      code: 'LINK_SCHEME_INVALID',
+      line: 10,
+      destination: 'javascript:x',
+    },
+    {
+      name: '내부 쿼리',
+      body: '## 개요\n\n[글](a.md?x=1)\n',
+      code: 'LINK_DESTINATION_INVALID',
+      line: 10,
+      destination: 'a.md?x=1',
+    },
+    {
+      name: '빈 fragment',
+      body: '## 개요\n\n[글](a.md#)\n',
+      code: 'LINK_DESTINATION_INVALID',
+      line: 10,
+      destination: 'a.md#',
+    },
+    {
+      name: '없는 문서',
+      body: '## 개요\n\n[글](missing.md)\n',
+      code: 'LINK_TARGET_MISSING',
+      line: 10,
+      destination: 'missing.md',
+    },
+    {
+      name: '다른 문서의 없는 앵커',
+      body: '## 개요\n\n[정상](a.md#전망) [글](a.md#없는-제목)\n',
+      code: 'LINK_ANCHOR_MISSING',
+      line: 10,
+      destination: 'a.md#없는-제목',
+    },
+    {
+      name: '같은 문서의 없는 앵커',
+      body: '## 개요\n\n[정상](#개요) [글](#없는-제목)\n',
+      code: 'LINK_ANCHOR_MISSING',
+      line: 10,
+      destination: '#없는-제목',
+    },
+    { name: '본문 h1', body: '# 큰 제목\n', code: 'HEADING_H1', line: 8 },
+    {
+      name: '중복 제목 id',
+      body: '## 개요\n\n### 개요\n',
+      code: 'HEADING_ID_DUPLICATE',
+      line: 10,
+    },
+    { name: '빈 제목 id', body: '## ★\n', code: 'HEADING_ID_EMPTY', line: 8 },
+  ])('$name 위반으로 실패하기 전에 리포트에 원문 위치와 사유를 쓴다', (fixture) => {
+    const { failure, json, text } = inspectAndReadReports(seedVault(fixture.body))
+    const { code, line, destination } = fixture
 
-  it('자기 문서 앵커는 있는 앵커를 통과시키고 없는 앵커만 「대상 앵커 없음」 진단 하나로 남긴다', () => {
-    const vault = initVault()
-    try {
-      writeDoc(vault, 'company/삼성', {
-        body: '## 정의\n\n[[#정의]] 와 [[#없는앵커]] 를 본다.\n',
-        id: ID_A,
-        wikiRoot: 'wiki',
-      })
-      commit(vault, 'chore: 문서 생성')
-
-      const { stats } = inspectVault({ env: 'dev', vault })
-
-      expect(stats.deadlinks).toEqual([
+    expect({ failed: failure instanceof Error, diagnostics: json.diagnostics }).toEqual({
+      failed: true,
+      diagnostics: [
         {
-          anchor: '없는앵커',
-          from: path.join(vault, 'wiki', 'company', '삼성.md'),
-          reason: '대상 앵커 없음',
-          target: 'company/삼성',
+          path: 'wiki/concept/source.md',
+          line,
+          code,
+          message: koreanMessage,
+          ...(destination !== undefined && { destination }),
         },
-      ])
-    } finally {
-      cleanup(vault)
-    }
+      ],
+    })
+    const location = `${sourcePath}:${String(line)}`
+    const expectedLocation = destination === undefined ? location : `${location} → ${destination} (`
+    expect(text).toContain(expectedLocation)
   })
 
-  it('다른 문서 링크는 앵커 없는 링크와 있는 앵커를 통과시키고 없는 앵커만 「대상 앵커 없음」 진단 하나로 남긴다', () => {
-    const vault = initVault()
-    try {
-      writeDoc(vault, 'tech/대상', { body: '## 정의\n\n대상 문서.\n', id: ID_B, wikiRoot: 'wiki' })
-      writeDoc(vault, 'company/삼성', {
-        body: '## 개요\n\n[[대상]] · [[대상#정의]] · [[대상#없는앵커]]\n',
-        id: ID_A,
-        wikiRoot: 'wiki',
-      })
-      commit(vault, 'chore: 문서 2건 생성')
+  it('옛 무시 옵션을 넘기는 호출도 표준 링크 위반을 통과시키지 않는다', () => {
+    const vault = seedVault('## 개요\n\n[글](missing.md)\n')
+    const legacyOptions = { vault, deadlinks: 'ignore' as const }
 
-      const { stats } = inspectVault({ env: 'dev', vault })
+    expect(() => inspectVault(legacyOptions)).toThrow()
+  })
 
-      expect(stats.deadlinks).toEqual([
+  it('같은 파일명이 다른 폴더에 있어도 현재 폴더의 없는 대상은 실패한다', () => {
+    const vault = seedVault('## 개요\n\n[글](elsewhere.md)\n')
+    writeDoc(vault, 'tech/elsewhere', { id: '0192e000-0000-7000-8000-0000000000ee' })
+    commit(vault, 'chore: 다른 폴더에 문서 생성')
+
+    const { failure, json } = inspectAndReadReports(vault)
+    expect({ failed: failure instanceof Error, diagnostics: json.diagnostics }).toEqual({
+      failed: true,
+      diagnostics: [
         {
-          anchor: '없는앵커',
-          from: path.join(vault, 'wiki', 'company', '삼성.md'),
-          reason: '대상 앵커 없음',
-          target: '대상',
+          path: 'wiki/concept/source.md',
+          line: 10,
+          code: 'LINK_TARGET_MISSING',
+          message: koreanMessage,
+          destination: 'elsewhere.md',
         },
-      ])
-    } finally {
-      cleanup(vault)
-    }
-  })
-
-  it('죽은 링크가 없는 vault 는 `error` 정책에서도 통과하고 진단이 비어 있다', () => {
-    const vault = initVault()
-    try {
-      writeDoc(vault, 'tech/대상', { body: '## 정의\n\n대상 문서.\n', id: ID_B, wikiRoot: 'wiki' })
-      writeDoc(vault, 'company/삼성', {
-        body: '## 개요\n\n[[대상]] · [[대상#정의]] · [[#개요]]\n',
-        id: ID_A,
-        wikiRoot: 'wiki',
-      })
-      commit(vault, 'chore: 문서 2건 생성')
-
-      const { stats } = inspectVault({ deadlinks: 'error', env: 'dev', vault })
-
-      expect(stats.deadlinks).toEqual([])
-    } finally {
-      cleanup(vault)
-    }
-  })
-
-  it('DK3: `ignore` 는 `warn` 과 다르다 — throw 도 없고 리포트도 없다', () => {
-    const vault = seedDeadlinkVault()
-    try {
-      // 앵커: 같은 vault 가 `error` 에서는 죽는다(픽스처가 비어 있지 않다).
-      expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/데드링크/)
-
-      const { stats } = inspectVault({ deadlinks: 'ignore', env: 'dev', vault })
-
-      expect(stats.deadlinks).toEqual([]) // 세지도 않는다 — 3값 enum 이 사실상 2값이 되면 red
-    } finally {
-      cleanup(vault)
-    }
+      ],
+    })
   })
 })
 
-describe('동명 문서 충돌은 심각도 옵션에서 분리된다', () => {
-  it('DK4: 같은 `ignore` 에서 평범한 데드링크는 살고 **동명 충돌은 죽는다**', () => {
-    const deadVault = seedDeadlinkVault()
-    const ambiguousVault = seedAmbiguousVault()
-    try {
-      // ★ 앵커: 옵션이 실제로 게이트를 끈다 — 이게 없으면 "ignore 에서도 throw" 가 그저 옵션 미구현
-      //   때문인지 데드링크와 동명 문서 충돌을 별도로 검사하기 때문인지 구분되지 않는다.
-      expect(() =>
-        inspectVault({ deadlinks: 'ignore', env: 'dev', vault: deadVault }),
-      ).not.toThrow()
+describe('문서 검사 환경과 게이트 우선순위', () => {
+  it('공개 문서에서 draft를 가리키면 dev에서 통과하고 prod에서 대상 누락이 된다', () => {
+    const vault = seedVault('## 개요\n\n[초안](../dev/draft.md)\n')
+    writeDoc(vault, 'dev/draft', { id: '0192d000-0000-7000-8000-0000000000dd' })
+    commit(vault, 'chore: 초안 생성')
 
-      expect(() => inspectVault({ env: 'dev', vault: ambiguousVault })).toThrow(/동명 문서 충돌/)
-      expect(() =>
-        inspectVault({ deadlinks: 'ignore', env: 'dev', vault: ambiguousVault }),
-      ).toThrow(/동명 문서 충돌/)
-    } finally {
-      cleanup(deadVault, ambiguousVault)
-    }
+    const dev = inspectAndReadReports(vault, 'dev')
+    const prod = inspectAndReadReports(vault, 'prod')
+    expect({
+      dev: { failure: dev.failure, diagnostics: dev.json.diagnostics },
+      prod: { failed: prod.failure instanceof Error, diagnostics: prod.json.diagnostics },
+    }).toEqual({
+      dev: { failure: undefined, diagnostics: [] },
+      prod: {
+        failed: true,
+        diagnostics: [
+          {
+            path: 'wiki/concept/source.md',
+            line: 10,
+            code: 'LINK_TARGET_MISSING',
+            message: koreanMessage,
+            destination: '../dev/draft.md',
+          },
+        ],
+      },
+    })
   })
-})
 
-describe('게이트 순서는 보존된다', () => {
-  it('DK8: 컨벤션 위반과 데드링크가 동시에 있으면 **컨벤션 위반**으로 진단된다', () => {
-    // 순서(conventions → schema → deadlinks → feedResolution → strayDocs)를 흔들면 여기서만 red 다.
-    // 다른 DK 케이스는 전부 green 이라 격리가 좋다.
-    const vault = initVault()
-    try {
-      writeDoc(vault, 'company/삼성', {
-        body: '## 정의\n\n[[없는문서]] 를 참조한다.\n',
-        id: ID_A,
-        wikiRoot: 'wiki',
-      })
-      writeDoc(vault, 'company/옛문서', { id: ID_B, wikiRoot: 'wiki' })
-      commit(vault, 'chore: 초기 문서 2건')
-      // A+D 를 한 커밋에 — git 이 rename 으로 못 붙게 본문을 완전히 벌린다(유사도 밖).
-      git(vault, ['rm', '-q', 'wiki/company/옛문서.md'])
-      writeDoc(vault, 'tech/신문서', {
-        body: '## 정의\n\n앞 문서와 한 문장도 겹치지 않는 완전히 다른 장문이다. 엣지 추론, 전력 효율, NPU 세대, 모바일 배포, 온디바이스 학습 전략을 새로 정리한다.\n',
-        id: ID_C,
-        wikiRoot: 'wiki',
-      })
-      commit(vault, 'chore: 문서 대개편')
+  it('draft 안의 잘못된 링크는 dev에서 실패하고 prod에서는 검사하지 않는다', () => {
+    const vault = seedVault('## 개요\n\n[정상](a.md)\n')
+    writeDoc(vault, 'dev/draft', {
+      body: '## 초안\n\n[누락](missing.md)\n',
+      id: '0192d000-0000-7000-8000-0000000000dd',
+    })
+    commit(vault, 'chore: 초안 생성')
 
-      // 앵커: 이 vault 의 링크가 정말 죽어 있다(`error` 로 세우면 데드링크로 죽을 재료가 있다).
-      //   그럼에도 **먼저 나가는 진단은 컨벤션 위반**이어야 한다.
-      expect(() => inspectVault({ deadlinks: 'error', env: 'dev', vault })).toThrow(/컨벤션 위반/)
-      expect(() => inspectVault({ env: 'dev', vault })).toThrow(/컨벤션 위반/)
-      expect(() => inspectVault({ env: 'dev', vault })).not.toThrow(/데드링크/)
-    } finally {
-      cleanup(vault)
-    }
+    const dev = inspectAndReadReports(vault, 'dev')
+    const prod = inspectAndReadReports(vault, 'prod')
+    expect({
+      dev: { failed: dev.failure instanceof Error, diagnostics: dev.json.diagnostics },
+      prod: { failure: prod.failure, diagnostics: prod.json.diagnostics },
+    }).toEqual({
+      dev: {
+        failed: true,
+        diagnostics: [
+          {
+            path: 'wiki/dev/draft.md',
+            line: 10,
+            code: 'LINK_TARGET_MISSING',
+            message: koreanMessage,
+            destination: 'missing.md',
+          },
+        ],
+      },
+      prod: { failure: undefined, diagnostics: [] },
+    })
+  })
+
+  it('커밋 규약과 링크를 동시에 위반하면 링크를 리포트에 쓰고 커밋 규약으로 먼저 실패한다', () => {
+    const vault = seedVault('## 개요\n\n[글](missing.md)\n')
+    git(vault, ['rm', '-q', 'wiki/concept/a.md'])
+    writeDoc(vault, 'tech/new', {
+      body: '## 역사\n\n다른 문서와 겹치지 않는 새 문서다. 세대별 반도체 공정과 공급망을 따로 정리한다.\n',
+      id: '0192d000-0000-7000-8000-0000000000dd',
+    })
+    commit(vault, 'chore: 문서 추가와 삭제')
+
+    const { failure, json } = inspectAndReadReports(vault)
+    expect({
+      conventionFailed: failure instanceof Error && failure.message.includes('컨벤션 위반'),
+      diagnostics: json.diagnostics,
+    }).toEqual({
+      conventionFailed: true,
+      diagnostics: [
+        {
+          path: 'wiki/concept/source.md',
+          line: 10,
+          code: 'LINK_TARGET_MISSING',
+          message: koreanMessage,
+          destination: 'missing.md',
+        },
+      ],
+    })
   })
 })
