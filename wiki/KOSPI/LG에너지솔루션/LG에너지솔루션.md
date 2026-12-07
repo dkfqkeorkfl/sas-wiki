@@ -179,8 +179,8 @@ LG화학이 최대주주다. 연결 합작사에는 완성차 파트너의 비�
 
 ## 관련 문서
 
-- [[KOSPI/LG화학/LG화학]]
-- [[KOSPI/삼성SDI/삼성SDI]]
-- [[KOSPI/포스코퓨처엠/포스코퓨처엠]]
-- [[NASDAQ/Tesla]]
-- [[concept/AI-데이터센터-생태계]]
+- [KOSPI/LG화학/LG화학](../LG화학/LG화학.md)
+- [KOSPI/삼성SDI/삼성SDI](../삼성SDI/삼성SDI.md)
+- [KOSPI/포스코퓨처엠/포스코퓨처엠](../포스코퓨처엠/포스코퓨처엠.md)
+- [NASDAQ/Tesla](../../NASDAQ/Tesla.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

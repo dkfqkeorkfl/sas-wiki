@@ -209,8 +209,8 @@ NVIDIA는 GPU와 네트워킹·시스템·소프트웨어를 설계하는 나스
 
 ## 관련 문서
 
-- [[NASDAQ/AMD/AMD]]
-- [[NASDAQ/Broadcom/Broadcom]]
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[KOSPI/SK하이닉스/SK하이닉스]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)
+- [NASDAQ/Broadcom/Broadcom](../Broadcom/Broadcom.md)
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [KOSPI/SK하이닉스/SK하이닉스](../../KOSPI/SK하이닉스/SK하이닉스.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

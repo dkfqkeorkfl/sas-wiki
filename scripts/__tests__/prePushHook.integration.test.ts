@@ -63,6 +63,8 @@ function installFixtureHook(vault: string, bin: string) {
     'documentState.ts',
     'documentInvariants.ts',
     'documentIntegrity.ts',
+    'documentMarkdown.ts',
+    'documentLinks.ts',
     'documentReport.ts',
     'droppedFeeds.ts',
   ]) {

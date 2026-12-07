@@ -201,7 +201,7 @@ AMD는 서버·PC용 CPU, GPU와 적응형·임베디드 반도체를 설계하�
 
 ## 관련 문서
 
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/Intel/Intel]]
-- [[NASDAQ/Arm/Arm]]
-- [[KOSPI/SK하이닉스/SK하이닉스]]
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/Intel/Intel](../Intel/Intel.md)
+- [NASDAQ/Arm/Arm](../Arm/Arm.md)
+- [KOSPI/SK하이닉스/SK하이닉스](../../KOSPI/SK하이닉스/SK하이닉스.md)

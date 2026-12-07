@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { collectMarkdownFilesRecursive } from '#scripts/lib/parse'
 import { collectHeadDocuments } from '#scripts/lib/headState'
@@ -50,6 +50,13 @@ const logReport: NonNullable<Parameters<typeof inspectVault>[0]['onReport']> = (
   for (const entry of payload.excluded) {
     console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
   }
+  const diagnostics = payload.diagnostics ?? []
+  for (const { code, path, line, destination, message } of diagnostics) {
+    const target = destination === undefined ? '' : ` → ${destination.replaceAll('\n', '\\n')}`
+    console.log(
+      `[wiki] diagnostic: env=${payload.env} ${path}:${String(line)}${target} (${message}) ${code}`,
+    )
+  }
   if (write.error) console.error(`[wiki] report error (${payload.env}): ${write.error}`)
 }
 
@@ -74,16 +81,20 @@ it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드�
       {
         path: 'wiki/concept/source.md',
         line: 9,
-        destination: 'missing.md',
+        destination: '<a\nhref="missing.md">',
         code: 'LINK_TARGET_MISSING' as const,
         message: '대상 문서를 찾을 수 없다',
       },
     ],
   }
 
-  vi.spyOn(console, 'log').mockImplementation(capture)
-  vi.spyOn(console, 'warn').mockImplementation(capture)
-  vi.spyOn(console, 'error').mockImplementation(capture)
+  const spies = (['log', 'warn', 'error'] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation(capture),
+  )
+  // 이 파일은 restoreMocks 가 없는 임시 설정으로도 실행되므로 뒤 케이스의 출력이 삼켜지지 않게 직접 복원한다.
+  onTestFinished(() => {
+    for (const spy of spies) spy.mockRestore()
+  })
   logReport(clean, written)
   logReport(invalid, written)
   const diagnosticLines = output.filter((line) => line.includes('LINK_TARGET_MISSING'))
@@ -91,7 +102,7 @@ it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드�
   expect(diagnosticLines).toHaveLength(1)
   expect(diagnosticLines[0]).toMatch(/\bprod\b/u)
   expect(diagnosticLines[0]).toContain(
-    'wiki/concept/source.md:9 → missing.md (대상 문서를 찾을 수 없다)',
+    'wiki/concept/source.md:9 → <a\\nhref="missing.md"> (대상 문서를 찾을 수 없다)',
   )
 })
 
@@ -127,15 +138,8 @@ describe('실제 위키 문서', () => {
       console.log(
         `[wiki] docs=${String(summary.docs.length)} feeds=${String(feeds.items.length)}` +
           ` dropped=${String(stats.droppedFeeds.length)}` +
-          ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
+          ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length)}`,
       )
-      for (const entry of stats.deadlinks) {
-        const anchor = entry.anchor ? '#' + entry.anchor : ''
-        console.warn(
-          `[wiki] deadlink: ${relativePath(root, entry.from)}` +
-            ` -> [[${entry.target}${anchor}]] (${entry.reason})`,
-        )
-      }
       for (const entry of stats.warnings) {
         console.warn(`[wiki] warning: ${entry.sha} ${entry.reason}`)
       }

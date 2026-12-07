@@ -151,7 +151,7 @@ Tesla는 전기차와 에너지저장장치를 판매하고 충전·정비·소�
 | 기관·외국인 합계 | 확인 필요 | 같은 기준일의 공시 합계 미확인 |
 | 자기주식 | 확인 필요 | 종류별 발행주식과 동일한 기준일의 잔액 미확인 |
 
-Elon Musk가 주요주주다. 실질보유 주식에는 SEC 규칙에 따라 행사 가능한 옵션 등이 포함될 수 있어 단순 발행주식 분모의 지분율과 구분한다. SpaceX와는 별도 법인이며, 지배구조·거래 관계는 [[GroupX/Tesla-SpaceX-합병논의]]에서 다룬다.
+Elon Musk가 주요주주다. 실질보유 주식에는 SEC 규칙에 따라 행사 가능한 옵션 등이 포함될 수 있어 단순 발행주식 분모의 지분율과 구분한다. SpaceX와는 별도 법인이며, 지배구조·거래 관계는 [GroupX/Tesla-SpaceX-합병논의](../GroupX/Tesla-SpaceX-합병논의.md)에서 다룬다.
 
 출처: [주주·실질보유 공시](https://www.sec.gov/Archives/edgar/data/1318605/000110465926116700/tm267596-1_def14a.htm). 기관의 실질보유·의결권·수탁 보유는 서로 다르며 개별 신고일이 다른 지분율을 합산하지 않는다.
 
@@ -211,11 +211,11 @@ Elon Musk가 주요주주다. 실질보유 주식에는 SEC 규칙에 따라 행
 
 ## 관련 문서
 
-- [[NASDAQ/SpaceX]]
-- [[GroupX/일론머스크-그룹]]
-- [[GroupX/Tesla-SpaceX-합병논의]]
-- [[KOSPI/현대자동차/현대자동차]]
-- [[KOSPI/기아/기아]]
-- [[concept/AI-데이터센터-생태계]]
-- [[NASDAQ/Tesla/자율주행과-AI투자]]
-- [[TREND/2026-08/04. Tesla·SpaceX 2분기 실적과 AI 투자|2026년 2분기 실적·투자 스냅샷]]
+- [NASDAQ/SpaceX](SpaceX.md)
+- [GroupX/일론머스크-그룹](../GroupX/일론머스크-그룹.md)
+- [GroupX/Tesla-SpaceX-합병논의](../GroupX/Tesla-SpaceX-합병논의.md)
+- [KOSPI/현대자동차/현대자동차](../KOSPI/현대자동차/현대자동차.md)
+- [KOSPI/기아/기아](../KOSPI/기아/기아.md)
+- [concept/AI-데이터센터-생태계](../concept/AI-데이터센터-생태계.md)
+- [NASDAQ/Tesla/자율주행과-AI투자](Tesla/자율주행과-AI투자.md)
+- [2026년 2분기 실적·투자 스냅샷](../TREND/2026-08/04.%20Tesla·SpaceX%202분기%20실적과%20AI%20투자.md)

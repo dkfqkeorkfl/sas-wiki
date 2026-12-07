@@ -102,7 +102,7 @@ FY2023은 회사 공식 IR이 제시한 재작성 연결 비교 수치를 사용
 
 | 시장 | 주요 경쟁사 | 연간 점유율 정본 |
 | --- | ---: | ---: |
-| TV·생활가전 | 삼성전자·Haier·Midea·Whirlpool | [[competition/TV-가전-경쟁]] |
+| TV·생활가전 | 삼성전자·Haier·Midea·Whirlpool | [competition/TV-가전-경쟁](../../competition/TV-가전-경쟁.md) |
 | 전장·냉난방 | Denso·Bosch·Daikin·Carrier | 정본 자료 확인 필요 |
 
 출처: [사업·경쟁 환경 공시](https://www.lg.com/global/investor-relations/financial-information/). 점유율은 연간 자료를 확보한 시장의 경쟁 문서에서 다룬다.
@@ -186,7 +186,7 @@ FY2024~2026 정책은 일회성 이익을 제외한 연결 지배주주 순이�
 
 ## 관련 문서
 
-- [[KOSPI/삼성전자/삼성전자]]
-- [[KOSPI/현대모비스/현대모비스]]
-- [[concept/AI-데이터센터-생태계]]
-- [[competition/TV-가전-경쟁]]
+- [KOSPI/삼성전자/삼성전자](../삼성전자/삼성전자.md)
+- [KOSPI/현대모비스/현대모비스](../현대모비스/현대모비스.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)
+- [competition/TV-가전-경쟁](../../competition/TV-가전-경쟁.md)

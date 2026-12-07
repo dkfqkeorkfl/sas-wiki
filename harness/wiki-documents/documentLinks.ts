@@ -190,7 +190,7 @@ function inspectLink({ kind, destination }: MarkdownLink, context: LinkContext):
   return inspectInternal(destination, context)
 }
 
-function ownHeadingIds(headings: readonly MarkdownHeading[]): string[] {
+export function collectLinkHeadingIds(headings: readonly MarkdownHeading[]): string[] {
   return headings
     .filter(({ depth, id }) => depth >= MIN_TARGET_HEADING_DEPTH && id !== '')
     .map(({ id }) => id)
@@ -203,12 +203,18 @@ export function buildLinkIndex(docs: readonly LinkTargetDocument[]): LinkIndex {
 
 /** 문서의 링크를 모두 판정한다. 진단은 줄 순서(같은 줄은 작성 순서)이고 입력은 바뀌지 않는다. */
 export function inspectDocumentLinks(
-  { path, parsed }: { path: string; parsed: ParsedDocumentMarkdown },
+  {
+    path,
+    status,
+    parsed,
+  }: Pick<LinkTargetDocument, 'path' | 'status'> & {
+    parsed: ParsedDocumentMarkdown
+  },
   index: LinkIndex,
 ): DocumentDiagnostic[] {
   const context: LinkContext = {
     path,
-    ownDocument: { path, status: 'active', headingIds: ownHeadingIds(parsed.headings) },
+    ownDocument: { path, status, headingIds: collectLinkHeadingIds(parsed.headings) },
     index,
   }
   const diagnostics: DocumentDiagnostic[] = []

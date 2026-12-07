@@ -20,20 +20,6 @@ export interface DocumentPath {
   path: string
 }
 
-export interface HeadingWithLine {
-  anchor: string
-  level: number
-  line: number
-  text: string
-}
-
-export interface Wikilink {
-  anchorRaw: string | undefined
-  display: string | undefined
-  raw: string
-  targetRaw: string
-}
-
 interface FrontmatterFieldLine {
   blockStart: number
   end: number
@@ -193,24 +179,6 @@ export function upsertFrontmatterField(
   )
 }
 
-export function slugifyHeading(text: unknown): string {
-  return String(text)
-    .trim()
-    .toLowerCase()
-    .replaceAll(/\s+/g, '-')
-    .replaceAll(/[^\p{L}\p{N}-]/gu, '')
-    .replaceAll(/-+/g, '-')
-    .replaceAll(/^-|-$/g, '')
-}
-
-function withDedupSuffix(baseSlug: string, usedCount: Map<string, number>): string {
-  const n = usedCount.get(baseSlug) ?? 0
-  usedCount.set(baseSlug, n + 1)
-  return n === 0 ? baseSlug : `${baseSlug}-${String(n + 1)}`
-}
-
-const WIKILINK_RE = /\[\[([^\]|#]+)?(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g
-
 export function collectMarkdownFilesRecursive(dir: string): string[] {
   if (!fs.existsSync(dir)) return []
   const out: string[] = []
@@ -237,49 +205,6 @@ export function derivePathAndBreadcrumb(filePath: string, wikiDir: string): Docu
   const relWithExtension = path.relative(wikiDir, filePath).split(path.sep).join('/')
   const rel = relWithExtension.replace(/\.md$/, '')
   return { breadcrumb: rel.split('/'), path: rel }
-}
-
-export function extractBlockIds(body: string, filePath = ''): Set<string> {
-  const ids = new Set<string>()
-  const re = /\^([a-z0-9-]+)\s*$/gim
-  let match
-  while ((match = re.exec(body)) !== null) {
-    const [, id = ''] = match
-    if (ids.has(id)) throw new Error(`중복 블록 id 발견: ${filePath}#${id}`)
-    ids.add(id)
-  }
-  return ids
-}
-
-export function extractHeadingsWithLines(body: string): HeadingWithLine[] {
-  const headings: HeadingWithLine[] = []
-  const usedSlugCounts = new Map<string, number>()
-  for (const [idx, line] of body.split(/\r?\n/).entries()) {
-    const match = /^(#{1,6})\s+(\S.*|[^\S\r\n\u{2028}\u{2029}])$/u.exec(line)
-    if (!match) continue
-    const [, marks = '', rawText = ''] = match
-    const level = marks.length
-    const text = rawText.trim()
-    const anchor = withDedupSuffix(slugifyHeading(text), usedSlugCounts)
-    headings.push({ anchor, level, line: idx + 1, text })
-  }
-  return headings
-}
-
-export function extractWikilinks(body: string): Wikilink[] {
-  const links: Wikilink[] = []
-  let match
-  WIKILINK_RE.lastIndex = 0
-  while ((match = WIKILINK_RE.exec(body)) !== null) {
-    const [raw, targetRaw = '', anchorRaw = '', displayRaw = ''] = match
-    links.push({
-      anchorRaw: anchorRaw.trim() || undefined,
-      display: displayRaw.trim() || undefined,
-      raw,
-      targetRaw: targetRaw.trim(),
-    })
-  }
-  return links
 }
 
 export function parseMarkdownFile(filePath: string): ParsedMarkdown | null {

@@ -21,6 +21,33 @@
         "excluded": { "type": "integer", "minimum": 0 }
       }
     },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "line", "code", "message"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1 },
+          "code": {
+            "type": "string",
+            "enum": [
+              "HEADING_H1",
+              "HEADING_ID_EMPTY",
+              "HEADING_ID_DUPLICATE",
+              "WIKILINK_REMAINS",
+              "LINK_DESTINATION_INVALID",
+              "LINK_SCHEME_INVALID",
+              "LINK_TARGET_MISSING",
+              "LINK_ANCHOR_MISSING"
+            ]
+          },
+          "message": { "type": "string", "minLength": 1 },
+          "destination": { "type": "string" }
+        }
+      }
+    },
     "excluded": {
       "type": "array",
       "items": {

@@ -192,7 +192,7 @@ AI 반도체 수요와 기업 소프트웨어 구독이 결합돼 있다. 부문
 
 ## 관련 문서
 
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/AMD/AMD]]
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

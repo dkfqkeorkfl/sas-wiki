@@ -188,8 +188,8 @@ Amazon은 온라인·오프라인 유통, 외부 판매자 서비스, 구독·�
 
 ## 관련 문서
 
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[NASDAQ/Alphabet/Alphabet]]
-- [[UNIC/Anthropic]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [NASDAQ/Alphabet/Alphabet](../Alphabet/Alphabet.md)
+- [UNIC/Anthropic](../../UNIC/Anthropic.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

@@ -17,6 +17,11 @@ interface HeadingIdsModule {
 
 const MODULE_PATH = fileURLToPath(new URL('../lib/headingIds.ts', import.meta.url))
 
+/** 제목 id 비교에 쓸 ATX 제목의 평문을 모은다. */
+export function collectHeadingTexts(body: string): string[] {
+  return Array.from(body.matchAll(/^#{1,6}[ \t]+(\S[^\r\n]*)/gmu), ([, text = '']) => text.trim())
+}
+
 function assertHeadingIdsModule(value: unknown): asserts value is HeadingIdsModule {
   if (
     typeof value !== 'object' ||

@@ -215,8 +215,8 @@ Larry Page와 Sergey Brin은 비상장 Class B의 차등의결권을 통해 경�
 
 ## 관련 문서
 
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[NASDAQ/Meta/Meta]]
-- [[NASDAQ/Amazon/Amazon]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [NASDAQ/Meta/Meta](../Meta/Meta.md)
+- [NASDAQ/Amazon/Amazon](../Amazon/Amazon.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

@@ -1,7 +1,6 @@
 // @vitest-environment node
 //
 // scripts/lib/parse.ts (순수 파싱 함수)
-// 대상: parseFrontmatterYaml · slugifyHeading
 // 무변경 포팅 회귀 고정: 알고리즘 개선이 아니라 기존 빌드 파서의 순수 함수를
 //   export 가능한 형태로 옮긴 뒤에도 동일 동작을 보장하는 계약.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,13 +12,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   derivePathAndBreadcrumb,
   extractFrontmatterField,
-  extractHeadingsWithLines,
-  extractWikilinks,
   findFrontmatterFieldLine,
   hasReadableFrontmatter,
   parseFrontmatterYaml,
   parseMarkdownFile,
-  slugifyHeading,
   upsertFrontmatterField,
 } from '../parse.ts'
 import { isPlainObject } from '../schemaValidator.ts'
@@ -151,76 +147,6 @@ describe('derivePathAndBreadcrumb (breadcrumb = 폴더들 + 문서 슬러그)', 
 
     expect(derived.breadcrumb).toEqual(['a', 'b', 'c'])
     expect(derived.breadcrumb.join('/')).toBe(derived.path)
-  })
-})
-
-describe('slugifyHeading', () => {
-  it('공백을 하이픈으로, 대문자를 소문자로 정규화한다(한글 보존)', () => {
-    expect(slugifyHeading('삼성전자 HBM 공급')).toBe('삼성전자-hbm-공급')
-  })
-
-  it('특수문자를 제거하고 연속 하이픈을 접는다', () => {
-    // 2번째 케이스: 특수문자 스트립·하이픈 접기 의도를 노출(하드코딩으로 통과 불가).
-    expect(slugifyHeading('Q4 2025! Report?')).toBe('q4-2025-report')
-  })
-})
-
-describe('extractHeadingsWithLines — 앵커 중복 접미사', () => {
-  it('중복 heading 은 문서별 카운터로 -2 부터 접미사를 받는다(한글 포함)', () => {
-    const body = [
-      '## 공급망',
-      '',
-      '문단 1.',
-      '',
-      '## 공급망',
-      '',
-      '문단 2.',
-      '',
-      '## 삼성전자 HBM',
-      '',
-      '끝.',
-    ].join('\n')
-
-    expect(extractHeadingsWithLines(body).map((heading) => heading.anchor)).toEqual([
-      '공급망',
-      '공급망-2',
-      '삼성전자-hbm',
-    ])
-  })
-})
-
-describe('extractWikilinks — `[[대상#앵커|표시]]` 를 세 부분으로 나눈다', () => {
-  it.each([
-    ['[[삼성전자]]', { targetRaw: '삼성전자', anchorRaw: undefined, display: undefined }],
-    [
-      '[[company/삼성전자#메모리-로드맵]]',
-      { targetRaw: 'company/삼성전자', anchorRaw: '메모리-로드맵', display: undefined },
-    ],
-    [
-      '[[HBM|고대역폭 메모리]]',
-      { targetRaw: 'HBM', anchorRaw: undefined, display: '고대역폭 메모리' },
-    ],
-    ['[[#개요]]', { targetRaw: '', anchorRaw: '개요', display: undefined }],
-    [
-      '[[ 삼성전자 # 사업 부문 | 사업 ]]',
-      { targetRaw: '삼성전자', anchorRaw: '사업 부문', display: '사업' },
-    ],
-  ])('%s', (raw, parts) => {
-    expect(extractWikilinks(`앞 문장 ${raw} 뒤 문장`)).toEqual([{ raw, ...parts }])
-  })
-
-  it('본문의 링크를 나온 순서대로 모두 낸다', () => {
-    const body = '[[가]] 와 [[나#절]] 을 본다.\n\n다음 줄의 [[다|표시]].\n'
-
-    expect(extractWikilinks(body).map(({ raw }) => raw)).toEqual([
-      '[[가]]',
-      '[[나#절]]',
-      '[[다|표시]]',
-    ])
-  })
-
-  it('대괄호 하나짜리 링크와 닫히지 않은 링크는 위키링크가 아니다', () => {
-    expect(extractWikilinks('[일반 링크](https://example.com) 와 [[닫히지 않음')).toEqual([])
   })
 })
 

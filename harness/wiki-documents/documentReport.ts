@@ -5,8 +5,14 @@ import { writeFileAtomic } from '#scripts/lib/atomic'
 
 import type { Env } from '#scripts/lib/cliEnv'
 import type { HeadDocExclusion } from '#scripts/lib/headState'
+import type { DocumentDiagnostic } from './documentMarkdown.ts'
+
+export interface ReportDiagnostic extends DocumentDiagnostic {
+  path: string
+}
 
 export interface ReportInput {
+  diagnostics?: readonly ReportDiagnostic[]
   env: Env
   excluded: readonly HeadDocExclusion[]
   sourceCommit: string | null
@@ -41,8 +47,15 @@ export interface ReportWriteOptions {
   report: DocumentReport
 }
 
-export function buildReport({ env, excluded, sourceCommit, total }: ReportInput): DocumentReport {
+export function buildReport({
+  diagnostics,
+  env,
+  excluded,
+  sourceCommit,
+  total,
+}: ReportInput): DocumentReport {
   return {
+    ...(diagnostics !== undefined && { diagnostics }),
     env,
     excluded,
     generatedAt: new Date().toISOString(),
@@ -78,6 +91,12 @@ function formatReportText(report: DocumentReport) {
   ]
   for (const entry of report.excluded) {
     lines.push(`- ${entry.reasonCode} ${entry.path} ${entry.id ?? 'null'} ${entry.message}`)
+  }
+  const diagnostics = report.diagnostics ?? []
+  for (const { code, path, line, destination, message } of diagnostics) {
+    // 여러 줄짜리 HTML 태그도 진단 한 건이 한 줄에 남게 한다. JSON 은 원문을 담는다.
+    const target = destination === undefined ? '' : ` → ${destination.replaceAll('\n', '\\n')}`
+    lines.push(`- ${code} ${path}:${String(line)}${target} (${message})`)
   }
   return `${lines.join('\n')}\n`
 }

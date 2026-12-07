@@ -184,7 +184,7 @@ Cadence는 반도체·전자시스템 설계자동화 소프트웨어, 설계 IP
 
 ## 관련 문서
 
-- [[NASDAQ/Synopsys/Synopsys]]
-- [[NASDAQ/Arm/Arm]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/AMD/AMD]]
+- [NASDAQ/Synopsys/Synopsys](../Synopsys/Synopsys.md)
+- [NASDAQ/Arm/Arm](../Arm/Arm.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)

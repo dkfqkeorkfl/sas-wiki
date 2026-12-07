@@ -194,8 +194,8 @@ Productivity and Business Processes는 Microsoft 365·LinkedIn·Dynamics, Intell
 
 ## 관련 문서
 
-- [[NASDAQ/Alphabet/Alphabet]]
-- [[NASDAQ/Amazon/Amazon]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[UNIC/OpenAI]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/Alphabet/Alphabet](../Alphabet/Alphabet.md)
+- [NASDAQ/Amazon/Amazon](../Amazon/Amazon.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [UNIC/OpenAI](../../UNIC/OpenAI.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

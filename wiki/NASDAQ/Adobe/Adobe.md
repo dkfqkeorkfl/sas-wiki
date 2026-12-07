@@ -198,6 +198,6 @@ Digital Media·Digital Experience·Publishing and Advertising를 공시한다. �
 
 ## 관련 문서
 
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[NASDAQ/Alphabet/Alphabet]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [NASDAQ/Alphabet/Alphabet](../Alphabet/Alphabet.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)

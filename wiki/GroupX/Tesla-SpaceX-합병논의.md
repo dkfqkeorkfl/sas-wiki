@@ -8,7 +8,7 @@ tags: ['일론머스크', '지배구조', 'M&A', '전기차', '우주산업']
 
 ## 개요
 
-[[NASDAQ/Tesla]]와 [[NASDAQ/SpaceX]]는 별도 법인이지만, Elon Musk가 양사 모두를 지배하면서 두 회사를 하나로 합칠 가능성이 반복적으로 제기돼왔다. 이 문서는 그 지배구조 차이·완전합병 시나리오·공동 반도체 프로젝트(Terafab)를 다룬다. 그룹 전체 지도는 [[GroupX/일론머스크-그룹]] 참고.
+[NASDAQ/Tesla](../NASDAQ/Tesla.md)와 [NASDAQ/SpaceX](../NASDAQ/SpaceX.md)는 별도 법인이지만, Elon Musk가 양사 모두를 지배하면서 두 회사를 하나로 합칠 가능성이 반복적으로 제기돼왔다. 이 문서는 그 지배구조 차이·완전합병 시나리오·공동 반도체 프로젝트(Terafab)를 다룬다. 그룹 전체 지도는 [GroupX/일론머스크-그룹](일론머스크-그룹.md) 참고.
 
 ## Musk 지배구조 비교 — Tesla와 SpaceX는 근본적으로 다르다
 
@@ -25,7 +25,7 @@ tags: ['일론머스크', '지배구조', 'M&A', '전기차', '우주산업']
 
 - **2026-02-02**: SpaceX가 xAI를 전액 주식교환 방식으로 흡수합병했다. SpaceX 기업가치 $1T, xAI 기업가치 $250B, 합산 $1.25T로 평가돼 "역대 최대 규모의 민간 인수합병"으로 보도됐다. xAI 투자자는 xAI 주식 1주당 SpaceX 주식 0.1433주를 받았다.
 - xAI는 2026-07 "SpaceXAI"로 브랜드가 변경됐다.[^wiki-xai-merge]
-- **2026-06-12**: 통합된 SpaceX가 나스닥에 상장했다(티커 SPCX). 공모가 $135, 상장 첫날 종가 $160.95(+19%), 시가총액 약 $2.2T. 상세는 [[NASDAQ/SpaceX]] 참고.
+- **2026-06-12**: 통합된 SpaceX가 나스닥에 상장했다(티커 SPCX). 공모가 $135, 상장 첫날 종가 $160.95(+19%), 시가총액 약 $2.2T. 상세는 [NASDAQ/SpaceX](../NASDAQ/SpaceX.md) 참고.
 
 이 두 사건은 아래 "Tesla-SpaceX 완전합병 논의"에서 다루는 xAI 선례 비교의 전제가 되는 **확정된 사실**이며, Tesla-SpaceX 완전합병과는 별개 사안이다.
 
@@ -62,7 +62,7 @@ SpaceX는 ITAR/EAR 수출통제·국가안보 인가를 받는 국방 계약자�
 
 ### 대안 — Musk Performance Award와의 순서 차이
 
-[[NASDAQ/Tesla]] 문서의 2025년 Musk 성과보상 패키지는 "Tesla 주주가치 상승 → Musk 지분·의결권 확대"라는 순서다. 반면 SpaceX 편입은 "Musk의 압도적 의결권 아래 Tesla가 먼저 들어간 뒤 장기성과를 기다리는" 정반대 순서가 된다. Tesla 주주가 Performance Award를 지지했다는 사실이 SpaceX 합병 지지의 근거가 되지는 않는다는 것이 이 위키의 자체 분석이다.
+[NASDAQ/Tesla](../NASDAQ/Tesla.md) 문서의 2025년 Musk 성과보상 패키지는 "Tesla 주주가치 상승 → Musk 지분·의결권 확대"라는 순서다. 반면 SpaceX 편입은 "Musk의 압도적 의결권 아래 Tesla가 먼저 들어간 뒤 장기성과를 기다리는" 정반대 순서가 된다. Tesla 주주가 Performance Award를 지지했다는 사실이 SpaceX 합병 지지의 근거가 되지는 않는다는 것이 이 위키의 자체 분석이다.
 
 ### 현재 구조별 평가(이 위키의 자체 정성적 평가 — 확정된 점수 아님)
 
@@ -84,7 +84,7 @@ Terafab의 초기 투자규모는 SpaceX가 2026-08-06 공식 발표하고 텍�
 
 ## Musk 생태계 전체 스택
 
-Musk 생태계 전체 스택은 [[GroupX/일론머스크-그룹]] 참고.
+Musk 생태계 전체 스택은 [GroupX/일론머스크-그룹](일론머스크-그룹.md) 참고.
 
 ## Bull / Bear 요약
 
@@ -99,9 +99,9 @@ Musk 생태계 전체 스택은 [[GroupX/일론머스크-그룹]] 참고.
 
 ## 관련 문서
 
-- [[GroupX/일론머스크-그룹]] — 그룹 전체 지도
-- [[GroupX/일론-머스크]] — Musk 개인 지분·정치 활동
-- [[NASDAQ/Tesla]] · [[NASDAQ/SpaceX]]
+- [GroupX/일론머스크-그룹](일론머스크-그룹.md) — 그룹 전체 지도
+- [GroupX/일론-머스크](일론-머스크.md) — Musk 개인 지분·정치 활동
+- [NASDAQ/Tesla](../NASDAQ/Tesla.md) · [NASDAQ/SpaceX](../NASDAQ/SpaceX.md)
 
 ## 각주
 

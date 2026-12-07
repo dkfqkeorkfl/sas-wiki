@@ -108,7 +108,7 @@ Client Computing·Data Center and AI와 Intel Foundry 등을 공시한다. Found
 | 시장 | 주요 경쟁사 | 연간 점유율 정본 |
 | --- | ---: | ---: |
 | CPU | AMD·Arm 기반 설계사 | 정본 자료 확인 필요 |
-| 파운드리 | TSMC·삼성전자 | [[competition/파운드리-경쟁]] |
+| 파운드리 | TSMC·삼성전자 | [competition/파운드리-경쟁](../../competition/파운드리-경쟁.md) |
 
 출처: [사업·경쟁 환경 공시](https://www.sec.gov/Archives/edgar/data/50863/000005086326000011/intc-20251227.htm). 점유율은 연간 자료를 확보한 시장의 경쟁 문서에서 다룬다.
 
@@ -197,8 +197,8 @@ Client Computing·Data Center and AI와 Intel Foundry 등을 공시한다. Found
 
 ## 관련 문서
 
-- [[NASDAQ/AMD/AMD]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/Arm/Arm]]
-- [[KOSPI/삼성전자/삼성전자]]
-- [[competition/파운드리-경쟁]]
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/Arm/Arm](../Arm/Arm.md)
+- [KOSPI/삼성전자/삼성전자](../../KOSPI/삼성전자/삼성전자.md)
+- [competition/파운드리-경쟁](../../competition/파운드리-경쟁.md)

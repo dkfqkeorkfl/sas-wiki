@@ -54,8 +54,7 @@ function probe({
            feeds: { items: [] }, report: { error }, summary: { docs: [] },
            stats: { warnings: [],
              unpublishedFeedCommits: [],
-             droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'},
-             deadlinks: [] }
+             droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'} }
          }
        }`,
     )

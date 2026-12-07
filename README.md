@@ -328,7 +328,7 @@ pnpm run test:harness
 <!-- contract:warning-labels -->
 
 ```text
-[wiki] deadlink: <출처> -> [[대상]] (사유)
+[wiki] diagnostic: env=<환경> <경로>:<줄> → <목적지> (사유) <진단 코드>
 [wiki] dropped-feed: <sha> <제목>
 [wiki] excluded: <경로> <사유 코드> <원인>
 [wiki] unpublished-feed: <sha> <제목>

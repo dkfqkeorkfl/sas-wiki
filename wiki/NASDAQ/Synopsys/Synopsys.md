@@ -193,7 +193,7 @@ Design Automation과 Design IP를 공시한다. Ansys 인수와 Software Integri
 
 ## 관련 문서
 
-- [[NASDAQ/Cadence/Cadence]]
-- [[NASDAQ/Arm/Arm]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/AMD/AMD]]
+- [NASDAQ/Cadence/Cadence](../Cadence/Cadence.md)
+- [NASDAQ/Arm/Arm](../Arm/Arm.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)

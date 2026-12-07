@@ -116,7 +116,7 @@ FY2026 공시 부문 CMBU·CDBU·MCBU·AEBU와 회사가 재작성한 비교 실
 
 | 시장 | 주요 경쟁사 | 연간 점유율 정본 |
 | --- | ---: | ---: |
-| 메모리(DRAM·NAND·HBM) | 삼성전자·SK하이닉스·Kioxia·SanDisk | [[competition/메모리-반도체-경쟁]] |
+| 메모리(DRAM·NAND·HBM) | 삼성전자·SK하이닉스·Kioxia·SanDisk | [competition/메모리-반도체-경쟁](../../competition/메모리-반도체-경쟁.md) |
 
 출처: [사업·경쟁 환경 공시](https://www.sec.gov/Archives/edgar/data/723125/000072312526000023/mu-20260903.htm). 점유율은 연간 자료를 확보한 시장의 경쟁 문서에서 다룬다.
 
@@ -206,7 +206,7 @@ FY2026 공시 부문 CMBU·CDBU·MCBU·AEBU와 회사가 재작성한 비교 실
 
 ## 관련 문서
 
-- [[KOSPI/삼성전자/삼성전자]]
-- [[KOSPI/SK하이닉스/SK하이닉스]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[competition/메모리-반도체-경쟁]]
+- [KOSPI/삼성전자/삼성전자](../../KOSPI/삼성전자/삼성전자.md)
+- [KOSPI/SK하이닉스/SK하이닉스](../../KOSPI/SK하이닉스/SK하이닉스.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [competition/메모리-반도체-경쟁](../../competition/메모리-반도체-경쟁.md)

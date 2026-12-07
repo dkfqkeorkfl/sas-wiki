@@ -1,41 +1,11 @@
 import { getFileCommitDates } from './git.ts'
-import { extractBlockIds, extractHeadingsWithLines, slugifyHeading } from './parse.ts'
 
-import type { GitFileCommitDates, RunGitText } from './git.ts'
+import type { RunGitText } from './git.ts'
 import type { HeadDocument } from './headState.ts'
-import type { Frontmatter, HeadingWithLine } from './parse.ts'
+import type { Frontmatter } from './parse.ts'
 import type { SummaryDoc, SummaryTreeNode } from './payloads.ts'
 
-interface DerivableDocument extends Pick<
-  HeadDocument,
-  'body' | 'breadcrumb' | 'frontmatter' | 'relPath'
-> {
-  filePath?: string | undefined
-}
-
-interface EnrichedDocument extends DerivableDocument {
-  created: GitFileCommitDates['created']
-  id: string
-  updated: GitFileCommitDates['updated']
-}
-
-interface ResolvedDocument extends EnrichedDocument {
-  blockIds: Set<string>
-  headingsWithLines: HeadingWithLine[]
-}
-
-interface AnchorDocument {
-  blockIds: ReadonlySet<string>
-  headingsWithLines: readonly Pick<HeadingWithLine, 'anchor'>[]
-}
-
-interface TargetResolution {
-  ambiguous: boolean
-  candidates?: readonly string[] | undefined
-  path: string | null | undefined
-}
-
-type TargetResolver = (targetRaw: string) => TargetResolution
+type DerivableDocument = Pick<HeadDocument, 'body' | 'breadcrumb' | 'frontmatter' | 'relPath'>
 
 interface TreeBuilderNode {
   children: Map<string, TreeBuilderNode>
@@ -45,14 +15,13 @@ interface TreeBuilderNode {
 
 export interface DerivedVault {
   docs: SummaryDoc[]
-  pathToDoc: Map<string, ResolvedDocument>
-  resolveTargetPath: TargetResolver
   tags: Record<string, string[]>
   tree: SummaryTreeNode[]
 }
 
 /** excerpt 최대 길이(평문 기준). 초과하면 말줄임표 없이 자른다. */
 const EXCERPT_MAX = 160
+const EXCERPT_LINK_PART_MAX = 256
 const ASCII_LETTER_START = /^[A-Z]/i
 
 function scriptRank(text: string) {
@@ -67,21 +36,9 @@ function nodeName(path: string) {
   return path.split('/').at(-1) ?? path
 }
 
-export function checkAnchorExists(
-  pathToDoc: ReadonlyMap<string, AnchorDocument>,
-  targetPath: string,
-  anchorRaw: string | null | undefined,
-): boolean {
-  if (!anchorRaw) return true
-  const targetDoc = pathToDoc.get(targetPath)
-  if (!targetDoc) return false
-  if (anchorRaw.startsWith('^')) return targetDoc.blockIds.has(anchorRaw.slice(1))
-  return targetDoc.headingsWithLines.some((heading) => heading.anchor === slugifyHeading(anchorRaw))
-}
-
 /**
- * summary 데이터(문서·폴더 트리·태그)와 위키링크 진단용 경로 인덱스를 만든다.
- * disable 문서는 summary 에 스텁으로 실리고 위키링크의 대상으로도 남는다.
+ * summary 데이터(문서·폴더 트리·태그)를 만든다.
+ * disable 문서는 summary 에 스텁으로 실린다.
  *
  * 중복 id·path의 정책 감사는 하네스가 소유한다. 기능 경로는 환경별로 보이는 문서를 전달하며
  * 전체 감사를 수행하지 않는다. 하네스의 검사 경로에서는 감사한 제외 목록을 먼저 반영한다.
@@ -106,17 +63,6 @@ export function derive(
     }
   })
 
-  const pathToDoc = new Map<string, ResolvedDocument>()
-  for (const doc of enriched) {
-    const blockIdPath = doc.filePath === '' ? doc.relPath : (doc.filePath ?? doc.relPath)
-    pathToDoc.set(doc.relPath, {
-      ...doc,
-      blockIds: extractBlockIds(doc.body, blockIdPath),
-      headingsWithLines: extractHeadingsWithLines(doc.body),
-    })
-  }
-  const resolveTargetPath = makeTargetResolver(pathToDoc)
-
   const docs: SummaryDoc[] = []
   const tags = new Map<string, string[]>()
 
@@ -124,7 +70,7 @@ export function derive(
     const status = readString(doc.frontmatter.status)
     const title = doc.relPath.split('/').at(-1) ?? ''
     if (status === 'disable') {
-      // 스텁 4키 — 다른 문서가 [[폐업기업]] 으로 링크할 때 그 링크를 살려두기 위함.
+      // 스텁 4키로 비활성 문서를 가리키는 링크를 유지한다.
       docs.push({
         breadcrumb: doc.breadcrumb,
         id: doc.id,
@@ -160,8 +106,6 @@ export function derive(
 
   return {
     docs,
-    pathToDoc,
-    resolveTargetPath,
     tags: Object.fromEntries([...tags].toSorted(([a], [b]) => compareLocale(a, b))),
     tree: buildTree(docs.filter((doc) => doc.status !== 'disable')),
   }
@@ -186,20 +130,6 @@ function readFrontmatter(frontmatter: Frontmatter) {
     tags: isStringArray(frontmatter.tags) ? frontmatter.tags : [],
     type: readString(frontmatter.type),
   }
-}
-
-function buildBasenameIndex(pathToDoc: ReadonlyMap<string, unknown>) {
-  const basenameIndex = new Map<string, string[]>()
-  for (const relPath of pathToDoc.keys()) {
-    const base = relPath.split('/').pop() ?? ''
-    let paths = basenameIndex.get(base)
-    if (paths === undefined) {
-      paths = []
-      basenameIndex.set(base, paths)
-    }
-    paths.push(relPath)
-  }
-  return basenameIndex
 }
 
 /** 폴더 트리 — 노드 키는 누적 경로(`company/반도체`), 문서는 **id 배열**. 최상위가 배열이다. */
@@ -276,39 +206,49 @@ function deriveExcerpt(body: string) {
   return stripMarkdown(block.join('\n')).slice(0, EXCERPT_MAX)
 }
 
-function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
-  const basenameIndex = buildBasenameIndex(pathToDoc)
-  return (targetRaw: string) => {
-    if (pathToDoc.has(targetRaw)) return { ambiguous: false, path: targetRaw }
-    const candidates = basenameIndex.get(targetRaw) ?? []
-    if (candidates.length === 1) return { ambiguous: false, path: candidates[0] }
-    if (candidates.length > 1) return { ambiguous: true, candidates, path: null }
-    return { ambiguous: false, path: null }
+function linkDestinationEnd(text: string, start: number): number | undefined {
+  let depth = 0
+  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+  for (let index = start; index < limit; index += 1) {
+    const character = text.charAt(index)
+    if (/\s/u.test(character)) return undefined
+    if (character === '\\') {
+      index += 1
+      continue
+    }
+    if (character === '(') {
+      depth += 1
+      continue
+    }
+    if (character !== ')') continue
+    if (depth === 0) return index
+    depth -= 1
   }
+  return undefined
 }
 
-/** 마크다운 마커 제거 — 불릿 · 위키링크(표시 ?? 대상) · 각주 마커 · 강조 · 인라인 코드. */
+/** 발췌용으로 링크 표시문과 목적지를 각각 최대 256자까지 본다. */
+function stripLinkDestinations(text: string): string {
+  const parts: string[] = []
+  let cursor = 0
+  for (const { index } of text.matchAll(/(?<![!\\[])\[(?!\[)/gu)) {
+    if (index < cursor) continue
+    const prefix = text.slice(index, index + EXCERPT_LINK_PART_MAX + 3)
+    const match = /^\[((?:[^\\[\]\r\n]|\\[^\r\n])+)\]\(/u.exec(prefix)
+    const label = match?.[1]
+    if (match === null || label === undefined) continue
+    const end = linkDestinationEnd(text, index + match[0].length)
+    if (end === undefined) continue
+    parts.push(text.slice(cursor, index), label.replaceAll(/\\([\\[\]|])/gu, '$1'))
+    cursor = end + 1
+  }
+  parts.push(text.slice(cursor))
+  return parts.join('')
+}
+
+/** 마크다운 마커 제거 — 불릿 · 링크 목적지 · 각주 마커 · 강조 · 인라인 코드. */
 function stripMarkdown(text: string) {
-  // 닫는 구분자로 나눠 미종료 꼬리는 탐색하지 않는다. 각 절도 256자로 제한해 되추적 범위를 고정한다.
-  const parts = text.replaceAll(/^[-*]\s+/gm, '').split(']]')
-  return parts
-    .map((part, index) =>
-      index === parts.length - 1
-        ? part
-        : `${part}]]`.replaceAll(
-            /\[\[([^\]|#]{1,256})?(?:#([^\]|]{1,256}))?(?:\|([^\]]{1,256}))?\]\]/g,
-            (
-              _: string,
-              target: string | undefined,
-              anchor: string | undefined,
-              display: string | undefined,
-            ) => {
-              const text = [display, target, anchor].find((value) => value !== undefined)
-              return (text ?? '').trim()
-            },
-          ),
-    )
-    .join('')
+  return stripLinkDestinations(text.replaceAll(/^[-*]\s+/gm, ''))
     .replaceAll(/\[\^[^\]]+\]/g, '')
     .replaceAll(/\*\*([^*]+)\*\*/g, '$1')
     .replaceAll(/\*([^*]+)\*/g, '$1')

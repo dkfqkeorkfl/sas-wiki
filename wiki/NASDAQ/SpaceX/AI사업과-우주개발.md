@@ -8,7 +8,7 @@ tags: ['우주산업', 'AI인프라', '데이터센터', '위성통신']
 
 ## 개요
 
-[[NASDAQ/SpaceX]]의 AI 사업은 모델·서비스 개발과 외부 고객 대상 컴퓨팅 공급을 포함한다. 이 문서는 AI 사업의 계약·투자 조건과 우주개발 계획을 설명한다. 사업부문별 재무 수치는 종합 문서에 둔다.
+[NASDAQ/SpaceX](../SpaceX.md)의 AI 사업은 모델·서비스 개발과 외부 고객 대상 컴퓨팅 공급을 포함한다. 이 문서는 AI 사업의 계약·투자 조건과 우주개발 계획을 설명한다. 사업부문별 재무 수치는 종합 문서에 둔다.
 
 ## xAI 편입과 비교 재무의 범위
 
@@ -65,9 +65,9 @@ Google 관련 컴퓨팅 계약 금액·기간에 대한 보도는 Anthropic 계�
 
 ## 관련 문서
 
-- [[NASDAQ/SpaceX]]
-- [[NASDAQ/Tesla]]
-- [[NASDAQ/Tesla/자율주행과-AI투자]]
-- [[GroupX/일론머스크-그룹]]
-- [[GroupX/Tesla-SpaceX-합병논의]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/SpaceX](../SpaceX.md)
+- [NASDAQ/Tesla](../Tesla.md)
+- [NASDAQ/Tesla/자율주행과-AI투자](../Tesla/자율주행과-AI투자.md)
+- [GroupX/일론머스크-그룹](../../GroupX/일론머스크-그룹.md)
+- [GroupX/Tesla-SpaceX-합병논의](../../GroupX/Tesla-SpaceX-합병논의.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

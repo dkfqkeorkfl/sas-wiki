@@ -94,7 +94,7 @@ const DOC_TSMC = 'company/TSMC'
 //   · `created`/`updated` 를 쓰면 build 가 throw 한다(git 이 채운다). `id` 는 frontmatter 에 저작한
 //     불변 UUIDv7 이다(D1) — 결정성을 위해 고정 리터럴을 쓴다(랜덤 금지 → SHA 흔들림 방지).
 //   · `type: company` 는 `meta.{ticker,sector,exchange}` **3키 전부** 필요(값 null 은 허용, 키 부재 불허).
-// 본문은 `##` 헤딩 2~3개를 갖는다 — 피드 anchor 가 "바뀐 섹션의 heading" 이라 헤딩이 없으면 anchor 를 못 만든다.
+// 본문은 `##` 헤딩 2~3개를 갖는다.
 const DOCUMENTS = {
   [DOC_HBM]: `---
 id: "0192e100-0000-7000-8000-000000000004"
@@ -114,7 +114,7 @@ HBM3E 를 거쳐 HBM4 로 세대가 이어진다.
 
 ## 공급망
 
-[[삼성전자]] 와 [[SK하이닉스]] 가 주요 공급자이며 [[TSMC]] 가 패키징을 담당한다.
+[삼성전자](../company/삼성전자.md) 와 [SK하이닉스](../company/SK하이닉스.md) 가 주요 공급자이며 [TSMC](../company/TSMC.md) 가 패키징을 담당한다.
 `,
   [DOC_HYNIX]: `---
 id: "0192e100-0000-7000-8000-000000000002"
@@ -135,7 +135,7 @@ SK하이닉스는 DRAM·NAND 를 주력으로 하는 메모리 반도체 기업�
 
 ## 메모리 사업
 
-[[HBM]] 초기 시장을 선점했다.
+[HBM](../tech/HBM.md) 초기 시장을 선점했다.
 `,
   [DOC_MOC]: `---
 id: "0192e100-0000-7000-8000-000000000007"
@@ -147,14 +147,14 @@ tags: ["반도체"]
 
 ## 기업
 
-- [[삼성전자]]
-- [[SK하이닉스]]
-- [[TSMC]]
+- [삼성전자](../company/삼성전자.md)
+- [SK하이닉스](../company/SK하이닉스.md)
+- [TSMC](../company/TSMC.md)
 
 ## 기술
 
-- [[HBM]]
-- [[온디바이스-AI]]
+- [HBM](../tech/HBM.md)
+- [온디바이스-AI](../concept/온디바이스-AI.md)
 `,
   [DOC_ONDEVICE]: `---
 id: "0192e100-0000-7000-8000-000000000005"
@@ -195,7 +195,7 @@ DS(반도체)와 DX(디바이스 경험)로 나뉜다.
 
 ## 메모리 로드맵
 
-[[HBM]] 세대 전환을 준비하고 있다.
+[HBM](../tech/HBM.md) 세대 전환을 준비하고 있다.
 `,
   [DOC_SCRAP]: `---
 id: "0192e100-0000-7000-8000-000000000006"
@@ -232,7 +232,7 @@ TSMC 는 세계 최대 파운드리 기업이다.
 
 ## 선단 공정
 
-3nm·2nm 노드를 양산하며 [[HBM]] 패키징 수요를 함께 받는다.
+3nm·2nm 노드를 양산하며 [HBM](../tech/HBM.md) 패키징 수요를 함께 받는다.
 `,
 }
 
@@ -288,7 +288,7 @@ const STEPS: readonly SeedStep[] = [
     message: 'cwiki: 반도체 MOC 문서 생성',
   },
 
-  // 8 · feed — 단일 문서 피드 + anchor(바뀐 섹션의 heading)
+  // 8 · feed — 단일 문서 피드
   {
     apply: (repo) => {
       appendDoc(repo, DOC_SAMSUNG, '12단 HBM3E 양산 승인을 획득했다.')
@@ -397,7 +397,7 @@ const STEPS: readonly SeedStep[] = [
     message: 'uwiki: 폐기예정 메모 삭제',
   },
 
-  // 17 · feed — **frontmatter 만 수정** → 본문 hunk 가 없어 anchor 가 null 이 된다(nullable 커버)
+  // 17 · feed — **frontmatter 만 수정**(본문 변경 없는 피드)
   {
     apply: (repo) => {
       editDoc(repo, DOC_SAMSUNG, 'exchange: "KRX"', 'exchange: "KOSPI"')
@@ -467,7 +467,7 @@ export function seedVault({ branch = 'test', repo }: SeedVaultOptions): SeededVa
   return { branch, commits, head }
 }
 
-/** 파일 끝에 문단을 덧붙인다(마지막 `##` 섹션에 속하므로 anchor 가 산출된다). */
+/** 파일 끝에 문단을 덧붙인다. */
 function appendDoc(repoDir: string, relDoc: string, paragraph: string) {
   const full = docPath(repoDir, relDoc)
   fs.writeFileSync(full, `${fs.readFileSync(full, 'utf8')}\n${paragraph}\n`, 'utf8')
