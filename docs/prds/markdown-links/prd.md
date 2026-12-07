@@ -56,7 +56,7 @@ We'll know we're right when 위키링크 잔존 0건, 변환 후 내부 링크�
 - [x] 트리 순회용 `unist-util-visit`(6번째 의존성)과 `@types/mdast` 필요 여부: 불필요로 확정했다. 직접 재귀하고 노드 타입은 `ReturnType<typeof fromMarkdown>` 에서 얻는다(아래 Decisions Log).
 - [x] `contract.json` 의 모듈 표면 표현: phase 1 에서 최상위 `modules.headingIds` 와 엄격 키 판독기 갱신, 계약 번호 1 유지로 확정했다(아래 Decisions Log).
 - [x] 변환 커밋 시각의 소비자 가시 영향: 내용 개정·피드 발행이 없는 단독 변환 커밋으로 수용했다. 소비자 통지는 phase 4 전달 사항에 넣는다.
-- [ ] 후속 기록 위치(사용자 결정 필요): (1) 목적지의 공백을 인코딩하지 않아 링크로 파싱되지 않는 글은 검사기가 진단하지 못한다. (2) excerpt 는 링크 제목·`<목적지>`·중첩 대괄호·코드 구간을 줄이지 않는다. (3) 산출물 파생 자체가 실패하면 본문·링크 진단이 리포트에 남지 않는다.
+- [ ] 후속 기록 위치(사용자 결정 필요): (1) 목적지의 공백을 인코딩하지 않아 링크로 파싱되지 않는 글은 검사기가 진단하지 못한다. (2) excerpt 는 제목이 붙은 링크, 공백이 든 `<목적지>`, 글자에 중첩 대괄호가 있는 링크를 줄이지 않고, 코드 구간 안의 링크 모양은 구분 없이 줄인다. (3) 산출물 파생 자체가 실패하면 본문·링크 진단이 리포트에 남지 않는다.
 
 ---
 
@@ -150,12 +150,12 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
   PRP: link to generated plan file once created
 -->
 
-| #   | Phase                          | Description                                                                                                                                | Status      | Parallel | Depends | PRP Plan                                                                     |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | -------- | ------- | ---------------------------------------------------------------------------- |
-| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete    | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)               |
-| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete    | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md)           |
-| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | complete    | -        | 2       | [P3.wikilink-conversion/plan.md](P3.wikilink-conversion/plan.md)             |
-| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | in-progress | -        | 3       | [P4.docs-handoff-verification/plan.md](P4.docs-handoff-verification/plan.md) |
+| #   | Phase                          | Description                                                                                                                                | Status   | Parallel | Depends | PRP Plan                                                                     |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | ------- | ---------------------------------------------------------------------------- |
+| 1   | 제목 id 공개 모듈과 규칙 전환  | `headingIds.ts`(github-slugger 래퍼)·`contract.json` 모듈 표면·knip entry·import 금지 zone·로드 관측 가드·README 슬러거 단언 전환          | complete | -        | -       | [P1.heading-ids-module/plan.md](P1.heading-ids-module/plan.md)               |
+| 2   | 링크·제목 검사기               | 파서 devDependency 4개, `documentMarkdown.ts`·`documentLinks.ts`, 새 진단 8종과 제목 규칙, 합성 문서 자체 회귀. 실제 위키는 기존 가드 유지 | complete | -        | 1       | [P2.link-heading-checker/plan.md](P2.link-heading-checker/plan.md)           |
+| 3   | 위키링크 변환과 가드 동시 전환 | 변환기 dry-run·289건 변환, 실제 가드에 새 실패 조건 연결, excerpt 교체, 레거시 모듈·테스트 삭제, 조회 경로 로드 재검증                     | complete | -        | 2       | [P3.wikilink-conversion/plan.md](P3.wikilink-conversion/plan.md)             |
+| 4   | 문서·소비자 인계·최종 검증     | README·작성 가이드 2종·`docs/memory` 갱신, 소비자 전달 사항, 수용 기준 전수 대조, 전체 테스트 재확인                                       | complete | -        | 3       | [P4.docs-handoff-verification/plan.md](P4.docs-handoff-verification/plan.md) |
 
 ### Phase Details
 
@@ -177,7 +177,7 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
 - **Scope**: `/tmp` 변환기(대상 제목에서 id 계산, 표시 글자·작성 글자 규칙, `%20`, 표 안 `\|`, 치환 뒤 재파싱, dry-run 표, 멱등성), 66개 문서 289건 변환, 실제 가드에 새 실패 조건 연결, `deriveExcerpt` 의 링크 표시문 추출(상한 있음), `parse.ts`·`derive.ts`·`parseVault.ts` 의 위키링크·블록 id·대상 해석 코드와 해당 테스트·시드 제거, 조회 경로 로드 재검증. 변환 커밋은 내용 개정·피드 발행과 분리한다.
 - **Success signal**: 위키링크 0건, 실제 가드의 새 실패 조건이 모두 0건으로 통과, dry-run 표와 실제 diff 가 일치, 재실행 변경 0건, 조회 CLI 가드 불변.
 - **Phase 2 조사 입력**: 실제 위키 67개 본문 전수 조사에서 변환 대상은 위키링크 289건(표 행 안 24건)이고, 기존 https 링크 998건은 새 검사기를 모두 통과하며, 본문 h1·빈 id·중복 제목은 0건이다. 앵커 9건 중 새 id 로 바뀌는 것은 `·` 가 든 3건뿐이며, `[[환율-체제#달러인덱스dxy-메커니즘]]` 은 현재 깨져 있지 않다(새 id 가 같다). 위키 문서는 67건(active 66·disable 1·draft 6)이다.
-- **결과**: 66문서 261줄의 289건을 변환했고 앵커 값이 바뀐 것은 3건이다. dev 67문서·prod 61문서 진단 0건, 재실행 변경 0건이다. 산출물은 `excerpt` 12건(prod 11건)과 변환한 문서의 `updated` 66건(prod 61건)이 바뀌고 title·status 는 그대로다.
+- **결과**: 66문서 261줄의 289건을 변환했고 앵커 값이 바뀐 것은 3건이다. dev 67문서·prod 61문서 진단 0건, 재실행 변경 0건이다. 산출물은 `excerpt` 가 링크 치환만으로 12건(prod 11건), 전환 전 `6504d9c` 와 비교하면 37건(dev·prod 각각) 바뀌고, 변환한 문서의 `updated` 66건(prod 61건)이 바뀌며 title·status 는 그대로다.
 
 **Phase 4: 문서·소비자 인계·최종 검증**
 
@@ -185,6 +185,7 @@ When 위키 문서를 쓰거나 이동하고 소비자가 앵커로 점프하게
 - **Scope**: README 의 링크 작성법·제목 규칙·실패 정책·피드 앵커 주석·소비자 절, `docs/위키-작성-가이드.md`·`docs/위키-회사작성-가이드.md`, `docs/memory` 결정 기록, 소비자 전달 사항(응답 `md` 의 링크 형태, 제목 id 규칙과 공개 모듈, `updated`·`generatedAt` 변화, 접미사 차이, 비활성 문서 앵커), 수용 기준 대조표, `test`·`test:harness`·조회 로드 관측 최종 재확인. 호스트(Windows) 동작은 미검증으로 보고한다.
 - **Phase 3 인계**: README 에 남은 `[[ ]]` 작성법과 「없는 대상은 경고」 설명(「위키링크」 절, 「문서 검사」 절, 예제 브랜치 안내, feeds·불변식 절의 위키링크 언급)을 현재 동작으로 고친다. 소비자 전달 사항에 옛 제목 fragment 를 쓰는 저장소 밖 딥링크가 끊길 수 있음을 더한다.
 - **Success signal**: contract.md 수용 기준 전수에 고정 테스트나 산출물이 연결되어 있고 전체 검증이 초록이며, 미검증 범위가 보고에 명시된다.
+- **결과**: README·작성 가이드 2종·`docs/memory` 를 새 규칙에 맞췄고 [수용 기준 대조표](P4.docs-handoff-verification/acceptance.md)에서 AC14 만 「부분」(RED 커밋 2개)이다. 소비자 `sas-webfront` `main`(`873cee7`)은 `6504d9c` 를 고정하고 있으며 CLI·피드 계약 전환은 끝났고 위키 렌더러 전환이 남아 있다. Windows 호스트, 소비자 렌더, GitHub 제목 id 일치, 뮤테이션은 미검증이다.
 
 ### Parallelism Notes
 
