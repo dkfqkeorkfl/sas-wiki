@@ -31,7 +31,7 @@ updated: 2026-12-08
 - 제품 테스트 보강, 자식 프로세스 계측과 커버리지 하한 재검토 [[product-coverage-floor]]
 - 커서 배치 배수·자식 Vitest 시간 제한에 묶인 테스트와 정리 후보 [[test-internal-value-coupling]]
 - sas-devc 상류 이슈 후보와 다시 볼 조건 [[upstream-issue-candidates]]
-- 상류 개발 서버의 CLI·피드 계약 전환, 위키 렌더러 배포와 확인 항목 [[upstream-consumer-migration]]
+- 상류의 CLI·피드 계약 전환 상태와 위키 렌더러 배포 확인 항목 [[upstream-consumer-migration]]
 - Windows 호스트에서 검증할 항목과 알려진 위험 [[windows-host-verification]]
 
 ### decisions
