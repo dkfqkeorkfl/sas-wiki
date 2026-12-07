@@ -1,7 +1,7 @@
 ---
 title: docs/memory 색인
 tags: [index]
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # docs/memory 색인
@@ -27,6 +27,7 @@ updated: 2026-12-06
 - 피드 누락·문서 연결·페이지 불일치·날짜 오류를 진단할 때 확인할 항목 [[feed-history-limits]]
 - 피드 조회·생성 비용, 구현 정리 후보, 산출물에 실리는 원문 [[feed-generation-maintenance]]
 - 사본 보고서 회수와 작업자 수·CI 워크플로 검사 한계 [[accepted-harness-risks]]
+- 제목·링크 검사기와 제목 ID 공개 모듈의 import 제한을 ESLint로 집행 [[markdown-import-boundaries]]
 - 제품 테스트 보강, 자식 프로세스 계측과 커버리지 하한 재검토 [[product-coverage-floor]]
 - 커서 배치 배수·자식 Vitest 시간 제한에 묶인 테스트와 정리 후보 [[test-internal-value-coupling]]
 - sas-devc 상류 이슈 후보와 다시 볼 조건 [[upstream-issue-candidates]]
