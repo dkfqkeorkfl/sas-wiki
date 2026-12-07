@@ -18,22 +18,23 @@
 | AC12 | 충족 | 자동: `scripts/lib/__tests__/derive.contract.test.ts`(표시문 추출, 256자 인식 한도). 일회성: dev 67문서·prod 61문서의 `excerpt` 에 `](` 0건                                                                                                                                                                                                                                                       | 링크 제목이 붙은 링크, 공백이 든 `<목적지>`, 글자에 중첩 대괄호가 있는 링크는 줄이지 않아 `](` 가 남는다. 코드 구간 안의 링크 모양은 구분하지 않고 줄인다(PRD Open Questions)                                              |
 | AC13 | 충족 | `pathToDoc`·`extractBlockIds`·`resolveTargetPath`·`slugifyHeading` 이 `scripts`·`harness` 소유 코드에 0건, 커밋 `4afe2b3`·`6f87501`                                                                                                                                                                                                                                                               | README 에 남은 「위키링크」는 금지 규칙과 전환 안내다                                                                                                                                                                      |
 | AC14 | 부분 | 일회성: 저장소 밖 클론에서 `main..HEAD` 중 `wiki`·`scripts`·`harness`·`package.json`·`pnpm-lock.yaml` 을 바꾼 커밋 22개에 문서 가드를 실행했다. 통과 20개: `01fde24` `71570aa` `e1dd304` `248db2e` `36bdad2` `7eb0662` `c552ac5` `5a458c3` `1fc9a76` `01e39cd` `4487a65` `c2e598c` `9bf1c85` `0610816` `123ce11` `f3dbf16` `b3ecf77` `4afe2b3` `9bb5c3f` `4ce0d21`. 실패 2개: `e53088a` `5cb95b6` | 실패는 두 커밋 모두 RED 테스트 1건(진단 출력 형식)이고 실제 위키 검사는 통과했다. RED 와 GREEN 사이의 의도한 실패지만 기준을 글자 그대로 읽으면 미충족이라 「부분」으로 둔다. 문서만 바꾼 P4 커밋은 「최종 검증」에 적는다 |
-| AC15 | 충족 | 커밋 `6f87501`(README·작성 가이드 2종), `10b2474`(`docs/memory`), `01fece2`(문서 감사 정정). 일회성: 문서와 코드를 대조한 감사의 지적 15건을 반영했고 재검증에서 나온 1건(경로 해석 순서)도 고쳤다. 소비자 전달 사항: README 「본문 링크와 제목 id」, `docs/memory/follow-ups/upstream-consumer-migration.md`                                                                                     |                                                                                                                                                                                                                            |
+| AC15 | 충족 | 커밋 `6f87501`(README·작성 가이드 2종), `10b2474`(`docs/memory`), `01fece2`(문서 감사 정정), `d4a757b`(의존성 설치 요구). 일회성: 문서와 코드를 대조한 감사의 지적 15건을 반영했고 재검증에서 나온 1건(경로 해석 순서)도 고쳤다. 소비자 전달 사항: README 「본문 링크와 제목 id」, `docs/memory/follow-ups/upstream-consumer-migration.md`                                                        |                                                                                                                                                                                                                            |
 | AC16 | 충족 | 아래 「최종 검증」. 미검증 범위는 「미검증」                                                                                                                                                                                                                                                                                                                                                      | `test`·`test:harness` 는 같은 대상을 커버리지와 함께 실행하는 `test:strict`·`test:harness:strict` 로 확인했다                                                                                                              |
 
 ## 최종 검증
 
 전체 게이트는 `10b2474` 의 작업 트리에서 실행했다. 이후 커밋은 문서만 바꿔 아래의 관련 검증을 다시 실행했다.
 
-| 대상              | 명령                                                                                         | 결과                                                             |
-| ----------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `10b2474`         | `typecheck`, `lint:strict`, `format:check`, `knip`, `dup:report`, `secretlint`               | 모두 통과                                                        |
-| `10b2474`         | `test:strict`                                                                                | `scripts` 131파일 1671건, `harness-enforce` 19파일 478건 통과    |
-| `10b2474`         | `test:harness:strict`                                                                        | `harness-self` 43파일 558건, `harness-enforce` 19파일 478건 통과 |
-| `6f87501`(클론)   | `harness-enforce`                                                                            | 19파일 478건 통과                                                |
-| `cd709a2` 의 내용 | `format:check`, README 를 읽는 `scripts` 테스트 9파일, `documentGuidance`, `harness-enforce` | 89건, 5건, 478건 통과                                            |
+| 대상              | 명령                                                                                      | 결과                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `10b2474`         | `typecheck`, `lint:strict`, `format:check`, `knip`, `dup:report`, `secretlint`            | 모두 통과                                                        |
+| `10b2474`         | `test:strict`                                                                             | `scripts` 131파일 1671건, `harness-enforce` 19파일 478건 통과    |
+| `10b2474`         | `test:harness:strict`                                                                     | `harness-self` 43파일 558건, `harness-enforce` 19파일 478건 통과 |
+| `6f87501`(클론)   | `harness-enforce`                                                                         | 19파일 478건 통과                                                |
+| `cd709a2` 의 내용 | `format:check`, README 관련 `scripts` 테스트 9파일, `documentGuidance`, `harness-enforce` | 89건, 5건, 478건 통과                                            |
+| `d4a757b` 의 내용 | `format:check`, README 를 읽는 테스트 전부(`scripts`·`harness-self`), `harness-enforce`   | `scripts` 16파일 225건, `harness-self` 31파일 164건, 478건 통과  |
 
-P4 커밋의 문서 가드(AC14): `6f87501` 은 위 표의 클론에서, `10b2474`·`01fece2`·`cd709a2` 는 해당 내용을 담은 작업 트리의 `harness-enforce` 에서 통과했다. `01fece2` 는 커밋 직전에 README 한 문장을 더 고쳐 그 시점만의 별도 실행은 없고 `cd709a2` 의 실행이 포함한다. `3c2ca19` 는 plan·PRD 만 바꿔 따로 실행하지 않았다.
+P4 커밋의 문서 가드(AC14): `6f87501` 은 위 표의 클론에서, `10b2474`·`01fece2`·`cd709a2`·`d4a757b` 는 해당 내용을 담은 작업 트리의 `harness-enforce` 에서 통과했다. `01fece2` 는 커밋 직전에 README 한 문장을 더 고쳐 그 시점만의 별도 실행은 없고 `cd709a2` 의 실행이 포함한다. `3c2ca19` 는 plan·PRD 만 바꿔 따로 실행하지 않았다.
 
 ## 미검증
 
