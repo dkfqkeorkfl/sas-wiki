@@ -41,6 +41,11 @@ export interface ContractEndpoint {
   stdout: string | null
 }
 
+interface ContractModule {
+  entry: string
+  exports: string[]
+}
+
 interface InvocationForm {
   command: string
   status: InvocationStatus
@@ -52,6 +57,7 @@ export interface PublicContract {
   envs: { default: string; values: string[] }
   exitCodes: Record<string, ExitMeaning>
   invocation: { acceptsDoubleDash: boolean; forms: InvocationForm[] }
+  modules: Record<string, ContractModule>
   paths: { artifacts: Record<string, string>; ignoreFeeds: string; wiki: string }
   schemas: string[]
 }
@@ -107,6 +113,7 @@ export function parsePublicContract(raw: unknown): PublicContract {
     'envs',
     'exitCodes',
     'invocation',
+    'modules',
     'paths',
     'schemas',
   ])
@@ -116,6 +123,7 @@ export function parsePublicContract(raw: unknown): PublicContract {
     envs: readEnvs(root.envs),
     exitCodes: readExitCodes(root.exitCodes),
     invocation: readInvocation(root.invocation),
+    modules: readModules(root.modules),
     paths: readPaths(root.paths),
     schemas: readStringArray(root.schemas, '$.schemas'),
   }
@@ -189,6 +197,20 @@ function readInvocation(value: unknown) {
       }
     }),
   }
+}
+
+function readModules(value: unknown): Record<string, ContractModule> {
+  const record = readOpenRecord(value, '$.modules')
+  return Object.fromEntries(
+    Object.entries(record).map(([name, module]) => {
+      const at = `$.modules.${name}`
+      const fields = readRecord(module, at, ['entry', 'exports'])
+      const exports = readStringArray(fields.exports, `${at}.exports`)
+      if (exports.length === 0) throw new TypeError(`${at}.exports: 하나 이상 필요하다`)
+      const result: ContractModule = { entry: readString(fields.entry, `${at}.entry`), exports }
+      return [name, result] as const
+    }),
+  )
 }
 
 function readPaths(value: unknown) {

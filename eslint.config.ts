@@ -396,6 +396,12 @@ export default defineConfig(
               message: '제품 코드에서 테스트 자산을 import 하지 않는다',
             },
             {
+              target: ['./scripts/*.ts', './scripts/lib/*.ts'],
+              from: './scripts/lib/headingIds.ts',
+              message:
+                '제목 id 공개 모듈은 소비자·검사용이다. 조회 경로(CLI·parse·derive·parseVault)에서 import 하지 않는다',
+            },
+            {
               target: './harness/!(test-utils)/*.ts',
               from: './harness/*/__tests__/**',
               message: '하네스 제품 코드에서 테스트 자산을 import 하지 않는다',
