@@ -13,7 +13,7 @@ import { auditHeadDocState } from './documentState.ts'
 import { checkCommitConventions, checkInvariants } from './documentInvariants.ts'
 import { buildLinkIndex, inspectDocumentLinks, prepareLinkDocument } from './documentLinks.ts'
 import { inspectDocumentMarkdown, parseDocumentMarkdown } from './documentMarkdown.ts'
-import { buildReport, writeReport } from './documentReport.ts'
+import { buildReport, formatReportDiagnostic, writeReport } from './documentReport.ts'
 import { findDroppedFeeds } from './droppedFeeds.ts'
 
 import type { Env } from '#scripts/lib/cliEnv'
@@ -81,27 +81,33 @@ export function inspectVault({
   const snapshot = injectedSnapshot ?? collectHeadDocuments(vaultDir)
   const headState = auditHeadDocState(snapshot, env, { runGit, schemaDir })
   const diagnostics = collectBodyDiagnostics(headState.visibleDocs)
-  const { stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
-    parseVault(vaultDir, env, { runGit, headState })
-  assertExcludedStats(stats)
-  const commits = collectGitLog(runGit)
-  const feedCommits = commits.filter((commit) => parseCommitForFeed(commit) !== null)
-  const reportPayload = buildReport({
-    diagnostics,
-    env,
-    excluded: stats.excluded,
-    sourceCommit: wire.sourceCommit,
-    total: headState.visibleDocs.length + stats.excluded.length,
-  })
-  const report =
-    reportDir === undefined
-      ? { error: null, jsonPath: null, txtPath: null }
-      : writeReport({ dir: reportDir, env, report: reportPayload })
-  // 확인 가능한 진단은 정책이 실패하기 전에 전달한다. 쓰기 실패도 이 시점에 알린다.
-  onReport?.(reportPayload, report)
-
+  let includeDiagnostics = true
+  let reportError: string | null = null
   try {
+    const { stats, wire }: Omit<ParsedVault, 'stats'> & { stats: InspectionProgressStats } =
+      parseVault(vaultDir, env, { runGit, headState })
+    assertExcludedStats(stats)
+    const commits = collectGitLog(runGit)
+    includeDiagnostics = false
+    const feedCommits = commits.filter((commit) => parseCommitForFeed(commit) !== null)
+    const reportPayload = buildReport({
+      diagnostics,
+      env,
+      excluded: stats.excluded,
+      sourceCommit: wire.sourceCommit,
+      total: headState.visibleDocs.length + stats.excluded.length,
+    })
+    const report =
+      reportDir === undefined
+        ? { error: null, jsonPath: null, txtPath: null }
+        : writeReport({ dir: reportDir, env, report: reportPayload })
+    // 확인 가능한 진단은 정책이 실패하기 전에 전달한다. 쓰기 실패도 이 시점에 알린다.
+    onReport?.(reportPayload, report)
+    reportError = report.error
+
+    includeDiagnostics = true
     checkCommitConventions(commits, runGit, WIKI_PREFIX)
+    includeDiagnostics = false
     gateExcluded(stats.excluded)
     if (diagnostics.length > 0) {
       throw new Error(`문서 본문·링크 위반 ${String(diagnostics.length)}건을 발견했습니다.`)
@@ -119,11 +125,22 @@ export function inspectVault({
     assertInspectionStats(stats)
     return { feeds, report, stats, summary }
   } catch (error) {
-    if (report.error && error instanceof Error && !error.message.includes(report.error)) {
-      throw new Error(`${error.message}\n리포트 쓰기 실패: ${report.error}`, { cause: error })
-    }
-    throw error
+    throw inspectionError(error, includeDiagnostics ? diagnostics : [], reportError)
   }
+}
+
+function inspectionError(
+  error: unknown,
+  diagnostics: readonly ReportDiagnostic[],
+  reportError: string | null,
+): unknown {
+  const details = diagnostics.map((diagnostic) => formatReportDiagnostic(diagnostic))
+  if (reportError && error instanceof Error && !error.message.includes(reportError)) {
+    details.push(`리포트 쓰기 실패: ${reportError}`)
+  }
+  if (details.length === 0) return error
+  const message = error instanceof Error ? error.message : String(error)
+  return new Error([message, ...details].join('\n'), { cause: error })
 }
 
 function inspectPayloads({
