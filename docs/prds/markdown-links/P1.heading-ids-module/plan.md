@@ -390,4 +390,12 @@ SAS Research: 생략 — 신규 외부 의존·버전 호환성 판단이 상위
 
 ## Task 1 결과 (조사 확정)
 
-(구현 단계에서 채운다. 이 plan 작성 시 확인한 사실: 제품 코드의 서드파티 import 는 `ajv/dist/2020.js`(`schemaValidator.ts`)와 `uuid`(`newDocId.ts`, 조회 경로 밖) 뿐이다. `github-slugger` 는 설치돼 있지 않고 잠금 파일에도 없다. `git tag` 는 비어 있다. `knip.config.ts` 의 `entry` 는 `scripts/*.ts` 한 줄이다. `restricted-messages.project.json` 은 `no-restricted-properties` 만 추가하고 `no-restricted-paths` 는 공용 정책이 덮는다.)
+구현 중 확인된 결과(plan 작성 시 사실은 그대로 유효하다: 제품 코드의 서드파티 import 는 `ajv/dist/2020.js` 와 조회 경로 밖의 `uuid` 뿐이었고, `git tag` 는 비어 있다).
+
+- **의존성 설치**: `github-slugger` 2.0.0 을 `dependencies` 에 정확 고정으로 추가했고 오프라인 사본 설치(`--frozen-lockfile`)가 이를 찾는다.
+- **API 형태**: 이름 있는 `slug(value, maintainCase?)` 와 기본 export 클래스 `GithubSlugger`(`slug`·`reset`·`occurrences`)다. 래퍼는 `slug`·`createSlugger` 둘만 내보내고 `createSlugger()` 는 `slug` 만 드러낸다. 중복 접미사는 첫 중복이 `-1` 이고 이미 쓰인 id 와 겹치면 다음 번호로 넘어간다.
+- **zone 테스트 위치**: `scripts/lib/__tests__` 에서 `eslint` 패키지와 `#eslint-config` 별칭을 쓸 수 있어 위치를 옮기지 않았다. `import-x/no-restricted-paths` 는 정적 import·`export … from`·문자열 리터럴 동적 `import()` 를 모두 잡는다(백틱 템플릿 리터럴 동적 import 는 잡지 못하며, 서빙 로드 관측과 정적 폐쇄 스캔이 따로 막는다).
+- **로드 관측 양성 앵커**: `runCliWithLoadLog` 로 `lib/headingIds.ts` 를 직접 실행하면 그 모듈과 허용 목록 밖 패키지의 로드가 관측된다. 이 양성 앵커로 관측기 사망과 구분한다. 관찰자는 `summaryStdout` 을 새로 더해 7종이다.
+- **이름 토큰·결속**: 새 테스트 이름이 `harness/enforce` 의 이름 규칙·`test-targets` 를 통과한다. `modules` 추가는 README↔계약 결속 테스트(`readme.contract`·`readmePayloadShape`)를 깨지 않는다. `knip` `entry` 추가는 `textRequirements`·`knipSettings` 가드에 영향이 없다.
+- **harness 수정 불필요**: 승인·정책 JSON 6종과 `harness/**` 는 수정하지 않았다.
+- **커밋 훅 영향**: pre-commit 의 타입 인식 ESLint 가 해석되지 않는 모듈 참조를 오류로 보므로, 아직 없는 모듈을 다루는 RED 테스트는 모듈 지정자를 변수로 두고 결과를 테스트 안 인터페이스로 좁히는 로더로 작성해야 커밋된다.
