@@ -149,7 +149,6 @@ describe('CI 워크플로', () => {
     expect([...jobs, ...steps].some((entry) => 'continue-on-error' in entry)).toBe(false)
     expect(keys.filter((line) => line.startsWith('if:'))).toHaveLength(2)
     expect(jobs.filter((job) => 'if' in job)).toEqual([verifyJob])
-    expect(verifyJob.if).toBe('${{ always() }}')
     expect(steps.filter((step) => 'if' in step)).toEqual([store])
   })
 
@@ -265,13 +264,15 @@ describe('CI 워크플로', () => {
   })
 
   it(
-    '필수 상태 검사 이름은 verify 로 유지한다',
+    '필수 상태 검사 verify 는 이름을 유지하고 선행 잡이 실패해도 실행한다',
     changeDetectorTest({
-      reason: '필수 상태 검사 이름이 달라지면 기존 브랜치 보호 규칙에서 해당 결과를 찾을 수 없다.',
+      reason:
+        '필수(파급력이 큰 값): verify 는 main 의 필수 상태 검사로 거는 이름이라 달라지면 그 규칙이 결과를 찾지 못한다. always() 가 아니면 선행 잡이 실패했을 때 verify 가 건너뜀이 되고, GitHub 는 건너뛴 필수 검사를 통과로 취급해 실패한 변경이 머지될 수 있다. 두 동작은 GitHub 에서만 일어나 기능 테스트를 병행할 수 없다.',
     }),
     () => {
       const checkName = 'name' in verifyJob ? verifyJob.name : 'verify'
       expect(checkName).toBe('verify')
+      expect(verifyJob.if).toBe('${{ always() }}')
     },
   )
 
