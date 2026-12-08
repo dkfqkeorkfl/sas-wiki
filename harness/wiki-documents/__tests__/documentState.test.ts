@@ -23,8 +23,6 @@ const ID_A = '0192a000-0000-7000-8000-0000000000aa'
 
 const ID_B = '0192b000-0000-7000-8000-0000000000bb'
 
-const ID_C = '0192c000-0000-7000-8000-0000000000cc'
-
 const ID_DUP = '0192d000-0000-7000-8000-0000000000dd'
 
 const ID_TAMPER = '0192e000-0000-7000-8000-0000000000ee'
@@ -132,7 +130,7 @@ const TAMPERED_DOCS = [doc('company/변조', fm(ID_TAMPER))]
 
 describe('judgeDocs — 오염 1종씩', () => {
   it('DG1: 정상 문서 2건 → excluded 0 · visible 은 입력 순서를 보존한다 (대조군)', () => {
-    // 이 대조군이 없으면 "전부 제외" 구현이 DG2~DG8 을 전부 통과한다.
+    // 이 대조군이 없으면 "전부 제외" 구현이 DG2~DG7 을 전부 통과한다.
     const docs = [doc('company/정상', fm(ID_A)), doc('concept/메모리', fm(ID_B))]
 
     const result = judge(docs, ctx())
@@ -141,7 +139,7 @@ describe('judgeDocs — 오염 1종씩', () => {
     expect(relPathsOf(result.visible)).toEqual(['company/정상', 'concept/메모리'])
   })
 
-  it('DG2: `type` 키 부재 → MISSING_TYPE 1건 · 정상 문서는 visible 에 남는다', () => {
+  it('DG2: `type` 키 부재 → INVALID_FRONTMATTER 1건 · 정상 문서는 visible 에 남는다', () => {
     // `type` 키가 없는 문서는 제외 사유로 보고한다. 정상 문서까지 버리지 않도록
     //   "하나 틀리면 전부 버림" 이 되지 않는지를 visible 잔존으로 함께 못박는다.
     const broken = { id: ID_B, status: 'active', title: '타입없음' }
@@ -150,18 +148,18 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(readFirst(result.excluded).reasonCode).toBe('MISSING_TYPE')
+    expect(readFirst(result.excluded).reasonCode).toBe('INVALID_FRONTMATTER')
     expect(readFirst(result.excluded).path).toBe('wiki/concept/타입없음.md')
     expect(relPathsOf(result.visible)).toEqual(['company/정상'])
   })
 
-  it('DG3: id 가 UUIDv7 이 아니다 → SCHEMA_VIOLATION · message 에 `id` 가 담긴다', () => {
+  it('DG3: id 가 UUIDv7 이 아니다 → INVALID_FRONTMATTER · message 에 `id` 가 담긴다', () => {
     const docs = [doc('company/정상', fm(ID_A)), doc('concept/깨진id', fm(BAD_ID))]
 
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(readFirst(result.excluded).reasonCode).toBe('SCHEMA_VIOLATION')
+    expect(readFirst(result.excluded).reasonCode).toBe('INVALID_FRONTMATTER')
     // 사유만 맞고 "무엇이 틀렸는지" 를 안 알려주는 리포트를 배제한다.
     // ★ `toContain('id')` 로는 부족하다 — 영어 `invalid` 도, 경로 `깨진id.md` 도 부분문자열 `id` 를
     //   갖는다. **필드로서의** id(콜론 뒤 설명이 따라오는 형태)와 어긴 제약 이름을 함께 요구한다.
@@ -170,7 +168,7 @@ describe('judgeDocs — 오염 1종씩', () => {
     expect(relPathsOf(result.visible)).toEqual(['company/정상'])
   })
 
-  it('DG4: 제거된 `created` 가 frontmatter 에 남았다 → SCHEMA_VIOLATION · message 에 `created`', () => {
+  it('DG4: 제거된 `created` 가 frontmatter 에 남았다 → INVALID_FRONTMATTER · message 에 `created`', () => {
     // `created` 검사가 제외 사유를 만드는가(스키마는 이 키를 막지 않는다 —
     //   wiki-frontmatter.schema.json 은 additionalProperties: true 다).
     const docs = [
@@ -181,11 +179,11 @@ describe('judgeDocs — 오염 1종씩', () => {
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(readFirst(result.excluded).reasonCode).toBe('SCHEMA_VIOLATION')
+    expect(readFirst(result.excluded).reasonCode).toBe('INVALID_FRONTMATTER')
     expect(readFirst(result.excluded).message).toContain('created')
   })
 
-  it('DG5: strayPaths → NO_FRONTMATTER · id 는 **null** 이다', () => {
+  it('DG5: strayPaths → INVALID_FRONTMATTER · id 는 **null** 이다', () => {
     // `checkStrayDocs` 흡수. `id: null` 을 못박아 "빈 문자열" 표현을 배제한다(리포트 소비자가
     //   falsy 검사로 뭉개지 않도록 표현을 하나로 고정한다).
     const docs = [doc('company/정상', fm(ID_A))]
@@ -196,7 +194,7 @@ describe('judgeDocs — 오염 1종씩', () => {
     expect(readFirst(result.excluded)).toMatchObject({
       id: null,
       path: 'wiki/concept/메모장.md',
-      reasonCode: 'NO_FRONTMATTER',
+      reasonCode: 'INVALID_FRONTMATTER',
     })
     expect(relPathsOf(result.visible)).toEqual(['company/정상'])
   })
@@ -226,28 +224,17 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     expect(relPathsOf(reversed.visible).toSorted()).toEqual(relPathsOf(forward.visible).toSorted())
   })
 
-  it('DG8: 같은 relPath 2건(id 는 다르다) → **둘 다** DUPLICATE_PATH', () => {
-    // 중복 path 를 가진 문서는 id 가 달라도 둘 다 제외해야 한다.
-    const docs = [doc('concept/충돌', fm(ID_A)), doc('concept/충돌', fm(ID_B))]
-
-    const result = judge(docs, ctx())
-
-    expect(result.excluded).toHaveLength(2)
-    expect(reasonsOf(result.excluded)).toEqual(['DUPLICATE_PATH', 'DUPLICATE_PATH'])
-    expect(result.visible).toEqual([])
-  })
-
-  it('DG9: `type` 부재 **이면서** id 도 무효 → 사유는 우선순위 상위인 MISSING_TYPE 하나다', () => {
+  it('DG9: `type` 부재 **이면서** id 도 무효 → 사유는 INVALID_FRONTMATTER 하나다', () => {
     // 사유가 임의로 갈리면 같은 vault 를 두 번 돌린 두 리포트가 달라진다.
     const docs = [doc('concept/이중오염', { id: BAD_ID, status: 'active', title: '이중오염' })]
 
     const result = judge(docs, ctx())
 
     expect(result.excluded).toHaveLength(1)
-    expect(readFirst(result.excluded).reasonCode).toBe('MISSING_TYPE')
+    expect(readFirst(result.excluded).reasonCode).toBe('INVALID_FRONTMATTER')
   })
 
-  it('DG10: 무효 id 문서 A + 같은 id 문자열의 문서 B → A=SCHEMA_VIOLATION · B=DUPLICATE_ID (1-pass)', () => {
+  it('DG10: 무효 id 문서 A + 같은 id 문자열의 문서 B → A=INVALID_FRONTMATTER · B=DUPLICATE_ID (1-pass)', () => {
     // **1-pass**: 이미 제외된 A 도 중복 계산에 포함된다. fixpoint(제외분을 빼고 재판정)면
     //   B 가 살아남아 red 다 — 그리고 그 구현은 "결함 문서 덕분에 다른 문서가 통과" 하는 순서 의존이 된다.
     const docs = [doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))]
@@ -258,15 +245,15 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
     const byPath = Object.fromEntries(
       result.excluded.map((entry) => [entry.path, entry.reasonCode]),
     )
-    expect(byPath['wiki/concept/무효A.md']).toBe('SCHEMA_VIOLATION')
+    expect(byPath['wiki/concept/무효A.md']).toBe('INVALID_FRONTMATTER')
     expect(byPath['wiki/concept/짝B.md']).toBe('DUPLICATE_ID')
     expect(result.visible).toEqual([])
   })
 
   it('DG10-역순: 같은 무효id 쌍을 역순으로 넣어도 reasonCode 매핑이 동일하다 (순서 무관)', () => {
     // ★ DG10 은 정순 입력의 "1-pass" 동작을
-    //   확인했다. 대표(SCHEMA_VIOLATION 을 유지할 문서) 선정이 배열 **index** 에 의존하면, 같은
-    //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 DUPLICATE_PATH
+    //   확인했다. 대표(INVALID_FRONTMATTER 를 유지할 문서) 선정이 배열 **index** 에 의존하면, 같은
+    //   문서 두 개를 순서만 바꿔 넣었을 때 A/B 의 reasonCode 가 뒤바뀐다 — DG7 이 같은 id 쌍
     //   축에서 이미 요구한 "역순 불변" 을 이 축(무효 id 공유 + DUPLICATE_ID)에도 그대로 요구한다.
 
     const forward = judge([doc('concept/무효A', fm(BAD_ID)), doc('concept/짝B', fm(BAD_ID))], ctx())
@@ -277,7 +264,7 @@ describe('judgeDocs — 중복·결정성·우선순위', () => {
 
     expect(byPath(reversed)).toEqual(byPath(forward))
     expect(byPath(forward)).toEqual({
-      'wiki/concept/무효A.md': 'SCHEMA_VIOLATION',
+      'wiki/concept/무효A.md': 'INVALID_FRONTMATTER',
       'wiki/concept/짝B.md': 'DUPLICATE_ID',
     })
   })
@@ -321,8 +308,6 @@ describe('judgeDocs — 경계·정렬', () => {
     const docs = [
       doc('z-폴더/중복b', fm(ID_DUP)),
       doc('z-폴더/중복a', fm(ID_DUP)),
-      doc('m-폴더/충돌', fm(ID_B)),
-      doc('m-폴더/충돌', fm(ID_C)),
       doc('b-폴더/날짜잔존', fm(ID_A, { created: '2026-01-01' })),
       doc('a-폴더/타입없음', { id: ID_TAMPER, status: 'active', title: '타입없음' }),
       doc('정상문서', fm('0192a111-0000-7000-8000-0000000000a1')),
@@ -332,8 +317,8 @@ describe('judgeDocs — 경계·정렬', () => {
 
     const paths = pathsOf(result.excluded)
     expect(paths).toEqual(paths.toSorted())
-    // 앵커: 정렬만 맞고 내용이 빈 결과를 배제한다 — 오염 7건이 실제로 걸렸고 정상 문서는 살아 있다.
-    expect(paths).toHaveLength(7)
+    // 앵커: 정렬만 맞고 내용이 빈 결과를 배제한다 — 오염 5건이 실제로 걸렸고 정상 문서는 살아 있다.
+    expect(paths).toHaveLength(5)
     expect(relPathsOf(result.visible)).toEqual(['정상문서'])
   })
 })

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,10 +60,12 @@ function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
     mkdirSync(path.join(dir, 'scripts/lib'), { recursive: true })
-    for (const file of ['artifact.ts', 'payloads.ts', 'schemaValidator.ts']) {
+    for (const file of ['artifact.ts', 'payloads.ts', 'rfc3339.ts', 'schemaValidator.ts']) {
       copyFileSync(path.join(root, 'scripts/lib', file), path.join(dir, 'scripts/lib', file))
     }
     cpSync(path.join(root, 'scripts/schema'), path.join(dir, 'scripts/schema'), { recursive: true })
+    // 검증기에 의존성을 연결한다. Windows의 junction은 심볼릭 링크 생성 권한이 필요 없다.
+    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
     mkdirSync(path.join(dir, 'cache'))
     const envelope = { generatedAt, schemaVersion: 1, sourceCommit: sha }
     // summary 는 환경을 싣고 feeds 는 환경을 모른다.

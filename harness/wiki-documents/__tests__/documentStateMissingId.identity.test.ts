@@ -15,7 +15,7 @@ describe('R3 build — frontmatter id 없으면 실패한다(git-hash 구제 제
 
       // id 누락을 거부해야 한다. git-hash(12-hex)를 주입하면 필수 필드 누락이 숨겨진다.
       expect(() => inspectVault({ vault })).toThrow(
-        /문서 제외[\s\S]*SCHEMA_VIOLATION[\s\S]*필수 필드 누락 "id"/iu,
+        /문서 제외[\s\S]*INVALID_FRONTMATTER[\s\S]*필수 필드 누락 "id"/iu,
       )
     } finally {
       cleanup(vault, out)

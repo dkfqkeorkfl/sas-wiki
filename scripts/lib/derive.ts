@@ -1,41 +1,11 @@
 import { getFileCommitDates } from './git.ts'
-import { extractBlockIds, extractHeadingsWithLines, slugifyHeading } from './parse.ts'
 
-import type { GitFileCommitDates, RunGitText } from './git.ts'
+import type { RunGitText } from './git.ts'
 import type { HeadDocument } from './headState.ts'
-import type { Frontmatter, HeadingWithLine } from './parse.ts'
+import type { Frontmatter } from './parse.ts'
 import type { SummaryDoc, SummaryTreeNode } from './payloads.ts'
 
-interface DerivableDocument extends Pick<
-  HeadDocument,
-  'body' | 'breadcrumb' | 'frontmatter' | 'relPath'
-> {
-  filePath?: string | undefined
-}
-
-interface EnrichedDocument extends DerivableDocument {
-  created: GitFileCommitDates['created']
-  id: string
-  updated: GitFileCommitDates['updated']
-}
-
-interface ResolvedDocument extends EnrichedDocument {
-  blockIds: Set<string>
-  headingsWithLines: HeadingWithLine[]
-}
-
-interface AnchorDocument {
-  blockIds: ReadonlySet<string>
-  headingsWithLines: readonly Pick<HeadingWithLine, 'anchor'>[]
-}
-
-interface TargetResolution {
-  ambiguous: boolean
-  candidates?: readonly string[] | undefined
-  path: string | null | undefined
-}
-
-type TargetResolver = (targetRaw: string) => TargetResolution
+type DerivableDocument = Pick<HeadDocument, 'body' | 'breadcrumb' | 'frontmatter' | 'relPath'>
 
 interface TreeBuilderNode {
   children: Map<string, TreeBuilderNode>
@@ -45,15 +15,30 @@ interface TreeBuilderNode {
 
 export interface DerivedVault {
   docs: SummaryDoc[]
-  pathToDoc: Map<string, ResolvedDocument>
-  resolveTargetPath: TargetResolver
   tags: Record<string, string[]>
   tree: SummaryTreeNode[]
 }
 
 /** excerpt 최대 길이(평문 기준). 초과하면 말줄임표 없이 자른다. */
 const EXCERPT_MAX = 160
+const EXCERPT_LINK_LABEL_MAX = 256
+const EXCERPT_LINK_DESTINATION_MAX = 2048
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/u
+const INDENTED_LINE = /^(?: {4}| {0,3}\t)/u
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/u
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u
+const LIST_ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u
+const PARAGRAPH_INTERRUPTING_LIST_ITEM = /^ {0,3}(?:[-+*]|1[.)])[ \t]+[^ \t]/u
+const QUOTE = /^ {0,3}>/u
+// 겹친 인용 표지는 공백 4칸(표지 뒤 1칸 + 들여쓰기 3칸)까지 이어진다. 더 들여쓴 `>` 는 코드 글자다.
+const QUOTE_MARKERS = /^(?:>(?:[ \t]{0,4}(?=>)|[ \t]?))+/u
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/u
 const ASCII_LETTER_START = /^[A-Z]/i
+const LINK_TITLE_CLOSE = new Map([
+  ['"', '"'],
+  ["'", "'"],
+  ['(', ')'],
+])
 
 function scriptRank(text: string) {
   return ASCII_LETTER_START.test(text) ? 0 : 1
@@ -67,21 +52,9 @@ function nodeName(path: string) {
   return path.split('/').at(-1) ?? path
 }
 
-export function checkAnchorExists(
-  pathToDoc: ReadonlyMap<string, AnchorDocument>,
-  targetPath: string,
-  anchorRaw: string | null | undefined,
-): boolean {
-  if (!anchorRaw) return true
-  const targetDoc = pathToDoc.get(targetPath)
-  if (!targetDoc) return false
-  if (anchorRaw.startsWith('^')) return targetDoc.blockIds.has(anchorRaw.slice(1))
-  return targetDoc.headingsWithLines.some((heading) => heading.anchor === slugifyHeading(anchorRaw))
-}
-
 /**
- * summary 데이터(문서·폴더 트리·태그)와 위키링크 진단용 경로 인덱스를 만든다.
- * disable 문서는 summary 에 스텁으로 실리고 위키링크의 대상으로도 남는다.
+ * summary 데이터(문서·폴더 트리·태그)를 만든다.
+ * disable 문서는 summary 에 스텁으로 실린다.
  *
  * 중복 id·path의 정책 감사는 하네스가 소유한다. 기능 경로는 환경별로 보이는 문서를 전달하며
  * 전체 감사를 수행하지 않는다. 하네스의 검사 경로에서는 감사한 제외 목록을 먼저 반영한다.
@@ -106,17 +79,6 @@ export function derive(
     }
   })
 
-  const pathToDoc = new Map<string, ResolvedDocument>()
-  for (const doc of enriched) {
-    const blockIdPath = doc.filePath === '' ? doc.relPath : (doc.filePath ?? doc.relPath)
-    pathToDoc.set(doc.relPath, {
-      ...doc,
-      blockIds: extractBlockIds(doc.body, blockIdPath),
-      headingsWithLines: extractHeadingsWithLines(doc.body),
-    })
-  }
-  const resolveTargetPath = makeTargetResolver(pathToDoc)
-
   const docs: SummaryDoc[] = []
   const tags = new Map<string, string[]>()
 
@@ -124,7 +86,7 @@ export function derive(
     const status = readString(doc.frontmatter.status)
     const title = doc.relPath.split('/').at(-1) ?? ''
     if (status === 'disable') {
-      // 스텁 4키 — 다른 문서가 [[폐업기업]] 으로 링크할 때 그 링크를 살려두기 위함.
+      // 스텁 4키로 비활성 문서를 가리키는 링크를 유지한다.
       docs.push({
         breadcrumb: doc.breadcrumb,
         id: doc.id,
@@ -160,8 +122,6 @@ export function derive(
 
   return {
     docs,
-    pathToDoc,
-    resolveTargetPath,
     tags: Object.fromEntries([...tags].toSorted(([a], [b]) => compareLocale(a, b))),
     tree: buildTree(docs.filter((doc) => doc.status !== 'disable')),
   }
@@ -186,20 +146,6 @@ function readFrontmatter(frontmatter: Frontmatter) {
     tags: isStringArray(frontmatter.tags) ? frontmatter.tags : [],
     type: readString(frontmatter.type),
   }
-}
-
-function buildBasenameIndex(pathToDoc: ReadonlyMap<string, unknown>) {
-  const basenameIndex = new Map<string, string[]>()
-  for (const relPath of pathToDoc.keys()) {
-    const base = relPath.split('/').pop() ?? ''
-    let paths = basenameIndex.get(base)
-    if (paths === undefined) {
-      paths = []
-      basenameIndex.set(base, paths)
-    }
-    paths.push(relPath)
-  }
-  return basenameIndex
 }
 
 /** 폴더 트리 — 노드 키는 누적 경로(`company/반도체`), 문서는 **id 배열**. 최상위가 배열이다. */
@@ -261,58 +207,296 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
  * heading 라인은 건너뛴다(vault 문서는 `## 정의` 로 시작한다).
  */
 function deriveExcerpt(body: string) {
-  const block = []
-  for (const rawLine of body.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    const isBreak = line === '' || /^#{1,6}\s/.test(line) || /^\[\^[^\]]+\]:/.test(line)
-    if (block.length === 0) {
-      if (isBreak) continue
-      block.push(line)
+  const lines: string[] = []
+  let block: ExcerptBlock | undefined
+  for (const line of excerptLines(body)) {
+    if (block === 'paragraph' && SETEXT_UNDERLINE.test(line)) {
+      lines.length = 0
+      block = undefined
       continue
     }
-    if (isBreak) break
-    block.push(line)
+    const next = excerptBlock(line, block === 'paragraph')
+    const continuesParagraph = block === 'paragraph' && next === 'indented'
+    if (block !== undefined && block !== next && !continuesParagraph) break
+    if (next === undefined) continue
+    block ??= next
+    lines.push(line)
   }
-  return stripMarkdown(block.join('\n')).slice(0, EXCERPT_MAX)
+  // 목록 항목이나 인용행을 이어 표시할 때는 줄을 잇기 전에 각 줄을 평문으로 바꾼다.
+  const text =
+    block === 'paragraph'
+      ? stripMarkdown(lines.join('\n'))
+      : lines
+          .map((line) => stripMarkdown(stripBlockMarker(line.trim(), block)))
+          .filter(Boolean)
+          .join(' ')
+  return text.slice(0, EXCERPT_MAX)
 }
 
-function makeTargetResolver(pathToDoc: ReadonlyMap<string, unknown>) {
-  const basenameIndex = buildBasenameIndex(pathToDoc)
-  return (targetRaw: string) => {
-    if (pathToDoc.has(targetRaw)) return { ambiguous: false, path: targetRaw }
-    const candidates = basenameIndex.get(targetRaw) ?? []
-    if (candidates.length === 1) return { ambiguous: false, path: candidates[0] }
-    if (candidates.length > 1) return { ambiguous: true, candidates, path: null }
-    return { ambiguous: false, path: null }
+type ExcerptBlock = 'paragraph' | 'quote' | 'list' | 'indented'
+
+function stripBlockMarker(line: string, block: ExcerptBlock | undefined): string {
+  if (block === 'quote') return line.replace(QUOTE_MARKERS, '')
+  return block === 'list' ? line.replace(/^[-*][ \t]+/u, '') : line
+}
+
+function excerptBlock(line: string, inParagraph: boolean): ExcerptBlock | undefined {
+  const trimmed = line.trim()
+  if (
+    trimmed === '' ||
+    ATX_HEADING.test(line) ||
+    THEMATIC_BREAK.test(line) ||
+    /^\[\^[^\]]+\]:/u.test(trimmed)
+  ) {
+    return undefined
+  }
+  if (QUOTE.test(line)) return 'quote'
+  const listItem = inParagraph ? PARAGRAPH_INTERRUPTING_LIST_ITEM : LIST_ITEM
+  if (listItem.test(line)) return 'list'
+  return INDENTED_LINE.test(line) ? 'indented' : 'paragraph'
+}
+
+/** 펜스가 문단을 끊도록 경계 한 줄만 내고 닫는 펜스까지 건너뛴다. */
+function* excerptLines(body: string): Generator<string, void> {
+  let fence: string | undefined
+  for (const line of body.split(/\r\n|\r|\n/u)) {
+    const [prefix = '', marker] = CODE_FENCE.exec(line) ?? []
+    if (fence !== undefined) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = undefined
+      continue
+    }
+    // 백틱 펜스의 정보 문자열에는 백틱이 올 수 없다.
+    const inlineCode = marker?.startsWith('`') === true && line.includes('`', prefix.length)
+    if (marker === undefined || inlineCode) {
+      yield line
+      continue
+    }
+    fence = marker
+    yield ''
   }
 }
 
-/** 마크다운 마커 제거 — 불릿 · 위키링크(표시 ?? 대상) · 각주 마커 · 강조 · 인라인 코드. */
-function stripMarkdown(text: string) {
-  // 닫는 구분자로 나눠 미종료 꼬리는 탐색하지 않는다. 각 절도 256자로 제한해 되추적 범위를 고정한다.
-  const parts = text.replaceAll(/^[-*]\s+/gm, '').split(']]')
-  return parts
-    .map((part, index) =>
-      index === parts.length - 1
-        ? part
-        : `${part}]]`.replaceAll(
-            /\[\[([^\]|#]{1,256})?(?:#([^\]|]{1,256}))?(?:\|([^\]]{1,256}))?\]\]/g,
-            (
-              _: string,
-              target: string | undefined,
-              anchor: string | undefined,
-              display: string | undefined,
-            ) => {
-              const text = [display, target, anchor].find((value) => value !== undefined)
-              return (text ?? '').trim()
-            },
-          ),
+function delimitedEnd(text: string, start: number, limit: number, close: string): number {
+  for (let index = start; index < limit; index += 1) {
+    const character = text.charAt(index)
+    if (character === close) return index
+    if (character === '\\') {
+      if (close === '>' && /[\r\n]/u.test(text.charAt(index + 1))) return -1
+      index += 1
+      continue
+    }
+    if (close === '>' && /[<\r\n]/u.test(character)) return -1
+    if (character === '(' && close === ')') return -1
+  }
+  return -1
+}
+
+function bareDestinationEnd(text: string, start: number, limit: number): number {
+  let depth = 0
+  for (let index = start; index < limit; index += 1) {
+    const character = text.charAt(index)
+    if (/\s/u.test(character)) return depth === 0 ? index : -1
+    if (character === '\\') {
+      index += 1
+      continue
+    }
+    if (character === '(') {
+      depth += 1
+      continue
+    }
+    if (character !== ')') continue
+    if (depth === 0) return index
+    depth -= 1
+  }
+  return -1
+}
+
+function skipWhitespace(text: string, index: number, limit: number): number {
+  while (index < limit && /[ \t\r\n]/u.test(text.charAt(index))) index += 1
+  return index
+}
+
+function linkDestinationEnd(text: string, start: number): number | undefined {
+  // 닫히지 않은 후보가 반복되어도 후보 하나에서 훑는 길이는 고정 상한을 넘지 않는다.
+  const limit = Math.min(text.length, start + EXCERPT_LINK_DESTINATION_MAX + 1)
+  const destinationStart = skipWhitespace(text, start, limit)
+  const angle = text.charAt(destinationStart) === '<'
+  const end = angle
+    ? delimitedEnd(text, destinationStart + 1, limit, '>')
+    : bareDestinationEnd(text, destinationStart, limit)
+  if (end === -1) return undefined
+  const afterDestination = angle ? end + 1 : end
+  const titleStart = skipWhitespace(text, afterDestination, limit)
+  if (titleStart >= limit) return undefined
+  if (text.charAt(titleStart) === ')') return titleStart
+  const close = LINK_TITLE_CLOSE.get(text.charAt(titleStart))
+  if (close === undefined || titleStart === afterDestination) return undefined
+  const titleEnd = delimitedEnd(text, titleStart + 1, limit, close)
+  if (titleEnd === -1) return undefined
+  const index = skipWhitespace(text, titleEnd + 1, limit)
+  return index < limit && text.charAt(index) === ')' ? index : undefined
+}
+
+interface CodeSpan {
+  contentStart: number
+  contentEnd: number
+  end: number
+}
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0
+  while (text.charAt(index - backslashes - 1) === '\\') backslashes += 1
+  return backslashes % 2 === 1
+}
+
+/** 닫는 백틱 묶음을 역순으로 찾아, 짝이 없는 백틱에서도 뒷부분을 다시 훑지 않는다. */
+function findCodeSpans(text: string): ReadonlyMap<number, CodeSpan> {
+  const spans = new Map<number, CodeSpan>()
+  const nextByLength = new Map<number, number>()
+  let index = text.length
+  while (index > 0) {
+    const contentStart = index
+    while (text.charAt(index - 1) === '`') index -= 1
+    const length = contentStart - index
+    if (length === 0) {
+      index -= 1
+      continue
+    }
+    // 이스케이프된 첫 백틱은 여는 구분자에서 빠진다. 닫는 구분자 길이는 그대로 센다.
+    const open = index + Number(isEscaped(text, index))
+    const openLength = contentStart - open
+    const contentEnd = nextByLength.get(openLength)
+    if (contentEnd !== undefined)
+      spans.set(open, { contentStart, contentEnd, end: contentEnd + openLength })
+    nextByLength.set(length, index)
+  }
+  return spans
+}
+
+function linkLabelEnd(text: string, start: number, spans: ReadonlyMap<number, CodeSpan>): number {
+  const limit = Math.min(text.length, start + EXCERPT_LINK_LABEL_MAX + 1)
+  let nestedStart = -1
+  let index = start
+  while (index < limit) {
+    const character = text.charAt(index)
+    const spanEnd = spans.get(index)?.end
+    if (spanEnd !== undefined || character === '\\') {
+      index = spanEnd ?? index + 2
+      continue
+    }
+    const position = index
+    index += 1
+    switch (character) {
+      case '[': {
+        if (nestedStart !== -1) return -1
+        nestedStart = position
+        continue
+      }
+      case ']': {
+        if (nestedStart === -1) return position
+        if (nestedLinkAt(text, nestedStart, position)) return -1
+        nestedStart = -1
+      }
+    }
+  }
+  return -1
+}
+
+function nestedLinkAt(text: string, start: number, end: number): boolean {
+  if (text.charAt(end + 1) !== '(') return false
+  const isImage = text.charAt(start - 1) === '!' && !isEscaped(text, start - 1)
+  return !isImage && linkDestinationEnd(text, end + 2) !== undefined
+}
+
+interface ExcerptPart {
+  value: string
+  code?: true
+}
+
+function appendLabel(
+  parts: ExcerptPart[],
+  text: string,
+  start: number,
+  end: number,
+  spans: ReadonlyMap<number, CodeSpan>,
+): void {
+  let cursor = start
+  let index = start
+  while (index < end) {
+    const span = spans.get(index)
+    if (span === undefined) {
+      index += 1
+      continue
+    }
+    parts.push(
+      { value: text.slice(cursor, index).replaceAll(/\\([\\[\]|])/gu, '$1') },
+      { value: text.slice(span.contentStart, span.contentEnd), code: true },
     )
+    index = span.end
+    cursor = index
+  }
+  parts.push({ value: text.slice(cursor, end).replaceAll(/\\([\\[\]|])/gu, '$1') })
+}
+
+function excerptParts(text: string): ExcerptPart[] {
+  const parts: ExcerptPart[] = []
+  const spans = findCodeSpans(text)
+  const lastClose = text.lastIndexOf(')')
+  let cursor = 0
+  let index = 0
+  while (index < text.length) {
+    const character = text.charAt(index)
+    if (character === '\\' || (character === '!' && text.charAt(index + 1) === '[')) {
+      index += 2
+      continue
+    }
+    const span = spans.get(index)
+    if (span !== undefined) {
+      parts.push(
+        { value: text.slice(cursor, index) },
+        { value: text.slice(span.contentStart, span.contentEnd), code: true },
+      )
+      index = span.end
+      cursor = index
+      continue
+    }
+    const labelEnd =
+      character === '[' && index < lastClose ? linkLabelEnd(text, index + 1, spans) : -1
+    const end =
+      labelEnd > index + 1 && text.charAt(labelEnd + 1) === '('
+        ? linkDestinationEnd(text, labelEnd + 2)
+        : undefined
+    if (end === undefined) {
+      index += 1
+      continue
+    }
+    parts.push({ value: text.slice(cursor, index) })
+    appendLabel(parts, text, index + 1, labelEnd, spans)
+    index = end + 1
+    cursor = index
+  }
+  parts.push({ value: text.slice(cursor) })
+  return parts
+}
+
+/** 마크다운 마커 제거 — 링크 목적지 · 각주 마커 · 강조 · 인라인 코드. */
+function stripMarkdown(text: string) {
+  const literals: string[] = []
+  const protect = (value: string) => {
+    const index = literals.length
+    literals.push(value)
+    return `\0${String(index)}\0`
+  }
+  // 강조는 코드 양쪽에 걸칠 수 있다. 코드 내용을 복원하기 전까지 번호가 붙은 자리표시자로 둔다.
+  return excerptParts(text)
+    .map(({ code, value }) => (code ? protect(value) : value.replaceAll('\0', () => protect('\0'))))
     .join('')
-    .replaceAll(/\[\^[^\]]+\]/g, '')
+    .replaceAll(/\[\^(?:[^\]\0]+\]|[^\]\0]*(?=\0|$))/gu, (match) =>
+      match.endsWith(']') ? '' : match,
+    )
     .replaceAll(/\*\*([^*]+)\*\*/g, '$1')
     .replaceAll(/\*([^*]+)\*/g, '$1')
-    .replaceAll(/`([^`]+)`/g, '$1')
+    .replaceAll(/\0(\d+)\0/gu, (_match, index: string) => literals[Number(index)] ?? '')
     .replaceAll(/\s+/g, ' ')
     .trim()
 }

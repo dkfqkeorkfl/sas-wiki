@@ -6,6 +6,7 @@ import { collectMarkdownFilesRecursive } from '#scripts/lib/parse'
 import { collectHeadDocuments } from '#scripts/lib/headState'
 import { GIT_HISTORY_TIMEOUT_MS, makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
 import { inspectVault } from '#harness/wiki-documents/documentIntegrity'
+import { formatReportDiagnostic } from '#harness/wiki-documents/documentReport'
 import { inspectDocument } from '#harness/wiki-documents/documentRules'
 import type { HeadDocumentSnapshot } from '#scripts/lib/headState'
 import type { RunGit } from '#scripts/lib/git'
@@ -19,7 +20,7 @@ let snapshot: HeadDocumentSnapshot
 let runGit: RunGit
 let initialized = false
 
-beforeEach(() => {
+function prepareVault() {
   const rawCount = process.env.GIT_CONFIG_COUNT ?? '0'
   const count = Number(rawCount)
   if (
@@ -39,9 +40,27 @@ beforeEach(() => {
     makeGitRunner(root, { timeoutMs: GIT_HISTORY_TIMEOUT_MS, killSignal: 'SIGKILL' }),
   )
   initialized = true
-})
+}
+
+const logReport: NonNullable<Parameters<typeof inspectVault>[0]['onReport']> = (payload, write) => {
+  console.log(
+    `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
+      ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
+      ` sourceCommit=${String(payload.sourceCommit)}`,
+  )
+  for (const entry of payload.excluded) {
+    console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
+  }
+  const diagnostics = payload.diagnostics ?? []
+  for (const diagnostic of diagnostics) {
+    console.log(`[wiki] diagnostic: ${formatReportDiagnostic(diagnostic, payload.env)}`)
+  }
+  if (write.error) console.error(`[wiki] report error (${payload.env}): ${write.error}`)
+}
 
 describe('실제 위키 문서', () => {
+  beforeEach(prepareVault)
+
   it('집행할 마크다운 문서가 존재한다', () => {
     expect(files.length, `${wikiDir}: 검사할 마크다운 문서가 없습니다.`).toBeGreaterThan(0)
   })
@@ -63,17 +82,7 @@ describe('실제 위키 문서', () => {
         env,
         snapshot,
         runGit,
-        onReport(payload, write) {
-          console.log(
-            `[wiki] env=${payload.env} total=${String(payload.summary.total)}` +
-              ` included=${String(payload.summary.included)} excluded=${String(payload.summary.excluded)}` +
-              ` sourceCommit=${String(payload.sourceCommit)}`,
-          )
-          for (const entry of payload.excluded) {
-            console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
-          }
-          if (write.error) console.error(`[wiki] report error (${env}): ${write.error}`)
-        },
+        onReport: logReport,
         reportDir: path.join(root, 'logs'),
         vault: root,
       })
@@ -81,15 +90,8 @@ describe('실제 위키 문서', () => {
       console.log(
         `[wiki] docs=${String(summary.docs.length)} feeds=${String(feeds.items.length)}` +
           ` dropped=${String(stats.droppedFeeds.length)}` +
-          ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length + stats.deadlinks.length)}`,
+          ` warnings=${String(stats.warnings.length + stats.unpublishedFeedCommits.length)}`,
       )
-      for (const entry of stats.deadlinks) {
-        const anchor = entry.anchor ? '#' + entry.anchor : ''
-        console.warn(
-          `[wiki] deadlink: ${relativePath(root, entry.from)}` +
-            ` -> [[${entry.target}${anchor}]] (${entry.reason})`,
-        )
-      }
       for (const entry of stats.warnings) {
         console.warn(`[wiki] warning: ${entry.sha} ${entry.reason}`)
       }

@@ -4,6 +4,7 @@ import { createValidator } from '../core/pure/validation.js';
 import { isStrykerCommand, parseStrykerArguments, strykerArgumentOptions, } from './strykerArguments.js';
 import { isRepositoryCommand, parseRepositoryArguments, repositoryArgumentOptions, } from './repositoryArguments.js';
 import { parseLintEffectiveConfigArguments, } from './lintEffectiveConfigArguments.js';
+import { parseSecretlintInlineSuppressionArguments, } from './secretlintInlineSuppressionArguments.js';
 const fileSchema = { type: 'string', minLength: 1, pattern: '\\S' };
 export const hasAliasOwner = createValidator({
     type: 'object',
@@ -103,6 +104,9 @@ function parseCommandArguments(command, action, common, values) {
     switch (command) {
         case 'lint-effective-config': {
             return parseLintEffectiveConfigArguments(common, values);
+        }
+        case 'secretlint-inline-suppression': {
+            return parseSecretlintInlineSuppressionArguments(common, values);
         }
         case 'aliases': {
             return aliasArguments(common, values);

@@ -5,7 +5,8 @@
 //     검사한다. 작업은
 //     `pnpm run <script>` 만 부른다. lint-staged 가 작업이 고친 추적 파일을 모두 다시 스테이징하므로,
 //     작업이 `.`·디렉터리를 받아 넘겨받지 않은 파일까지 고치면 그 파일이 커밋에 섞인다.
-//     억제 승인과 secretlint 억제 표지 금지는 push 게이트의 집행 테스트에서 검사한다.
+//     lint-staged 가 성공하면 이어서 최종 스테이징 내용의 secretlint 억제 표지를 검사한다.
+//     억제 승인과 작업 트리 전체의 secretlint 억제 표지 금지는 push 게이트의 집행 테스트에서 검사한다.
 //   · pre-push: 현재 저장소의 Git 환경 변수를 지운 뒤 필수 게이트(typecheck·lint:strict·format:check·
 //     knip·dup:report·secretlint·test:strict)를 각각 한 번 돌고, 실패한 게이트에서 멈춰 push 를 막는다.
 //     정적 검사는 모두 test:strict 보다 먼저 돌아 빠른 검사가 먼저 실패를 알린다. sas-devc 의 훅처럼
@@ -76,7 +77,11 @@ const pnpmRunCallsOf = (wordLines: readonly (readonly string[])[]) =>
       .filter((script) => script !== undefined)
       .map((script) => `pnpm run ${script}`),
   )
-const PRE_COMMIT_CALLS = ['node scripts/checkDocIds.ts', 'pnpm exec lint-staged --concurrent false']
+const PRE_COMMIT_CALLS = [
+  'node scripts/checkDocIds.ts',
+  'pnpm exec lint-staged --concurrent false',
+  'pnpm run secretlint:inline-suppression:staged',
+]
 const REMOVED_SUPPRESSION_SCRIPTS = ['suppression:grants', 'suppression:secretlint']
 
 describe('git 훅 연결', () => {
@@ -382,7 +387,7 @@ function runPreCommit(failCall = '') {
 }
 
 describe('실제 pre-commit 의 검사 순서와 실패 차단', () => {
-  it('문서 id 검사와 lint-staged 가 순서대로 모두 통과하면 커밋을 허용한다', () => {
+  it('문서 id 검사·lint-staged·억제 표지 검사가 순서대로 모두 통과하면 커밋을 허용한다', () => {
     const run = runPreCommit()
 
     expect(run.error).toBeUndefined()
@@ -399,9 +404,18 @@ describe('실제 pre-commit 의 검사 순서와 실패 차단', () => {
     expect(run.trace).toEqual([documentIds])
   })
 
-  it('문서 id 검사를 통과해도 lint-staged 가 실패하면 커밋을 멈춘다', () => {
-    const lintStaged = PRE_COMMIT_CALLS.at(-1) ?? ''
+  it('문서 id 검사를 통과해도 lint-staged 가 실패하면 억제 표지 검사 없이 커밋을 멈춘다', () => {
+    const [documentIds = '', lintStaged = ''] = PRE_COMMIT_CALLS
     const run = runPreCommit(lintStaged)
+
+    expect(run.error).toBeUndefined()
+    expect(run.status, run.stderr).toBe(1)
+    expect(run.trace).toEqual([documentIds, lintStaged])
+  })
+
+  it('앞 검사를 통과해도 억제 표지 검사가 실패하면 커밋을 멈춘다', () => {
+    const suppressionCheck = PRE_COMMIT_CALLS.at(-1) ?? ''
+    const run = runPreCommit(suppressionCheck)
 
     expect(run.error).toBeUndefined()
     expect(run.status, run.stderr).toBe(1)

@@ -15,9 +15,7 @@ interface ParseVaultOptions {
 
 export interface ParsedVault {
   context: {
-    derived: DerivedVault
     headState: HeadDocState
-    runGit: RunGit
   }
   stats: FeedWalkStats & { excluded?: HeadDocState['excluded'] | undefined }
   wire: Pick<DerivedVault, 'docs' | 'tags' | 'tree'> & {
@@ -55,7 +53,7 @@ export function parseVault(
   stats.excluded = headState.excluded
 
   return {
-    context: { derived, headState, runGit },
+    context: { headState },
     stats,
     wire: {
       docs: derived.docs,

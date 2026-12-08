@@ -7,7 +7,7 @@ import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { cleanup, commit, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
 import type { InspectionReportResult } from '../documentIntegrity.ts'
-import { buildReport, writeReport } from '../documentReport.ts'
+import { buildReport, formatReportDiagnostic, writeReport } from '../documentReport.ts'
 import type { DocumentReport } from '../documentReport.ts'
 import {
   assertError,
@@ -28,6 +28,170 @@ const schema = loadSchema(
   ),
 )
 const id = '0192a000-0000-7000-8000-0000000000aa'
+// 합성 토큰을 실행할 때 조립하는 Secretlint 가드와 같은 방식으로 사용자 정보를 만든다.
+const demoUserInfo = ['demo', 'mock'].join(':')
+const readerUserInfo = ['reader', 'mock'].join(':')
+
+it('진단 한 줄에서 제어 문자를 보이게 하고 URL 사용자 정보를 가린다', () => {
+  const line = formatReportDiagnostic({
+    code: 'LINK_DESTINATION_INVALID',
+    path: 'wiki/example.md',
+    line: 9,
+    destination: `https://${demoUserInfo}@example.test/path?q=keep`,
+    message: '대상\r\n\t\u{1B}\u{7F}\u{85} https://another@docs.test/ 에 연결할 수 없다',
+  })
+
+  expect(line).toBe(
+    '- LINK_DESTINATION_INVALID wiki/example.md:9 → https://example.test/path?q=keep ' +
+      '(대상\\r\\n\\t\\u001b\\u007f\\u0085 https://docs.test/ 에 연결할 수 없다)',
+  )
+})
+
+it('가드 콘솔에 환경·위치·목적지·사유·코드를 한 줄로 표시한다', () => {
+  const line = formatReportDiagnostic(
+    {
+      code: 'LINK_DESTINATION_INVALID',
+      path: 'wiki/concept/source.md',
+      line: 9,
+      destination: `<a\nhref="https://${demoUserInfo}@example.test/">`,
+      message: 'HTML 링크를\r\n쓸 수 없다',
+    },
+    'prod',
+  )
+
+  expect(line).toBe(
+    'env=prod wiki/concept/source.md:9 → <a\\nhref="https://example.test/"> ' +
+      '(HTML 링크를\\r\\n쓸 수 없다) LINK_DESTINATION_INVALID',
+  )
+})
+
+it('JSON과 TXT의 링크 목적지와 사유에 URL 사용자 정보를 남기지 않는다', () => {
+  const dir = makeOut()
+  try {
+    const report = buildReport({
+      diagnostics: [
+        {
+          code: 'LINK_DESTINATION_INVALID',
+          path: 'wiki/example.md',
+          line: 9,
+          destination: `<a href="https://${demoUserInfo}@example.test/?q=keep">`,
+          message: `대상 ftp://${readerUserInfo}@docs.test/manual 을 확인한다`,
+        },
+      ],
+      env: 'dev',
+      excluded: [],
+      sourceCommit: null,
+      total: 1,
+    })
+    const { jsonPath, txtPath } = writeReport({ dir, env: 'dev', report })
+    assertString(jsonPath)
+    assertString(txtPath)
+    const json = parseObjectJson(readFileSync(jsonPath, 'utf8'))
+    const text = readFileSync(txtPath, 'utf8')
+
+    expect(json.diagnostics).toEqual([
+      {
+        code: 'LINK_DESTINATION_INVALID',
+        path: 'wiki/example.md',
+        line: 9,
+        destination: '<a href="https://example.test/?q=keep">',
+        message: '대상 ftp://docs.test/manual 을 확인한다',
+      },
+    ])
+    expect(text).toContain(
+      'wiki/example.md:9 → <a href="https://example.test/?q=keep"> (대상 ftp://docs.test/manual 을 확인한다)',
+    )
+  } finally {
+    cleanup(dir)
+  }
+})
+
+it('스킴 없는 URL도 가리고 경로와 쿼리와 fragment는 그대로 둔다', () => {
+  const line = formatReportDiagnostic({
+    code: 'LINK_DESTINATION_INVALID',
+    path: 'wiki/example.md',
+    line: 3,
+    destination: `//${demoUserInfo}@example.test/path@keep?q=//inner@host.test#keep@fragment`,
+    message: '다른 목적지를 사용한다',
+  })
+
+  expect(line).toBe(
+    '- LINK_DESTINATION_INVALID wiki/example.md:3 → ' +
+      '//example.test/path@keep?q=//inner@host.test#keep@fragment (다른 목적지를 사용한다)',
+  )
+})
+
+it.each([
+  {
+    name: '작은따옴표가 든 사용자 정보',
+    source: `https://${["o'brien", 'pw'].join(':')}@host.test`,
+    expected: 'https://host.test',
+  },
+  {
+    name: '토큰 맨 앞의 스킴 없는 URL',
+    source: `//${demoUserInfo}@host.test`,
+    expected: '//host.test',
+  },
+  {
+    name: '작은따옴표 HTML 속성의 URL',
+    source: `<a href='https://${demoUserInfo}@host.test/q'>`,
+    expected: "<a href='https://host.test/q'>",
+  },
+  {
+    name: '큰따옴표 HTML 속성의 URL',
+    source: `<a href="https://${["o'brien", 'pw'].join(':')}@host.test/q">`,
+    expected: '<a href="https://host.test/q">',
+  },
+  {
+    name: '따옴표 없는 HTML 속성의 URL',
+    source: `<a href=//${demoUserInfo}@host.test/q>`,
+    expected: '<a href=//host.test/q>',
+  },
+  {
+    name: '등호 앞에 공백이 있는 HTML 속성의 URL',
+    source: `<a href =//${demoUserInfo}@host.test/q>`,
+    expected: '<a href =//host.test/q>',
+  },
+  {
+    name: '등호 앞에 공백이 있는 HTML 속성의 스킴 URL',
+    source: `<a href =https://${demoUserInfo}@host.test/q>`,
+    expected: '<a href =https://host.test/q>',
+  },
+  {
+    name: '상대 경로의 이중 슬래시',
+    source: 'folder//preview@team.md',
+    expected: 'folder//preview@team.md',
+  },
+  {
+    name: '상대 목적지의 쿼리 값',
+    source: 'draft.md?next=//preview@docs.test',
+    expected: 'draft.md?next=//preview@docs.test',
+  },
+])('$name 항목은 URL의 사용자 정보만 가린다', ({ source, expected }) => {
+  const line = formatReportDiagnostic({
+    code: 'LINK_DESTINATION_INVALID',
+    path: 'wiki/example.md',
+    line: 3,
+    destination: source,
+    message: '다른 목적지를 사용한다',
+  })
+
+  expect(line).toBe(
+    `- LINK_DESTINATION_INVALID wiki/example.md:3 → ${expected} (다른 목적지를 사용한다)`,
+  )
+})
+
+it('URL 없는 긴 단어를 한 줄에 그대로 출력한다', () => {
+  const word = 'x'.repeat(250_000)
+  const line = formatReportDiagnostic({
+    code: 'HEADING_ID_EMPTY',
+    path: 'wiki/example.md',
+    line: 3,
+    message: word,
+  })
+
+  expect(line).toBe(`- HEADING_ID_EMPTY wiki/example.md:3 (${word})`)
+})
 
 describe('문서 집행 보고와 실패 관측', () => {
   it.each(['dev', 'prod'] as const)(
@@ -202,7 +366,7 @@ describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => 
     id: null,
     message: 'frontmatter 블록이 없습니다',
     path: 'wiki/concept/머리말없음.md',
-    reasonCode: 'NO_FRONTMATTER',
+    reasonCode: 'INVALID_FRONTMATTER',
   }
   const excludedWithId = {
     id: '0192a000-0000-7000-8000-0000000000ab',
@@ -283,6 +447,47 @@ describe('TXT 보고서는 JSON 보고서와 같은 진단을 담는다', () => 
       expect(withId).toContain(excludedWithId.reasonCode)
       expect(withId).toContain(excludedWithId.message)
       expect(withId).toContain(excludedWithId.id)
+    } finally {
+      cleanup(dir)
+    }
+  })
+
+  it('링크 목적지와 사유를 JSON에 보존하고 TXT에서는 경로와 원문 줄에 붙인다', () => {
+    const dir = makeOut()
+    try {
+      const input = {
+        env: 'dev' as const,
+        excluded: [],
+        sourceCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+        total: 1,
+        diagnostics: [
+          {
+            path: 'wiki/concept/source.md',
+            line: 12,
+            code: 'LINK_TARGET_MISSING' as const,
+            message: '이 환경에서 대상 문서를 찾을 수 없다',
+            destination: 'missing.md',
+          },
+        ],
+      }
+      const written = writeReport({ dir, env: 'dev', report: buildReport(input) })
+      assertString(written.jsonPath)
+      assertString(written.txtPath)
+      const json = parseObjectJson(readFileSync(written.jsonPath, 'utf8'))
+      const text = readFileSync(written.txtPath, 'utf8')
+
+      expect(json.diagnostics).toEqual([
+        {
+          path: 'wiki/concept/source.md',
+          line: 12,
+          code: 'LINK_TARGET_MISSING',
+          message: '이 환경에서 대상 문서를 찾을 수 없다',
+          destination: 'missing.md',
+        },
+      ])
+      expect(text).toContain(
+        'wiki/concept/source.md:12 → missing.md (이 환경에서 대상 문서를 찾을 수 없다)',
+      )
     } finally {
       cleanup(dir)
     }

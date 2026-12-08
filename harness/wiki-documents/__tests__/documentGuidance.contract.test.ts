@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { assertString } from '#scripts/test-utils/payloadBuilders'
+import { REASON_CODES } from '../documentState.ts'
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
 const readme = read('README.md')
 const guard = read('harness/enforce/__tests__/wikiDocuments.guard.test.ts')
 const invariants = read('harness/wiki-documents/documentInvariants.ts')
-const state = read('harness/wiki-documents/documentState.ts')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const captures = (text: string, pattern: RegExp) =>
   text
@@ -41,8 +41,6 @@ function outputLabels(text: string) {
   visit(source)
   return labels(parts.join('\n'))
 }
-const warningLabels = ['deadlink', 'dropped-feed', 'excluded', 'unpublished-feed', 'warning']
-
 function block(name: string) {
   const start = `<!-- contract:${name} -->`
   const end = `<!-- /contract:${name} -->`
@@ -65,24 +63,15 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     expect(captures(readme, /^#{2,4}\s+불변식 (\d+)종\s*$/gm)).toEqual(['5'])
   })
 
-  it('제외 사유의 안내와 코드가 우선순위 순서까지 일치한다', () => {
-    const expected = [
-      'NO_FRONTMATTER',
-      'MISSING_TYPE',
-      'SCHEMA_VIOLATION',
-      'DUPLICATE_PATH',
-      'DUPLICATE_ID',
-      'ID_TAMPERED',
-    ]
-    const [declarations = ''] = state.split('export function', 1)
-    expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
+  it('문서 검사에서 사용하는 제외 사유를 빠짐없이 안내한다', () => {
     const reasonCodes = captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g)
-    expect(unique(reasonCodes)).toEqual(expected)
+    expect(unique(reasonCodes).toSorted()).toEqual(REASON_CODES.toSorted())
   })
 
   it('보고·경고 라벨을 양방향으로 안내하며 제거된 라벨을 소개하지 않는다', () => {
-    expect(outputLabels(guard)).toEqual(warningLabels)
-    expect(labels(block('warning-labels'))).toEqual(warningLabels)
+    const emitted = outputLabels(guard)
+    expect(emitted.length).toBeGreaterThan(0)
+    expect(labels(block('warning-labels'))).toEqual(emitted)
     expect(readme).not.toContain('off-convention')
     expect(guard).not.toContain('off-convention')
   })
@@ -90,10 +79,12 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
   it('라벨 추출은 진단 한 종류를 지운 사본에서 그 부재를 알아낸다', () => {
     const mutated = guard
       .split('\n')
-      .filter((line) => !line.includes('[wiki] deadlink:'))
+      .filter((line) => !line.includes('[wiki] diagnostic:'))
       .join('\n')
-    expect(outputLabels(mutated)).toEqual(warningLabels.filter((label) => label !== 'deadlink'))
-    expect(outputLabels(guard)).toEqual(warningLabels)
+    expect(outputLabels(guard)).toContain('diagnostic')
+    expect(outputLabels(mutated)).toEqual(
+      outputLabels(guard).filter((label) => label !== 'diagnostic'),
+    )
   })
 
   it('성공 통계의 키와 순서가 안내와 같고 예시 값의 범위를 설명한다', () => {

@@ -17,16 +17,9 @@ import type {
 import type { Frontmatter } from '#scripts/lib/parse'
 import type { JsonSchemaValue } from '#scripts/lib/schemaValidator'
 
-export const REASON_CODES = [
-  'NO_FRONTMATTER',
-  'MISSING_TYPE',
-  'SCHEMA_VIOLATION',
-  'DUPLICATE_PATH',
-  'DUPLICATE_ID',
-  'ID_TAMPERED',
-] as const
+export const REASON_CODES = ['INVALID_FRONTMATTER', 'DUPLICATE_ID', 'ID_TAMPERED'] as const
 
-export type ReasonCode = (typeof REASON_CODES)[number]
+type ReasonCode = (typeof REASON_CODES)[number]
 
 export interface JudgeDocument extends Pick<HeadDocument, 'relPath' | 'raw'> {
   frontmatter?: Frontmatter | null | undefined
@@ -43,7 +36,7 @@ interface GitJudgeContext extends JudgeContext {
   runGit: RunGitText
 }
 
-export interface DocumentIssue {
+interface DocumentIssue {
   message: string
   reasonCode: ReasonCode
 }
@@ -72,7 +65,6 @@ export function judgeDocs<Doc extends JudgeDocument>(
 
   const docs = parsedDocs ?? []
   checkDocumentSchemas(docs, issues, wikiPrefix, wikiSchema)
-  checkDuplicatePaths(docs, issues)
   checkDuplicateDocIds(docs, issues, wikiPrefix)
 
   if (hasGitRunner(ctx)) {
@@ -83,7 +75,7 @@ export function judgeDocs<Doc extends JudgeDocument>(
     id: null,
     message: `frontmatter 가 없어 문서로 해석되지 않는 파일: ${strayPath}`,
     path: strayPath,
-    reasonCode: 'NO_FRONTMATTER',
+    reasonCode: 'INVALID_FRONTMATTER',
   }))
   for (const [doc, issue] of issues) {
     excluded.push({
@@ -110,7 +102,12 @@ function checkDocumentSchemas<Doc extends JudgeDocument>(
 ) {
   for (const doc of docs) {
     if (doc.frontmatter?.type === undefined) {
-      setIssue(issues, doc, 'MISSING_TYPE', `type 필드가 없습니다: ${docPath(doc, wikiPrefix)}`)
+      setIssue(
+        issues,
+        doc,
+        'INVALID_FRONTMATTER',
+        `type 필드가 없습니다: ${docPath(doc, wikiPrefix)}`,
+      )
       continue
     }
 
@@ -119,22 +116,7 @@ function checkDocumentSchemas<Doc extends JudgeDocument>(
       errors.push('created/updated는 frontmatter에서 제거되었습니다(git 히스토리 유도).')
     }
     if (errors.length > 0) {
-      setIssue(issues, doc, 'SCHEMA_VIOLATION', errors.join('\n'))
-    }
-  }
-}
-
-function checkDuplicatePaths<Doc extends JudgeDocument>(
-  docs: readonly Doc[],
-  issues: Map<Doc, DocumentIssue>,
-) {
-  const pathGroups = groupsBy(docs, (doc) => doc.relPath)
-  for (const [relPath, group] of pathGroups) {
-    if (group.length < 2) continue
-    for (const doc of group) {
-      setIssue(issues, doc, 'DUPLICATE_PATH', `중복 path 발견: ${relPath}`, {
-        force: !issues.has(doc),
-      })
+      setIssue(issues, doc, 'INVALID_FRONTMATTER', errors.join('\n'))
     }
   }
 }
@@ -146,7 +128,7 @@ function checkDuplicateDocIds<Doc extends JudgeDocument>(
 ) {
   const duplicateIds = findDuplicateIds(docs, (doc) => doc.frontmatter?.id)
   for (const [id, group] of duplicateIds) {
-    // 무효 id 를 공유하는 그룹은 대표 하나만 SCHEMA_VIOLATION 을 유지하고 나머지를 DUPLICATE_ID 로
+    // 무효 id 를 공유하는 그룹은 대표 하나만 INVALID_FRONTMATTER 를 유지하고 나머지를 DUPLICATE_ID 로
     // 낮춘다. 대표는 **입력 배열 위치가 아니라 docPath 정렬**로 고른다 — `index === 0` 이면 같은
     // 문서 집합을 순서만 바꿔 넣었을 때 어떤 문서가 대표가 되는지도 뒤바뀐다(순서 의존, 재현됨).
     const representative = isDocId(id)
@@ -155,11 +137,8 @@ function checkDuplicateDocIds<Doc extends JudgeDocument>(
           docPath(a, wikiPrefix).localeCompare(docPath(b, wikiPrefix), 'ko'),
         )[0]
     for (const doc of group) {
-      if (doc === representative) continue
-      // MISSING_TYPE·DUPLICATE_PATH 는 사유 우선순위 표(DG9·DG8)에서 DUPLICATE_ID 보다 상위다 —
-      // 대표가 아닌 문서라도 이미 그 상위 사유를 갖고 있으면 덮지 않는다(하위 사유가 상위를 이기면 안 된다).
-      const priorReason = issues.get(doc)?.reasonCode
-      if (priorReason === 'MISSING_TYPE' || priorReason === 'DUPLICATE_PATH') continue
+      // 필수 `type`이 없으면 그 문서의 분류를 판정할 수 없다. 중복 그룹 안에서도 머리말 결함을 먼저 알린다.
+      if (doc === representative || doc.frontmatter?.type === undefined) continue
       setIssue(issues, doc, 'DUPLICATE_ID', `중복 id 발견: ${id}`, { force: true })
     }
   }
@@ -178,7 +157,7 @@ function checkTamperedDocIds<Doc extends JudgeDocument>(
   for (const doc of docs) {
     if (issues.has(doc)) continue
     // 커밋 훅과 같은 판단(`judgeDocId`)이다. id 가 비었거나 형식이 틀린 경우(미등록·훼손)는 위
-    //   스키마 검사가 이미 SCHEMA_VIOLATION 으로 걸렀으므로, 여기서 남는 판단은 정상·변경뿐이다.
+    //   머리말 검사가 이미 INVALID_FRONTMATTER 로 걸렀으므로, 여기서 남는 판단은 정상·변경뿐이다.
     const [before, after] = readFrontmatterFieldChange(ctx.runGit, docPath(doc, wikiPrefix), {
       contents: doc.raw,
       pattern: DOC_ID_FIELD,
@@ -203,18 +182,6 @@ function setIssue<Doc>(
 ) {
   if (!force && issues.has(doc)) return
   issues.set(doc, { message, reasonCode })
-}
-
-function groupsBy<Value, Key>(values: readonly Value[], getKey: (value: Value) => Key) {
-  const out = new Map<Key, Value[]>()
-  for (const value of values) {
-    const key = getKey(value)
-    if (!out.has(key)) out.set(key, [])
-    const group = out.get(key)
-    if (group === undefined) throw new Error('문서 그룹을 찾지 못했습니다.')
-    group.push(value)
-  }
-  return out
 }
 
 /** 감사 결과를 공용 상태 투영에 전달한다. 파싱·가시성·피드 해석을 복제하지 않는다. */

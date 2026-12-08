@@ -7,6 +7,7 @@ import { executeRepositoryCommand } from './repositoryExecution.js';
 import { strykerCommands } from './strykerArguments.js';
 import { executeStrykerCommand } from './strykerExecution.js';
 import { runLintEffectiveConfigCheck } from './lintEffectiveConfigChecks.js';
+import { runSecretlintInlineSuppressionCheck } from './secretlintInlineSuppressionCheck.js';
 import { exitCodeFor, parseCliArguments, renderCheckResult, runAliasCheck, } from './index.js';
 import { requestedCommand } from './arguments.js';
 import { replicaResultArguments } from './replicaArguments.js';
@@ -19,6 +20,7 @@ function failureCheckId(requested) {
         ...repositoryCommands,
         ...strykerCommands,
         'lint-effective-config',
+        'secretlint-inline-suppression',
     ];
     return requested !== undefined && commandNames.includes(requested)
         ? `common-ts/${requested}`
@@ -72,6 +74,9 @@ async function executeCommand(command, input) {
         }
         case 'lint-effective-config': {
             return runLintEffectiveConfigCheck(command.options);
+        }
+        case 'secretlint-inline-suppression': {
+            return runSecretlintInlineSuppressionCheck(input.repoRoot);
         }
         case 'aliases': {
             return runAliasCheck({ ...input, source: command.source, tools: command.tools });

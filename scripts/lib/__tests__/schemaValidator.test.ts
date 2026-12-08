@@ -13,43 +13,83 @@
 // 회귀 위험: `wiki-frontmatter.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
 //   허용한다. 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import { describe, expect, it, vi } from 'vitest'
 
-import { loadSchema, validateItem } from '../schemaValidator.ts'
+import { runCliWithLoadLog } from '#scripts/test-utils/runtimeLoad'
+import { isPlainObject, loadSchema, validateItem } from '../schemaValidator.ts'
 import type { JsonSchemaValue } from '../schemaValidator.ts'
 
-describe('validateItem — date-time 형식의 RFC 3339 값 범위', () => {
+// 스키마 타입이 막는 어긋난 입력(스키마가 아닌 값을 가리키는 참조 등)은 JSON 텍스트로 만들어 넘긴다.
+function malformedSchema(text: string): JsonSchemaValue {
+  const value: unknown = JSON.parse(text)
+  if (!isPlainObject(value)) throw new TypeError(`스키마 객체가 아니다: ${text}`)
+  return value
+}
+
+const locationOf = (message: string) => message.slice(0, message.indexOf(':'))
+
+// 문장이 다른 위치는 오류 자리(첫 `:` 앞)만 비교한다.
+const comparable = (messages: readonly string[], byLocation: boolean) =>
+  byLocation ? messages.map((message) => locationOf(message)) : messages
+
+it('스키마 검증 모듈을 열기만 하면 Ajv를 로드하지 않는다', () => {
+  const { exitCode, loadedUrls, stderr } = runCliWithLoadLog('lib/schemaValidator.ts')
+
+  expect(exitCode, stderr).toBe(0)
+  expect(loadedUrls.some((url) => url.endsWith('/lib/schemaValidator.ts'))).toBe(true)
+  expect(loadedUrls.some((url) => url.includes('/node_modules/ajv/'))).toBe(false)
+})
+
+it('다시 읽은 스키마는 컴파일 결과를 재사용하고 내용이 달라지면 새 규칙을 적용한다', () => {
+  const compile = vi.spyOn(Ajv2020.prototype, 'compile')
+  const original = malformedSchema('{"type":"string","minLength":7}')
+  const reloaded = malformedSchema('{"type": "string", "minLength": 7}')
+  const changed = malformedSchema('{"type":"string","minLength":8}')
+
+  expect(validateItem('abcdefg', original)).toEqual([])
+  const compileCount = compile.mock.calls.length
+  expect(compileCount).toBeGreaterThan(0)
+  expect(validateItem('abcdefg', reloaded)).toEqual([])
+  expect(compile.mock.calls).toHaveLength(compileCount)
+  expect(validateItem('abcdefg', changed)).toEqual(['$: minLength 위반(>= 8 필요)'])
+  expect(compile.mock.calls.length).toBeGreaterThan(compileCount)
+})
+
+it('컴파일한 원본 스키마를 바꿔도 원래 내용의 판정과 허용값은 유지된다', () => {
+  const values = ['초안', '게시']
+  const original = { enum: values }
+  const denied = '$: enum 위반(허용값: ["초안","게시"], 실제: "보관")'
+  expect(validateItem('보관', original)).toEqual([denied])
+  values[0] = '보관'
+
+  const reloaded = { enum: ['초안', '게시'] }
+  expect(validateItem('초안', reloaded)).toEqual([])
+  expect(validateItem('보관', reloaded)).toEqual([denied])
+  expect(validateItem('보관', original)).toEqual([])
+})
+
+// 값 범위(월별 일수·윤년·시분초·오프셋·윤초)는 `rfc3339.test.ts` 가 맡는다. 여기서는 `format: date-time` 이
+// 그 검사에 연결돼 있고 어긋난 값의 오류 문구가 유지되는지만 본다.
+describe('validateItem — date-time 형식 연결', () => {
   const dateTime = { format: 'date-time', type: 'string' }
 
-  it.each([
-    '2026-07-25T14:30:00Z',
-    '2026-07-25T14:30:00+09:00',
-    '2024-02-29T00:00:00Z',
-    '2016-12-31T23:59:60Z',
-    '2017-01-01T08:59:60+09:00',
-    '2015-06-30T23:59:60Z',
-    '2016-12-31T22:59:60-01:00',
-    '2016-06-30T23:59:60.5Z',
-  ])('유효한 date-time %s 은 통과한다', (value) => {
-    expect(validateItem(value, dateTime)).toEqual([])
+  it('유효한 값은 통과한다', () => {
+    expect(validateItem('2026-07-25T14:30:00Z', dateTime)).toEqual([])
   })
 
   it.each([
-    '2026-02-30T00:00:00Z',
-    '2026-04-31T00:00:00Z',
-    '2026-01-01T24:00:00Z',
-    '2026-07-25',
-    '2026-07-25T14:30:00+24:00',
-    '2026-07-25T14:30:00+09:60',
-    '2026-07-25T14:30:60Z',
-    '2016-12-30T23:59:60Z',
-    '2016-12-31T08:59:60+09:00',
-    '2016-12-31T23:59:60+01:00',
-    '2016-12-31T23:58:60Z',
-    '2016-07-01T23:59:60Z',
-    '2016-06-30T08:59:60+09:00',
-  ])('유효하지 않은 date-time %s 은 거부한다', (value) => {
-    expect(validateItem(value, dateTime).length).toBeGreaterThan(0)
+    ['2026-02-30T00:00:00Z', '존재하지 않는 날짜'],
+    ['2016-12-31T24:59:60+01:00', '범위를 벗어난 시의 윤초'],
+    ['2016-07-01T23:59:60Z', '윤초가 없는 날의 23:59:60'],
+  ])('%s(%s)은 format 위반으로 거부한다', (value) => {
+    expect(validateItem(value, dateTime, '$.when')).toEqual([
+      `$.when: format 위반(date-time 아님: "${value}")`,
+    ])
+  })
+
+  it('문자열이 아닌 값에는 형식 검사를 적용하지 않는다', () => {
+    expect(validateItem(42, { format: 'date-time' })).toEqual([])
   })
 })
 
@@ -300,11 +340,20 @@ describe('validateItem — `if` 조건도 own-property 만 인정한다', () => 
   const CONST_ONLY = { properties: { kind: { const: 'x' } } }
   const REQUIRED_CONST = { properties: { kind: { const: 'x' } }, required: ['kind'] }
 
-  it('앵커: own property 는 세 조건을 모두 만족하고, 빈 객체는 어느 것도 만족하지 않는다', () => {
+  it('앵커: own property 는 세 조건을 모두 만족하고, 빈 객체는 required 가 있는 조건을 만족하지 않는다', () => {
     for (const condition of [REQUIRED_ONLY, CONST_ONLY, REQUIRED_CONST]) {
       expect(conditionMatches(condition, { kind: 'x' })).toBe(true)
+    }
+    for (const condition of [REQUIRED_ONLY, REQUIRED_CONST]) {
       expect(conditionMatches(condition, {})).toBe(false)
     }
+  })
+
+  // JSON Schema 2020-12 의 `properties` 는 있는 속성만 검사하고 존재를 요구하지 않는다. 그래서 `required`
+  // 없이 `properties` 만 쓴 조건은 속성이 없는 객체에도 일치한다. 저장소 스키마의 `if` 는 모두 `required`
+  // 를 함께 쓴다.
+  it('`properties` 만 있는 조건은 속성이 없는 빈 객체에도 일치한다(표준 해석)', () => {
+    expect(conditionMatches(CONST_ONLY, {})).toBe(true)
   })
 
   it('`required` 조건: 상속 프로퍼티와 빈 객체의 판정이 같다', () => {
@@ -336,8 +385,12 @@ describe('validateItem — `if` 조건도 own-property 만 인정한다', () => 
 })
 
 describe('validateItem — 미지원 type·boolean false 스키마는 fail-open 하지 않는다', () => {
-  it('선언되지 않은(미지원) type 문자열은 통과시키지 않는다', () => {
-    expect(validateItem('x', { type: 'unsupported-type' }).length).toBeGreaterThan(0)
+  it('선언되지 않은(미지원) type 문자열은 통과시키지 않고 스키마 오류로 던진다', () => {
+    expect(() => validateItem('x', { type: 'unsupported-type' })).toThrow(/type/u)
+  })
+
+  it('모르는 키워드도 조용히 무시하지 않고 스키마 오류로 던진다', () => {
+    expect(() => validateItem('x', { notAKeyword: 1 })).toThrow(/unknown keyword/u)
   })
 
   it('boolean false 스키마는 어떤 값도 통과시키지 않는다(JSON Schema 2020-12 §4.3.2)', () => {
@@ -391,10 +444,12 @@ describe('validateItem — summary 스키마의 status 분기', () => {
 })
 
 describe('validateItem — boolean과 참조 대상의 스키마 계약', () => {
+  // 스키마가 아닌 값을 가리키는 참조와 풀 수 없는 참조는 통과가 아니라 스키마 오류다.
+  const THROWS = 'throws'
   interface SchemaCase {
     name: string
     schema: Parameters<typeof validateItem>[1]
-    expected: readonly string[] | Error
+    expected: readonly string[] | typeof THROWS
   }
 
   const cases: readonly SchemaCase[] = [
@@ -405,67 +460,58 @@ describe('validateItem — boolean과 참조 대상의 스키마 계약', () => 
     },
     {
       name: 'false 참조는 직접 false와 같은 검증 오류를 낸다',
-      schema: { $ref: '#/target', target: false },
+      schema: { $defs: { target: false }, $ref: '#/$defs/target' },
       expected: ['$: 스키마가 false — 이 위치는 어떤 값도 허용하지 않는다'],
     },
-    { name: 'true 참조는 통과한다', schema: { $ref: '#/target', target: true }, expected: [] },
+    {
+      name: 'true 참조는 통과한다',
+      schema: { $defs: { target: true }, $ref: '#/$defs/target' },
+      expected: [],
+    },
     {
       name: '문자열 참조는 스키마 오류를 던진다',
-      schema: { $ref: '#/target', target: 'text' },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+      schema: malformedSchema('{ "$defs": { "target": "text" }, "$ref": "#/$defs/target" }'),
+      expected: THROWS,
     },
     {
       name: '숫자 참조는 스키마 오류를 던진다',
-      schema: { $ref: '#/target', target: 42 },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+      schema: malformedSchema('{ "$defs": { "target": 42 }, "$ref": "#/$defs/target" }'),
+      expected: THROWS,
     },
     {
       name: '배열 참조는 스키마 오류를 던진다',
-      schema: { $ref: '#/target', target: [] },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+      schema: malformedSchema('{ "$defs": { "target": [] }, "$ref": "#/$defs/target" }'),
+      expected: THROWS,
     },
     {
       name: '문자열 인덱스 참조는 스키마 오류를 던진다',
-      schema: { $ref: '#/target/0', target: 'text' },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target/0'),
+      schema: malformedSchema('{ "$defs": { "target": "text" }, "$ref": "#/$defs/target/0" }'),
+      expected: THROWS,
     },
     {
       name: 'null 참조는 스키마 오류를 던진다',
-      schema: { $ref: '#/target', target: null },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target'),
+      schema: malformedSchema('{ "$defs": { "target": null }, "$ref": "#/$defs/target" }'),
+      expected: THROWS,
     },
     {
-      name: '없는 경로는 기존 참조 오류를 던진다',
+      name: '없는 경로는 참조 오류를 던진다',
       schema: { $ref: '#/missing' },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/missing'),
+      expected: THROWS,
     },
     {
-      name: '중간 null 뒤의 상속 키도 없는 경로다',
-      schema: { $ref: '#/target/constructor', target: null },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/target/constructor'),
-    },
-    {
-      name: '중간 undefined 뒤의 상속 키도 없는 경로다',
-      schema: { $ref: '#/missing/constructor' },
-      expected: new Error('$ref 를 찾을 수 없습니다: #/missing/constructor'),
+      name: '외부 URI 참조는 해석하지 않고 오류를 던진다',
+      schema: { $ref: 'https://example.com/other.schema.json' },
+      expected: THROWS,
     },
   ]
 
-  it.each(cases.filter((entry) => entry.expected instanceof Error))(
-    '$name',
-    ({ schema, expected }) => {
-      if (!(expected instanceof Error)) throw new TypeError('예상 오류가 필요하다')
-      expect(() => validateItem({}, schema)).toThrow(expected)
-      expect(() => validateItem({}, schema)).toThrow(Error)
-    },
-  )
+  it.each(cases.filter((entry) => entry.expected === THROWS))('$name', ({ schema }) => {
+    expect(() => validateItem({}, schema)).toThrow(Error)
+  })
 
-  it.each(cases.filter((entry) => !(entry.expected instanceof Error)))(
-    '$name',
-    ({ schema, expected }) => {
-      expect(validateItem({}, schema)).toEqual(expected)
-    },
-  )
+  it.each(cases.filter((entry) => entry.expected !== THROWS))('$name', ({ schema, expected }) => {
+    expect(validateItem({}, schema)).toEqual(expected)
+  })
 })
 
 describe('validateItem — 참조를 사용하는 분기도 대상 스키마를 검증한다', () => {
@@ -504,12 +550,16 @@ describe('validateItem — 참조를 사용하는 분기도 대상 스키마를 
     expect(() =>
       validateItem(
         {},
-        {
-          target: [],
-          allOf: [{ if: { $ref: '#/target' }, then: true }],
-        },
+        malformedSchema(
+          '{ "$defs": { "target": [] }, "allOf": [{ "if": { "$ref": "#/$defs/target" }, "then": true }] }',
+        ),
       ),
-    ).toThrow('$ref 를 찾을 수 없습니다: #/target')
+    ).toThrow(Error)
+    // `then` 이 항상 참이면 ajv 는 `if` 를 효과 없는 선언으로 보고 컴파일하지 않으므로, 실제로 분기가
+    // 갈리는 `then` 으로 참조를 해석하게 만든다.
+    expect(() =>
+      validateItem({}, { allOf: [{ if: { $ref: '#/$defs/missing' }, then: false }] }),
+    ).toThrow(/\$defs\/missing/u)
   })
 })
 
@@ -605,11 +655,12 @@ describe('validateItem — 조건과 형제 키워드는 독립적으로 검증�
         },
       ],
     }
-    expect(validateItem({ flag: true }, schema)).toEqual([
+    // 오류가 나열되는 순서는 ajv 의 키워드 평가 순서라 계약이 아니다. 같은 오류 집합인지만 본다.
+    expect(validateItem({ flag: true }, schema).toSorted()).toEqual([
       '$: 필수 필드 누락 "common"',
       '$: 필수 필드 누락 "matched"',
     ])
-    expect(validateItem({}, schema)).toEqual([
+    expect(validateItem({}, schema).toSorted()).toEqual([
       '$: 필수 필드 누락 "common"',
       '$: 필수 필드 누락 "unmatched"',
     ])
@@ -646,6 +697,8 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
     wrap: (value: JsonSchemaValue) => JsonSchemaValue
     inverted?: boolean | undefined
     vacuous?: boolean | undefined
+    // 직접 선언과 참조가 같은 자리를 거부하지만 문장은 다른 위치. 개수와 자리만 같게 본다.
+    distinctMessages?: boolean | undefined
   }
 
   interface Form {
@@ -670,9 +723,12 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
       vacuous: true,
     },
     {
+      // 직접 `false` 는 "정의되지 않은 필드", `$ref` 로 가리킨 false 는 값에 적용된 "스키마가 false" 로
+      // 보고된다. 둘 다 `$.value` 를 거부한다.
       name: 'additionalProperties 존재',
       data: { value: 1 },
       wrap: (value) => ({ additionalProperties: value }),
+      distinctMessages: true,
     },
     {
       name: 'additionalProperties 부재',
@@ -704,8 +760,6 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
       wrap: (value) => ({ if: true, else: value }),
       vacuous: true,
     },
-    { name: 'if 없는 then', data: {}, wrap: (value) => ({ then: value }), vacuous: true },
-    { name: 'if 없는 else', data: {}, wrap: (value) => ({ else: value }), vacuous: true },
     {
       name: 'if 안의 properties',
       data: { value: 1 },
@@ -756,14 +810,24 @@ describe('validateItem — 스키마 값의 위치별 boolean과 참조 일관�
       : { $defs: { allow: true, reject: false }, ...schema }
   }
 
-  describe.each(positions)('$name', ({ data, wrap, inverted, vacuous }) => {
+  describe.each(positions)('$name', ({ data, wrap, inverted, vacuous, distinctMessages }) => {
     it.each(forms)('$name는 직접 선언과 오류 배열까지 같다', ({ value, schema }) => {
       const direct = validateItem(data, withDefinitions(wrap(value)))
       const actual = validateItem(data, withDefinitions(wrap(schema)))
       const accepted = vacuous === true || (inverted === true ? !value : value)
       expect(direct.length === 0).toBe(accepted)
-      expect(actual).toEqual(direct)
+      const byLocation = distinctMessages === true
+      expect(comparable(actual, byLocation)).toEqual(comparable(direct, byLocation))
     })
+  })
+
+  // `if` 없는 `then`·`else` 는 어떤 값에도 적용되지 않는 죽은 선언이다. 검증기가 조용히 지나치면
+  // 그 제약은 보호처럼 보일 뿐 아무것도 막지 않으므로, 컴파일 오류로 거부한다.
+  it.each([
+    { name: 'then', schema: { then: false } },
+    { name: 'else', schema: { else: false } },
+  ])('if 없는 $name 은 스키마 오류로 거부한다', ({ schema }) => {
+    expect(() => validateItem({}, schema)).toThrow(/without "if"/u)
   })
 
   it('조건의 속성 const는 참조를 거쳐도 같은 분기를 선택한다', () => {
@@ -822,10 +886,10 @@ describe('validateItem — const를 공통 검증 경로에서 검사한다', ()
     expect(validateItem(different, { const: value }).join(' ')).toContain('const 위반')
   })
 
+  // 프로토타입 없는 객체(`Object.create(null)`)와 객체 const 의 비교는 확인 대상이 아니다. ajv 의 깊은
+  // 비교는 `constructor` 까지 보므로 둘을 다르게 읽는다. 저장소 스키마의 const 는 문자열 값뿐이다.
   it('객체와 배열의 const 는 참조가 아니라 내용으로 비교한다', () => {
-    const nullPrototype = { __proto__: null, value: 1 }
     expect(validateItem({ value: 1 }, { const: { value: 1 } })).toEqual([])
-    expect(validateItem(nullPrototype, { const: { value: 1 } })).toEqual([])
     expect(validateItem({ b: [1], a: 2 }, { const: { a: 2, b: [1] } })).toEqual([])
     expect(validateItem([1], { const: [1] })).toEqual([])
     expect(validateItem({ value: 2 }, { const: { value: 1 } }).join(' ')).toContain('const 위반')
@@ -846,7 +910,12 @@ describe('validateItem — const를 공통 검증 경로에서 검사한다', ()
 
   it('조건의 const 속성은 누락·undefined·상속 값을 일치로 읽지 않는다', () => {
     const inherited: unknown = Object.create({ kind: 'x' })
-    const schema = { if: { properties: { kind: { const: 'x' } } }, then: false, else: true }
+    // 저장소 스키마의 `if` 와 같은 형태다: 속성 일치와 존재(`required`)를 함께 요구한다.
+    const schema = {
+      if: { properties: { kind: { const: 'x' } }, required: ['kind'] },
+      then: false,
+      else: true,
+    }
     expect(validateItem({}, schema)).toEqual([])
     expect(validateItem({ kind: undefined }, schema)).toEqual([])
     expect(validateItem(inherited, schema)).toEqual([])

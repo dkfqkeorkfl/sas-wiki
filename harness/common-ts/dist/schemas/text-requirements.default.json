@@ -104,6 +104,38 @@
             "reason": "커버리지 statements 비율이 80% 아래로 떨어지면 엄격 테스트가 실패하게 한다. 회사 기준값이라 권장(경고)으로 둔다. 키 이름이 흔해 위치 표식으로 줄을 지정한다."
         },
         {
+            "id": "vitest.strict.coverage.thresholds.perFile.lines",
+            "subject": "vitest",
+            "key": "lines",
+            "level": "recommended",
+            "valuePattern": "^(?:(?:6[5-9]|[7-9]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+            "reason": "파일별 커버리지 lines 비율이 65% 아래로 떨어지면 엄격 테스트가 실패하게 한다. 회사 기준값이라 권장(경고)으로 둔다. 키 이름이 흔해 위치 표식으로 줄을 지정한다."
+        },
+        {
+            "id": "vitest.strict.coverage.thresholds.perFile.functions",
+            "subject": "vitest",
+            "key": "functions",
+            "level": "recommended",
+            "valuePattern": "^(?:(?:6[5-9]|[7-9]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+            "reason": "파일별 커버리지 functions 비율이 65% 아래로 떨어지면 엄격 테스트가 실패하게 한다. 회사 기준값이라 권장(경고)으로 둔다. 키 이름이 흔해 위치 표식으로 줄을 지정한다."
+        },
+        {
+            "id": "vitest.strict.coverage.thresholds.perFile.branches",
+            "subject": "vitest",
+            "key": "branches",
+            "level": "recommended",
+            "valuePattern": "^(?:(?:6[5-9]|[7-9]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+            "reason": "파일별 커버리지 branches 비율이 65% 아래로 떨어지면 엄격 테스트가 실패하게 한다. 회사 기준값이라 권장(경고)으로 둔다. 키 이름이 흔해 위치 표식으로 줄을 지정한다."
+        },
+        {
+            "id": "vitest.strict.coverage.thresholds.perFile.statements",
+            "subject": "vitest",
+            "key": "statements",
+            "level": "recommended",
+            "valuePattern": "^(?:(?:6[5-9]|[7-9]\\d)(?:\\.\\d+)?|100(?:\\.0+)?)$",
+            "reason": "파일별 커버리지 statements 비율이 65% 아래로 떨어지면 엄격 테스트가 실패하게 한다. 회사 기준값이라 권장(경고)으로 둔다. 키 이름이 흔해 위치 표식으로 줄을 지정한다."
+        },
+        {
             "id": "vitest.strict.sequence.shuffle.files",
             "subject": "vitest",
             "key": "files",
@@ -134,6 +166,14 @@
             "level": "required",
             "valuePattern": "^(?=(?:.* )?(?:--concurrent[ =]false|-p ?false)(?: |$))",
             "reason": ".husky/pre-commit은 lint-staged를 병렬 실행 없이 돌린다. lint-staged는 glob마다 작업을 동시에 실행해, 겹치는 glob의 작업이 같은 파일을 고치면 경쟁 상태가 생긴다. 공식 문서가 제시하는 해결책 중 하나가 직렬 실행이고, 프로젝트마다 glob 구성이 달라 공용 정책은 직렬 실행으로 고정한다."
+        },
+        {
+            "id": "husky.pre-commit.secretlint-inline-suppression",
+            "subject": "husky",
+            "key": "lint-staged",
+            "level": "required",
+            "valuePattern": "^[ \\t]*(?:(?:(?:pnpm|npm|yarn)[ \\t]+exec|pnpm|yarn|npx)[ \\t]+)?lint-staged(?:[ \\t]+[^;&|#\\r\\n]*)?&&[ \\t]*(?:(?:pnpm|yarn)[ \\t]+(?:run[ \\t]+)?|npm[ \\t]+run[ \\t]+)secretlint:inline-suppression:staged[ \\t]*$",
+            "reason": "포매터가 고친 최종 인덱스를 검사하려면 lint-staged 성공 직후 같은 줄에서 검사 스크립트를 호출해야 한다. &&로 연결하면 두 검사 중 어느 쪽이 실패해도 훅이 실패한다."
         },
         {
             "id": "eslint.globalIgnores",

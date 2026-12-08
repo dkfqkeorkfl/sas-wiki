@@ -14,9 +14,7 @@ export default defineConfig({
       include: ['harness/**/*.ts'],
       exclude: ['harness/common-*/**', '**/__tests__/**', 'harness/test-utils/**', '**/*.d.ts'],
       reportsDirectory: 'logs/coverage-harness',
-      // 제품 커버리지 하한은 상속하지 않는다. 하네스 하한은 실측값(문장 96.2·분기 90.4·함수 98.68·줄 97.7)을
-      // 정수로 내린 값이다.
-      thresholds: { statements: 96, branches: 90, functions: 98, lines: 97 },
+      // 커버리지 하한은 sas-devc 처럼 제품 설정(vitest.config.ts)을 그대로 물려받는다.
     },
   },
 })

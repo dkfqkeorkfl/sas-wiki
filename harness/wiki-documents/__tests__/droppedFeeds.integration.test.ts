@@ -32,6 +32,7 @@ const guardModules = [
   'scripts/lib/headState.ts',
   'scripts/lib/parse.ts',
   'harness/wiki-documents/documentIntegrity.ts',
+  'harness/wiki-documents/documentReport.ts',
   'harness/wiki-documents/documentRules.ts',
 ]
 const DOC_ID = '0193a000-0000-7000-8000-0000000000a1'

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { collectHeadDocuments, docPath } from '#scripts/lib/headState'
 import { makeGitRunner } from '#scripts/lib/git'
 import { cleanup, commit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
-import { auditHeadDocState, REASON_CODES } from '../documentState.ts'
+import { auditHeadDocState } from '../documentState.ts'
 import { inspectVault } from '../documentIntegrity.ts'
 
 const schemaDir = fileURLToPath(new URL('../../../scripts/schema/', import.meta.url))
@@ -82,16 +82,5 @@ describe('draft와 공개 문서의 ID 충돌', () => {
     } finally {
       cleanup(vault)
     }
-  })
-
-  it('기존 사유 코드와 순서를 유지한다', () => {
-    expect(REASON_CODES).toEqual([
-      'NO_FRONTMATTER',
-      'MISSING_TYPE',
-      'SCHEMA_VIOLATION',
-      'DUPLICATE_PATH',
-      'DUPLICATE_ID',
-      'ID_TAMPERED',
-    ])
   })
 })

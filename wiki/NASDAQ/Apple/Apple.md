@@ -124,7 +124,7 @@ Apple은 iPhone·Mac·iPad·웨어러블 기기와 소프트웨어·디지털 �
 
 | 시장 | 주요 경쟁사 | 연간 점유율 정본 |
 | --- | ---: | ---: |
-| 스마트폰 | 삼성전자·Xiaomi·OPPO·vivo | [[competition/스마트폰-경쟁]] |
+| 스마트폰 | 삼성전자·Xiaomi·OPPO·vivo | [competition/스마트폰-경쟁](../../competition/스마트폰-경쟁.md) |
 | PC·태블릿 | Lenovo·HP·Dell·삼성전자 | 정본 자료 확인 필요 |
 | 소프트웨어·서비스 | Alphabet·Microsoft·여타 콘텐츠·결제 사업자 | 정본 자료 확인 필요 |
 
@@ -212,7 +212,7 @@ Apple은 iPhone·Mac·iPad·웨어러블 기기와 소프트웨어·디지털 �
 
 ## 관련 문서
 
-- [[KOSPI/삼성전자/삼성전자]]
-- [[NASDAQ/Alphabet/Alphabet]]
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[competition/스마트폰-경쟁]]
+- [KOSPI/삼성전자/삼성전자](../../KOSPI/삼성전자/삼성전자.md)
+- [NASDAQ/Alphabet/Alphabet](../Alphabet/Alphabet.md)
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [competition/스마트폰-경쟁](../../competition/스마트폰-경쟁.md)

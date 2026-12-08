@@ -187,8 +187,8 @@ AI 컴퓨팅 수요에 대한 노출과 함께 자본집약적 설비·차입 �
 
 ## 관련 문서
 
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[NASDAQ/Amazon/Amazon]]
-- [[NASDAQ/Alphabet/Alphabet]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [NASDAQ/Amazon/Amazon](../Amazon/Amazon.md)
+- [NASDAQ/Alphabet/Alphabet](../Alphabet/Alphabet.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

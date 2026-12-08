@@ -169,6 +169,10 @@ under `schemas/` in the source tree and `dist/schemas/` in the installed package
 Approval requirements include test files. Configure native suppression syntax
 and reporting in ESLint and Stylelint.
 
+The [Secretlint inline suppression check](docs/checks/secretlint-inline-suppression.md)
+fails a commit when the staged content contains a Secretlint suppression marker. Run
+`common-ts secretlint-inline-suppression check` in the Git hook right after lint-staged.
+
 The [lint effective config check](docs/checks/lint-effective-config.md) compares
 actual ESLint and Stylelint rule severities with the expected minimums set in
 the enforcement test. It checks file ignore decisions separately.

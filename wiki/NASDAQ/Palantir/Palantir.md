@@ -182,6 +182,6 @@ Class A·B·F의 복수 의결권 구조를 사용한다. 창업자들의 Class 
 
 ## 관련 문서
 
-- [[NASDAQ/Microsoft/Microsoft]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/Microsoft/Microsoft](../Microsoft/Microsoft.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

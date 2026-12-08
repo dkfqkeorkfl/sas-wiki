@@ -8,15 +8,14 @@
 //   tags 는 `{docs:[], feed:[]}`(신 계약은 `Record<tag, docId[]>`), `excerpt` 가 아예 없다.
 //
 // 계약:
-//   deriveForTest(parsedDocs, runGit) → { docs, pathToDoc, resolveTargetPath, tags, tree }
+//   deriveForTest(parsedDocs, runGit) → { docs, tags, tree }
 //     docs   : active = 10키 / disable = **4키 스텁**(id·breadcrumb·title·status)
 //     tree   : [{ path, docs: id[], children }] — **루트 래퍼 없음**(최상위가 배열)
 //     tags   : Record<tag, docId[]> — active 만
-//     pathToDoc: **disable 포함**(위키링크 데드링크 방지)
 //   breadcrumb 은 **문서 슬러그를 포함**한다 — path = breadcrumb.join('/')
 import { describe, expect, it } from 'vitest'
 
-import { checkAnchorExists, derive } from '../derive.ts'
+import { derive } from '../derive.ts'
 import { isPlainObject } from '../schemaValidator.ts'
 import { assertActiveDoc } from '#scripts/test-utils/payloadBuilders'
 
@@ -58,28 +57,12 @@ function aLog(sha: string, { file }: GitLogOptions) {
   return [`${sha}\t${updated}`, '', `M\t${file}`, `${sha}\t${created}`, '', `A\t${file}`].join('\n')
 }
 
-const median = (values: readonly number[]) => {
-  const value = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
-  if (value === undefined) throw new Error('중앙값을 구할 값이 없습니다')
-  return value
-}
-
-const measure = (input: string) => {
-  const samples = Array.from({ length: 3 }, () => {
-    const start = performance.now()
-    excerptOf(input)
-    return performance.now() - start
-  })
-  return median(samples)
-}
-
 function aParsedDoc(patch: Partial<Parameters<typeof derive>[0][number]>) {
   const relPath = patch.relPath ?? 'concept/x'
   return {
     body: '## 정의\n\n본문 문단.\n',
     bodyLineOffset: 6,
     breadcrumb: relPath.split('/'), // 신 계약: 문서 슬러그 포함
-    filePath: `/tmp/wiki/${relPath}.md`,
     frontmatter: {
       id: DEFAULT_ID,
       status: 'active',
@@ -105,7 +88,7 @@ function makeRunner(logByRelPath: Readonly<Record<string, string>>) {
 
 const WORLD = [
   aParsedDoc({
-    body: '## 개요\n\n삼성전자는 **메모리**와 [[HBM#시장 구조|고대역폭]] 반도체를 다룬다[^1].\n\n## 사업 부문\n\nDS 와 DX 로 나뉜다.\n\n[^1]: 사업보고서\n',
+    body: '## 개요\n\n삼성전자는 **메모리**와 [고대역폭](../tech/HBM.md) 반도체를 다룬다[^1].\n\n## 사업 부문\n\nDS 와 DX 로 나뉜다.\n\n[^1]: 사업보고서\n',
     frontmatter: {
       aliases: ['Samsung'],
       id: SAMSUNG_ID,
@@ -465,45 +448,69 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
 })
 
 describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
-  it.each([
-    ['[[제목]]', '제목'],
-    ['[[제목#앵커]]', '제목'],
-    ['[[제목|별칭]]', '별칭'],
-    ['[[제목#앵커|별칭]]', '별칭'],
-    ['[[#앵커]]', '앵커'],
-  ])('위키링크 %s 의 표시 텍스트를 유지한다', (input, expected) => {
-    expect(excerptOf(input)).toBe(expected)
+  it('여러 줄에 걸친 링크를 표시문으로 줄인다', () => {
+    expect(excerptOf('[두 줄의\n표시문](a.md)을 읽는다.\n')).toBe('두 줄의 표시문을 읽는다.')
+    expect(excerptOf('[두 줄의\n    표시문](a.md)을 읽는다.\n')).toBe('두 줄의 표시문을 읽는다.')
   })
 
-  it.each(['제목', '앵커', '별칭'])(
-    '위키링크 %s 절은 256자까지 해석하고 초과하면 원문을 보존한다',
-    (part) => {
-      const link = (length: number) => {
-        const text = '가'.repeat(length)
-        if (part === '제목') return `[[${text}]]`
-        if (part === '앵커') return `[[제목#${text}]]`
-        return `[[제목#앵커|${text}]]`
-      }
-      expect(excerptOf(link(256))).toBe(part === '앵커' ? '제목' : '가'.repeat(160))
-      expect(excerptOf(link(257))).toBe(link(257).slice(0, 160))
+  it('문단 처음의 백틱 코드 스팬을 펜스로 보지 않는다', () => {
+    expect(excerptOf('```코드``` 뒤에 문장이 있다.')).toBe('코드 뒤에 문장이 있다.')
+  })
+
+  it('긴 인코딩 URL을 가리키는 링크를 표시문으로 줄인다', () => {
+    const url = `https://example.com/${'%ED%95%9C'.repeat(150)}`
+
+    expect(excerptOf(`[표시문](${url})을 읽는다.\n`)).toBe('표시문을 읽는다.')
+  })
+
+  it('닫히지 않은 링크가 반복되어도 정상 링크 뒤의 원문을 보존한다', () => {
+    const source = `[정상](a.md) ${'[글]('.repeat(10_000)}`
+
+    expect(excerptOf(source)).toBe(`정상 ${'[글]('.repeat(39)}[`)
+    expect(excerptOf(`${source}공백 목적지)`)).toBe(`정상 ${'[글]('.repeat(39)}[`)
+  })
+
+  it('첫 Setext 제목과 밑줄 다음의 문단을 고른다', () => {
+    expect(excerptOf('제목\n---\n첫 문단이다.\n')).toBe('첫 문단이다.')
+  })
+
+  it('인용으로 시작하는 본문은 인용 표지를 뺀 평문을 만든다', () => {
+    expect(excerptOf('> 기준일 안내다.\n> > 겹친 인용이다.\n\n다음 문단이다.')).toBe(
+      '기준일 안내다. 겹친 인용이다.',
+    )
+  })
+
+  it('인용문 안에 들여쓴 코드의 꺾쇠는 남긴다', () => {
+    expect(excerptOf('>     >>> 2 + 2')).toBe('>>> 2 + 2')
+  })
+
+  it.each(['> 인용', '- 목록', '+ 목록', '* 목록', '1. 목록', '1) 목록', '- \u{A0}붙여넣은 항목'])(
+    '첫 문단은 %s 다음의 구분선 때문에 제목이 되지 않는다',
+    (block) => {
+      expect(excerptOf(`첫 문단이다.\n${block}\n---\n다음 문단이다.`)).toBe('첫 문단이다.')
     },
   )
 
-  it('닫히지 않은 위키링크는 입력 길이에 선형으로 처리한다(12K→48K 에 시간이 약 4배)', () => {
-    // 절대 시간 문턱(예: 200ms)은 느린 CI 에서 흔들린다. 파생 시간의 대부분은 마크다운 파서가 쓰므로,
-    // 길이 4배에 시간이 제곱(약 16배)으로 늘지 않는지를 같은 환경의 12K 측정치에 상대 비교해 가른다.
-    // 하한(MIN_BUDGET_MS)은 12K 측정치가 너무 작을 때 잡음이 비율을 흔드는 것을 막는다.
-    const MIN_BUDGET_MS = 100
-    const LINEAR_RATIO_LIMIT = 6
-    const small = '[[a'.repeat(4000)
-    const large = '[[a'.repeat(16_000)
-    excerptOf(small) // 첫 호출의 모듈 초기화·JIT 비용을 측정에서 뺀다
+  it.each(['2. 목록', '2026. 전망', '2) 항목', '+', '* ', '1.', '1) '])(
+    '%j 줄은 앞 문단과 함께 Setext 제목이 된다',
+    (line) => {
+      expect(excerptOf(`두 줄의 제목이다.\n${line}\n---\n첫 문단이다.`)).toBe('첫 문단이다.')
+    },
+  )
 
-    const smallMs = measure(small)
-    const largeMs = measure(large)
+  it('빈 불릿은 문단의 이어지는 글로 남긴다', () => {
+    expect(excerptOf('첫 줄\n* \n다음 줄')).toBe('첫 줄 * 다음 줄')
+  })
 
-    expect(excerptOf(large)).toBe(large.slice(0, 160))
-    expect(largeMs).toBeLessThan(smallMs * LINEAR_RATIO_LIMIT + MIN_BUDGET_MS)
+  it.each(['> ', '- ', '1. ', '\n', '***\n', '## 제목\n', '```text\n'])(
+    '문단 경계 %j를 넘는 대괄호 글을 링크로 줄이지 않는다',
+    (boundary) => {
+      expect(excerptOf(`첫 [문장\n${boundary}나머지](a.md)`)).toBe('첫 [문장')
+    },
+  )
+
+  it('서로 다른 목록 항목의 대괄호 글을 하나의 링크로 줄이지 않는다', () => {
+    expect(excerptOf('- [첫 항목\n- 둘째 항목](a.md)')).toBe('[첫 항목 둘째 항목](a.md)')
   })
 
   it('heading 을 건너뛰고 첫 문단을 취한다', () => {
@@ -512,13 +519,13 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
     )
   })
 
-  it('마크다운 마커·위키링크·각주 마커를 스트립한다(불릿 블록)', () => {
-    expect(excerptOf('## 기업\n\n- [[삼성전자]]\n- [[SK하이닉스]]\n- [[TSMC]]\n')).toBe(
+  it('불릿·강조·각주 마커를 스트립한다', () => {
+    expect(excerptOf('## 기업\n\n- 삼성전자\n- SK하이닉스\n- TSMC\n')).toBe(
       '삼성전자 SK하이닉스 TSMC',
     )
-    expect(
-      excerptOf('## 개요\n\n**메모리**와 [[HBM#시장 구조|고대역폭]] 반도체를 다룬다[^1].\n'),
-    ).toBe('메모리와 고대역폭 반도체를 다룬다.')
+    expect(excerptOf('## 개요\n\n**메모리**와 고대역폭 반도체를 다룬다[^1].\n')).toBe(
+      '메모리와 고대역폭 반도체를 다룬다.',
+    )
   })
 
   it('160자를 초과하면 앞에서 160자로 자른다(말줄임표 없음)', () => {
@@ -534,12 +541,6 @@ describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
 })
 
 describe('derive — 무결성 가드', () => {
-  it('disable 문서도 pathToDoc 에는 남는다(위키링크 데드링크 방지)', () => {
-    const { pathToDoc } = deriveForTest(WORLD, WORLD_RUNNER)
-
-    expect(pathToDoc.has('legacy/폐문서')).toBe(true)
-  })
-
   it('중복 id 판정은 doc-gate 로 이동했고 derive 는 throw 하지 않는다', () => {
     const twins = [
       aParsedDoc({ relPath: 'concept/쌍둥이-A' }),
@@ -555,65 +556,5 @@ describe('derive — 무결성 가드', () => {
 
   it('미커밋 문서(빈 로그)는 명시적으로 실패한다', () => {
     expect(() => deriveForTest([aParsedDoc({ relPath: 'concept/new' })], () => '')).toThrow()
-  })
-})
-
-// 위키링크의 대상은 전체 경로 또는 유일한 문서 파일명이고, 앵커는 대상 문서의 heading 슬러그나
-//   `^블록id` 다. 문서 집행 테스트가 이 두 판정으로 데드링크·동명 문서 충돌을 가른다.
-describe('위키링크 대상·앵커 해석', () => {
-  const LINKED = [
-    aParsedDoc({
-      body: '## 메모리 로드맵\n\nHBM 일정이다. ^roadmap-1\n\n## 사업 부문\n\n본문.\n',
-      frontmatter: { aliases: ['Samsung'], id: SAMSUNG_ID, status: 'active', type: 'concept' },
-      relPath: 'company/삼성전자',
-    }),
-    aParsedDoc({ frontmatter: { id: HBM_ID, status: 'active' }, relPath: 'tech/HBM' }),
-    aParsedDoc({ frontmatter: { id: SUB_ID, status: 'active' }, relPath: 'kr/공통' }),
-    aParsedDoc({ frontmatter: { id: DIS_ID, status: 'active' }, relPath: 'us/공통' }),
-  ]
-  const LINKED_RUNNER = makeRunner(
-    Object.fromEntries(
-      LINKED.map(({ relPath }) => [relPath, aLog(SAMSUNG_SHA, { file: `wiki/${relPath}.md` })]),
-    ),
-  )
-  const { pathToDoc, resolveTargetPath } = deriveForTest(LINKED, LINKED_RUNNER)
-
-  it.each([
-    ['전체 경로', 'company/삼성전자', 'company/삼성전자'],
-    ['유일한 파일명', 'HBM', 'tech/HBM'],
-  ])('%s 로 적은 대상은 그 문서 경로로 풀린다', (_case, target, expected) => {
-    expect(resolveTargetPath(target)).toEqual({ ambiguous: false, path: expected })
-  })
-
-  it('두 문서가 같은 파일명이면 어느 쪽도 고르지 않고 후보를 모두 알린다', () => {
-    const resolved = resolveTargetPath('공통')
-
-    expect(resolved).toMatchObject({ ambiguous: true, path: null })
-    expect(resolved.candidates?.toSorted()).toEqual(['kr/공통', 'us/공통'])
-  })
-
-  it.each([
-    ['없는 문서', '없는문서'],
-    ['검색용 별칭', 'Samsung'],
-  ])('%s 는 대상이 아니다', (_case, target) => {
-    expect(resolveTargetPath(target)).toEqual({ ambiguous: false, path: null })
-  })
-
-  it.each([
-    ['heading 슬러그', '메모리-로드맵', true],
-    ['슬러그로 바뀌는 heading 원문', '사업 부문', true],
-    ['블록 id', '^roadmap-1', true],
-    ['없는 heading', '재무', false],
-    ['없는 블록 id', '^roadmap-2', false],
-  ])('앵커가 %s 이면 존재 판정은 %s 다', (_case, anchor, exists) => {
-    expect(checkAnchorExists(pathToDoc, 'company/삼성전자', anchor)).toBe(exists)
-  })
-
-  it('없는 문서의 앵커는 없는 앵커다', () => {
-    expect(checkAnchorExists(pathToDoc, 'company/없는문서', '개요')).toBe(false)
-  })
-
-  it('앵커를 적지 않은 링크는 앵커 판정에서 걸리지 않는다', () => {
-    expect(checkAnchorExists(pathToDoc, 'company/없는문서', undefined)).toBe(true)
   })
 })

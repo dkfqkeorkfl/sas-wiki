@@ -50,23 +50,11 @@ const gateCounts = (calls: readonly string[]) =>
 const EACH_GATE_ONCE = Object.fromEntries(GATES.map((gate) => [gate, 1]))
 
 function installFixtureHook(vault: string, bin: string) {
-  for (const dir of ['scripts/lib', 'scripts/schema']) {
+  for (const dir of ['scripts/lib', 'scripts/schema', 'harness/wiki-documents']) {
     cpSync(path.join(repo, dir), path.join(vault, dir), {
       recursive: true,
       filter: (source) => !source.includes('__tests__'),
     })
-  }
-  const domain = 'harness/wiki-documents'
-  mkdirSync(path.join(vault, domain), { recursive: true })
-  for (const name of [
-    'documentRules.ts',
-    'documentState.ts',
-    'documentInvariants.ts',
-    'documentIntegrity.ts',
-    'documentReport.ts',
-    'droppedFeeds.ts',
-  ]) {
-    copyFileSync(path.join(repo, domain, name), path.join(vault, domain, name))
   }
   const guard = 'harness/enforce/__tests__/wikiDocuments.guard.test.ts'
   const fixtureGuard = path.join(vault, guard)

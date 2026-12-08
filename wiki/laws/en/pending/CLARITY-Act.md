@@ -57,7 +57,7 @@ CLARITY Act(정식 명칭: Digital Asset Market Clarity Act, 하원 법안번호
 
 ## 관련 문서
 
-한국의 가상자산 관련 세제는 이 법안과 별개의 논의이지만 [[laws/ko/enacted/가상자산-과세]]에서 다룬다.
+한국의 가상자산 관련 세제는 이 법안과 별개의 논의이지만 [laws/ko/enacted/가상자산-과세](../../ko/enacted/가상자산-과세.md)에서 다룬다.
 
 ## 각주
 

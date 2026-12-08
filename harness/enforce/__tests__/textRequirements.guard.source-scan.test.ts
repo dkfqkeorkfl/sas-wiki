@@ -190,6 +190,11 @@ const requestsBySubject = {
         'vitest.strict.coverage.thresholds.functions': 'functions',
         'vitest.strict.coverage.thresholds.branches': 'branches',
         'vitest.strict.coverage.thresholds.statements': 'statements',
+        // 파일별 하한은 같은 키 이름을 쓴다. 설정 줄의 위치 표식이 전체 하한과 구분한다.
+        'vitest.strict.coverage.thresholds.perFile.lines': 'lines',
+        'vitest.strict.coverage.thresholds.perFile.functions': 'functions',
+        'vitest.strict.coverage.thresholds.perFile.branches': 'branches',
+        'vitest.strict.coverage.thresholds.perFile.statements': 'statements',
       }),
       // vitest.config.ts 는 exclude 를 여러 곳에 선언한다. 위치 표식이 scripts 프로젝트의 테스트
       // exclude 와 coverage exclude 를 고른다.
@@ -347,7 +352,11 @@ const requestsBySubject = {
       { id: 'secretlint.rules.disabled', regex: disabledSwitch },
     ],
     [repositoryFile(rootManifest)]: [
-      ...scriptRequests('secretlint', ['secretlint', 'secretlint:staged']),
+      ...scriptRequests('secretlint', [
+        'secretlint',
+        'secretlint:staged',
+        'secretlint:inline-suppression:staged',
+      ]),
       forbiddenOptionRequest('secretlint', 'secretlint'),
     ],
   }),
@@ -355,6 +364,7 @@ const requestsBySubject = {
     [repositoryFile(rootManifest)]: scriptRequests('husky', ['prepare']),
     [repositoryFile('.husky/pre-commit')]: [
       { id: 'husky.pre-commit.lint-staged', regex: lintStagedLine },
+      { id: 'husky.pre-commit.secretlint-inline-suppression', regex: lintStagedLine },
     ],
   }),
   scripts: (): GuardRequests => ({

@@ -8,9 +8,17 @@
 // 다시 적지 않고, 계약과 코드를 서로 대조하거나 계약 값으로 CLI 를 실행해 결과를 본다.
 //
 // 옵션별 수용·거절은 `publicContract.options.test.ts` 가 본다.
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -172,9 +180,15 @@ function minimalContract(): Record<string, unknown> {
     envs: { default: 'prod', values: ['dev', 'prod'] },
     exitCodes: { '0': 'success' },
     invocation: { acceptsDoubleDash: false, forms: [{ command: 'node x', status: 'current' }] },
+    modules: { sample: { entry: 'scripts/lib/sample.ts', exports: ['sample'] } },
     paths: { artifacts: {}, ignoreFeeds: 'ignore.json', wiki: 'wiki' },
     schemas: [],
   }
+}
+
+/** 최소 정상 입력에서 `modules.sample` 만 바꾼 계약. */
+function contractWithModule(module: unknown): Record<string, unknown> {
+  return { ...minimalContract(), modules: { sample: module } }
 }
 
 describe('계약 파일의 형식', () => {
@@ -205,6 +219,109 @@ describe('계약 파일의 형식', () => {
     const badDefault = minimalContract()
     badDefault.envs = { default: 'staging', values: ['dev', 'prod'] }
     expect(() => parsePublicContract(badDefault)).toThrow('$.envs.default')
+  })
+
+  it('형식 검사기는 공개 모듈 항목의 빠진 키·남는 키·문자열 배열이 아닌 exports 를 거절한다', () => {
+    const entry = 'scripts/lib/sample.ts'
+    const withoutModules = minimalContract()
+    delete withoutModules.modules
+
+    expect(() => parsePublicContract(withoutModules)).toThrow('$: 빠진 키 modules')
+    expect(() => parsePublicContract(contractWithModule({ entry }))).toThrow(
+      '$.modules.sample: 빠진 키 exports',
+    )
+    expect(() =>
+      parsePublicContract(contractWithModule({ entry, exports: ['sample'], note: '설명' })),
+    ).toThrow('$.modules.sample: 계약에 없는 키 note')
+    expect(() => parsePublicContract(contractWithModule({ entry, exports: 'sample' }))).toThrow(
+      '$.modules.sample.exports',
+    )
+    expect(() => parsePublicContract(contractWithModule({ entry, exports: [1] }))).toThrow(
+      '$.modules.sample.exports',
+    )
+    expect(() => parsePublicContract(contractWithModule({ entry, exports: [] }))).toThrow(
+      '$.modules.sample.exports',
+    )
+    expect(() =>
+      parsePublicContract(contractWithModule({ entry: '', exports: ['sample'] })),
+    ).toThrow('$.modules.sample.entry')
+  })
+})
+
+// 소비자는 계약이 적은 모듈 파일을 import 해 적힌 이름의 함수를 부른다. 그래서 계약의 진입 파일이 실제로
+// 있고, 그 파일의 실제 내보내기와 계약의 이름 목록이 같아야 한다. 이름 값을 테스트에 다시 적지 않고 계약과
+// 모듈을 서로 대조한다.
+interface ContractModuleShape {
+  entry: string
+  exports: string[]
+}
+
+/**
+ * 계약의 공개 모듈 항목을 이 테스트가 기대하는 모양으로 읽는다. 판독기 타입에 기대지 않고 값을 직접
+ * 확인한다 — 판독기가 `modules` 를 아직 모르거나 모양을 다르게 읽어도 여기서 사유를 담아 실패한다.
+ */
+function contractModules(): [string, ContractModuleShape][] {
+  const contract: object = requirePublicContract()
+  const modules = 'modules' in contract ? contract.modules : undefined
+  expect(modules, '계약에 modules 가 없다').toBeDefined()
+  assertObjectRecord(modules)
+  return Object.entries(modules).map(([name, module]) => {
+    assertObjectRecord(module)
+    const { entry, exports } = module
+    assertString(entry)
+    if (!isStringArray(exports)) {
+      throw new TypeError(`계약의 modules.${name}.exports 가 문자열 배열이 아니다`)
+    }
+    return [name, { entry, exports }]
+  })
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string')
+}
+
+function assertWithinRepository(root: string, file: string, entry: string) {
+  const relative = path.relative(root, file)
+  expect(path.isAbsolute(relative), entry).toBe(false)
+  expect(relative, entry).not.toBe('..')
+  expect(relative.startsWith(`..${path.sep}`), entry).toBe(false)
+}
+
+function resolveModuleEntry(entry: string): string {
+  expect(path.posix.parse(entry).root, entry).toBe('')
+  expect(path.win32.parse(entry).root, entry).toBe('')
+  const resolved = path.resolve(REPO_ROOT, entry)
+  assertWithinRepository(REPO_ROOT, resolved, entry)
+  expect(existsSync(resolved), `${entry} 가 없다`).toBe(true)
+  const real = realpathSync(resolved)
+  assertWithinRepository(realpathSync(REPO_ROOT), real, entry)
+  return real
+}
+
+describe('공개 모듈', () => {
+  it('계약은 공개 모듈을 하나 이상 싣고 진입 파일은 저장소 안의 .ts 파일이다', () => {
+    const modules = contractModules()
+
+    expect(modules.length).toBeGreaterThan(0)
+    for (const [name, { entry }] of modules) {
+      expect(path.posix.extname(entry), name).toBe('.ts')
+      resolveModuleEntry(entry)
+    }
+  })
+
+  it('계약의 exports 는 진입 파일이 실제로 내보내는 이름과 같은 집합이고 모두 함수다', async () => {
+    const modules = contractModules()
+
+    expect(modules.length).toBeGreaterThan(0)
+    for (const [name, { entry, exports }] of modules) {
+      const loaded: unknown = await import(pathToFileURL(resolveModuleEntry(entry)).href)
+      assertObjectRecord(loaded)
+
+      expect(Object.keys(loaded).toSorted(), name).toEqual([...exports].toSorted())
+      for (const exported of exports) {
+        expect(typeof loaded[exported], `${name}.${exported}`).toBe('function')
+      }
+    }
   })
 })
 

@@ -48,6 +48,12 @@
       "feeds": "cache/feeds.<env>.json"
     }
   },
+  "modules": {
+    "headingIds": {
+      "entry": "scripts/lib/headingIds.ts",
+      "exports": ["createSlugger", "slug"]
+    }
+  },
   "schemas": [
     "scripts/schema/feeds.schema.json",
     "scripts/schema/ignore-feeds.schema.json",

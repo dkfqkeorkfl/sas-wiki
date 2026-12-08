@@ -3,7 +3,9 @@ import type { KnipConfig } from 'knip'
 export default {
   // scripts/ 최상위 .ts 는 모두 CLI 진입점이다(공개 엔드포인트 summary·feeds·wiki 와 훅이 부르는 checkDocIds.ts).
   // husky 플러그인은 .husky/pre-commit 이 부르는 checkDocIds.ts 를 entry 로 잡지 못해 명시한다.
-  entry: ['scripts/*.ts'],
+  // scripts/lib/headingIds.ts 는 소비자가 import 하는 공개 모듈(contract.json 의 modules)이라 저장소 안
+  // 사용처가 없어도 미사용으로 보고하지 않도록 진입점으로 선언한다.
+  entry: ['scripts/*.ts', 'scripts/lib/headingIds.ts'],
   // sas-devc install.sh 가 둔 파일과 서브모듈은 이 저장소 소유 코드가 아니다(.prettierignore 와 같은 묶음).
   project: [
     '**/*.{js,mjs,ts}',

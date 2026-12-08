@@ -46,6 +46,10 @@ containing Git root independently.
 | `lint-bypass check`     | `--include`, `--eslint-config`  | `--include`, `--exclude`                                         |
 | `rule-decisions check`  | `--ledger`, `--eslint-config`   | None                                                             |
 
+`secretlint-inline-suppression check` is the exception. It accepts only `--format json|text`, with no
+`--base-path` or `--options`, and reads the Git index. See
+[Secretlint inline suppression](checks/secretlint-inline-suppression.md).
+
 Ledger and ESLint configuration paths are exact regular files inside `basePath`. Their physical
 paths must remain inside that directory. Unused command arguments are errors. Loading an ESLint
 configuration for lint bypass executes that explicitly selected module using the consumer's

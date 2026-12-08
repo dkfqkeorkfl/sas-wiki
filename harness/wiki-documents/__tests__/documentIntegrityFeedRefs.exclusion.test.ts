@@ -50,7 +50,7 @@ interface SeededFeeds {
 }
 
 /**
- * 정상 문서 1건, 같은 id 의 두 문서(DUPLICATE_ID), status 가 허용값이 아닌 문서(SCHEMA_VIOLATION)를
+ * 정상 문서 1건, 같은 id 의 두 문서(DUPLICATE_ID), status 가 허용값이 아닌 문서(INVALID_FRONTMATTER)를
  * 만들고, 각 문서를 하나씩 가리키는 피드 세 건을 남긴다.
  */
 function seedExcludedDocs(): SeededFeeds {
@@ -98,7 +98,7 @@ describe('제외된 문서를 가리킨 피드', () => {
     expect(headState.excluded.map((entry) => entry.reasonCode).toSorted()).toEqual([
       'DUPLICATE_ID',
       'DUPLICATE_ID',
-      'SCHEMA_VIOLATION',
+      'INVALID_FRONTMATTER',
     ])
     expect(wire.items.map(({ docs, id }) => ({ docs: docs.map((doc) => doc.id), id }))).toEqual([
       { docs: [ID_INVALID], id: feeds.invalid },
@@ -110,8 +110,8 @@ describe('제외된 문서를 가리킨 피드', () => {
   it('제외 진단은 오류와 리포트에 문서 경로와 사유 코드로 남는다', () => {
     seedExcludedDocs()
 
-    expect(inspectWithReport).toThrow(/wiki\/concept\/위반\.md: SCHEMA_VIOLATION/u)
-    expect(readTextReport()).toContain('- SCHEMA_VIOLATION wiki/concept/위반.md')
+    expect(inspectWithReport).toThrow(/wiki\/concept\/위반\.md: INVALID_FRONTMATTER/u)
+    expect(readTextReport()).toContain('- INVALID_FRONTMATTER wiki/concept/위반.md')
     expect(readTextReport()).toContain('- DUPLICATE_ID wiki/concept/원본.md')
   })
 })

@@ -189,7 +189,7 @@ QCT는 반도체 제품, QTL은 특허 라이선스, QSI는 전략투자다. QCT
 
 ## 관련 문서
 
-- [[NASDAQ/Apple/Apple]]
-- [[NASDAQ/Arm/Arm]]
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[KOSPI/삼성전자/삼성전자]]
+- [NASDAQ/Apple/Apple](../Apple/Apple.md)
+- [NASDAQ/Arm/Arm](../Arm/Arm.md)
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [KOSPI/삼성전자/삼성전자](../../KOSPI/삼성전자/삼성전자.md)

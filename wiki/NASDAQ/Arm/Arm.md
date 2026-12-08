@@ -184,7 +184,7 @@ SoftBank Group이 지배하는 controlled company다. ADS 유통물량이 전체
 
 ## 관련 문서
 
-- [[NASDAQ/NVIDIA/NVIDIA]]
-- [[NASDAQ/AMD/AMD]]
-- [[NASDAQ/Intel/Intel]]
-- [[NASDAQ/Qualcomm/Qualcomm]]
+- [NASDAQ/NVIDIA/NVIDIA](../NVIDIA/NVIDIA.md)
+- [NASDAQ/AMD/AMD](../AMD/AMD.md)
+- [NASDAQ/Intel/Intel](../Intel/Intel.md)
+- [NASDAQ/Qualcomm/Qualcomm](../Qualcomm/Qualcomm.md)

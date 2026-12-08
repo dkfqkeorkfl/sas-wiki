@@ -189,9 +189,9 @@ Elon Musk가 차등의결권 주식을 통해 지배력을 보유한다. IPO 투
 
 ## 관련 문서
 
-- [[NASDAQ/Tesla]]
-- [[GroupX/일론머스크-그룹]]
-- [[GroupX/Tesla-SpaceX-합병논의]]
-- [[concept/AI-데이터센터-생태계]]
-- [[NASDAQ/SpaceX/AI사업과-우주개발]]
-- [[TREND/2026-08/04. Tesla·SpaceX 2분기 실적과 AI 투자|2026년 2분기 실적·투자 스냅샷]]
+- [NASDAQ/Tesla](Tesla.md)
+- [GroupX/일론머스크-그룹](../GroupX/일론머스크-그룹.md)
+- [GroupX/Tesla-SpaceX-합병논의](../GroupX/Tesla-SpaceX-합병논의.md)
+- [concept/AI-데이터센터-생태계](../concept/AI-데이터센터-생태계.md)
+- [NASDAQ/SpaceX/AI사업과-우주개발](SpaceX/AI사업과-우주개발.md)
+- [2026년 2분기 실적·투자 스냅샷](../TREND/2026-08/04.%20Tesla·SpaceX%202분기%20실적과%20AI%20투자.md)

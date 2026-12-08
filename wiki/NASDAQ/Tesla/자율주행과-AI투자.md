@@ -8,7 +8,7 @@ tags: ['자율주행', '로봇', 'AI인프라', '주식보상']
 
 ## 개요
 
-[[NASDAQ/Tesla]]는 차량 소프트웨어·자율주행 운송·로봇을 위해 AI 모델과 컴퓨팅 인프라에 투자한다. 이 문서는 각 사업의 공시상 개발·상용화 단계와 투자·보상 조건을 구분한다. 연결 실적과 연간 투자액은 종합 문서의 재무 표에서 다룬다.
+[NASDAQ/Tesla](../Tesla.md)는 차량 소프트웨어·자율주행 운송·로봇을 위해 AI 모델과 컴퓨팅 인프라에 투자한다. 이 문서는 각 사업의 공시상 개발·상용화 단계와 투자·보상 조건을 구분한다. 연결 실적과 연간 투자액은 종합 문서의 재무 표에서 다룬다.
 
 ## 차량 소프트웨어와 운송 서비스
 
@@ -51,12 +51,12 @@ tags: ['자율주행', '로봇', 'AI인프라', '주식보상']
 
 ## 관계사와의 거래
 
-Tesla와 SpaceX는 별도 법인이다. 공통 경영자, 투자, 제품 구매, 소프트웨어 협력은 각각 다른 거래이므로 동일한 연결 매출이나 공동 소유 자산으로 간주하지 않는다. 관계사 거래는 [Tesla 공시의 Related Party Transactions](https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)를 기준으로 확인한다. 두 회사의 지배구조·합병 논의와 Terafab 관련 내용은 [[GroupX/Tesla-SpaceX-합병논의]]에서 다룬다.
+Tesla와 SpaceX는 별도 법인이다. 공통 경영자, 투자, 제품 구매, 소프트웨어 협력은 각각 다른 거래이므로 동일한 연결 매출이나 공동 소유 자산으로 간주하지 않는다. 관계사 거래는 [Tesla 공시의 Related Party Transactions](https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)를 기준으로 확인한다. 두 회사의 지배구조·합병 논의와 Terafab 관련 내용은 [GroupX/Tesla-SpaceX-합병논의](../../GroupX/Tesla-SpaceX-합병논의.md)에서 다룬다.
 
 ## 관련 문서
 
-- [[NASDAQ/Tesla]]
-- [[NASDAQ/SpaceX]]
-- [[NASDAQ/SpaceX/AI사업과-우주개발]]
-- [[GroupX/Tesla-SpaceX-합병논의]]
-- [[concept/AI-데이터센터-생태계]]
+- [NASDAQ/Tesla](../Tesla.md)
+- [NASDAQ/SpaceX](../SpaceX.md)
+- [NASDAQ/SpaceX/AI사업과-우주개발](../SpaceX/AI사업과-우주개발.md)
+- [GroupX/Tesla-SpaceX-합병논의](../../GroupX/Tesla-SpaceX-합병논의.md)
+- [concept/AI-데이터센터-생태계](../../concept/AI-데이터센터-생태계.md)

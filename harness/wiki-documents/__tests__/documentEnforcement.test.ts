@@ -18,12 +18,15 @@ function probe({
   parseError = false,
   buildError = false,
   reportError = false,
-  warning = false,
   dropped = false,
 } = {}) {
   return withProbe(({ root, write, copy, run }) => {
     copy(guard)
     copy(rules)
+    copy('harness/wiki-documents/documentReport.ts')
+    copy('scripts/lib/artifact.ts')
+    copy('scripts/lib/atomic.ts')
+    copy('scripts/lib/payloads.ts')
     copy('scripts/lib/headState.ts')
     copy('scripts/lib/draft.ts')
     write(
@@ -50,17 +53,19 @@ function probe({
          if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
-           excluded: [] }, { error })
+           excluded: [], diagnostics: [
+             { code: 'LINK_TARGET_MISSING', line: 8, path: 'wiki/${file}',
+               destination: 'missing.md', message: '대상 문서가 없습니다' }
+           ] }, { error })
          return {
            feeds: { items: [] }, report: { error }, summary: { docs: [] },
            stats: { warnings: [],
              unpublishedFeedCommits: [],
-             droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'},
-             deadlinks: ${warning ? "[{ from: 'wiki/source.md', target: 'missing', reason: 'fixture warning' }]" : '[]'} }
+             droppedFeeds: ${dropped ? "[{ sha: 'abc123abc123', subject: 'feed: fixture drop' }]" : '[]'} }
          }
        }`,
     )
-    const result = run()
+    const result = run(['run', '-t', '실제 위키 문서'])
     return {
       ...result,
       parses: existsSync(path.join(root, 'parses'))
@@ -80,6 +85,9 @@ describe('문서 집행의 검출력과 실패 전달', () => {
     expect(result.calls).toEqual(['dev', 'prod'])
     expect(result.parses).toHaveLength(1)
     expect(result.parses[0]).toContain(`wiki/${file}`)
+    expect(result.output).toContain(
+      `[wiki] diagnostic: env=dev wiki/${file}:8 → missing.md (대상 문서가 없습니다) LINK_TARGET_MISSING`,
+    )
   })
 
   it.each([
@@ -116,15 +124,6 @@ describe('문서 집행의 검출력과 실패 전달', () => {
     const result = probe({ reportError: true })
     expect(result.status, result.output).not.toBe(0)
     expect(result.output).toContain('fixture report write failure')
-  })
-
-  it('링크 경고는 출력하면서 성공을 유지한다', () => {
-    const result = probe({ warning: true })
-    expect(result.status, result.output).toBe(0)
-    expect(result.output).toContain('fixture warning')
-    expect(result.output).toContain('missing')
-    expect(result.output).toContain('total=1 included=1 excluded=0')
-    expect(result.output).toContain('warnings=1')
   })
 
   it('빠진 피드는 요약과 상세 줄로 출력하면서 성공을 유지한다', () => {

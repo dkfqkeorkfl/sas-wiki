@@ -45,6 +45,34 @@ export interface CliObservation {
   stdout: string
 }
 
+/**
+ * 조회 CLI 가 로드해도 되는 서드파티 패키지 — 스키마 검증기(ajv)와 그 의존성 중 실제로 로드되는 것뿐이다.
+ * 억제 목록을 실제로 검증하는 CLI만 이 검증기를 연다. ajv 의 standalone 코드 생성
+ * 경로에서만 쓰이는 `require-from-string` 은 로드되지 않으므로 허용하지 않는다.
+ */
+const SCHEMA_VALIDATOR_PACKAGES: ReadonlySet<string> = new Set([
+  'ajv',
+  'fast-deep-equal',
+  'fast-uri',
+  'json-schema-traverse',
+])
+
+const NODE_MODULES_SEGMENT = '/node_modules/'
+
+/**
+ * 로드된 모듈 url 중 **허용 목록 밖** 서드파티 패키지의 url 만 돌려준다. 빈 배열이 아니면 조회 경로가
+ * 검증기 밖의 패키지를 끌어왔다는 뜻이다.
+ */
+export function unexpectedNodeModuleUrls(urls: readonly string[]): string[] {
+  return urls.filter((url) => {
+    const at = url.lastIndexOf(NODE_MODULES_SEGMENT)
+    if (at === -1) return false
+    const [first = '', second = ''] = url.slice(at + NODE_MODULES_SEGMENT.length).split('/', 2)
+    const packageName = first.startsWith('@') ? `${first}/${second}` : first
+    return !SCHEMA_VALIDATOR_PACKAGES.has(packageName)
+  })
+}
+
 interface CoverageRecord {
   url?: unknown
 }

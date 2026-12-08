@@ -29,13 +29,15 @@
 
 패키지는 일반 설정용 `@sas/eslint-plugin-common-ts/text-requirements.default.json`과
 `package.json`용 `@sas/eslint-plugin-common-ts/text-requirements.package.default.json`을
-배포합니다. 패키지 정책에는 44개 항목이 있습니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
+배포합니다. 패키지 정책에는 45개 항목이 있습니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
 `text-requirements.default.json`을 먼저 읽고, `text-requirements.<kind>.default.json`
 형식의 파일을 `<kind>` 오름차순으로 읽습니다. 기본 규칙은 subject별로 다음 항목을 검사합니다.
 
 - **Vitest**는 테스트 간 복구 설정 `restoreMocks`, `unstubEnvs`, `unstubGlobals`를
-  요구합니다. 엄격 실행에는 커버리지 측정과 파일·테스트 순서 섞기를 요구하고, 줄·함수·분기·문장
-  커버리지에 각각 80% 이상을 권장합니다. 테스트 탐색의 `exclude`와 `coverage.exclude`,
+  요구합니다. 엄격 실행에는 커버리지 측정과 파일·테스트 순서 섞기를 요구합니다. 줄·함수·분기·문장
+  커버리지는 지표마다 전체 80% 이상과 파일별 65% 이상을 권장합니다. 파일별 값은
+  `coverage.thresholds.perFile` 객체에 두고, 같은 키를 쓰는 전체 값과 위치 표식으로 구분합니다.
+  테스트 탐색의 `exclude`와 `coverage.exclude`,
   일반·감시·엄격·CI(`test:ci`) 테스트와 하니스 테스트 스크립트도 요구합니다.
 - **Stryker**는 전체 테스트를 반복 실행하는 `coverageAnalysis`의 `off`와 `all`을 금지하고,
   테스트별 커버리지에서 동작하는 `ignoreStatic: true`를 권장합니다. `excludedMutations`와
@@ -72,11 +74,18 @@
 - **Secretlint**는 `.secretlintignore`와 저장소 전체 및 스테이징 파일의 비밀값 검사
   스크립트를 요구합니다. 스테이징 검사는 `--no-glob`과 `--no-gitignore`를 함께 써서
   `.gitignore` 대상이지만 강제로 스테이징한 파일까지 검사합니다. 모든 규칙에서
-  `disabled: true`를 금지합니다.
+  `disabled: true`를 금지합니다. 스테이징 변경에서 인라인 억제 표식을 차단하는
+  `secretlint:inline-suppression:staged` 스크립트도 요구하며, 값은 `common-ts
+secretlint-inline-suppression check`이고 `--format json` 또는 `--format text`만
+  덧붙일 수 있습니다.
 - **Husky**는 훅을 설치하는 `prepare` 스크립트와 `.husky/pre-commit`의 lint-staged 직렬
   실행을 요구합니다. `--concurrent false`, `--concurrent=false`, `-p false`, `-pfalse`를
   허용합니다. `-p=false`를 쓰면 lint-staged가 `=false`를 값으로 읽어 직렬 실행 조건을
   충족하지 못합니다. 직렬 실행은 겹치는 glob의 작업이 같은 파일을 동시에 수정하는 일을 막습니다.
+  같은 줄에서 lint-staged 호출 직후 `&&`로 `secretlint:inline-suppression:staged`
+  스크립트를 부르는 것도 요구합니다(`pnpm`·`yarn`은 `run` 생략 가능, `npm`은 `npm run` 필수). 포매터가 고친
+  최종 인덱스를 검사해야 하고, `&&`가 두 검사의 실패를 모두 전파하기 때문입니다.
+  `;`·`|`·`||`로 잇거나 순서를 바꾼 줄은 통과하지 못합니다.
 - **CI**는 CI 설정 파일의 `test:ci` 호출을 요구하고, `test:mutation:ci` 호출과
   `VITEST_MAX_WORKERS` 값 2를 권장합니다. [CI 설정 파일](#ci-설정-파일)
 - **Vitest와 Stryker**의 설정 파일과 스크립트에서는 작업자 수를 정수로 고정하는 표기를

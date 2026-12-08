@@ -27,17 +27,17 @@
 // 관측 층: 이 파일은 **자식 프로세스 계측**(git argv · V8 coverage url)뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
-// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 6회만** 하고 각 케이스는
-//   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
-//   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례).
+// 자식 프로세스 기동과 마운트에서의 V8 계측 파일 읽기는 수 초씩 걸린다. `beforeAll`에서 얻은 관측을
+// 각 테스트가 재사용하고, 계측 비용을 감안해 시간 상한을 둔다. 공개 제목 id 모듈의 직접 실행은
+// 해당 테스트에서만 수행해 모듈을 불러오지 못한 실패가 그 테스트에 표시되게 한다.
 import { strictEqual } from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { cleanup } from '../test-utils/tmpGitVault.ts'
-import { runCliWithLoadLog } from '../test-utils/runtimeLoad.ts'
+import { runCliWithLoadLog, unexpectedNodeModuleUrls } from '../test-utils/runtimeLoad.ts'
 import type { CliObservation } from '../test-utils/runtimeLoad.ts'
 import { DRIFT_REL, seedControlVault } from '../test-utils/driftedVault.ts'
 import { assertItemsPayload } from '../test-utils/payloadBuilders.ts'
@@ -63,7 +63,8 @@ const GIT_WALK = '/lib/gitWalk.ts'
 const GENERATOR = '/lib/generator.ts'
 const FEED_CURSOR = '/lib/feedCursor.ts'
 const FEED_DOC_IDS = '/lib/feedDocIds.ts'
-const NODE_MODULES = '/node_modules/'
+const HEADING_IDS = '/lib/headingIds.ts'
+const AJV = '/node_modules/ajv/dist/2020.js'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -74,6 +75,7 @@ let argumentErrorSummary: CliObservation
 let coldFeeds: CliObservation
 let hitFeeds: CliObservation
 let hitWiki: CliObservation
+let summaryStdout: CliObservation
 let warm: CliObservation
 let warmFeeds: CliObservation
 
@@ -89,12 +91,18 @@ beforeAll(() => {
   tmps.push(control.vault)
   const summaryOut = path.join(control.vault, 'cache', 'summary.dev.json')
   const feedsOut = path.join(control.vault, 'cache', 'feeds.dev.json')
+  const ignorePath = path.join(control.vault, 'test-ignore.json')
+  writeFileSync(ignorePath, '[]')
   warm = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', summaryOut], {
     vault: control.vault,
   })
-  warmFeeds = runCliWithLoadLog('feeds.ts', ['--count=200', '--out', feedsOut], {
-    vault: control.vault,
-  })
+  warmFeeds = runCliWithLoadLog(
+    'feeds.ts',
+    ['--count=200', '--out', feedsOut, '--ignore', ignorePath],
+    {
+      vault: control.vault,
+    },
+  )
   // S4: `warmFeeds` 의 spawn 결과가 이전까지 어디서도 확인되지 않았다 — warm/cold arm 준비가
   //   조용히 무너져도(예: 생성기가 exit 0 이면서 아티팩트를 못 씀) 그것을 잡는 히트 케이스가 없었다
   //   (다른 vault·다른 CLI 를 호출하는 hitFeeds/coldFeeds 로는 이 준비 단계 실패가 전파되지 않는다).
@@ -117,6 +125,9 @@ beforeAll(() => {
   // 인자 오류로 일찍 끝나는 실행이다. `summary.ts` 정상 실행은 파생을 여는 것이 계약(PU3)이라,
   // 판정 경로가 툴체인을 물지 않는다는 계약은 이 실행에서만 관측할 수 있다.
   argumentErrorSummary = runCliWithLoadLog('summary.ts', ['--bogus'], { vault: control.vault })
+  // 정상 summary 조회 — `--out` 없이 stdout 으로 응답을 낸다. 위 `warm` 은 산출물 쓰기 실행이라 소비자가
+  // 요청마다 띄우는 stdout 실행의 로드 집합은 따로 관측한다.
+  summaryStdout = runCliWithLoadLog('summary.ts', ['--env', 'dev'], { vault: control.vault })
 
   // `scripts/wiki.ts` 콜드 arm 을 제거해도 무감시가 되는 자식 계약은 없다. 아티팩트 부재 계약은 부모
   // `wiki.doc-serving.contract.test.ts` P-6 이 관측하고, 자식은 절대경로 문서만 파싱한다.
@@ -267,6 +278,17 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
 })
 
 describe('런타임 로드 관측 (TR3′·TR5′)', () => {
+  it('억제 목록을 검증할 때만 Ajv를 로드한다', () => {
+    expect(warmFeeds.exitCode, warmFeeds.stderr).toBe(0)
+    expect(countUrls(warmFeeds, AJV)).toBeGreaterThan(0)
+
+    for (const observation of [summaryStdout, hitFeeds, hitWiki]) {
+      expect(observation.exitCode, observation.stderr).toBe(0)
+      expect(observation.loadedUrls.length).toBeGreaterThan(0)
+      expect(countUrls(observation, AJV)).toBe(0)
+    }
+  })
+
   // ★ 이 케이스는 **PU2** 를 겸한다 — 계약과 관측 기법은 같고, 검사하는 것은
   //   조회 실행이 **생성기를 아예 안 부른다**는 것이다.
   //   짝(PU3)의 대상이 `coldFeeds` → `scripts/summary.ts` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
@@ -282,7 +304,7 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
     expect(hitFeeds.loadedUrls.length).toBeGreaterThan(0)
     expect(countUrls(hitFeeds, DERIVE)).toBe(0)
     expect(countUrls(hitFeeds, PARSE_VAULT)).toBe(0)
-    expect(countUrls(hitFeeds, NODE_MODULES)).toBe(0)
+    expect(hitFeeds.loadedUrls.filter((url) => url.includes('/node_modules/'))).toEqual([])
   })
 
   // ★★ **「승계」가 아니라 「대체」다 — 반전된 단언이 책임 이관의 성과를 직접 문다.**
@@ -362,4 +384,43 @@ describe('캐시 부재 — 판정 주체가 갈린다 (PU6 이동 · PU6b)', ()
     assertItemsPayload(payload)
     expect(payload.items.length).toBeGreaterThan(0)
   })
+})
+
+// 공개 제목 id 모듈은 소비자·문서 검사기용이다. 조회·생성 CLI 가 이 모듈을 열면 제목 id 패키지가 요청마다
+// 뜨는 프로세스에 들어와 기동 비용이 늘어난다. 모든 관찰자 실행(정상 stdout·`--out` 생성·인자 오류·
+// 산출물 없는 조회)이 그 모듈을 로드하지 않고, 허용 목록 밖 서드파티 패키지도 로드하지 않아야 한다.
+//
+// 관찰자별 0건이 관측기 사망이 아님은 두 겹으로 가른다. 각 실행의 로드 로그가 비어 있지 않고, 같은
+// 관측기가 그 모듈을 진입점으로 직접 실행하면 모듈과 그 패키지의 로드를 실제로 본다.
+describe('공개 제목 id 모듈은 조회·생성 실행에서 로드되지 않는다', () => {
+  const observers: [string, () => CliObservation, number][] = [
+    ['summary stdout(--env dev)', () => summaryStdout, 0],
+    ['summary --out', () => warm, 0],
+    ['feeds --out', () => warmFeeds, 0],
+    ['feeds 조회', () => hitFeeds, 0],
+    ['feeds 조회(산출물 없음)', () => coldFeeds, 0],
+    ['wiki 조회', () => hitWiki, 0],
+    ['summary 인자 오류', () => argumentErrorSummary, 2],
+  ]
+
+  it.each(observers)(
+    '%s 실행은 공개 제목 id 모듈과 허용 목록 밖 패키지를 로드하지 않는다',
+    (_label, observe, exitCode) => {
+      const observation = observe()
+      // 앵커: 의도한 갈래로 끝났고 이 실행의 로드 로그가 살아 있다.
+      expect(observation.exitCode, observation.stderr).toBe(exitCode)
+      expect(observation.loadedUrls.length).toBeGreaterThan(0)
+
+      expect(countUrls(observation, HEADING_IDS)).toBe(0)
+      expect(unexpectedNodeModuleUrls(observation.loadedUrls)).toEqual([])
+    },
+  )
+
+  it('같은 관측기는 공개 제목 id 모듈을 직접 실행하면 그 모듈과 허용 목록 밖 패키지의 로드를 본다', () => {
+    const anchor = runCliWithLoadLog('lib/headingIds.ts')
+
+    expect(anchor.exitCode, anchor.stderr).toBe(0)
+    expect(countUrls(anchor, HEADING_IDS)).toBeGreaterThan(0)
+    expect(unexpectedNodeModuleUrls(anchor.loadedUrls).length).toBeGreaterThan(0)
+  }, 120_000)
 })

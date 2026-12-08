@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
+import { buildReport } from '../documentReport.ts'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import {
   assertError,
@@ -25,11 +26,10 @@ afterAll(() => {
 })
 describe('문서 검사 계약 회귀', () => {
   it(
-    'PL11: 제외가 실제로 일어난 vault 에서 리포트가 제외 진단을 싣고 스키마가 선언한다',
+    '문서 검사에 실패해도 제외 진단을 담은 리포트가 생성되고 스키마를 지킨다',
     { timeout: 300_000 },
     () => {
-      // 진단 채널이다 — 사유는 아티팩트가 아니라 **리포트**가 받는다(D-C: 부정 정보를 발행물에 싣지 않는다).
-      // 앵커: 전부 비어 있는 vault 로 통과하는 것을 배제하려고 **제외가 실재하는** vault 를 만든다.
+      // 검사 리포트에 제외 경로와 사유가 기록되는지 확인하기 위해 제외될 문서를 만든다.
       const vault = initVault()
       tmps.push(vault)
       writeDoc(vault, REL_A, {
@@ -63,14 +63,7 @@ describe('문서 검사 계약 회귀', () => {
         subject: '복제 문서 소식',
       })
 
-      // PL11: 리포트는 **생성기 발행물에 포함되지 않고**
-      //   문서 검사 경로로 이사한다. 그래서 생성 주체와 읽는 경로를 함께 옮긴다 —
-      //   **제외 진단(경로·사유 코드)이 리포트로 전달되는 계약**이 이 케이스의 본체다.
-      //   ★ 이 vault 는 frontmatter 없는 문서(NO_FRONTMATTER 제외)가 실재하므로 문서 검사가
-      //     fail-loud 로 끊는다 — exit 는 0 이 아니다. **그래도 리포트는
-      //     기록돼야 한다**: 진단 채널은 게이트가 통과할 때가 아니라 **막힐 때** 가장 필요하고, D5 가
-      //     리포트 내용으로 지정한 것(무엇이 어떤 사유로 제외됐고 어떤 피드가 그것을 가리켰는가)이
-      //     정확히 그 상황의 정보다. 그래서 exit code 를 단언하지 않고 **리포트 실재**를 앵커로 쓴다.
+      // 제외로 검사가 실패해도 리포트에는 제외된 문서의 경로와 사유가 남아야 한다.
       const reportDir = mkdtempSync(path.join(tmpdir(), 'p5-report-'))
       tmps.push(reportDir)
       let failure: unknown
@@ -101,7 +94,7 @@ describe('문서 검사 계약 회귀', () => {
         [
           'wiki/company/삼성전자.md DUPLICATE_ID',
           `${DUP_PATH} DUPLICATE_ID`,
-          `${STRAY_PATH} NO_FRONTMATTER`,
+          `${STRAY_PATH} INVALID_FRONTMATTER`,
         ].toSorted(),
       )
       // 판정·통계를 싣던 키는 리포트에 없다 — 피드는 문서 상태를 판정하지 않는다.
@@ -116,4 +109,117 @@ describe('문서 검사 계약 회귀', () => {
       expect(validateItem({ ...report, extraKey: 'evil/forged' }, schema, '$')).not.toEqual([])
     },
   )
+
+  it('본문 진단은 제외 사유를 바꾸거나 포함·제외 집계에 더해지지 않는다', () => {
+    const vault = initVault()
+    const reportDir = mkdtempSync(path.join(tmpdir(), 'wiki-body-report-'))
+    try {
+      writeDoc(vault, 'concept/source', {
+        id: ID_A,
+        body: '## 개요\n\n[누락](missing.md)\n',
+      })
+      writeDoc(vault, 'concept/tampered', { id: '0192b000-0000-7000-8000-0000000000bb' })
+      commit(vault, 'chore: 원본 문서 생성')
+
+      writeDoc(vault, 'concept/tampered', { id: '0192c000-0000-7000-8000-0000000000cc' })
+      const duplicateId = '0192d000-0000-7000-8000-0000000000dd'
+      writeDoc(vault, 'concept/duplicate-a', { id: duplicateId })
+      writeDoc(vault, 'concept/duplicate-b', { id: duplicateId })
+      writeFileSync(path.join(vault, 'wiki/concept/notes.md'), '프론트매터가 없는 메모다.\n')
+      commit(vault, 'chore: 문서 변경과 메모 추가')
+
+      let failure: unknown
+      try {
+        inspectVault({ vault, env: 'dev', reportDir })
+      } catch (error) {
+        failure = error
+      }
+      const report = parseObjectJson(
+        readFileSync(path.join(reportDir, 'wiki-validation-report.dev.json'), 'utf8'),
+      )
+      assertObjectArray(report.excluded)
+      const koreanMessage: unknown = expect.stringMatching(/\p{Script=Hangul}/u)
+
+      expect({
+        exclusionFailed:
+          failure instanceof Error && failure.message.includes('INVALID_FRONTMATTER'),
+        diagnostics: report.diagnostics,
+        summary: report.summary,
+        excluded: report.excluded
+          .map(({ path, reasonCode }) => `${String(path)} ${String(reasonCode)}`)
+          .toSorted(),
+      }).toEqual({
+        exclusionFailed: true,
+        diagnostics: [
+          {
+            path: 'wiki/concept/source.md',
+            line: 10,
+            code: 'LINK_TARGET_MISSING',
+            message: koreanMessage,
+            destination: 'missing.md',
+          },
+        ],
+        summary: { total: 5, included: 1, excluded: 4 },
+        excluded: [
+          'wiki/concept/duplicate-a.md DUPLICATE_ID',
+          'wiki/concept/duplicate-b.md DUPLICATE_ID',
+          'wiki/concept/notes.md INVALID_FRONTMATTER',
+          'wiki/concept/tampered.md ID_TAMPERED',
+        ],
+      })
+    } finally {
+      cleanup(vault, reportDir)
+    }
+  })
+
+  it('진단이 없는 리포트는 diagnostics를 생략할 수 있다', () => {
+    const schema = loadSchema(REPORT_SCHEMA)
+    const report = buildReport({
+      env: 'prod',
+      sourceCommit: 'a'.repeat(40),
+      total: 1,
+      excluded: [],
+    })
+
+    expect(report).not.toHaveProperty('diagnostics')
+    expect(validateItem(report, schema, '$')).toEqual([])
+  })
+
+  it('링크와 본문 진단을 허용하고 선언 밖 리포트 키와 진단 키를 거부한다', () => {
+    const schema = loadSchema(REPORT_SCHEMA)
+    const link = {
+      path: 'wiki/concept/source.md',
+      line: 11,
+      code: 'LINK_ANCHOR_MISSING' as const,
+      message: '앵커를 찾을 수 없다',
+      destination: 'target.md#missing',
+    }
+    const report = buildReport({
+      env: 'prod',
+      sourceCommit: 'a'.repeat(40),
+      total: 1,
+      excluded: [],
+      diagnostics: [
+        link,
+        {
+          path: 'wiki/concept/target.md',
+          line: 8,
+          code: 'HEADING_H1',
+          message: '본문에 h1을 쓸 수 없다',
+        },
+      ],
+    })
+
+    expect({
+      validated: validateItem(report, schema, '$'),
+      unknownReportKey: validateItem({ ...report, unexpected: true }, schema, '$').length > 0,
+      unknownDiagnosticKey:
+        validateItem({ ...report, diagnostics: [{ ...link, unexpected: true }] }, schema, '$')
+          .length > 0,
+    }).toEqual({
+      validated: [],
+      unknownReportKey: true,
+      unknownDiagnosticKey: true,
+    })
+  })
 })
