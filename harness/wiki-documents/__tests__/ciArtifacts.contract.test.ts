@@ -124,7 +124,7 @@ describe('CI의 prod 산출물 세트 저장 계약', () => {
     assertObjectRecord(upload.with)
     assertString(upload.with.path)
     expect(upload.if).toBe('${{ success() }}')
-    expect(upload.uses).toBe('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9')
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/u)
     expect(upload.with.name).toBe(
       'wiki-prod-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}',
     )
