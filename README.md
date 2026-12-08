@@ -70,7 +70,7 @@ harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함), push 직전 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지
+.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함)·secretlint 억제 표지 검사, push 직전 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지
 .github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·미사용 코드·중복·타입·테스트·build
 ```
 
@@ -949,7 +949,7 @@ ESLint 설정은 타입 인식 설정 `eslint.config.ts` 하나다. 커밋 훅�
 
 | 단계       | 언제           | 하는 일                                                                                                                                                   |
 | ---------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint)                                                                      |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                                          |
 | pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                   |
 | CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(`test:ci`, 커버리지·순서 섞기) → `build` → prod 세트 확인·저장 |
 
@@ -971,7 +971,9 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `scripts`·`harness` 아래 `.js`·`.mjs`·`.ts`·`.mts` 파일은 `lint:staged`(ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다(루트 설정 파일의 ESLint 는 push·CI 가 본다). 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. lint-staged 구성과 스크립트는 sas-devc 와 같다. `--no-gitignore` 로 `.gitignore` 를 적용하지 않으므로 `git add -f` 로 강제 추가한 무시 대상 파일도 커밋 전에 검사한다. 강제 추가 자체는 `trackedIgnores` 집행 테스트가 따로 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
-억제 주석(`eslint-disable` 등)의 승인은 커밋 직전이 아니라 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 상류 common-ts 가 승인 검사를 CLI 에서 API 로 옮기면서 커밋 시점 검사와 승인의 시간 창·git 이력 판정을 없앴다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 그래서 승인 없는 억제 주석을 넣어도 커밋은 통과하고 push 에서 걸린다. secretlint 를 끄는 표지 금지는 상류가 승인 검사에서 뺐으므로 같은 테스트가 작은 자체 검사로 맡는다. 이 검사는 sas-devc 가 설치한 파일과 `docs/prds/`(표지 이름을 인용하는 PRD 문서)를 빼고, 확장자와 관계없이 추적 파일 전부(`.sh`·`.toml`·확장자 없는 훅 포함)의 표지를 본다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.husky` 훅 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
+lint-staged 가 성공하면 이어서 `secretlint:inline-suppression:staged` 가 최종 스테이징 내용을 읽어, secretlint 를 끄는 표지가 있으면 커밋을 막는다([검사 설명](harness/common-ts/docs/checks/secretlint-inline-suppression.md)). 바꾼 줄이 아니어도 스테이징한 파일 전체를 보고 `docs/prds/` 도 빼지 않으므로, 표지를 인용하는 문서는 `secretlint-` 접두사와 종류를 붙여 쓰지 않는다.
+
+억제 주석(`eslint-disable` 등)의 승인은 커밋 직전이 아니라 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 상류 common-ts 가 승인 검사를 CLI 에서 API 로 옮기면서 커밋 시점 검사와 승인의 시간 창·git 이력 판정을 없앴다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 그래서 승인 없는 억제 주석을 넣어도 커밋은 통과하고 push 에서 걸린다. 작업 트리 전체의 secretlint 억제 표지 금지는 상류가 승인 검사에서 뺐으므로 같은 테스트가 작은 자체 검사로 맡는다. 이 검사는 sas-devc 가 설치한 파일과 `docs/prds/`(표지 이름을 인용하는 PRD 문서)를 빼고, 확장자와 관계없이 추적 파일 전부(`.sh`·`.toml`·확장자 없는 훅 포함)의 표지를 본다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.husky` 훅 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
 
 **문서 집행 테스트** — `harness/enforce/__tests__/wikiDocuments.guard.test.ts`는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:strict`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
@@ -988,7 +990,7 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 **하네스 회귀 테스트** — `harness/wiki-documents/__tests__/`의 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약과 sas-devc 매니페스트 관계(공통 의존성의 버전 범위 만족, `packageManager`·`engines.node` 일치 — 서브모듈 작업 트리 필요)도 포함한다. `pnpm run test:harness` 로 하네스 설정·개발·변경과 sas-devc 포인터 갱신 때 집행과 자체 회귀를 함께 실행한다. 자체 회귀만 보려면 `test:harness:self`, 실제 wiki 전량 집행만 보려면 `test:harness:enforce` 를 쓴다. 자체 회귀는 임시 입력으로 시험하며, 일반 기능 테스트나 제품 coverage 에는 포함하지 않는다. 수집은 폴더로 나뉜다: `vitest.config.ts` 의 projects `scripts`(`scripts/`)·`harness-enforce`(`harness/enforce/`, 자동)·`harness-self`(`harness/wiki-documents/`, 수동)이며 공용 `createHarnessTestPatterns` 로 하네스 두 폴더의 패턴을 만든다. `test`·`test:strict`·`test:watch` 는 앞의 둘을, `test:harness`·`test:harness:strict` 는 뒤의 둘을 고른다. `test` 는 `harness-self` 를 넣지 않는다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 선택한 project 전체가 비면 실행이 실패하고, project 별 수집(각 1건 이상)은 수동 회귀의 수집 계약(testSelection)이 확인한다.
 
-**push 직전 훅** — 위 표의 일곱 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 빠른 타입 검사부터 돌고 정적 검사를 모두 통과한 뒤 테스트를 돈다. 첫 실패에서 멈추고 push 를 차단한다. `test:strict` 는 순서를 섞어 기능과 실제 문서를 검사하고 제품 커버리지 하한을 확인하며, 보고서를 `logs/coverage`(gitignore)에 쓴다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
+**push 직전 훅** — 위 표의 일곱 게이트를 `pnpm run <스크립트>` 로 차례로 실행한다. 빠른 타입 검사부터 돌고 정적 검사를 모두 통과한 뒤 테스트를 돈다. 첫 실패에서 멈추고 push 를 차단한다. `test:strict` 는 순서를 섞어 기능과 실제 문서를 검사하고 제품 커버리지의 전체·파일별(65%) 하한을 확인하며, 보고서를 `logs/coverage`(gitignore)에 쓴다. 문서 id 문제로 걸리면 [원인을 고친다](#id-를-고쳐야-할-때).
 
 검사 대상은 지금 작업 트리다. 커밋하지 않은 변경까지 검사하고, CI 는 체크아웃한 커밋을 다시 검사한다. `test:strict` 는 마운트와 관계없이 [테스트 사본](#개발)에서 실행하고 나머지 여섯 게이트는 제자리에서 실행한다.
 

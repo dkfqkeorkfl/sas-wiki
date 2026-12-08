@@ -62,13 +62,21 @@ export default defineConfig({
       reporter: ['text', 'lcov', 'json-summary'],
       reportsDirectory: 'logs/coverage',
       // 네 지표의 하한을 적용해 프로덕션 코드의 커버리지 회귀를 감지한다. 집행 테스트는 커버리지에서 빼고
-      // 제품 테스트만으로 잰 실측값(문장 87.4·분기 70.6·함수 85.8·줄 87.7)을 정수로 내린 값이다. 제품 테스트를
-      // 보강하면 올린다.
+      // 제품 테스트만으로 잰다. 전체 하한은 Vitest 5.0.5 에서 잰 값(문장 87.4·분기 70.6·함수 85.8·줄 87.7)을
+      // 정수로 내린 값이다. 5.1.2 의 측정값(문장 97.9·분기 90.4·함수 99.7·줄 99.0)은 이보다 높으며,
+      // 전체 하한을 올리는 일은 따로 정한다.
+      // 전체 비율만으로는 시험하지 않은 새 파일이 지나가므로 파일마다 65% 하한도 둔다.
       thresholds: {
-        statements: 87,
-        branches: 70,
-        functions: 85,
-        lines: 87,
+        statements: 87, // @text-requirements vitest.strict.coverage.thresholds.statements
+        branches: 70, // @text-requirements vitest.strict.coverage.thresholds.branches
+        functions: 85, // @text-requirements vitest.strict.coverage.thresholds.functions
+        lines: 87, // @text-requirements vitest.strict.coverage.thresholds.lines
+        perFile: {
+          statements: 65, // @text-requirements vitest.strict.coverage.thresholds.perFile.statements
+          branches: 65, // @text-requirements vitest.strict.coverage.thresholds.perFile.branches
+          functions: 65, // @text-requirements vitest.strict.coverage.thresholds.perFile.functions
+          lines: 65, // @text-requirements vitest.strict.coverage.thresholds.perFile.lines
+        },
       },
     },
     // 개발 환경의 Git 설정이 테스트 저장소에 섞이지 않게 한다. 커밋하는 테스트는 작성자와

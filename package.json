@@ -31,6 +31,7 @@
     "lint:strict": "eslint . --max-warnings=0 --rule import-x/no-cycle:error",
     "prepare": "husky",
     "secretlint": "secretlint --maskSecrets \"**/*\"",
+    "secretlint:inline-suppression:staged": "common-ts secretlint-inline-suppression check",
     "secretlint:staged": "secretlint --maskSecrets --no-glob --no-gitignore",
     "test": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project scripts --project harness-enforce'\"",
     "test:harness": "common-ts replica sync --dest /tmp/sas-wiki/test --run \"sh -c 'pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm exec vitest run --project harness-enforce --project harness-self'\"",
@@ -71,7 +72,7 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.19.2",
     "@types/semver": "7.8.0",
-    "@vitest/coverage-v8": "5.0.5",
+    "@vitest/coverage-v8": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
     "eslint": "10.13.0",
     "eslint-config-prettier": "10.1.8",
@@ -96,7 +97,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "uuid": "14.0.2",
-    "vitest": "5.0.5",
+    "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "dependencies": {

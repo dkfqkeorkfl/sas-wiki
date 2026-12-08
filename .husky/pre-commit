@@ -12,4 +12,6 @@ node scripts/checkDocIds.ts
 #   나머지 파일            Prettier
 #   모든 파일              secretlint(시크릿 검사, 값은 가려서 보여 준다)
 # 고친 내용은 다시 스테이징하고, 고칠 수 없는 위반은 커밋을 막는다.
-pnpm exec lint-staged --concurrent false
+# 이어서 최종 스테이징 내용에 secretlint 를 끄는 표지가 있으면 커밋을 막는다. 포매터가 고친 뒤의 내용을
+# 봐야 하므로 lint-staged 작업이 아니라 그 뒤에 한 번 돈다. 앞이 실패해도 훅이 멈추도록 마지막 줄에 둔다.
+pnpm exec lint-staged --concurrent false && pnpm run secretlint:inline-suppression:staged
