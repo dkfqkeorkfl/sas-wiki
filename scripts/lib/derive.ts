@@ -30,6 +30,8 @@ const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u
 const LIST_ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u
 const PARAGRAPH_INTERRUPTING_LIST_ITEM = /^ {0,3}(?:[-+*]|1[.)])[ \t]+[^ \t]/u
 const QUOTE = /^ {0,3}>/u
+// 겹친 인용 표지는 공백 4칸(표지 뒤 1칸 + 들여쓰기 3칸)까지 이어진다. 더 들여쓴 `>` 는 코드 글자다.
+const QUOTE_MARKERS = /^(?:>(?:[ \t]{0,4}(?=>)|[ \t]?))+/u
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/u
 const ASCII_LETTER_START = /^[A-Z]/i
 const LINK_TITLE_CLOSE = new Map([
@@ -225,16 +227,18 @@ function deriveExcerpt(body: string) {
     block === 'paragraph'
       ? stripMarkdown(lines.join('\n'))
       : lines
-          .map((line) => {
-            const trimmed = line.trim()
-            return stripMarkdown(block === 'list' ? trimmed.replace(/^[-*][ \t]+/u, '') : trimmed)
-          })
+          .map((line) => stripMarkdown(stripBlockMarker(line.trim(), block)))
           .filter(Boolean)
           .join(' ')
   return text.slice(0, EXCERPT_MAX)
 }
 
 type ExcerptBlock = 'paragraph' | 'quote' | 'list' | 'indented'
+
+function stripBlockMarker(line: string, block: ExcerptBlock | undefined): string {
+  if (block === 'quote') return line.replace(QUOTE_MARKERS, '')
+  return block === 'list' ? line.replace(/^[-*][ \t]+/u, '') : line
+}
 
 function excerptBlock(line: string, inParagraph: boolean): ExcerptBlock | undefined {
   const trimmed = line.trim()
