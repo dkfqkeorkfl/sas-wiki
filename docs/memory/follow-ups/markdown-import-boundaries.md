@@ -22,3 +22,5 @@ decided: 2026-12-08
 ## 제목 ID 공개 모듈
 
 기존 `import-x/no-restricted-paths` zone은 `scripts/*.ts`와 `scripts/lib/*.ts`에서 `headingIds.ts`로 향하는 직접 import를 금지한다. `headingIds.ts` 자체가 `github-slugger`만 가져오도록 하는 제한은 현재 소스 스캔이 확인하므로 ESLint 이전 대상으로 둔다. 제품 조회 경로의 전이 의존 검사와 실제 로드 관측은 별도 검증이다. [ESLint 설정](../../../eslint.config.ts), [제목 ID 소스 스캔](../../../scripts/lib/__tests__/headingIds.source-scan.test.ts), [조회 CLI 로드 관측](../../../scripts/__tests__/servingCostProfile.invariant.test.ts)
+
+`headingIds.ts`의 `process`·`require`·`globalThis` 전역 참조는 ESLint의 `no-restricted-globals`로 금지한다. 설정 가드는 실제 린트 설정이 전역 참조를 거부하고 같은 이름의 지역 인자를 허용하는지 확인한다. [ESLint 설정](../../../eslint.config.ts), [제목 ID 린트 설정 가드](../../../scripts/lib/__tests__/headingIdsZone.guard.source-scan.test.ts)
