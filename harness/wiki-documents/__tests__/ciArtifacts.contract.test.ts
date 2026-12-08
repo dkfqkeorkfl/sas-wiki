@@ -64,8 +64,8 @@ function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
       copyFileSync(path.join(root, 'scripts/lib', file), path.join(dir, 'scripts/lib', file))
     }
     cpSync(path.join(root, 'scripts/schema'), path.join(dir, 'scripts/schema'), { recursive: true })
-    // 복사한 검증기가 import 하는 ajv 를 찾게 한다. 실제 CI 도 이 단계 전에 의존성을 설치한다.
-    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir')
+    // 검증기에 의존성을 연결한다. Windows의 junction은 심볼릭 링크 생성 권한이 필요 없다.
+    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
     mkdirSync(path.join(dir, 'cache'))
     const envelope = { generatedAt, schemaVersion: 1, sourceCommit: sha }
     // summary 는 환경을 싣고 feeds 는 환경을 모른다.

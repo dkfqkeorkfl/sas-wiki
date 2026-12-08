@@ -23,6 +23,10 @@ function probe({
   return withProbe(({ root, write, copy, run }) => {
     copy(guard)
     copy(rules)
+    copy('harness/wiki-documents/documentReport.ts')
+    copy('scripts/lib/artifact.ts')
+    copy('scripts/lib/atomic.ts')
+    copy('scripts/lib/payloads.ts')
     copy('scripts/lib/headState.ts')
     copy('scripts/lib/draft.ts')
     write(
@@ -49,7 +53,10 @@ function probe({
          if (${String(buildError)}) throw new Error('fixture-sha wiki/missing.md unresolved')
          const error = ${reportError ? "'fixture report write failure'" : 'null'}
          onReport({ env, sourceCommit: 'fixture-sha', summary: { total: 1, included: 1, excluded: 0 },
-           excluded: [] }, { error })
+           excluded: [], diagnostics: [
+             { code: 'LINK_TARGET_MISSING', line: 8, path: 'wiki/${file}',
+               destination: 'missing.md', message: '대상 문서가 없습니다' }
+           ] }, { error })
          return {
            feeds: { items: [] }, report: { error }, summary: { docs: [] },
            stats: { warnings: [],
@@ -78,6 +85,9 @@ describe('문서 집행의 검출력과 실패 전달', () => {
     expect(result.calls).toEqual(['dev', 'prod'])
     expect(result.parses).toHaveLength(1)
     expect(result.parses[0]).toContain(`wiki/${file}`)
+    expect(result.output).toContain(
+      `[wiki] diagnostic: env=dev wiki/${file}:8 → missing.md (대상 문서가 없습니다) LINK_TARGET_MISSING`,
+    )
   })
 
   it.each([

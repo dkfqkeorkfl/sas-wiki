@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { defineGitRunner } from '#scripts/lib/git'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import { parseObjectJson } from '#scripts/test-utils/payloadBuilders'
 import { cleanup, commit, git, initVault, makeOut, writeDoc } from '#scripts/test-utils/tmpGitVault'
@@ -152,11 +153,33 @@ describe('실제 문서 검사에서 표준 링크와 제목을 집행한다', (
     expect(diagnosticLines).toEqual([expect.stringContaining('없는\\n앵커')])
   })
 
-  it('옛 무시 옵션을 넘기는 호출도 표준 링크 위반을 통과시키지 않는다', () => {
-    const vault = seedVault('## 개요\n\n[글](missing.md)\n')
-    const legacyOptions = { vault, deadlinks: 'ignore' as const }
+  it('리포트 전달 경로가 없으면 정책 오류에 링크의 위치와 목적지와 사유가 남는다', () => {
+    const vault = makeOut()
+    tmpDirs.push(vault)
+    writeDoc(vault, 'concept/source', { body: '## 개요\n\n[글](missing.md)\n', id: sourceId })
+    const sha = 'a'.repeat(40)
+    const runGit = defineGitRunner((args) => {
+      if (args.includes('--follow')) {
+        return [sha, '\t2026-05-01T01:00:00+00:00\n\nA\t', sourcePath, '\n'].join('')
+      }
+      return args.includes('--verify') ? sha : ''
+    })
 
-    expect(() => inspectVault(legacyOptions)).toThrow()
+    expect(() => inspectVault({ vault, runGit })).toThrow(
+      /wiki\/concept\/source\.md:10 → missing\.md \(\p{Script=Hangul}[^\n]+\)/u,
+    )
+    const reported: string[] = []
+    expect(() =>
+      inspectVault({
+        vault,
+        runGit,
+        onReport(report) {
+          const diagnostics = report.diagnostics ?? []
+          for (const { code } of diagnostics) reported.push(code)
+        },
+      }),
+    ).toThrow(new Error('문서 본문·링크 위반 1건을 발견했습니다.'))
+    expect(reported).toEqual(['LINK_TARGET_MISSING'])
   })
 
   it('같은 파일명이 다른 폴더에 있어도 현재 폴더의 없는 대상은 실패한다', () => {

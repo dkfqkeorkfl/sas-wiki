@@ -42,7 +42,7 @@ function computeFenceMask(lines: readonly string[]) {
  * 마커는 예시 텍스트이지 문서 구조가 아니기 때문이다.
  */
 function splitLines(markdown: string) {
-  const lines = markdown.split('\n')
+  const lines = markdown.split(/\r?\n/u)
   const fenced = computeFenceMask(lines)
   const unfenced = lines
     .map((line, index) => ({ index, line }))

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cleanup, commit, feedCommit, initVault, writeDoc } from '#scripts/test-utils/tmpGitVault'
 import { inspectVault } from '../documentIntegrity.ts'
+import { buildReport } from '../documentReport.ts'
 import { loadSchema, validateItem } from '#scripts/lib/schemaValidator'
 import {
   assertError,
@@ -171,25 +172,33 @@ describe('문서 검사 계약 회귀', () => {
     }
   })
 
-  it('이전 리포트와 진단이 추가된 리포트를 읽되 선언하지 않은 키는 거부한다', () => {
+  it('진단이 없는 리포트는 diagnostics를 생략할 수 있다', () => {
     const schema = loadSchema(REPORT_SCHEMA)
-    const previous = {
-      schemaVersion: 1,
+    const report = buildReport({
       env: 'prod',
-      generatedAt: '2026-05-01T01:00:00.000Z',
-      sourceCommit: '0123456789abcdef0123456789abcdef01234567',
-      summary: { total: 1, included: 1, excluded: 0 },
+      sourceCommit: 'a'.repeat(40),
+      total: 1,
       excluded: [],
-    }
+    })
+
+    expect(report).not.toHaveProperty('diagnostics')
+    expect(validateItem(report, schema, '$')).toEqual([])
+  })
+
+  it('링크와 본문 진단을 허용하고 선언 밖 리포트 키와 진단 키를 거부한다', () => {
+    const schema = loadSchema(REPORT_SCHEMA)
     const link = {
       path: 'wiki/concept/source.md',
       line: 11,
-      code: 'LINK_ANCHOR_MISSING',
+      code: 'LINK_ANCHOR_MISSING' as const,
       message: '앵커를 찾을 수 없다',
       destination: 'target.md#missing',
     }
-    const current = {
-      ...previous,
+    const report = buildReport({
+      env: 'prod',
+      sourceCommit: 'a'.repeat(40),
+      total: 1,
+      excluded: [],
       diagnostics: [
         link,
         {
@@ -199,18 +208,16 @@ describe('문서 검사 계약 회귀', () => {
           message: '본문에 h1을 쓸 수 없다',
         },
       ],
-    }
+    })
 
     expect({
-      previous: validateItem(previous, schema, '$'),
-      current: validateItem(current, schema, '$'),
-      unknownReportKey: validateItem({ ...current, unexpected: true }, schema, '$').length > 0,
+      validated: validateItem(report, schema, '$'),
+      unknownReportKey: validateItem({ ...report, unexpected: true }, schema, '$').length > 0,
       unknownDiagnosticKey:
-        validateItem({ ...current, diagnostics: [{ ...link, unexpected: true }] }, schema, '$')
+        validateItem({ ...report, diagnostics: [{ ...link, unexpected: true }] }, schema, '$')
           .length > 0,
     }).toEqual({
-      previous: [],
-      current: [],
+      validated: [],
       unknownReportKey: true,
       unknownDiagnosticKey: true,
     })

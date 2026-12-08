@@ -22,8 +22,8 @@ export interface LinkTargetDocument {
   /** wiki/ 기준 POSIX 경로. 확장자 `.md` 를 포함한다. */
   path: string
   status: 'active' | 'disable'
-  /** h2~h6 의 기본 id. 빈 id 는 넣지 않는다. */
-  headingIds: readonly string[]
+  /** 본문 h2~h6의 비어 있지 않은 기본 id. */
+  headingIds: ReadonlySet<string>
 }
 
 interface ParsedLinkDocument extends LinkTargetDocument {
@@ -167,7 +167,7 @@ function inspectAnchor(target: LinkTargetDocument, fragment: string | undefined)
       'LINK_ANCHOR_MISSING',
     )
   }
-  if (target.headingIds.includes(fragment)) return null
+  if (target.headingIds.has(fragment)) return null
   return violationOf(
     `대상 문서 ${target.path} 에 제목 id "${fragment}" 가 없다(id 는 대소문자까지 정확히 비교한다)`,
     'LINK_ANCHOR_MISSING',
@@ -186,9 +186,11 @@ function inspectInternal(destination: string, context: LinkContext): Violation |
 function inspectUnparsedLink(destination: string): Violation | null {
   if (isExternal(destination)) return null
   const hash = destination.indexOf('#')
-  const path = hash === -1 ? destination : destination.slice(0, hash)
+  const [path = ''] = destination.split(/[?#]/u, 1)
   const advice: string[] = []
   if (/\s/u.test(path)) advice.push('경로의 공백을 %20으로 인코딩하거나 목적지를 꺾쇠로 감싼다')
+  const beforeFragment = hash === -1 ? destination : destination.slice(0, hash)
+  if (beforeFragment.includes('?')) advice.push('내부 링크에 쿼리 문자열을 쓸 수 없다')
   if (hash !== -1 && /\s/u.test(destination.slice(hash + 1))) {
     advice.push('fragment에는 대상 제목의 실제 id(github-slugger 규칙)를 쓴다')
   }
@@ -199,6 +201,9 @@ function inspectLink(link: MarkdownLink, context: LinkContext): Violation | null
   const { kind, destination } = link
   if (kind === 'unparsed') {
     return inspectUnparsedLink(link.decodedDestination)
+  }
+  if (kind === 'executableHtml') {
+    return violationOf('실행 가능한 HTML은 쓸 수 없다')
   }
   if (kind === 'image' || kind === 'html') {
     return violationOf('이미지·HTML 링크·수동 id 는 쓸 수 없다. 표준 마크다운 링크를 쓴다')
@@ -214,9 +219,14 @@ export function prepareLinkDocument({
   status,
   parsed,
 }: Omit<ParsedLinkDocument, 'headingIds'>): ParsedLinkDocument {
-  const headingIds = parsed.headings
-    .filter(({ depth, id }) => depth >= MIN_TARGET_HEADING_DEPTH && id !== '')
-    .map(({ id }) => id)
+  const headingIds = new Set(
+    parsed.headings
+      .filter(
+        ({ depth, id, inFootnote }) =>
+          !inFootnote && depth >= MIN_TARGET_HEADING_DEPTH && id !== '',
+      )
+      .map(({ id }) => id),
+  )
   return { path, status, headingIds, parsed }
 }
 

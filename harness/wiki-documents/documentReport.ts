@@ -70,8 +70,18 @@ export function writeReport({ dir, env, report }: ReportWriteOptions): ReportWri
   const jsonPath = path.join(dir, `wiki-validation-report.${env}.json`)
   const txtPath = path.join(dir, `wiki-validation-report.${env}.txt`)
   try {
-    writeFileAtomic(jsonPath, `${JSON.stringify(report, null, 2)}\n`)
-    writeFileAtomic(txtPath, formatReportText(report))
+    const safeReport =
+      report.diagnostics === undefined
+        ? report
+        : {
+            ...report,
+            diagnostics: report.diagnostics.map((diagnostic) => redactDiagnostic(diagnostic)),
+          }
+    const json = JSON.stringify(safeReport, null, 2).replaceAll(/[\u{7F}-\u{9F}]/gu, (character) =>
+      escapeControl(character),
+    )
+    writeFileAtomic(jsonPath, `${json}\n`)
+    writeFileAtomic(txtPath, formatReportText(safeReport))
     return { error: null, jsonPath, txtPath }
   } catch (error) {
     return {
@@ -82,17 +92,80 @@ export function writeReport({ dir, env, report }: ReportWriteOptions): ReportWri
   }
 }
 
-export function formatReportDiagnostic({
-  code,
-  path,
-  line,
-  destination,
-  message,
-}: ReportDiagnostic) {
+const TOKEN_BOUNDARY = /[\s"'<>`([{]/u
+const ATTRIBUTE_CHARACTER = /[\w.:-]/u
+const SCHEME_CHARACTER = /[A-Za-z\d+.-]/u
+
+function precedingNameStart(text: string, end: number, character: RegExp): number {
+  while (character.test(text.charAt(end - 1))) end -= 1
+  return end
+}
+
+function startsUrlToken(text: string, start: number): boolean {
+  const preceding = text.charAt(start - 1)
+  if (start === 0 || TOKEN_BOUNDARY.test(preceding)) return true
+  if (preceding !== '=') return false
+  // 따옴표 없는 HTML 속성값도 URL을 시작한다. 상대 목적지의 쿼리 매개변수는 여기서 걸러진다.
+  const attributeEnd = start - 1
+  const attributeStart = precedingNameStart(text, attributeEnd, ATTRIBUTE_CHARACTER)
+  return (
+    attributeStart < attributeEnd &&
+    (attributeStart === 0 || TOKEN_BOUNDARY.test(text.charAt(attributeStart - 1)))
+  )
+}
+
+function startsAuthority(text: string, slashes: number): boolean {
+  if (text.charAt(slashes - 1) !== ':') return startsUrlToken(text, slashes)
+  const schemeEnd = slashes - 1
+  const schemeStart = precedingNameStart(text, schemeEnd, SCHEME_CHARACTER)
+  if (schemeStart === schemeEnd || !/[A-Za-z]/u.test(text.charAt(schemeStart))) return false
+  const preceding = text.charAt(schemeStart - 1)
+  return preceding === '=' ? startsUrlToken(text, schemeStart) : !/[?#&]/u.test(preceding)
+}
+
+function redactUserInfo(text: string): string {
+  // 두 슬래시가 있을 때만 앞의 스킴·속성 이름을 읽는다. URL 안의 경로·쿼리·fragment는 통과한다.
+  const url = /([^/\s?#"<>]*)(?:[/?#][^\s"'<>]*)?/uy
+  const parts: string[] = []
+  let urlEnd = 0
+  let copied = 0
+  for (const { index } of text.matchAll(/\/\//gu)) {
+    if (index < urlEnd || !startsAuthority(text, index)) continue
+    const start = index + 2
+    url.lastIndex = start
+    const at = url.exec(text)?.[1]?.lastIndexOf('@') ?? -1
+    urlEnd = url.lastIndex
+    if (at === -1) continue
+    parts.push(text.slice(copied, start))
+    copied = start + at + 1
+  }
+  if (copied === 0) return text
+  parts.push(text.slice(copied))
+  return parts.join('')
+}
+
+function redactDiagnostic(diagnostic: ReportDiagnostic): ReportDiagnostic {
+  const { destination, message } = diagnostic
+  return {
+    ...diagnostic,
+    message: redactUserInfo(message),
+    ...(destination !== undefined && { destination: redactUserInfo(destination) }),
+  }
+}
+
+function escapeControl(character: string): string {
+  if (character === '\r') return '\\r'
+  if (character === '\n') return '\\n'
+  if (character === '\t') return '\\t'
+  return String.raw`\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`
+}
+
+export function formatReportDiagnostic(diagnostic: ReportDiagnostic, env?: Env): string {
+  const { code, path, line, destination, message } = redactDiagnostic(diagnostic)
   const target = destination === undefined ? '' : ` → ${destination}`
-  const entry = `- ${code} ${path}:${String(line)}${target} (${message})`
-  // 여러 줄 HTML 태그나 디코딩한 앵커에 개행이 있어도 진단 한 건은 한 줄에 남긴다. JSON 은 원문을 담는다.
-  return entry.replaceAll('\r', '\\r').replaceAll('\n', '\\n')
+  const detail = `${path}:${String(line)}${target} (${message})`
+  const entry = env === undefined ? `- ${code} ${detail}` : `env=${env} ${detail} ${code}`
+  return entry.replaceAll(/\p{Cc}/gu, (character) => escapeControl(character))
 }
 
 function formatReportText(report: DocumentReport) {

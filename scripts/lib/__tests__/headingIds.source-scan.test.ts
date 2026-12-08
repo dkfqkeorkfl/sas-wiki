@@ -70,30 +70,6 @@ function importClosure(starts: readonly string[]) {
   return seen
 }
 
-/** 식별자가 속성·메서드 이름 자리에 있는가. 그 자리의 이름은 전역 접근이 아니다. */
-function isMemberName(node: ts.Identifier) {
-  const { parent } = node
-  return (
-    (ts.isPropertyAccessExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isPropertySignature(parent) ||
-      ts.isMethodSignature(parent)) &&
-    parent.name === node
-  )
-}
-
-/** 속성 이름 자리가 아닌 곳에서 쓰인 식별자 이름. `process.env`·`require(…)` 같은 전역 접근을 찾는다. */
-function freeIdentifierNames(source: string) {
-  const names = new Set<string>()
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && !isMemberName(node)) names.add(node.text)
-    ts.forEachChild(node, visit)
-  }
-  visit(ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true))
-  return names
-}
-
 describe('공개 제목 id 모듈의 의존', () => {
   it('모듈은 제목 id 패키지 하나만 import 한다(Node 내장·상대 경로 없음)', () => {
     expect(existsSync(HEADING_IDS), '공개 제목 id 모듈이 없다').toBe(true)
@@ -101,16 +77,6 @@ describe('공개 제목 id 모듈의 의존', () => {
     const specifiers = moduleSpecifiers(readFileSync(HEADING_IDS, 'utf8'))
 
     expect([...new Set(specifiers)]).toEqual(['github-slugger'])
-  })
-
-  it('모듈은 프로세스 상태와 CommonJS 로더에 손대지 않는다', () => {
-    expect(existsSync(HEADING_IDS), '공개 제목 id 모듈이 없다').toBe(true)
-
-    const names = freeIdentifierNames(readFileSync(HEADING_IDS, 'utf8'))
-
-    // 앵커: 식별자 수집이 살아 있다 — 모듈이 내보내는 함수 이름을 본다.
-    expect(names.has('slug')).toBe(true)
-    expect(['process', 'require', 'globalThis'].filter((name) => names.has(name))).toEqual([])
   })
 })
 

@@ -27,13 +27,11 @@
 // 관측 층: 이 파일은 **자식 프로세스 계측**(git argv · V8 coverage url)뿐이다.
 //   기능(무엇이 나오는가)은 FC·WK·DR 이 문다 — 구조 단언과 기능 단언을 한 케이스에 섞지 않는다.
 //
-// ★ 비용 설계: 자식 spawn 이 케이스당 수 초라 **측정은 `beforeAll` 에서 7회만** 하고 각 케이스는
-//   그 관측을 읽기만 한다(공유 가변 상태가 아니라 고정된 사실이다). 케이스별 상한을 명시한다 —
-//   느슨하게 푸는 것이 아니라 **실제 상한을 정직하게 적는 것**이다(AT6 선례). 공개 제목 id 모듈을
-//   직접 실행하는 양성 대조 1회만 그 케이스 안에서 띄운다(모듈이 없을 때 준비 단계가 아니라 그 케이스만
-//   실패하게).
+// 자식 프로세스 기동과 마운트에서의 V8 계측 파일 읽기는 수 초씩 걸린다. `beforeAll`에서 얻은 관측을
+// 각 테스트가 재사용하고, 계측 비용을 감안해 시간 상한을 둔다. 공개 제목 id 모듈의 직접 실행은
+// 해당 테스트에서만 수행해 모듈을 불러오지 못한 실패가 그 테스트에 표시되게 한다.
 import { strictEqual } from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -66,6 +64,7 @@ const GENERATOR = '/lib/generator.ts'
 const FEED_CURSOR = '/lib/feedCursor.ts'
 const FEED_DOC_IDS = '/lib/feedDocIds.ts'
 const HEADING_IDS = '/lib/headingIds.ts'
+const AJV = '/node_modules/ajv/dist/2020.js'
 
 const tmps: string[] = []
 afterAll(() => {
@@ -92,12 +91,18 @@ beforeAll(() => {
   tmps.push(control.vault)
   const summaryOut = path.join(control.vault, 'cache', 'summary.dev.json')
   const feedsOut = path.join(control.vault, 'cache', 'feeds.dev.json')
+  const ignorePath = path.join(control.vault, 'test-ignore.json')
+  writeFileSync(ignorePath, '[]')
   warm = runCliWithLoadLog('summary.ts', ['--env', 'dev', '--out', summaryOut], {
     vault: control.vault,
   })
-  warmFeeds = runCliWithLoadLog('feeds.ts', ['--count=200', '--out', feedsOut], {
-    vault: control.vault,
-  })
+  warmFeeds = runCliWithLoadLog(
+    'feeds.ts',
+    ['--count=200', '--out', feedsOut, '--ignore', ignorePath],
+    {
+      vault: control.vault,
+    },
+  )
   // S4: `warmFeeds` 의 spawn 결과가 이전까지 어디서도 확인되지 않았다 — warm/cold arm 준비가
   //   조용히 무너져도(예: 생성기가 exit 0 이면서 아티팩트를 못 씀) 그것을 잡는 히트 케이스가 없었다
   //   (다른 vault·다른 CLI 를 호출하는 hitFeeds/coldFeeds 로는 이 준비 단계 실패가 전파되지 않는다).
@@ -273,6 +278,17 @@ describe('생성기 결속 0 — 런타임 로드 관측 (PU1)', () => {
 })
 
 describe('런타임 로드 관측 (TR3′·TR5′)', () => {
+  it('억제 목록을 검증할 때만 Ajv를 로드한다', () => {
+    expect(warmFeeds.exitCode, warmFeeds.stderr).toBe(0)
+    expect(countUrls(warmFeeds, AJV)).toBeGreaterThan(0)
+
+    for (const observation of [summaryStdout, hitFeeds, hitWiki]) {
+      expect(observation.exitCode, observation.stderr).toBe(0)
+      expect(observation.loadedUrls.length).toBeGreaterThan(0)
+      expect(countUrls(observation, AJV)).toBe(0)
+    }
+  })
+
   // ★ 이 케이스는 **PU2** 를 겸한다 — 계약과 관측 기법은 같고, 검사하는 것은
   //   조회 실행이 **생성기를 아예 안 부른다**는 것이다.
   //   짝(PU3)의 대상이 `coldFeeds` → `scripts/summary.ts` 로 옮겨간 것이 이 절의 유일한 구조 변경이다.
@@ -288,9 +304,7 @@ describe('런타임 로드 관측 (TR3′·TR5′)', () => {
     expect(hitFeeds.loadedUrls.length).toBeGreaterThan(0)
     expect(countUrls(hitFeeds, DERIVE)).toBe(0)
     expect(countUrls(hitFeeds, PARSE_VAULT)).toBe(0)
-    // 억제 목록 검사의 스키마 검증기(ajv 와 그 의존성)만 허용한다. 그 밖의 패키지가 조회 경로에 들어오면
-    // 요청마다 뜨는 CLI 의 기동 비용이 늘어난다.
-    expect(unexpectedNodeModuleUrls(hitFeeds.loadedUrls)).toEqual([])
+    expect(hitFeeds.loadedUrls.filter((url) => url.includes('/node_modules/'))).toEqual([])
   })
 
   // ★★ **「승계」가 아니라 「대체」다 — 반전된 단언이 책임 이관의 성과를 직접 문다.**

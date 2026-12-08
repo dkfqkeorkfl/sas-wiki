@@ -5,7 +5,7 @@
 // 비교 상대는 패키지를 이 테스트가 직접 불러 얻는다. 모듈이 입력을 다듬거나 결과를 바꾸는 단계를 끼워
 // 넣으면 어느 제목에서든 값이 갈린다. 리터럴 기대값은 `headingIds.test.ts` 가 따로 고정한다.
 //
-// 현재 위키 제목은 인라인 마크다운 기호가 없어 제목 줄의 원문을 평문으로 쓴다.
+// 위키 본문을 파싱해 제목 노드의 평문을 두 구현에 전달한다.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,6 +38,29 @@ function wikiHeadings(): WikiHeading[] {
     }))
   })
 }
+
+it('Setext·인용·목록 안의 제목을 평문으로 읽고 펜스 속 예시는 건너뛴다', () => {
+  const source = [
+    '첫 *제목*',
+    '---',
+    '',
+    '> ## 인용 [표시문](a.md)',
+    '',
+    '- ### 목록 `코드` &amp; 글',
+    '',
+    '```markdown',
+    '## 예시',
+    '```',
+  ].join('\n')
+
+  expect(collectHeadingTexts(source)).toEqual(['첫 제목', '인용 표시문', '목록 코드 & 글'])
+})
+
+it('위키 제목 수집은 HTML 태그 사이의 글과 이미지 대체 글을 보존한다', () => {
+  const source = '## 첫<br><span>둘</span> ![그림](a.png)\n\n## <br>\n'
+
+  expect(collectHeadingTexts(source)).toEqual(['첫둘 그림', ''])
+})
 
 describe('실제 위키 제목 전수 대조', () => {
   let headings: WikiHeading[] = []

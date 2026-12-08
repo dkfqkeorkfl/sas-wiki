@@ -21,7 +21,16 @@ export interface DerivedVault {
 
 /** excerpt 최대 길이(평문 기준). 초과하면 말줄임표 없이 자른다. */
 const EXCERPT_MAX = 160
-const EXCERPT_LINK_PART_MAX = 256
+const EXCERPT_LINK_LABEL_MAX = 256
+const EXCERPT_LINK_DESTINATION_MAX = 2048
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/u
+const INDENTED_LINE = /^(?: {4}| {0,3}\t)/u
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/u
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u
+const LIST_ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u
+const PARAGRAPH_INTERRUPTING_LIST_ITEM = /^ {0,3}(?:[-+*]|1[.)])[ \t]+\S/u
+const QUOTE = /^ {0,3}>/u
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/u
 const ASCII_LETTER_START = /^[A-Z]/i
 const LINK_TITLE_CLOSE = new Map([
   ['"', '"'],
@@ -196,19 +205,71 @@ function buildTree(activeDocs: readonly Pick<SummaryDoc, 'id' | 'title' | 'bread
  * heading 라인은 건너뛴다(vault 문서는 `## 정의` 로 시작한다).
  */
 function deriveExcerpt(body: string) {
-  const block = []
-  for (const rawLine of body.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    const isBreak = line === '' || /^#{1,6}\s/.test(line) || /^\[\^[^\]]+\]:/.test(line)
-    if (block.length === 0) {
-      if (isBreak) continue
-      block.push(line)
+  const lines: string[] = []
+  let block: ExcerptBlock | undefined
+  for (const line of excerptLines(body)) {
+    if (block === 'paragraph' && SETEXT_UNDERLINE.test(line)) {
+      lines.length = 0
+      block = undefined
       continue
     }
-    if (isBreak) break
-    block.push(line)
+    const next = excerptBlock(line, block === 'paragraph')
+    const continuesParagraph = block === 'paragraph' && next === 'indented'
+    if (block !== undefined && block !== next && !continuesParagraph) break
+    if (next === undefined) continue
+    block ??= next
+    lines.push(line)
   }
-  return stripMarkdown(block.join('\n')).slice(0, EXCERPT_MAX)
+  // 목록 항목이나 인용행을 이어 표시할 때는 줄을 잇기 전에 각 줄을 평문으로 바꾼다.
+  const text =
+    block === 'paragraph'
+      ? stripMarkdown(lines.join('\n'))
+      : lines
+          .map((line) => {
+            const trimmed = line.trim()
+            return stripMarkdown(block === 'list' ? trimmed.replace(/^[-*][ \t]+/u, '') : trimmed)
+          })
+          .filter(Boolean)
+          .join(' ')
+  return text.slice(0, EXCERPT_MAX)
+}
+
+type ExcerptBlock = 'paragraph' | 'quote' | 'list' | 'indented'
+
+function excerptBlock(line: string, inParagraph: boolean): ExcerptBlock | undefined {
+  const trimmed = line.trim()
+  if (
+    trimmed === '' ||
+    ATX_HEADING.test(line) ||
+    THEMATIC_BREAK.test(line) ||
+    /^\[\^[^\]]+\]:/u.test(trimmed)
+  ) {
+    return undefined
+  }
+  if (QUOTE.test(line)) return 'quote'
+  const listItem = inParagraph ? PARAGRAPH_INTERRUPTING_LIST_ITEM : LIST_ITEM
+  if (listItem.test(line)) return 'list'
+  return INDENTED_LINE.test(line) ? 'indented' : 'paragraph'
+}
+
+/** 펜스가 문단을 끊도록 경계 한 줄만 내고 닫는 펜스까지 건너뛴다. */
+function* excerptLines(body: string): Generator<string, void> {
+  let fence: string | undefined
+  for (const line of body.split(/\r\n|\r|\n/u)) {
+    const [prefix = '', marker] = CODE_FENCE.exec(line) ?? []
+    if (fence !== undefined) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = undefined
+      continue
+    }
+    // 백틱 펜스의 정보 문자열에는 백틱이 올 수 없다.
+    const inlineCode = marker?.startsWith('`') === true && line.includes('`', prefix.length)
+    if (marker === undefined || inlineCode) {
+      yield line
+      continue
+    }
+    fence = marker
+    yield ''
+  }
 }
 
 function delimitedEnd(text: string, start: number, limit: number, close: string): number {
@@ -252,7 +313,8 @@ function skipWhitespace(text: string, index: number, limit: number): number {
 }
 
 function linkDestinationEnd(text: string, start: number): number | undefined {
-  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+  // 닫히지 않은 후보가 반복되어도 후보 하나에서 훑는 길이는 고정 상한을 넘지 않는다.
+  const limit = Math.min(text.length, start + EXCERPT_LINK_DESTINATION_MAX + 1)
   const destinationStart = skipWhitespace(text, start, limit)
   const angle = text.charAt(destinationStart) === '<'
   const end = angle
@@ -308,7 +370,7 @@ function findCodeSpans(text: string): ReadonlyMap<number, CodeSpan> {
 }
 
 function linkLabelEnd(text: string, start: number, spans: ReadonlyMap<number, CodeSpan>): number {
-  const limit = Math.min(text.length, start + EXCERPT_LINK_PART_MAX + 1)
+  const limit = Math.min(text.length, start + EXCERPT_LINK_LABEL_MAX + 1)
   let nestedStart = -1
   let index = start
   while (index < limit) {
@@ -321,10 +383,6 @@ function linkLabelEnd(text: string, start: number, spans: ReadonlyMap<number, Co
     const position = index
     index += 1
     switch (character) {
-      case '\n':
-      case '\r': {
-        return -1
-      }
       case '[': {
         if (nestedStart !== -1) return -1
         nestedStart = position
@@ -379,6 +437,7 @@ function appendLabel(
 function excerptParts(text: string): ExcerptPart[] {
   const parts: ExcerptPart[] = []
   const spans = findCodeSpans(text)
+  const lastClose = text.lastIndexOf(')')
   let cursor = 0
   let index = 0
   while (index < text.length) {
@@ -397,7 +456,8 @@ function excerptParts(text: string): ExcerptPart[] {
       cursor = index
       continue
     }
-    const labelEnd = character === '[' ? linkLabelEnd(text, index + 1, spans) : -1
+    const labelEnd =
+      character === '[' && index < lastClose ? linkLabelEnd(text, index + 1, spans) : -1
     const end =
       labelEnd > index + 1 && text.charAt(labelEnd + 1) === '('
         ? linkDestinationEnd(text, labelEnd + 2)
@@ -415,7 +475,7 @@ function excerptParts(text: string): ExcerptPart[] {
   return parts
 }
 
-/** 마크다운 마커 제거 — 불릿 · 링크 목적지 · 각주 마커 · 강조 · 인라인 코드. */
+/** 마크다운 마커 제거 — 링크 목적지 · 각주 마커 · 강조 · 인라인 코드. */
 function stripMarkdown(text: string) {
   const literals: string[] = []
   const protect = (value: string) => {
@@ -424,7 +484,7 @@ function stripMarkdown(text: string) {
     return `\0${String(index)}\0`
   }
   // 강조는 코드 양쪽에 걸칠 수 있다. 코드 내용을 복원하기 전까지 번호가 붙은 자리표시자로 둔다.
-  return excerptParts(text.replaceAll(/^[-*]\s+/gm, ''))
+  return excerptParts(text)
     .map(({ code, value }) => (code ? protect(value) : value.replaceAll('\0', () => protect('\0'))))
     .join('')
     .replaceAll(/\[\^(?:[^\]\0]+\]|[^\]\0]*(?=\0|$))/gu, (match) =>

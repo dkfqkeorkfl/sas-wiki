@@ -13,8 +13,10 @@
 // 회귀 위험: `wiki-frontmatter.schema.json` 은 `additionalProperties: true` 이고 `meta` 하위 자유 키를
 //   허용한다. 이걸 깨면 **입력 검증이 전부 죽는다** → 마지막 케이스가 그 가드다.
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import { describe, expect, it, vi } from 'vitest'
 
+import { runCliWithLoadLog } from '#scripts/test-utils/runtimeLoad'
 import { isPlainObject, loadSchema, validateItem } from '../schemaValidator.ts'
 import type { JsonSchemaValue } from '../schemaValidator.ts'
 
@@ -30,6 +32,42 @@ const locationOf = (message: string) => message.slice(0, message.indexOf(':'))
 // 문장이 다른 위치는 오류 자리(첫 `:` 앞)만 비교한다.
 const comparable = (messages: readonly string[], byLocation: boolean) =>
   byLocation ? messages.map((message) => locationOf(message)) : messages
+
+it('스키마 검증 모듈을 열기만 하면 Ajv를 로드하지 않는다', () => {
+  const { exitCode, loadedUrls, stderr } = runCliWithLoadLog('lib/schemaValidator.ts')
+
+  expect(exitCode, stderr).toBe(0)
+  expect(loadedUrls.some((url) => url.endsWith('/lib/schemaValidator.ts'))).toBe(true)
+  expect(loadedUrls.some((url) => url.includes('/node_modules/ajv/'))).toBe(false)
+})
+
+it('다시 읽은 스키마는 컴파일 결과를 재사용하고 내용이 달라지면 새 규칙을 적용한다', () => {
+  const compile = vi.spyOn(Ajv2020.prototype, 'compile')
+  const original = malformedSchema('{"type":"string","minLength":7}')
+  const reloaded = malformedSchema('{"type": "string", "minLength": 7}')
+  const changed = malformedSchema('{"type":"string","minLength":8}')
+
+  expect(validateItem('abcdefg', original)).toEqual([])
+  const compileCount = compile.mock.calls.length
+  expect(compileCount).toBeGreaterThan(0)
+  expect(validateItem('abcdefg', reloaded)).toEqual([])
+  expect(compile.mock.calls).toHaveLength(compileCount)
+  expect(validateItem('abcdefg', changed)).toEqual(['$: minLength 위반(>= 8 필요)'])
+  expect(compile.mock.calls.length).toBeGreaterThan(compileCount)
+})
+
+it('컴파일한 원본 스키마를 바꿔도 원래 내용의 판정과 허용값은 유지된다', () => {
+  const values = ['초안', '게시']
+  const original = { enum: values }
+  const denied = '$: enum 위반(허용값: ["초안","게시"], 실제: "보관")'
+  expect(validateItem('보관', original)).toEqual([denied])
+  values[0] = '보관'
+
+  const reloaded = { enum: ['초안', '게시'] }
+  expect(validateItem('초안', reloaded)).toEqual([])
+  expect(validateItem('보관', reloaded)).toEqual([denied])
+  expect(validateItem('보관', original)).toEqual([])
+})
 
 // 값 범위(월별 일수·윤년·시분초·오프셋·윤초)는 `rfc3339.test.ts` 가 맡는다. 여기서는 `format: date-time` 이
 // 그 검사에 연결돼 있고 어긋난 값의 오류 문구가 유지되는지만 본다.

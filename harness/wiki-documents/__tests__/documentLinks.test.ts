@@ -38,7 +38,7 @@ const CURRENT_HEADINGS: readonly MarkdownHeading[] = [
 ]
 
 function active(path: string, headingIds: readonly string[] = []): LinkTargetDocument {
-  return { path, status: 'active', headingIds }
+  return { path, status: 'active', headingIds: new Set(headingIds) }
 }
 
 /**
@@ -61,7 +61,7 @@ const DOCS: readonly LinkTargetDocument[] = [
   active('market/환율/인코딩.md', ['%23', 'a+b']),
   active('market/환율/해독.md', ['#', 'a b']),
   active('market/환율/활성.md', ['개요']),
-  { path: 'market/환율/비활성.md', status: 'disable', headingIds: ['개요'] },
+  { path: 'market/환율/비활성.md', status: 'disable', headingIds: new Set(['개요']) },
   active('루트.md'),
 ]
 
@@ -230,6 +230,17 @@ describe('목적지 작성 오류', () => {
     expect(inspectParsed(parsed)).toEqual([])
   })
 
+  it.each(['a b.md?x=1', 'a b.md?x=1#h', 'a (b.md', 'a ((b.md'])(
+    '파싱할 수 없는 공백 경로 %s를 진단한다',
+    (destination) => {
+      const parsed = parseDocumentMarkdown(body(`[글](${destination})`))
+
+      expect(summarize(inspectParsed(parsed))).toEqual([
+        { code: 'LINK_DESTINATION_INVALID', line: 1, destination },
+      ])
+    },
+  )
+
   it('정상 링크를 감싼 대괄호는 내부 목적지의 공백 위반으로 보고하지 않는다', () => {
     const parsed = parseDocumentMarkdown(body('[앞 [정상](ok.md) 뒤](a b.md)'))
     const docs = [active('market/환율/ok.md')]
@@ -339,6 +350,142 @@ describe('목적지 작성 오류', () => {
       { code: 'LINK_DESTINATION_INVALID', line: 1, destination: '<a href="b.md">' },
     ])
   })
+
+  it.each([
+    {
+      name: 'script 태그',
+      source: '<ScRiPt>\n스크립트 본문\n</ScRiPt>',
+      openingTag: '<ScRiPt>',
+      allowed: '<style>\n스타일 본문\n</style>',
+    },
+    {
+      name: 'iframe 태그',
+      source: '본문 <iFrAmE title="예시">내용</iFrAmE>',
+      openingTag: '<iFrAmE title="예시">',
+      allowed: '본문 <span title="예시">내용</span>',
+    },
+    {
+      name: '여러 줄에 걸친 이벤트 속성',
+      source: '<DiV\n  title="a > b"\n  ONclick = "예시">\n내용\n</DiV>',
+      openingTag: '<DiV\n  title="a > b"\n  ONclick = "예시">',
+      allowed: '<div\n  title="onclick=x"\n  data-onclick=x>\n내용\n</div>',
+    },
+  ])('$name 항목은 실행 가능한 HTML로 보고한다', ({ source, openingTag, allowed }) => {
+    const message: unknown = expect.stringContaining('실행 가능한 HTML')
+
+    expect(inspectParsed(parseDocumentMarkdown(source))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 1, destination: openingTag, message },
+    ])
+    expect(inspectParsed(parseDocumentMarkdown(allowed))).toEqual([])
+  })
+
+  it('한 HTML 블록의 여러 위반은 각 여는 태그와 원문 줄에 보고한다', () => {
+    const parsed = parseDocumentMarkdown(
+      body(
+        '<div id="예시">',
+        '<script type="module">',
+        '스크립트 본문',
+        '</script>',
+        '<span ONFOCUS>본문</span>',
+        '</div>',
+      ),
+      7,
+    )
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 8, destination: '<div id="예시">' },
+      { code: 'LINK_DESTINATION_INVALID', line: 9, destination: '<script type="module">' },
+      { code: 'LINK_DESTINATION_INVALID', line: 12, destination: '<span ONFOCUS>' },
+    ])
+  })
+
+  it('코드·주석·자동 링크를 실행 가능한 태그로 보지 않는다', () => {
+    const parsed = parseDocumentMarkdown(
+      body(
+        '`<script>예시</script>`와 <https://example.com/script>',
+        '',
+        '```html',
+        '<iframe></iframe>',
+        '```',
+        '',
+        '<!-- <div onfocus="예시"> -->',
+      ),
+    )
+
+    expect(inspectParsed(parsed)).toEqual([])
+  })
+
+  it.each([
+    {
+      name: '따옴표가 섞인 속성 뒤의 수동 ID',
+      tag: '<span 예"시 id=x>',
+      allowed: '<span 예"시 data-id=x>',
+    },
+    {
+      name: '따옴표와 꺾쇠가 섞인 속성 뒤의 이벤트 처리 속성',
+      tag: "<span 예'<시 onclick=x>",
+      allowed: "<span 예'<시 onclick2=x>",
+    },
+    {
+      name: '점이 있는 태그 이름',
+      tag: '<widget.panel onclick=x>',
+      allowed: '<widget.panel data-onclick=x>',
+    },
+    {
+      name: 'SVG title의 자식 태그',
+      tag: '<span onclick=x>',
+      source: '<svg><title><span onclick=x></span></title></svg>',
+      allowed: '<svg><title><span on-click=x>내용</span></title></svg>',
+    },
+  ])('$name 항목은 실제 속성 이름으로 판정한다', ({ tag, source = tag, allowed }) => {
+    const invalid = parseDocumentMarkdown(body('<div>', source, '</div>'))
+    const valid = parseDocumentMarkdown(body('<div>', allowed, '</div>'))
+
+    expect(summarize(inspectParsed(invalid))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 2, destination: tag },
+    ])
+    expect(inspectParsed(valid)).toEqual([])
+  })
+
+  it('HTML 선언은 첫 닫는 꺾쇠까지 건너뛰고 뒤의 태그를 검사한다', () => {
+    const parsed = parseDocumentMarkdown(
+      body('<div>', '<![CDATA[ <script> ]]><iframe></iframe>', '</div>'),
+    )
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 2, destination: '<iframe>' },
+    ])
+  })
+
+  it.each([
+    { source: '<script\n', destination: '<script' },
+    { source: '<div class="예시"\n  id=anc\n\n> 다음 문단\n', destination: '<div class="예시"' },
+    { source: '<div\n  onfocus="예시"\n\n> 다음 문단\n', destination: '<div' },
+  ])('닫히지 않은 금지 HTML의 여는 줄만 진단한다($destination)', ({ source, destination }) => {
+    const parsed = parseDocumentMarkdown(source, 8)
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 9, destination },
+    ])
+  })
+
+  it.each(['href', 'src', 'id', 'name'])('%s 속성은 값이 없어도 위반이다', (name) => {
+    const tag = `<span ${name}>`
+    const parsed = parseDocumentMarkdown(body(`본문 ${tag}내용</span>`))
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 1, destination: tag },
+    ])
+  })
+
+  it('이벤트 속성은 대소문자를 가리지 않고 ASCII 영문자만 일치시킨다', () => {
+    const tag = '<div oNcLiCk=x>'
+    const parsed = parseDocumentMarkdown(body(tag, '<div onclic\u{212A}=x>', '</div>'))
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_DESTINATION_INVALID', line: 1, destination: tag },
+    ])
+  })
 })
 
 it('색인에 없는 자기 문서의 제목은 활성 문서에서만 앵커가 된다', () => {
@@ -417,6 +564,14 @@ describe('대상 문서 누락', () => {
 })
 
 describe('앵커 누락', () => {
+  it('인라인 HTML 태그를 뺀 제목 ID로 이동할 수 있다', () => {
+    const parsed = parseDocumentMarkdown(body('## 첫<br>둘', '', '[글](#첫둘) [이전 ID](#첫br둘)'))
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_ANCHOR_MISSING', line: 3, destination: '#첫br둘' },
+    ])
+  })
+
   it.each([
     { destination: 'b.md#없는-앵커', why: '대상 문서에 없는 fragment' },
     { destination: 'b.md#Dollar-Index', why: '대소문자가 다른 fragment' },
@@ -468,6 +623,22 @@ describe('앵커 누락', () => {
     expect(summarize(inspectParsed(parsed))).toEqual([
       { code: 'LINK_ANCHOR_MISSING', line: 3, destination: '#user-content-fn-1' },
       { code: 'LINK_ANCHOR_MISSING', line: 3, destination: '#fn-1' },
+    ])
+  })
+
+  it('각주 정의에서만 나타나는 제목으로 이동하는 링크는 실패한다', () => {
+    const parsed = parseDocumentMarkdown(
+      body(
+        '## 본문 제목',
+        '',
+        '설명[^1] [각주 제목으로](#각주-제목) [본문 제목으로](#본문-제목)',
+        '',
+        '[^1]: ## 각주 제목',
+      ),
+    )
+
+    expect(summarize(inspectParsed(parsed))).toEqual([
+      { code: 'LINK_ANCHOR_MISSING', line: 3, destination: '#각주-제목' },
     ])
   })
 })

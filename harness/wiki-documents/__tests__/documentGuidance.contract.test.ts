@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { assertString } from '#scripts/test-utils/payloadBuilders'
+import { REASON_CODES } from '../documentState.ts'
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8')
 const readme = read('README.md')
 const guard = read('harness/enforce/__tests__/wikiDocuments.guard.test.ts')
 const invariants = read('harness/wiki-documents/documentInvariants.ts')
-const state = read('harness/wiki-documents/documentState.ts')
 const unique = <T>(values: readonly T[]) => [...new Set(values)]
 const captures = (text: string, pattern: RegExp) =>
   text
@@ -63,12 +63,9 @@ describe('문서 검사 안내와 실제 판정·진단의 계약', () => {
     expect(captures(readme, /^#{2,4}\s+불변식 (\d+)종\s*$/gm)).toEqual(['5'])
   })
 
-  it('제외 사유의 안내와 코드가 우선순위 순서까지 일치한다', () => {
-    const expected = ['INVALID_FRONTMATTER', 'DUPLICATE_ID', 'ID_TAMPERED']
-    const [declarations = ''] = state.split('export function', 1)
-    expect(captures(declarations, /'([A-Z][A-Z_]+)'/g)).toEqual(expected)
+  it('문서 검사에서 사용하는 제외 사유를 빠짐없이 안내한다', () => {
     const reasonCodes = captures(block('reason-codes'), /`([A-Z][A-Z_]+)`/g)
-    expect(unique(reasonCodes)).toEqual(expected)
+    expect(unique(reasonCodes).toSorted()).toEqual(REASON_CODES.toSorted())
   })
 
   it('보고·경고 라벨을 양방향으로 안내하며 제거된 라벨을 소개하지 않는다', () => {

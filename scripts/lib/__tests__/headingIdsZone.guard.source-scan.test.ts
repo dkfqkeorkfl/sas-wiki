@@ -22,11 +22,17 @@ import eslintConfig from '#eslint-config'
 import type { Linter } from 'eslint'
 
 const RULE_ID = 'import-x/no-restricted-paths'
+const GLOBAL_RULE_ID = 'no-restricted-globals'
 // 타입 정보를 쓰는 실제 설정으로 처음 검사하면 프로그램 생성에 수십 초가 걸린다(느린 마운트 기준).
 const LINT_TIMEOUT_MS = 180_000
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '../../..')
+const eslint = new ESLint({
+  cwd: REPO_ROOT,
+  overrideConfigFile: true,
+  overrideConfig: eslintConfig,
+})
 
 /** 조회 경로 파일과 그 파일에서 공개 제목 id 모듈을 가리키는 상대 지정자. */
 const SERVING_PATHS = [
@@ -55,12 +61,12 @@ interface LintFacts {
   restricted: Linter.LintMessage[]
 }
 
-async function lintVirtual(eslint: ESLint, file: string, source: string): Promise<LintFacts> {
+async function lintVirtual(file: string, source: string, ruleId = RULE_ID): Promise<LintFacts> {
   const [result] = await eslint.lintText(source, { filePath: path.join(REPO_ROOT, file) })
   if (result === undefined) throw new Error(`${file}: 검사 결과가 없다`)
   return {
     fatal: result.messages.filter((message) => message.fatal === true),
-    restricted: result.messages.filter((message) => message.ruleId === RULE_ID),
+    restricted: result.messages.filter((message) => message.ruleId === ruleId),
   }
 }
 
@@ -72,24 +78,15 @@ describe('공개 제목 id 모듈 import 금지 zone', () => {
   let testPathAnchorFacts: LintFacts | undefined
 
   beforeAll(async () => {
-    const eslint = new ESLint({
-      cwd: REPO_ROOT,
-      overrideConfigFile: true,
-      overrideConfig: eslintConfig,
-    })
     for (const { file, specifier } of SERVING_PATHS) {
       for (const form of IMPORT_FORM_NAMES) {
-        facts.set(
-          caseKey(file, form),
-          await lintVirtual(eslint, file, IMPORT_FORMS[form](specifier)),
-        )
+        facts.set(caseKey(file, form), await lintVirtual(file, IMPORT_FORMS[form](specifier)))
       }
     }
-    testPathFacts = await lintVirtual(eslint, TEST_FILE, IMPORT_FORMS.static('../headingIds.ts'))
+    testPathFacts = await lintVirtual(TEST_FILE, IMPORT_FORMS.static('../headingIds.ts'))
     // 앵커: 같은 테스트 경로에서 기존 zone(기능 코드 → 하네스 금지)은 실제로 오류를 낸다. 이 줄이 없으면
     // 아래 「오류 없음」이 규칙이 그 경로에서 꺼진 것인지 허용된 것인지 가를 수 없다.
     testPathAnchorFacts = await lintVirtual(
-      eslint,
       TEST_FILE,
       "import { repositoryRoot } from '../../../harness/test-utils/repositoryPolicy.ts'\n\nexport const root = repositoryRoot\n",
     )
@@ -119,4 +116,33 @@ describe('공개 제목 id 모듈 import 금지 zone', () => {
     expect(testPathFacts?.fatal).toEqual([])
     expect(testPathFacts?.restricted).toEqual([])
   })
+})
+
+describe('공개 제목 id 모듈의 전역 참조 제한', () => {
+  const file = 'scripts/lib/headingIds.ts'
+
+  it.each(['process', 'require', 'globalThis'])(
+    '%s 전역 참조를 거부한다',
+    async (name) => {
+      const observed = await lintVirtual(file, `export const value = ${name}\n`, GLOBAL_RULE_ID)
+
+      expect(observed.fatal).toEqual([])
+      expect(observed.restricted).toHaveLength(1)
+    },
+    LINT_TIMEOUT_MS,
+  )
+
+  it(
+    '같은 이름의 지역 인자는 허용한다',
+    async () => {
+      const observed = await lintVirtual(
+        file,
+        'export const local = (process: string, require: string, globalThis: string) => [process, require, globalThis]\n',
+        GLOBAL_RULE_ID,
+      )
+
+      expect(observed).toEqual({ fatal: [], restricted: [] })
+    },
+    LINT_TIMEOUT_MS,
+  )
 })

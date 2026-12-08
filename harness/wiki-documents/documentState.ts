@@ -19,7 +19,7 @@ import type { JsonSchemaValue } from '#scripts/lib/schemaValidator'
 
 export const REASON_CODES = ['INVALID_FRONTMATTER', 'DUPLICATE_ID', 'ID_TAMPERED'] as const
 
-export type ReasonCode = (typeof REASON_CODES)[number]
+type ReasonCode = (typeof REASON_CODES)[number]
 
 export interface JudgeDocument extends Pick<HeadDocument, 'relPath' | 'raw'> {
   frontmatter?: Frontmatter | null | undefined
@@ -36,7 +36,7 @@ interface GitJudgeContext extends JudgeContext {
   runGit: RunGitText
 }
 
-export interface DocumentIssue {
+interface DocumentIssue {
   message: string
   reasonCode: ReasonCode
 }
@@ -137,8 +137,7 @@ function checkDuplicateDocIds<Doc extends JudgeDocument>(
           docPath(a, wikiPrefix).localeCompare(docPath(b, wikiPrefix), 'ko'),
         )[0]
     for (const doc of group) {
-      // `type` 이 없는 문서는 id 중복보다 근본적인 머리말 결함이 먼저다(DG9) —
-      // 대표가 아닌 문서라도 그 사유를 덮지 않는다(하위 사유가 상위를 이기면 안 된다).
+      // 필수 `type`이 없으면 그 문서의 분류를 판정할 수 없다. 중복 그룹 안에서도 머리말 결함을 먼저 알린다.
       if (doc === representative || doc.frontmatter?.type === undefined) continue
       setIssue(issues, doc, 'DUPLICATE_ID', `중복 id 발견: ${id}`, { force: true })
     }

@@ -1,11 +1,12 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { collectMarkdownFilesRecursive } from '#scripts/lib/parse'
 import { collectHeadDocuments } from '#scripts/lib/headState'
 import { GIT_HISTORY_TIMEOUT_MS, makeGitRunner, memoizeGitRunner } from '#scripts/lib/git'
 import { inspectVault } from '#harness/wiki-documents/documentIntegrity'
+import { formatReportDiagnostic } from '#harness/wiki-documents/documentReport'
 import { inspectDocument } from '#harness/wiki-documents/documentRules'
 import type { HeadDocumentSnapshot } from '#scripts/lib/headState'
 import type { RunGit } from '#scripts/lib/git'
@@ -51,62 +52,11 @@ const logReport: NonNullable<Parameters<typeof inspectVault>[0]['onReport']> = (
     console.log(`[wiki] excluded: ${entry.path} ${entry.reasonCode} ${entry.message}`)
   }
   const diagnostics = payload.diagnostics ?? []
-  for (const { code, path, line, destination, message } of diagnostics) {
-    const target = destination === undefined ? '' : ` → ${destination}`
-    console.log(
-      `[wiki] diagnostic: env=${payload.env} ${path}:${String(line)}${target} (${message}) ${code}`
-        .replaceAll('\r', '\\r')
-        .replaceAll('\n', '\\n'),
-    )
+  for (const diagnostic of diagnostics) {
+    console.log(`[wiki] diagnostic: ${formatReportDiagnostic(diagnostic, payload.env)}`)
   }
   if (write.error) console.error(`[wiki] report error (${payload.env}): ${write.error}`)
 }
-
-it('위키 가드는 링크 진단의 환경·위치·목적지·사유·코드를 한 줄에 출력한다', () => {
-  const output: string[] = []
-  function capture(...args: unknown[]) {
-    output.push(args.join(' '))
-  }
-  const report = {
-    generatedAt: '2026-05-01T01:00:00.000Z',
-    sourceCommit: '0123456789abcdef0123456789abcdef01234567',
-    schemaVersion: 1,
-    summary: { total: 1, included: 1, excluded: 0 },
-    excluded: [],
-  }
-  const written = { error: null, jsonPath: null, txtPath: null }
-  const clean = { ...report, env: 'dev' as const, diagnostics: [] }
-  const invalid = {
-    ...report,
-    env: 'prod' as const,
-    diagnostics: [
-      {
-        path: 'wiki/concept/source.md',
-        line: 9,
-        destination: '<a\nhref="missing.md">',
-        code: 'LINK_TARGET_MISSING' as const,
-        message: '대상 문서를\r\n찾을 수 없다',
-      },
-    ],
-  }
-
-  const spies = (['log', 'warn', 'error'] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation(capture),
-  )
-  // 이 파일은 restoreMocks 가 없는 임시 설정으로도 실행되므로 뒤 케이스의 출력이 삼켜지지 않게 직접 복원한다.
-  onTestFinished(() => {
-    for (const spy of spies) spy.mockRestore()
-  })
-  logReport(clean, written)
-  logReport(invalid, written)
-  const diagnosticLines = output.filter((line) => line.includes('LINK_TARGET_MISSING'))
-
-  expect(diagnosticLines).toHaveLength(1)
-  expect(diagnosticLines[0]).toMatch(/\bprod\b/u)
-  expect(diagnosticLines[0]).toContain(
-    'wiki/concept/source.md:9 → <a\\nhref="missing.md"> (대상 문서를\\r\\n찾을 수 없다)',
-  )
-})
 
 describe('실제 위키 문서', () => {
   beforeEach(prepareVault)

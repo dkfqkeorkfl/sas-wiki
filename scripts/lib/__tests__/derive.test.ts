@@ -448,6 +448,61 @@ describe('derive — tags (Record<tag, docId[]>)', () => {
 })
 
 describe('derive — excerpt (본문 첫 문단 평문 160자)', () => {
+  it('여러 줄에 걸친 링크를 표시문으로 줄인다', () => {
+    expect(excerptOf('[두 줄의\n표시문](a.md)을 읽는다.\n')).toBe('두 줄의 표시문을 읽는다.')
+    expect(excerptOf('[두 줄의\n    표시문](a.md)을 읽는다.\n')).toBe('두 줄의 표시문을 읽는다.')
+  })
+
+  it('문단 처음의 백틱 코드 스팬을 펜스로 보지 않는다', () => {
+    expect(excerptOf('```코드``` 뒤에 문장이 있다.')).toBe('코드 뒤에 문장이 있다.')
+  })
+
+  it('긴 인코딩 URL을 가리키는 링크를 표시문으로 줄인다', () => {
+    const url = `https://example.com/${'%ED%95%9C'.repeat(150)}`
+
+    expect(excerptOf(`[표시문](${url})을 읽는다.\n`)).toBe('표시문을 읽는다.')
+  })
+
+  it('닫히지 않은 링크가 반복되어도 정상 링크 뒤의 원문을 보존한다', () => {
+    const source = `[정상](a.md) ${'[글]('.repeat(10_000)}`
+
+    expect(excerptOf(source)).toBe(`정상 ${'[글]('.repeat(39)}[`)
+    expect(excerptOf(`${source}공백 목적지)`)).toBe(`정상 ${'[글]('.repeat(39)}[`)
+  })
+
+  it('첫 Setext 제목과 밑줄 다음의 문단을 고른다', () => {
+    expect(excerptOf('제목\n---\n첫 문단이다.\n')).toBe('첫 문단이다.')
+  })
+
+  it.each(['> 인용', '- 목록', '+ 목록', '* 목록', '1. 목록', '1) 목록'])(
+    '첫 문단은 %s 다음의 구분선 때문에 제목이 되지 않는다',
+    (block) => {
+      expect(excerptOf(`첫 문단이다.\n${block}\n---\n다음 문단이다.`)).toBe('첫 문단이다.')
+    },
+  )
+
+  it.each(['2. 목록', '2026. 전망', '2) 항목', '+', '* ', '1.', '1) '])(
+    '%j 줄은 앞 문단과 함께 Setext 제목이 된다',
+    (line) => {
+      expect(excerptOf(`두 줄의 제목이다.\n${line}\n---\n첫 문단이다.`)).toBe('첫 문단이다.')
+    },
+  )
+
+  it('빈 불릿은 문단의 이어지는 글로 남긴다', () => {
+    expect(excerptOf('첫 줄\n* \n다음 줄')).toBe('첫 줄 * 다음 줄')
+  })
+
+  it.each(['> ', '- ', '1. ', '\n', '***\n', '## 제목\n', '```text\n'])(
+    '문단 경계 %j를 넘는 대괄호 글을 링크로 줄이지 않는다',
+    (boundary) => {
+      expect(excerptOf(`첫 [문장\n${boundary}나머지](a.md)`)).toBe('첫 [문장')
+    },
+  )
+
+  it('서로 다른 목록 항목의 대괄호 글을 하나의 링크로 줄이지 않는다', () => {
+    expect(excerptOf('- [첫 항목\n- 둘째 항목](a.md)')).toBe('[첫 항목 둘째 항목](a.md)')
+  })
+
   it('heading 을 건너뛰고 첫 문단을 취한다', () => {
     expect(excerptOf('## 정의\n\nHBM 은 적층 메모리다.\n\n## 로드맵\n\nHBM4 로 이어진다.\n')).toBe(
       'HBM 은 적층 메모리다.',

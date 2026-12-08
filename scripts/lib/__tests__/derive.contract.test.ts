@@ -119,11 +119,20 @@ describe('excerpt의 링크 구문 인식 한도', () => {
     ]).toEqual(['가'.repeat(160), '[' + '가'.repeat(159)])
   })
 
-  it('목적지 256자는 인식하고 257자는 링크 원문으로 보존한다', () => {
-    expect([
-      excerptOf('[글](' + 'a'.repeat(253) + '.md)'),
-      excerptOf('[글](' + 'a'.repeat(254) + '.md)'),
-    ]).toEqual(['글', '[글](' + 'a'.repeat(156)])
+  it('목적지가 수천 자인 링크는 원문으로 보존한다', () => {
+    expect(excerptOf('[글](https://example.com/' + 'a'.repeat(4096) + ')')).toBe(
+      '[글](https://example.com/' + 'a'.repeat(136),
+    )
+  })
+
+  it('괄호 안 목적지·공백·제목이 합계 상한이면 줄이고 한 글자 더 길면 원문을 보존한다', () => {
+    const destination = 'a'.repeat(2041)
+    const title = ' "설명" '
+
+    expect(excerptOf(`[글]( ${destination}${title})`)).toBe('글')
+    expect(excerptOf(`[글]( ${destination}a${title})`)).toBe(`[글]( ${'a'.repeat(155)}`)
+    expect(excerptOf(`[글](${'a'.repeat(2048)})`)).toBe('글')
+    expect(excerptOf(`[글](${'a'.repeat(2049)})`)).toBe(`[글](${'a'.repeat(156)}`)
   })
 
   it('정상 링크 뒤에 닫히지 않은 긴 목적지가 와도 그 원문을 보존한다', () => {

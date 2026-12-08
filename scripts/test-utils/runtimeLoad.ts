@@ -47,7 +47,7 @@ export interface CliObservation {
 
 /**
  * 조회 CLI 가 로드해도 되는 서드파티 패키지 — 스키마 검증기(ajv)와 그 의존성 중 실제로 로드되는 것뿐이다.
- * 억제 목록 검사가 이 검증기를 쓰므로 조회 경로의 정적 import 가 끌고 온다. ajv 의 standalone 코드 생성
+ * 억제 목록을 실제로 검증하는 CLI만 이 검증기를 연다. ajv 의 standalone 코드 생성
  * 경로에서만 쓰이는 `require-from-string` 은 로드되지 않으므로 허용하지 않는다.
  */
 const SCHEMA_VALIDATOR_PACKAGES: ReadonlySet<string> = new Set([

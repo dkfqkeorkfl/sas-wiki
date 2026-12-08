@@ -1,10 +1,9 @@
 import fs from 'node:fs'
-
-import { Ajv2020 } from 'ajv/dist/2020.js'
+import { createRequire } from 'node:module'
 
 import { isRfc3339DateTime } from './rfc3339.ts'
 
-import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
+import type { Ajv2020, ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
 
 export interface JsonSchema {
   [keyword: string]: unknown
@@ -36,9 +35,13 @@ export type JsonSchemaValue = JsonSchema | boolean
 // 2020-12 메타 스키마로 검증하므로, 모르는 키워드·잘못된 type·풀 수 없는 `$ref` 는 읽는 시점이 아니라
 // 첫 검증에서 오류로 드러난다.
 export function loadSchema(schemaPath: string): JsonSchemaValue {
-  const schema: unknown = JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
+  return parseSchema(fs.readFileSync(schemaPath, 'utf8'), schemaPath)
+}
+
+function parseSchema(json: string, source: string): JsonSchemaValue {
+  const schema: unknown = JSON.parse(json)
   if (!isJsonSchemaValue(schema)) {
-    throw new TypeError(`스키마는 객체 또는 boolean 이어야 합니다: ${schemaPath}`)
+    throw new TypeError(`스키마는 객체 또는 boolean 이어야 합니다: ${source}`)
   }
   return schema
 }
@@ -56,11 +59,12 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-const compiledSchemas = new WeakMap<object, ValidateFunction>()
+const compiledSchemas = new Map<string, ValidateFunction>()
+const requireFromHere = createRequire(import.meta.url)
 
 /**
- * 스키마마다 새 ajv 인스턴스로 컴파일한다. `$id` 가 같은 스키마를 파일에서 두 번 읽어도 인스턴스가
- * 달라 등록 충돌이 없고, 같은 스키마 객체는 한 번만 컴파일해 문서마다 되풀이하지 않는다.
+ * 같은 JSON 내용은 다시 읽어도 컴파일 결과를 재사용한다. 같은 `$id`의 스키마가 바뀌면 새 Ajv
+ * 인스턴스로 컴파일해 등록 충돌을 피한다.
  *
  * - `strictSchema`(기본 켜짐): 모르는 키워드·형식은 컴파일 오류다. 검증기가 처리하지 않는 제약이
  *   보호처럼 보이기만 하고 아무것도 막지 않는 상태를 만들지 않는다.
@@ -70,16 +74,28 @@ const compiledSchemas = new WeakMap<object, ValidateFunction>()
  * - `strictTypes`·`strictTuples`: 인라인 스키마가 `type` 을 생략해도 컴파일을 거부하지 않는다.
  */
 function compileSchema(schema: JsonSchemaValue): ValidateFunction {
-  if (typeof schema === 'boolean') return buildValidator(schema)
-  const cached = compiledSchemas.get(schema)
+  const key = JSON.stringify(schema)
+  const cached = compiledSchemas.get(key)
   if (cached) return cached
-  const validate = buildValidator(schema)
-  compiledSchemas.set(schema, validate)
+  // Ajv 오류에도 스키마의 값이 남는다. 컴파일 입력을 캐시 키와 같은 JSON 사본으로 고정한다.
+  const validate = buildValidator(parseSchema(key, '검증 입력'))
+  compiledSchemas.set(key, validate)
   return validate
 }
 
+function isAjvModule(value: unknown): value is { Ajv2020: typeof Ajv2020 } {
+  return (
+    (typeof value === 'function' || isPlainObject(value)) &&
+    'Ajv2020' in value &&
+    typeof value.Ajv2020 === 'function'
+  )
+}
+
 function buildValidator(schema: JsonSchemaValue): ValidateFunction {
-  const ajv = new Ajv2020({
+  // 동기 검증 API를 유지하면서 검증이 필요한 호출에서만 CommonJS 패키지를 연다.
+  const loaded: unknown = requireFromHere('ajv/dist/2020.js')
+  if (!isAjvModule(loaded)) throw new TypeError('Ajv2020 생성자를 불러올 수 없습니다')
+  const ajv = new loaded.Ajv2020({
     allErrors: true,
     ownProperties: true,
     strictTuples: false,

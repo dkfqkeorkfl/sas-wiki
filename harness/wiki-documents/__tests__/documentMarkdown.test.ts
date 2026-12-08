@@ -131,6 +131,26 @@ describe('제목 추출', () => {
     ])
   })
 
+  it('각주 안의 제목도 제목 규칙으로 검사한다', () => {
+    const source = body(
+      '## 개요',
+      '',
+      '본문[^1]',
+      '',
+      '[^1]: # 첫째',
+      '',
+      '    ## ★',
+      '',
+      '    ## 개요',
+    )
+
+    expect(codesAndLines(inspect(source))).toEqual([
+      { code: 'HEADING_H1', line: 5 },
+      { code: 'HEADING_ID_EMPTY', line: 7 },
+      { code: 'HEADING_ID_DUPLICATE', line: 9 },
+    ])
+  })
+
   it('추출한 id 는 중복 접미사가 없는 기본 id 다', () => {
     const source = body('## 개요', '', '## 개요', '', '## 개요 1')
 
@@ -375,7 +395,23 @@ describe('링크 추출', () => {
       { kind: 'html', destination: '<a href="x.md">', line: 1 },
       { kind: 'html', destination: '<img src="z.png">', line: 1 },
       { kind: 'html', destination: '<span id="anc">', line: 1 },
-      { kind: 'html', destination: '<div id="블록">\n본문\n</div>', line: 3 },
+      { kind: 'html', destination: '<div id="블록">', line: 3 },
+    ])
+  })
+
+  it('HTML 주석의 태그와 속성은 건너뛰고 실제 태그의 링크 속성은 검사한다', () => {
+    const source = body(
+      '<!-- id="메모" <a href="ignored.md"> -->',
+      '',
+      '본문 <!-- href="메모" --> <span id="실제">제목</span>',
+      '',
+      '<div>',
+      '<!-- <img src="ignored.png"> -->',
+      '</div>',
+    )
+
+    expect(parse(source).links).toEqual([
+      { kind: 'html', destination: '<span id="실제">', line: 3 },
     ])
   })
 
@@ -412,13 +448,17 @@ describe('제목 안 이미지·인라인 HTML', () => {
     expect(parsed.links).toEqual([{ kind: 'image', destination: '그림.png', line: 1 }])
   })
 
-  it('제목 평문은 인라인 HTML 원문을 담고 같은 태그는 html 링크로도 잡힌다', () => {
+  it('제목 평문은 인라인 HTML 태그 사이의 글을 담고 수동 ID는 별도로 잡힌다', () => {
     const parsed = parse(body('## 제목 <span id="x">a</span>'))
 
-    expect(parsed.headings).toEqual([
-      { depth: 2, text: '제목 <span id="x">a</span>', id: '제목-span-idxaspan', line: 1 },
-    ])
+    expect(parsed.headings).toEqual([{ depth: 2, text: '제목 a', id: '제목-a', line: 1 }])
     expect(kindsAndLines(parsed.links)).toEqual([{ kind: 'html', line: 1 }])
+  })
+
+  it('인라인 HTML 태그만 있는 제목은 빈 ID를 진단한다', () => {
+    const source = body('## <br><span></span>')
+
+    expect(codesAndLines(inspect(source))).toEqual([{ code: 'HEADING_ID_EMPTY', line: 1 }])
   })
 })
 

@@ -8,9 +8,17 @@
 // 다시 적지 않고, 계약과 코드를 서로 대조하거나 계약 값으로 CLI 를 실행해 결과를 본다.
 //
 // 옵션별 수용·거절은 `publicContract.options.test.ts` 가 본다.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -272,6 +280,24 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string')
 }
 
+function assertWithinRepository(root: string, file: string, entry: string) {
+  const relative = path.relative(root, file)
+  expect(path.isAbsolute(relative), entry).toBe(false)
+  expect(relative, entry).not.toBe('..')
+  expect(relative.startsWith(`..${path.sep}`), entry).toBe(false)
+}
+
+function resolveModuleEntry(entry: string): string {
+  expect(path.posix.parse(entry).root, entry).toBe('')
+  expect(path.win32.parse(entry).root, entry).toBe('')
+  const resolved = path.resolve(REPO_ROOT, entry)
+  assertWithinRepository(REPO_ROOT, resolved, entry)
+  expect(existsSync(resolved), `${entry} 가 없다`).toBe(true)
+  const real = realpathSync(resolved)
+  assertWithinRepository(realpathSync(REPO_ROOT), real, entry)
+  return real
+}
+
 describe('공개 모듈', () => {
   it('계약은 공개 모듈을 하나 이상 싣고 진입 파일은 저장소 안의 .ts 파일이다', () => {
     const modules = contractModules()
@@ -279,7 +305,7 @@ describe('공개 모듈', () => {
     expect(modules.length).toBeGreaterThan(0)
     for (const [name, { entry }] of modules) {
       expect(path.posix.extname(entry), name).toBe('.ts')
-      expect(existsSync(path.join(REPO_ROOT, entry)), `${name}: ${entry} 가 없다`).toBe(true)
+      resolveModuleEntry(entry)
     }
   })
 
@@ -288,7 +314,7 @@ describe('공개 모듈', () => {
 
     expect(modules.length).toBeGreaterThan(0)
     for (const [name, { entry, exports }] of modules) {
-      const loaded: unknown = await import(path.join(REPO_ROOT, entry))
+      const loaded: unknown = await import(pathToFileURL(resolveModuleEntry(entry)).href)
       assertObjectRecord(loaded)
 
       expect(Object.keys(loaded).toSorted(), name).toEqual([...exports].toSorted())

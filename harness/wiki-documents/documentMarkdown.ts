@@ -12,6 +12,7 @@ import { toString } from 'mdast-util-to-string'
 import { gfm } from 'micromark-extension-gfm'
 
 import { slug } from '#scripts/lib/headingIds'
+import { scanHtml } from './documentHtml.ts'
 
 export type DocumentDiagnosticCode =
   | 'HEADING_H1'
@@ -40,13 +41,15 @@ export interface MarkdownHeading {
   /** 중복 접미사가 없는 기본 id. 지워지는 글자뿐인 제목은 빈 문자열이다. */
   id: string
   line: number
+  /** 각주 정의 안의 제목은 제목 규칙을 검사하되 본문 앵커로 삼지 않는다. */
+  inFootnote?: true
 }
 
 export type MarkdownLink = {
   destination: string
   line: number
 } & (
-  | { kind: 'inline' | 'reference' | 'autolink' | 'image' | 'html' }
+  | { kind: 'inline' | 'reference' | 'autolink' | 'image' | 'html' | 'executableHtml' }
   | { kind: 'unparsed'; decodedDestination: string }
 )
 
@@ -65,8 +68,6 @@ export interface ParsedDocumentMarkdown {
 type MarkdownRoot = ReturnType<typeof fromMarkdown>
 type MarkdownNode = MarkdownRoot['children'][number]
 
-// 링크·id 를 만들 수 있는 HTML: a·img 태그나 href·src·id·name 속성. `<br>`·`</a>` 같은 태그는 제외한다.
-const HTML_LINK_PATTERN = /<(?:a|img)[\s/>]|\s(?:href|src|id|name)\s*=/iu
 const LINE_BREAK_PATTERN = /\r\n|\r|\n/gu
 const LINK_TITLE_OPEN = new Map([
   ['"', '"'],
@@ -80,6 +81,7 @@ interface LocatedNode {
   node: MarkdownNode
   line: number
   offset: number | undefined
+  inFootnote: boolean
 }
 
 interface SourceRange {
@@ -96,14 +98,15 @@ interface SourceRange {
  */
 function collectNodes(root: MarkdownRoot): LocatedNode[] {
   const located: LocatedNode[] = []
-  const visit = (node: MarkdownNode, inheritedLine: number): void => {
+  const visit = (node: MarkdownNode, inheritedLine: number, inFootnote: boolean): void => {
     const start = node.position?.start
     const line = start?.line ?? inheritedLine
-    located.push({ node, line, offset: start?.offset })
+    const insideFootnote = inFootnote || node.type === 'footnoteDefinition'
+    located.push({ node, line, offset: start?.offset, inFootnote: insideFootnote })
     if (!('children' in node)) return
-    for (const child of node.children) visit(child, line)
+    for (const child of node.children) visit(child, line, insideFootnote)
   }
-  for (const child of root.children) visit(child, 1)
+  for (const child of root.children) visit(child, 1, false)
   return located
 }
 
@@ -123,10 +126,16 @@ function collectHeadings(
   bodyLineOffset: number,
 ): MarkdownHeading[] {
   const headings: MarkdownHeading[] = []
-  for (const { node, line } of located) {
+  for (const { node, line, inFootnote } of located) {
     if (node.type !== 'heading') continue
-    const text = toString(node)
-    headings.push({ depth: node.depth, text, id: slug(text), line: line + bodyLineOffset })
+    const text = toString(node, { includeHtml: false })
+    headings.push({
+      depth: node.depth,
+      text,
+      id: slug(text),
+      line: line + bodyLineOffset,
+      ...(inFootnote && { inFootnote: true }),
+    })
   }
   return headings
 }
@@ -137,6 +146,17 @@ function collectHeadings(
  */
 function linkKind(offset: number | undefined, body: string): 'inline' | 'autolink' {
   return offset !== undefined && body.charAt(offset) === '[' ? 'inline' : 'autolink'
+}
+
+function* htmlLinks(html: string, firstLine: number): Generator<MarkdownLink, void> {
+  const violations = scanHtml(html)
+  let line = firstLine
+  let cursor = 0
+  for (const { kind, start, end } of violations) {
+    line += html.slice(cursor, start).match(LINE_BREAK_PATTERN)?.length ?? 0
+    cursor = start
+    yield { kind, destination: html.slice(start, end), line }
+  }
 }
 
 function toLink(
@@ -159,12 +179,6 @@ function toLink(
       const destination = definitions.get(node.identifier)
       if (destination === undefined) return null
       return { kind: node.type === 'linkReference' ? 'reference' : 'image', destination, line }
-    }
-    case 'html': {
-      // 목적지는 파서가 준 원문 태그 문자열이다.
-      return HTML_LINK_PATTERN.test(node.value)
-        ? { kind: 'html', destination: node.value, line }
-        : null
     }
     default: {
       return null
@@ -193,6 +207,11 @@ function collectLinks(
     while (!candidate.done && entry.offset !== undefined && candidate.value.offset < entry.offset) {
       links.push(candidate.value.link)
       candidate = unparsed.next()
+    }
+    if (entry.node.type === 'html') {
+      const linksInHtml = htmlLinks(entry.node.value, entry.line + bodyLineOffset)
+      for (const link of linksInHtml) links.push(link)
+      continue
     }
     const link = toLink(entry, body, definitions, bodyLineOffset)
     if (link !== null) links.push(link)
@@ -323,29 +342,64 @@ function quotedTitleEnds(block: string): Map<number, number> {
   return ends
 }
 
+interface OpenParenthesis {
+  offset: number
+  fallback?: number
+}
+
 /** 닫는 괄호를 한 번만 찾는다. 닫히지 않은 후보가 연달아 나와도 같은 목적지를 다시 훑지 않는다. */
 function closingParentheses(block: string): Map<number, number> {
   const closes = new Map<number, number>()
-  const opens: number[] = []
+  const opens: OpenParenthesis[] = []
   const titleEnds = quotedTitleEnds(block)
   let titleEnd = 0
   for (const { 0: character, index } of block.matchAll(/[()"']/gu)) {
     if (index < titleEnd || isEscaped(block, index)) continue
     if (character === '(') {
-      opens.push(index)
+      opens.push({ offset: index })
       continue
     }
     if (character === ')') {
-      const open = opens.pop()
-      if (open !== undefined) closes.set(open, index)
+      recordClose(block, opens, closes, index)
       continue
     }
     const open = opens.at(-1)
-    if (open !== undefined && block.charAt(open - 1) === ']') {
+    if (open !== undefined && block.charAt(open.offset - 1) === ']') {
       titleEnd = titleEnds.get(index) ?? titleEnd
     }
   }
+  recordFallbackCloses(block, opens.toReversed(), closes)
   return closes
+}
+
+function recordClose(
+  block: string,
+  opens: OpenParenthesis[],
+  closes: Map<number, number>,
+  index: number,
+) {
+  const open = opens.pop()
+  if (open === undefined) return
+  closes.set(open.offset, index)
+  const parent = opens.at(-1)
+  if (parent !== undefined && block.charAt(open.offset - 1) !== ']') {
+    parent.fallback = index
+  }
+}
+
+/** 파일명에 여는 괄호가 남을 때 마지막으로 닫힌 짝을 쓴다. 다음 링크 후보의 괄호는 빌리지 않는다. */
+function recordFallbackCloses(
+  block: string,
+  reversedOpens: readonly OpenParenthesis[],
+  closes: Map<number, number>,
+) {
+  let fallbackClose: number | undefined
+  for (const { offset, fallback } of reversedOpens) {
+    fallbackClose ??= fallback
+    if (block.charAt(offset - 1) !== ']') continue
+    if (fallbackClose !== undefined) closes.set(offset, fallbackClose)
+    fallbackClose = undefined
+  }
 }
 
 function trailingTitleStart(raw: string): number {
@@ -370,7 +424,7 @@ function unparsedLink(raw: string, line: number): MarkdownLink | undefined {
   if (paragraph?.type !== 'paragraph') return undefined
   const [link] = paragraph.children
   if (paragraph.children.length !== 1 || link?.type !== 'link') return undefined
-  const path = link.url.split('#', 1)[0]
+  const path = link.url.split(/[?#]/u, 1)[0]
   return link.url.startsWith('#') || path?.endsWith('.md')
     ? { kind: 'unparsed', destination, decodedDestination: link.url, line }
     : undefined

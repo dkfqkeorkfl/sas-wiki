@@ -373,6 +373,21 @@ export default defineConfig(
     rules: { 'sonarjs/no-os-command-from-path': 'off' },
   },
   {
+    name: 'sas-wiki/heading-ids-globals',
+    files: ['scripts/lib/headingIds.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'process', message: '제목 ID는 호출자가 넘긴 제목 평문으로 계산한다.' },
+        { name: 'require', message: '허용된 모듈은 ESM import로 불러온다.' },
+        {
+          name: 'globalThis',
+          message: '제목 처리에 필요한 상태는 함수 인자나 slugger 인스턴스에 둔다.',
+        },
+      ],
+    },
+  },
+  {
     name: 'sas-wiki/import-zones',
     files: ['{scripts,harness}/**/*.ts'],
     rules: {

@@ -5,6 +5,11 @@
 // 케이스마다 실패하게 한다.
 import { fileURLToPath } from 'node:url'
 
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { gfmFromMarkdown } from 'mdast-util-gfm'
+import { toString } from 'mdast-util-to-string'
+import { gfm } from 'micromark-extension-gfm'
+
 /** 이 도우미를 쓰는 테스트가 기대하는 slugger 표면. 모듈의 타입 선언이 아니라 테스트가 요구하는 계약이다. */
 interface HeadingSlugger {
   slug: (text: string) => string
@@ -17,9 +22,23 @@ interface HeadingIdsModule {
 
 const MODULE_PATH = fileURLToPath(new URL('../lib/headingIds.ts', import.meta.url))
 
-/** 제목 id 비교에 쓸 ATX 제목의 평문을 모은다. */
+/** 제목 id 비교에 쓸 제목 노드의 평문을 문서 순서로 모은다. */
 export function collectHeadingTexts(body: string): string[] {
-  return Array.from(body.matchAll(/^#{1,6}[ \t]+(\S[^\r\n]*)/gmu), ([, text = '']) => text.trim())
+  type MarkdownNode = ReturnType<typeof fromMarkdown>['children'][number]
+  const tree = fromMarkdown(body, {
+    extensions: [gfm({ singleTilde: false })],
+    mdastExtensions: [gfmFromMarkdown()],
+  })
+  const headings: string[] = []
+  function visit(node: MarkdownNode): void {
+    if (node.type === 'heading') {
+      headings.push(toString(node, { includeHtml: false }))
+    } else if ('children' in node) {
+      for (const child of node.children) visit(child)
+    }
+  }
+  for (const node of tree.children) visit(node)
+  return headings
 }
 
 function assertHeadingIdsModule(value: unknown): asserts value is HeadingIdsModule {
