@@ -949,11 +949,11 @@ ESLint 설정은 타입 인식 설정 `eslint.config.ts` 하나다. 커밋 훅�
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                                                                                                   |
-| ---------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                                          |
-| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                   |
-| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(`test:ci`, 커버리지·순서 섞기) → `build` → prod 세트 확인·저장 |
+| 단계       | 언제           | 하는 일                                                                                                                                   |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                          |
+| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                   |
+| CI         | PR · main push | `static`(시크릿·포맷·`lint:strict`·knip·jscpd·타입)과 `test`(`test:ci`)를 동시에 → `verify`(두 결과 확인 → `build` → prod 세트 확인·저장) |
 
 두 훅 파일은 sas-devc 와 같은 부분을 「sas-devc 공통」, 이 저장소에만 있는 검사(문서 id·실패 안내)를 「sas-wiki 전용」 구역으로 나누고 줄마다 하는 일을 주석으로 적는다.
 
@@ -996,17 +996,23 @@ lint-staged 가 성공하면 이어서 `secretlint:inline-suppression:staged` �
 
 검사 대상은 지금 작업 트리다. 커밋하지 않은 변경까지 검사하고, CI 는 체크아웃한 커밋을 다시 검사한다. `test:strict` 는 마운트와 관계없이 [테스트 사본](#개발)에서 실행하고 나머지 여섯 게이트는 제자리에서 실행한다.
 
-**CI** — `.github/workflows/ci.yml` 이 PR 과 main push 에서 돈다.
+**CI** — `.github/workflows/ci.yml` 이 PR 과 main push 에서 돈다. 정적 검사(`static`)와 테스트(`test`)는 서로 기다리지 않고 동시에 돌아 두 쪽의 실패를 한 번에 보여 주고, `verify` 가 두 결과를 모은다. 세 잡 모두 pnpm → Node.js 순으로 실행 환경을 준비하고 `pnpm install --frozen-lockfile` 로 설치한다(잠금 파일과 다르면 실패한다). `test` 와 `verify` 는 전체 이력으로 체크아웃한다(`fetch-depth: 0`) — id 변경 판별(git blame)과 피드가 이력을 읽고, 얕은 클론이면 문서 집행과 생성이 실패한다([클론 요건](#클론-요건)).
 
-1. 전체 이력으로 체크아웃한다(`fetch-depth: 0`). id 변경 판별(git blame)과 피드가 이력을 읽고, 얕은 클론이면 문서 집행과 생성이 실패한다([클론 요건](#클론-요건)).
-2. pnpm → Node.js 순으로 실행 환경을 준비한다.
-3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
-4. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
-5. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
-6. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
-7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
-8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·해당 스키마와 `GITHUB_SHA`의 일치를 확인하고, summary 는 prod 환경도 확인한다(feeds 는 환경을 싣지 않는다). 두 산출물이 같은 커밋에서 나왔는지는 각 `sourceCommit` 이 같은 `GITHUB_SHA` 와 일치하는 것으로 정해지며 `generatedAt` 은 같을 필요가 없다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
-9. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
+`static` 잡:
+
+1. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
+2. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
+
+`test` 잡:
+
+3. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
+
+`verify` 잡(`static`·`test` 가 끝난 뒤):
+
+4. `always()` 로 선행 잡의 성공 여부와 관계없이 결과 확인을 시도한다. `verify` 가 두 잡의 결과를 받아 실행되면 하나라도 `success` 가 아닐 때 첫 단계에서 실패한다. 워크플로 전체를 취소하면 `always()` 가 적용된 `verify` 는 이미 실행 중인 경우 계속될 수 있다.
+5. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
+6. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·해당 스키마와 `GITHUB_SHA`의 일치를 확인하고, summary 는 prod 환경도 확인한다(feeds 는 환경을 싣지 않는다). 두 산출물이 같은 커밋에서 나왔는지는 각 `sourceCommit` 이 같은 `GITHUB_SHA` 와 일치하는 것으로 정해지며 `generatedAt` 은 같을 필요가 없다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
+7. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
 
 산출물 이름은 `wiki-prod-<event>-<sha>-<run_id>-<run_attempt>`다. 커밋·실행·재시도를 구분하며 기존 세트를 덮어쓰지 않는다. Actions 실행 화면에서 해당 artifact를 확인할 수 있고, 보관 기간과 만료는 저장소 설정을 따른다.
 

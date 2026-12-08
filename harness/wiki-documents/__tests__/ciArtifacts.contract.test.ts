@@ -1,3 +1,5 @@
+// static 과 test 의 성공을 확인한 verify 가 같은 커밋을 빌드하고 prod 산출물 쌍을 검사해 저장한다.
+// 워크플로의 실제 검사 스크립트를 임시 산출물에 실행해 정상 쌍과 저장을 막아야 할 입력을 구분한다.
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -12,11 +14,21 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+import { isPlainObject } from '#scripts/lib/schemaValidator'
 import { assertObjectRecord, assertString } from '#scripts/test-utils/payloadBuilders'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
+const parsed: unknown = parse(workflow)
+assertObjectRecord(parsed)
+const { jobs } = parsed
+assertObjectRecord(jobs)
+const verifySteps = stepsOf(jobs.verify)
+const verificationIndex = verifySteps.findIndex((step) => step.name === 'Verify prod artifact pair')
 const sha = '1234567890abcdef1234567890abcdef12345678'
 const generatedAt = '2026-08-28T00:00:00.000Z'
 
@@ -31,16 +43,9 @@ interface ArtifactPair {
   summary?: ArtifactEnvelope | undefined
 }
 
-function verificationScript() {
-  const match = / {6}- name: Verify prod artifact pair\n {8}run: \|\n((?: {10}[^\n]*\n)+)/u.exec(
-    workflow,
-  )
-  expect(match, 'CI에 실행 가능한 prod 세트 확인 단계가 없습니다.').not.toBeNull()
-  const [, script = ''] = match ?? []
-  return script
-    .split('\n')
-    .map((line) => line.slice(10))
-    .join('\n')
+function stepsOf(job: unknown) {
+  const list = isPlainObject(job) ? job.steps : undefined
+  return Array.isArray(list) ? list.filter((step) => isPlainObject(step)) : []
 }
 
 function assertArtifactPair(payloads: ArtifactPair): asserts payloads is ArtifactPair & {
@@ -56,7 +61,8 @@ function assertArtifactPair(payloads: ArtifactPair): asserts payloads is Artifac
 }
 
 function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
-  const script = verificationScript()
+  const script = verifySteps[verificationIndex]?.run
+  assertString(script)
   const dir = mkdtempSync(path.join(tmpdir(), 'wiki-ci-pair-'))
   try {
     mkdirSync(path.join(dir, 'scripts/lib'), { recursive: true })
@@ -99,34 +105,39 @@ function runPair(change?: (payloads: ArtifactPair) => void, expectedSha = sha) {
 
 describe('CI의 prod 산출물 세트 저장 계약', () => {
   it('검사·빌드·세트 확인 성공 뒤에 정확한 두 파일을 한 artifact에 저장한다', () => {
-    const build = workflow.indexOf('- name: Build\n        run: pnpm run build')
-    const verify = workflow.indexOf('- name: Verify prod artifact pair')
-    const store = workflow.indexOf('- name: Store prod artifact pair')
-    expect(build).toBeGreaterThan(0)
-    expect(verify).toBeGreaterThan(build)
-    expect(store).toBeGreaterThan(verify)
-    const upload = workflow.slice(store)
-    expect(upload).toContain('if: ${{ success() }}')
-    expect(upload).toContain(
-      'uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2',
+    const uploads = Object.values(jobs)
+      .flatMap((job) => stepsOf(job))
+      .filter(
+        (step) => typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@'),
+      )
+    expect(uploads).toHaveLength(1)
+    const [upload] = uploads
+    assertObjectRecord(upload)
+    const checkout = verifySteps.findIndex((step) => step.name === 'Checkout')
+    const build = verifySteps.findIndex((step) => step.run === 'pnpm run build')
+
+    // verify 는 체크아웃을 하기 전에 두 선행 잡의 결과를 확인한다.
+    expect(checkout).toBeGreaterThan(0)
+    expect(build).toBeGreaterThan(checkout)
+    expect(verificationIndex).toBeGreaterThan(build)
+    expect(verifySteps.indexOf(upload)).toBeGreaterThan(verificationIndex)
+    assertObjectRecord(upload.with)
+    assertString(upload.with.path)
+    expect(upload.if).toBe('${{ success() }}')
+    expect(upload.uses).toBe('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9')
+    expect(upload.with.name).toBe(
+      'wiki-prod-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}',
     )
-    expect(upload).toContain(
-      'name: wiki-prod-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}',
-    )
-    expect(upload).toContain('archive: true')
-    expect(upload).toContain('overwrite: false')
-    expect(upload).toContain('if-no-files-found: error')
-    const files = /path: \|\n((?: {12}[^\n]+\n?)+)/u.exec(upload)
-    expect(files).not.toBeNull()
-    const [, fileList = ''] = files ?? []
-    expect(
-      fileList
-        .trim()
-        .split('\n')
-        .map((line) => line.trim()),
-    ).toEqual(['cache/summary.prod.json', 'cache/feeds.prod.json'])
-    expect(workflow.slice(verify)).not.toMatch(/continue-on-error|always\(/u)
-    expect(verificationScript()).not.toContain('${{')
+    expect(upload.with.archive).toBe(true)
+    expect(upload.with.overwrite).toBe(false)
+    expect(upload.with['if-no-files-found']).toBe('error')
+    expect(upload.with.path.trim().split('\n')).toEqual([
+      'cache/summary.prod.json',
+      'cache/feeds.prod.json',
+    ])
+    const script = verifySteps[verificationIndex]?.run
+    assertString(script)
+    expect(script).not.toContain('${{')
   })
 
   it('실제 CI 확인 명령은 같은 prod·SHA의 올바른 JSON을 허용한다', () => {
