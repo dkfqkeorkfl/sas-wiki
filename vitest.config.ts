@@ -62,13 +62,13 @@ export default defineConfig({
       reporter: ['text', 'lcov', 'json-summary'],
       reportsDirectory: 'logs/coverage',
       // 네 지표의 하한을 적용해 프로덕션 코드의 커버리지 회귀를 감지한다. 집행 테스트는 커버리지에서 빼고
-      // 제품 테스트만으로 잰다. 전체 하한은 Vitest 5.0.5 에서 잰 값(문장 87.4·분기 70.6·함수 85.8·줄 87.7)을
-      // 정수로 내린 값이다. 5.1.2 의 측정값(문장 97.9·분기 90.4·함수 99.7·줄 99.0)은 이보다 높으며,
-      // 전체 하한을 올리는 일은 따로 정한다.
+      // 제품 테스트만으로 잰다. 전체 하한은 sas-devc 의 80% 를 아래로 두지 않는다. 문장·함수·줄은 이 저장소가
+      // 먼저 정한 더 높은 값을 유지하고, 분기는 80% 다. Vitest 5.1.2 의 측정값은 문장 97.9·분기 90.4·
+      // 함수 99.7·줄 99.0 이다.
       // 전체 비율만으로는 시험하지 않은 새 파일이 지나가므로 파일마다 65% 하한도 둔다.
       thresholds: {
         statements: 87, // @text-requirements vitest.strict.coverage.thresholds.statements
-        branches: 70, // @text-requirements vitest.strict.coverage.thresholds.branches
+        branches: 80, // @text-requirements vitest.strict.coverage.thresholds.branches
         functions: 85, // @text-requirements vitest.strict.coverage.thresholds.functions
         lines: 87, // @text-requirements vitest.strict.coverage.thresholds.lines
         perFile: {
