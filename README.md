@@ -921,7 +921,7 @@ pnpm run jscpd                  # dup:report 별칭(CI 게이트)
 
 테스트가 Git 이력을 읽으므로 Stryker 샌드박스에 `.git` 을 포함한다. Stryker 의 `ignorePatterns` 가 `sas-devc` 를 빼므로 서브모듈 매니페스트를 읽는 `sasDevcManifest.guard` 는 하네스 뮤테이션에서 제외한다. 소스를 직접 읽는 `*.source-scan.test.ts` 도 변환된 모듈을 보지 못해 뮤테이션에서 제외한다. 훅·CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
 
-`test:harness:strict` 는 자체 회귀를 먼저 계측하고 집행 테스트는 기본 설정에서 커버리지 없이 순서만 섞어 따로 돌린다. 하네스 제품 코드의 커버리지를 `logs/coverage-harness` 에 쓴다. 설치본·테스트·지원 코드·선언 파일은 측정에서 뺀다. 제품 커버리지 하한은 상속하지 않고, 하네스 하한(문장 96·분기 90·함수 98·줄 97)을 따로 둔다.
+`test:harness:strict` 는 자체 회귀를 먼저 계측하고 집행 테스트는 기본 설정에서 커버리지 없이 순서만 섞어 따로 돌린다. 하네스 제품 코드의 커버리지를 `logs/coverage-harness` 에 쓴다. 설치본·테스트·지원 코드·선언 파일은 측정에서 뺀다. 커버리지 하한은 sas-devc 처럼 제품 설정을 그대로 물려받는다(전체 80%, 파일별 65%).
 
 `lint:strict` 는 `lint` 에 순환 import 규칙(`import-x/no-cycle`)을 켠 전체 검사다. 이 규칙은 import 그래프를 따라가 비용이 커서 `eslint.config.ts` 에서는 꺼 두고 게이트에서만 `--rule` 로 켠다. `knip` 은 미사용 파일·export·의존성과 설정·태그 힌트도 실패로 센다.
 
