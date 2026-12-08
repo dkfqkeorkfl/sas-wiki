@@ -1,9 +1,5 @@
-// 코드의 억제는 승인 장부로 대조하고, secretlint 표지는 추적 파일의 원문에서 금지한다.
+// 코드·설정·셸의 억제 주석을 공용 검사로 승인 장부와 대조한다.
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { promisify } from 'node:util'
 import { prepareSuppressionGrantCheck } from '@sas/eslint-plugin-common-ts/core'
 import { validateSuppressionGrants } from '@sas/eslint-plugin-common-ts/core/pure'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +14,6 @@ import {
 } from '#harness/test-utils/commentScan'
 import {
   formatRepositoryDiagnostics,
-  isUnder,
   readRepositoryJson,
   repositoryRoot,
 } from '#harness/test-utils/repositoryPolicy'
@@ -60,34 +55,6 @@ function approvedSource(directive: string): string {
 }
 
 const suppressionProbe = 'eslint-disable-next-line no-console -- 진단 출력이 필요한 이유'
-
-// 이 파일도 검사하므로 표지 문자열을 조각으로 만든다. 접두어로 계열 전체를 잡는다.
-const secretlintMarker = ['secretlint', 'disable'].join('-')
-const secretlintExcluded = [
-  'sas-devc',
-  '.claude',
-  'harness/common-ts',
-  'harness/common-hooks',
-  'harness/common-scripts',
-  'docs/prds',
-]
-
-async function secretlintMarkers(root: string): Promise<string[]> {
-  const tracked = await promisify(execFile)('git', ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 10_000,
-    maxBuffer: 16 * 1024 * 1024,
-  })
-  return tracked.stdout.split('\0').filter((file) => {
-    // 인증 파일은 내용을 열지 않는다.
-    return !file ||
-      secretlintExcluded.some((excluded) => isUnder(file, excluded)) ||
-      file.split('/').some((part) => part === '.npmrc' || part === '.secret')
-      ? false
-      : readFileSync(path.join(root, file), 'utf8').includes(secretlintMarker)
-  })
-}
 
 describe('인라인 억제 승인', () => {
   it('승인표가 공용 스키마를 따른다', () => {
@@ -188,40 +155,5 @@ describe('인라인 억제 승인', () => {
     expect(diagnostics).toEqual([
       expect.objectContaining({ code: 'common-ts/suppression-grants/marker', path: file, line: 1 }),
     ])
-  })
-})
-
-describe('secretlint 억제 금지', () => {
-  it('검사 대상 추적 파일 어디에도 secretlint를 끄는 표지가 없다', async () => {
-    expect(await secretlintMarkers(repositoryRoot)).toEqual([])
-  })
-
-  it('표지가 없는 임시 저장소는 통과한다', async () => {
-    const result = await inTrackedWorkspace(
-      { 'docs/note.md': '# 메모\n본문.\n' },
-      secretlintMarkers,
-    )
-    expect(result).toEqual([])
-  })
-
-  it.each(['', '-line', '-next-line'])(
-    '문서·코드·셸 훅의 표지 계열 %s를 위반으로 본다',
-    async (suffix) => {
-      const files = {
-        'docs/note.md': `<!-- ${secretlintMarker}${suffix} -->\n`,
-        'scripts/lib/sample.ts': `// ${secretlintMarker}${suffix}\n`,
-        '.husky/pre-commit': `# ${secretlintMarker}${suffix}\n`,
-      }
-      const result = await inTrackedWorkspace(files, secretlintMarkers)
-      expect(result.toSorted()).toEqual(Object.keys(files).toSorted())
-    },
-  )
-
-  it('승인된 제외 폴더의 표지는 검사하지 않는다', async () => {
-    const files = Object.fromEntries(
-      secretlintExcluded.map((root) => [`${root}/note.txt`, secretlintMarker]),
-    )
-    const result = await inTrackedWorkspace(files, secretlintMarkers)
-    expect(result).toEqual([])
   })
 })

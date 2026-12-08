@@ -1,7 +1,7 @@
 ---
 title: docs/memory 색인
 tags: [index]
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # docs/memory 색인
@@ -23,7 +23,7 @@ updated: 2026-12-08
 
 - 주석에 남은 임시 문서 식별자 정리 [[comment-temp-doc-references]]
 - 보류한 공용 하네스 검사·확장·도구 전환을 다시 볼 조건 [[deferred-harness-adoptions]]
-- 의존성 업데이트에 Dependabot을 도입할 때 확인할 항목 [[dependabot-adoption]]
+- Dependabot의 상류 기준과 첫 의존성 업데이트 PR에서 확인할 항목 [[dependabot-adoption]]
 - 피드 누락·문서 연결·페이지 불일치·날짜 오류를 진단할 때 확인할 항목 [[feed-history-limits]]
 - 피드 조회·생성 비용, 구현 정리 후보, 산출물에 실리는 원문 [[feed-generation-maintenance]]
 - 사본 보고서 회수와 작업자 수·CI 워크플로 검사 한계 [[accepted-harness-risks]]

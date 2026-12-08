@@ -917,6 +917,8 @@ pnpm run dup:report             # 코드 중복·설치본 복사 경계 → log
 pnpm run jscpd                  # dup:report 별칭(CI 게이트)
 ```
 
+**의존성 업데이트** — [Dependabot 설정](.github/dependabot.yml)은 매월 1일과 15일 09:00 KST에 npm 패키지와 GitHub Actions를 확인한다. minor·patch 업데이트는 운영 의존성, 개발 의존성, Actions별로 묶고 major 업데이트는 개별 PR로 연다(`@types/node` 의 major 는 `engines.node` 에 맞추려고 제외한다). npm 보안 업데이트는 일정과 별도로 한 그룹에 묶으며, GitHub 저장소 설정에서 Dependabot 보안 업데이트를 켜야 동작한다.
+
 **뮤테이션** — 제품(`test:mutation`, `scripts/`)과 하네스(`test:harness:mutation`, `harness/wiki-documents/`)의 대상은 겹치지 않고, 전체(`test:mutation:all`)는 두 범위의 합집합이다. 테스트·선언·지원 코드는 대상에서 뺀다. 각 `mutate` 대상이 같은 범위를 재는 일반 커버리지에 드는지 공용 `stryker-config` 집행 가드가 검사한다. 제품은 `vitest.config.strict.ts`, 하네스는 `vitest.config.strict-harness.ts`, 전체는 두 범위를 합친 `vitest.config.mutation-all.ts` 와 짝이다.
 
 각 범위는 `--incremental --incrementalFile logs/<범위>/stryker-incremental.json` 으로 이전 결과를 재사용한다. Stryker 성공 뒤 같은 사본에서 `common-ts mutation-floor check --report logs/<범위>/mutation-report.json --options '{"floor":65,"recommended":75}'` 를 실행해 파일별 65 미만은 실패, 75 미만은 검토 대상으로 판정한다. Stryker 자체 `thresholds` 는 두지 않는다. 의존성·환경 변수 변경은 증분 판정에 반영되지 않을 수 있어 제품·하네스에 별도 `:force` 명령을 둔다. 강제 실행도 같은 사본과 증분 파일에 `--force` 만 더한다. 작업자 수는 기본적으로 Stryker 가 CPU 로 정하며 `STRYKER_CONCURRENCY` 로 실행마다 지정할 수 있다. 예: `STRYKER_CONCURRENCY=8 pnpm run test:mutation`.
@@ -949,11 +951,11 @@ ESLint 설정은 타입 인식 설정 `eslint.config.ts` 하나다. 커밋 훅�
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제           | 하는 일                                                                                                                                                   |
-| ---------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`   | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                                          |
-| pre-push   | `git push`     | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                   |
-| CI         | PR · main push | 시크릿 검사 → 포맷 → 린트(`lint:strict`) → 미사용 코드(knip) → 중복(jscpd) → 타입 → 테스트(`test:ci`, 커버리지·순서 섞기) → `build` → prod 세트 확인·저장 |
+| 단계       | 언제                  | 하는 일                                                                                                                                                        |
+| ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pre-commit | `git commit`          | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                                               |
+| pre-push   | `git push`            | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                        |
+| CI         | PR · main push · 수동 | `static`(시크릿·포맷·`lint:strict`·knip·jscpd·타입·억제 표지(수동 제외))과 `test`(`test:ci`)를 동시에 → `verify`(두 결과 확인 → `build` → prod 세트 확인·저장) |
 
 두 훅 파일은 sas-devc 와 같은 부분을 「sas-devc 공통」, 이 저장소에만 있는 검사(문서 id·실패 안내)를 「sas-wiki 전용」 구역으로 나누고 줄마다 하는 일을 주석으로 적는다.
 
@@ -973,13 +975,13 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 
 문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `scripts`·`harness` 아래 `.js`·`.mjs`·`.ts`·`.mts` 파일은 `lint:staged`(ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다(루트 설정 파일의 ESLint 는 push·CI 가 본다). 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. lint-staged 구성과 스크립트는 sas-devc 와 같다. `--no-gitignore` 로 `.gitignore` 를 적용하지 않으므로 `git add -f` 로 강제 추가한 무시 대상 파일도 커밋 전에 검사한다. 강제 추가 자체는 `trackedIgnores` 집행 테스트가 따로 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
 
-lint-staged 가 성공하면 이어서 `secretlint:inline-suppression:staged` 가 최종 스테이징 내용을 읽어, secretlint 를 끄는 표지가 있으면 커밋을 막는다([검사 설명](harness/common-ts/docs/checks/secretlint-inline-suppression.md)). 바꾼 줄이 아니어도 스테이징한 파일 전체를 보고 `docs/prds/` 도 빼지 않으므로, 표지를 인용하는 문서는 `secretlint-` 접두사와 종류를 붙여 쓰지 않는다.
+lint-staged 가 성공하면 공용 `secretlint:inline-suppression:staged` 검사가 최종 스테이징 내용에 억제 표지가 있는지 확인한다([검사 설명](harness/common-ts/docs/checks/secretlint-inline-suppression.md)). 커밋 훅과 PR·main push 의 CI 는 변경된 텍스트 파일 전체를 검사한다(수동 실행과 push 직전 훅에는 이 검사가 없다). 변경에 `docs/prds/` 가 들어가면 해당 파일도 검사하므로 문서에서 표지를 인용할 때는 `secretlint-` 접두사와 종류를 떼어 쓴다.
 
-억제 주석(`eslint-disable` 등)의 승인은 커밋 직전이 아니라 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 상류 common-ts 가 승인 검사를 CLI 에서 API 로 옮기면서 커밋 시점 검사와 승인의 시간 창·git 이력 판정을 없앴다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 그래서 승인 없는 억제 주석을 넣어도 커밋은 통과하고 push 에서 걸린다. 작업 트리 전체의 secretlint 억제 표지 금지는 상류가 승인 검사에서 뺐으므로 같은 테스트가 작은 자체 검사로 맡는다. 이 검사는 sas-devc 가 설치한 파일과 `docs/prds/`(표지 이름을 인용하는 PRD 문서)를 빼고, 확장자와 관계없이 추적 파일 전부(`.sh`·`.toml`·확장자 없는 훅 포함)의 표지를 본다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.husky` 훅 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
+억제 주석(`eslint-disable` 등)의 승인은 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.husky` 훅 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
 
 **문서 집행 테스트** — `harness/enforce/__tests__/wikiDocuments.guard.test.ts`는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:strict`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
-**공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), 공용 기본 + 프로젝트 추가 파일 `restricted-messages.project.json` 의 금지 메시지 안내와 그 정책이 저장소 ESLint 의 활성 제약 규칙을 모두 덮는지(`restrictedMessages`), `docs/memory` 링크와 코드·설정·셸 주석의 인용이 실재하는 파일·제목·심볼을 가리키는지(`citations`), explicit-rules(`explicitRules`), 억제 승인 전체 검사·secretlint 표지 금지(`suppression`), 주석 금지 패턴(`commentPatterns`), 주석 수집 범위(`commentScan`: 형식별 수집기가 저장소 작업 트리 파일을 빠짐없이 읽는지), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`), 설정·스크립트·훅 텍스트의 공용 요구 조건(`textRequirements`), 게이트 스크립트의 실행 계약과 호출 배선(`gateScripts`), ESLint 실효 규칙 값과 검사 범위(`lintEffectiveConfig`), Stryker 뮤테이션 대상과 일반 커버리지의 관계(`strykerConfig`), Knip·jscpd·Secretlint 가 실제로 검출하는 범위(`knipSettings`·`jscpdSettings`·`secretlintSettings`), Prettier·tsc 의 검사 범위(`prettierTscScope`), 강제 추가된 무시 대상(`trackedIgnores`). 공용 check 의 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 주석 검사(`suppression`·`citations`·`commentPatterns`·`commentScan`)의 범위 정본은 이 export 가 아니라 `harness/test-utils/commentScan.ts` 의 수집 범위다. 공용 수집기는 Git 이 무시하지 않는 미추적 파일도 검사하며, 작업 트리에서 지운 추적 파일과 서브모듈·디렉터리는 제외한다. `citations` 는 찾은 진단을 모두 보고한다.
+**공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), 공용 기본 + 프로젝트 추가 파일 `restricted-messages.project.json` 의 금지 메시지 안내와 그 정책이 저장소 ESLint 의 활성 제약 규칙을 모두 덮는지(`restrictedMessages`), `docs/memory` 링크와 코드·설정·셸 주석의 인용이 실재하는 파일·제목·심볼을 가리키는지(`citations`), explicit-rules(`explicitRules`), 억제 승인 전체 검사(`suppression`), 주석 금지 패턴(`commentPatterns`), 주석 수집 범위(`commentScan`: 형식별 수집기가 저장소 작업 트리 파일을 빠짐없이 읽는지), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`), 설정·스크립트·훅 텍스트의 공용 요구 조건(`textRequirements`), 게이트 스크립트의 실행 계약과 호출 배선(`gateScripts`), ESLint 실효 규칙 값과 검사 범위(`lintEffectiveConfig`), Stryker 뮤테이션 대상과 일반 커버리지의 관계(`strykerConfig`), Knip·jscpd·Secretlint 가 실제로 검출하는 범위(`knipSettings`·`jscpdSettings`·`secretlintSettings`), Prettier·tsc 의 검사 범위(`prettierTscScope`), 강제 추가된 무시 대상(`trackedIgnores`). 공용 check 의 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 주석 검사(`suppression`·`citations`·`commentPatterns`·`commentScan`)의 범위 정본은 이 export 가 아니라 `harness/test-utils/commentScan.ts` 의 수집 범위다. 공용 수집기는 Git 이 무시하지 않는 미추적 파일도 검사하며, 작업 트리에서 지운 추적 파일과 서브모듈·디렉터리는 제외한다. `citations` 는 찾은 진단을 모두 보고한다.
 
 - `textRequirements` — sas-devc 공용 텍스트 요구 조건 정책(`text-requirements` 기본·패키지 정책)을 이 저장소의 package.json 분석기 스크립트 전부, 두 Git 훅, CI 워크플로·Vitest·Stryker·tsconfig·ESLint·Knip·jscpd·Prettier·Secretlint 설정과 ignore 파일에 연결해 판정한다. 필수 스크립트 모양, 도구별 금지 옵션, `|| true`, 설정의 필수·금지 키를 공용 정책이 정하고, 오류는 실패·권장 위반은 경고 출력이다. Stylelint 는 쓰지 않아 끈다. jscpd 의 공용 단일 명령 규칙에는 첫 중복 검사 명령을 넘기고, 두 설정의 연결 전체는 `gateScripts` 가 강제한다. 뮤테이션 점수 두 규칙은 공용 CLI 의 `--options` JSON 형태에 맞춰 `harness/enforce/text-requirements.project.json` 이 같은 값 조건으로 대체한다. 공용 규칙이 늘면 요청을 더하기 전까지 실패한다.
 - `gateScripts` — 공용 정책이 보지 않는 게이트 스크립트의 실행 계약을 본다. 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지, 테스트·뮤테이션이 사본 실행기 안에서 `run` 으로 도는지, 뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 단계·셸 문법(`|| :`·`|| exit 0`·`;`·선행 `exit 0`)이 없는지, tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch), ESLint 설정 교체·`--fix-dry-run`·CLI `--rule` 덮어쓰기·스테이징 자체 대상, Secretlint `--maskSecrets` 명시, 두 단계 커버리지 게이트의 첫 설정 계측 활성, 둘째 기본 설정의 집행 전용·순서 섞기와 두 단계 모두의 CLI 커버리지 옵션 금지를 본다. 작은 임시 프로젝트에서 사본 실행기의 인자·실패 전달, 하한 검사 연결, 실제 ESLint 인자의 경고·순환 import 실패, 실제 tsc 인자의 무출력·암묵적 any 거부를 실행해 확인한다. 훅·CI·lint-staged 의 호출은 `pnpm run <스크립트>` 그대로여야 하고바로 뒤가 `&&`·`||`·줄바꿈이어야 하며, AND 목록 중간 게이트의 실패는 감싼 블록 뒤 `|| { … exit 1 }` 가 받아야 한다.
@@ -996,26 +998,33 @@ lint-staged 가 성공하면 이어서 `secretlint:inline-suppression:staged` �
 
 검사 대상은 지금 작업 트리다. 커밋하지 않은 변경까지 검사하고, CI 는 체크아웃한 커밋을 다시 검사한다. `test:strict` 는 마운트와 관계없이 [테스트 사본](#개발)에서 실행하고 나머지 여섯 게이트는 제자리에서 실행한다.
 
-**CI** — `.github/workflows/ci.yml` 이 PR 과 main push 에서 돈다.
+**CI** — `.github/workflows/ci.yml` 은 PR·main push·수동 실행에서 돈다. 정적 검사(`static`)와 테스트(`test`)는 병렬로 실행하고, `verify` 가 두 결과를 모은다. 세 잡 모두 전체 이력으로 체크아웃하고(`fetch-depth: 0`), pnpm → Node.js 순으로 환경을 준비한 뒤 `pnpm install --frozen-lockfile` 로 설치한다. `static` 은 변경 전 커밋과 비교할 때 이력을 쓰고, `test` 와 `verify` 는 문서 ID 판별과 피드 생성에 이력을 쓴다([클론 요건](#클론-요건)).
 
-1. 전체 이력으로 체크아웃한다(`fetch-depth: 0`). id 변경 판별(git blame)과 피드가 이력을 읽고, 얕은 클론이면 문서 집행과 생성이 실패한다([클론 요건](#클론-요건)).
-2. pnpm → Node.js 순으로 실행 환경을 준비한다.
-3. `pnpm install --frozen-lockfile` — 잠금 파일과 다르면 실패한다.
-4. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
-5. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
-6. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
-7. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
-8. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·해당 스키마와 `GITHUB_SHA`의 일치를 확인하고, summary 는 prod 환경도 확인한다(feeds 는 환경을 싣지 않는다). 두 산출물이 같은 커밋에서 나왔는지는 각 `sourceCommit` 이 같은 `GITHUB_SHA` 와 일치하는 것으로 정해지며 `generatedAt` 은 같을 필요가 없다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
-9. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
+`static` 잡:
+
+1. `pnpm run secretlint` 로 작업 트리 전체의 시크릿을 검사한다. 훅을 건너뛴 커밋까지 막는 백스톱이다.
+2. `pnpm run format:check` → `pnpm run lint:strict` → `pnpm run knip` → `pnpm run jscpd` → `pnpm run typecheck` 순으로 정적 검사를 수행한다.
+3. PR은 검사하는 병합 커밋의 첫 부모(`HEAD^1`), main push는 push 직전 커밋(`github.event.before`)을 기준으로 변경을 스테이징해 `pnpm run secretlint:inline-suppression:staged` 로 검사한다. 수동 실행에서는 이 단계만 건너뛴다.
+
+`test` 잡:
+
+4. 단계 환경에 `VITEST_MAX_WORKERS: 2` 를 두고 `pnpm run test:ci` 를 제자리에서 실행한다. `test:ci` 는 첫 단계에서 `vitest.config.strict.ts --project scripts` 로 제품 테스트만 계측하고 순서를 섞는다. 둘째 단계는 `vitest.config.ts --project harness-enforce --sequence.shuffle` 로 집행 테스트를 커버리지 없이 따로 실행한다. 집행 테스트는 위키 전체를 통과시키는 검사라 그 커버리지가 제품 동작의 검증을 뜻하지 않으므로 제품 커버리지에 합산하지 않는다. 두 단계는 `&&` 로 이어 첫 단계가 실패하면 집행 단계도 실행하지 않는다. CI 에서는 뮤테이션을 실행하지 않는다(PR 직전 수동 정책).
+
+`verify` 잡(`static`·`test` 가 끝난 뒤):
+
+5. `always()` 로 선행 잡의 성공 여부와 관계없이 결과 확인을 시도한다. `verify` 가 두 잡의 결과를 받아 실행되면 하나라도 `success` 가 아닐 때 첫 단계에서 실패한다. 워크플로 전체를 취소하면 `always()` 가 적용된 `verify` 는 이미 실행 중인 경우 계속될 수 있다.
+6. `pnpm run build` 로 같은 커밋의 prod 산출물을 만든다.
+7. `cache/summary.prod.json`과 `cache/feeds.prod.json`을 각각 읽어 JSON·버전·해당 스키마와 `GITHUB_SHA`의 일치를 확인하고, summary 는 prod 환경도 확인한다(feeds 는 환경을 싣지 않는다). 두 산출물이 같은 커밋에서 나왔는지는 각 `sourceCommit` 이 같은 `GITHUB_SHA` 와 일치하는 것으로 정해지며 `generatedAt` 은 같을 필요가 없다. 파일 하나만 빠지거나 다른 커밋의 파일이 섞여도 실패한다.
+8. 앞 단계가 모두 성공한 경우에만 두 prod 파일을 zip artifact 한 개로 저장한다. dev 파일·보고서·캐시 폴더 전체를 업로드하지 않는다.
 
 산출물 이름은 `wiki-prod-<event>-<sha>-<run_id>-<run_attempt>`다. 커밋·실행·재시도를 구분하며 기존 세트를 덮어쓰지 않는다. Actions 실행 화면에서 해당 artifact를 확인할 수 있고, 보관 기간과 만료는 저장소 설정을 따른다.
 
-릴리즈에 사용할 후보는 **main push의 성공한 verify 실행**에서 고른다. 같은 실행의 두 파일을 함께 사용하며, PR 검증용 세트를 운영 후보와 섞지 않는다. PR의 SHA는 일반적으로 head가 아닌 검증한 merge 커밋이다. 실제 릴리즈 발행·다운로드 자동화·배포 연결은 별도 작업이다.
+릴리즈에 사용할 후보는 **main push의 성공한 verify 실행**에서 고르고 같은 실행의 두 파일을 함께 사용한다. PR과 수동 실행에서 저장된 산출물은 검증용으로만 사용한다. PR의 SHA는 일반적으로 head가 아닌 검증한 merge 커밋이다. 실제 릴리즈 발행·다운로드 자동화·배포 연결은 별도 작업이다.
 
 CI는 체크아웃한 커밋의 현재 파일과 그 커밋까지의 이력을 검사한다. [id 정정 1번](#id-를-고쳐야-할-때)(id 줄 삭제 → 새 id)은 허용하는 정정 절차다. action은 전체 커밋 SHA로 고정하고 토큰 권한은 읽기 전용으로 유지한다. CI는 커밋·push하지 않으므로 `HUSKY=0`으로 git 훅을 설치하지 않는다.
 
 **CI 가 머지를 막으려면** GitHub 저장소 설정에서 main 에 `verify` 검사를 필수 상태 검사로 걸어야 한다. 걸지 않으면 CI 는 실패를 보여 줄 뿐 머지를 막지 않는다.
 
-git 훅은 건너뛸 수 있다(`--no-verify`, `HUSKY=0`). 건너뛴 변경도 push 직전 검사와 CI의 문서 집행 테스트 에서 다시 걸린다.
+git 훅을 건너뛴 변경(`--no-verify`, `HUSKY=0`)의 문서 ID는 push 직전과 CI의 문서 집행 테스트에서 다시 본다. secretlint 억제 표지는 PR·main push의 `static` 잡에서 검사한다.
 
 git 날짜(`%aI`)는 git 2.45 부터 UTC 를 `+00:00` 대신 `Z` 로 쓴다. 스크립트가 `Z` 로 맞추므로 git 버전과 무관하게 결과가 같다.

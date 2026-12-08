@@ -1,0 +1,52 @@
+# minor와 patch는 묶어서 올리고, major는 원인을 가릴 수 있게 PR을 따로 연다.
+version: 2
+updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    # 매월 1일과 15일 00:00 UTC(09:00 KST). 보안 업데이트는 일정과 무관하게 열린다.
+    schedule:
+      interval: 'cron'
+      cronjob: '0 0 1,15 * *'
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: 'chore(deps)'
+      prefix-development: 'chore(deps-dev)'
+    # 갓 배포한 버전은 숙성시킨 뒤 올린다. 보안 업데이트에는 적용되지 않는다.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    # engines.node가 24만 지원하므로 타입도 24에 맞춘다.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      production-minor-patch:
+        applies-to: 'version-updates'
+        dependency-type: 'production'
+        update-types: ['minor', 'patch']
+        patterns:
+          - '*'
+      development-minor-patch:
+        applies-to: 'version-updates'
+        dependency-type: 'development'
+        update-types: ['minor', 'patch']
+        patterns:
+          - '*'
+      security:
+        applies-to: 'security-updates'
+        patterns:
+          - '*'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'cron'
+      cronjob: '0 0 1,15 * *'
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(ci)'
+    groups:
+      github-actions:
+        update-types: ['minor', 'patch']
+        patterns:
+          - '*'
