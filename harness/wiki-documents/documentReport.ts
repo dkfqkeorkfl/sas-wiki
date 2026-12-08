@@ -106,7 +106,7 @@ function startsUrlToken(text: string, start: number): boolean {
   if (start === 0 || TOKEN_BOUNDARY.test(preceding)) return true
   if (preceding !== '=') return false
   // 따옴표 없는 HTML 속성값도 URL을 시작한다. 상대 목적지의 쿼리 매개변수는 여기서 걸러진다.
-  const attributeEnd = start - 1
+  const attributeEnd = precedingNameStart(text, start - 1, /[\t\n\f\r ]/u)
   const attributeStart = precedingNameStart(text, attributeEnd, ATTRIBUTE_CHARACTER)
   return (
     attributeStart < attributeEnd &&

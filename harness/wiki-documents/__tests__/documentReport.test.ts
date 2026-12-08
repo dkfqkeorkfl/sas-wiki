@@ -148,6 +148,16 @@ it.each([
     expected: '<a href=//host.test/q>',
   },
   {
+    name: '등호 앞에 공백이 있는 HTML 속성의 URL',
+    source: `<a href =//${demoUserInfo}@host.test/q>`,
+    expected: '<a href =//host.test/q>',
+  },
+  {
+    name: '등호 앞에 공백이 있는 HTML 속성의 스킴 URL',
+    source: `<a href =https://${demoUserInfo}@host.test/q>`,
+    expected: '<a href =https://host.test/q>',
+  },
+  {
     name: '상대 경로의 이중 슬래시',
     source: 'folder//preview@team.md',
     expected: 'folder//preview@team.md',
