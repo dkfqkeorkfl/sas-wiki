@@ -222,6 +222,14 @@
             "reason": "저장소 전체의 비밀값 검사. 출력에서 비밀값을 가린다."
         },
         {
+            "id": "secretlint.scripts.secretlint:inline-suppression:staged",
+            "subject": "secretlint",
+            "key": "secretlint:inline-suppression:staged",
+            "level": "required",
+            "valuePattern": "^common-ts secretlint-inline-suppression check(?: --format (?:json|text))?$",
+            "reason": "pre-commit에서 Secretlint 인라인 억제 표식을 차단하는 검사 진입점이다. 출력 형식을 지정하는 --format json 또는 --format text만 추가할 수 있다."
+        },
+        {
             "id": "secretlint.scripts.secretlint:staged",
             "subject": "secretlint",
             "key": "secretlint:staged",
