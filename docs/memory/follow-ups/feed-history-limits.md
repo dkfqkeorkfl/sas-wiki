@@ -11,7 +11,7 @@ updated: 2026-12-06
 
 ## 문서 id 해석
 
-사이드 브랜치 피드가 첫 부모 이력의 삭제와 기록을 가리는 규칙은 [[feed-document-resolution]]에 있다. 그 규칙은 첫 부모 이력에 남은 삭제·기록과 공통 조상의 경로 존재만 보므로 사이드 줄기 안의 삭제는 알지 못한다. 코드 주석이 풀리지 않는 경우로 적어 둔 모서리도 아래 목록에 함께 옮겼다. [사이드 피드 해석](../../../scripts/lib/feedDocIds.ts), [사이드 피드 시나리오](../../../scripts/test-utils/feedDocIdScenarios.ts)
+사이드 브랜치 피드가 첫 부모 이력의 삭제와 기록을 가리는 규칙은 [feed-document-resolution](../decisions/feed-document-resolution.md)에 있다. 그 규칙은 첫 부모 이력에 남은 삭제·기록과 공통 조상의 경로 존재만 보므로 사이드 줄기 안의 삭제는 알지 못한다. 코드 주석이 풀리지 않는 경우로 적어 둔 모서리도 아래 목록에 함께 옮겼다. [사이드 피드 해석](../../../scripts/lib/feedDocIds.ts), [사이드 피드 시나리오](../../../scripts/test-utils/feedDocIdScenarios.ts)
 
 - 사이드 브랜치에서 피드를 발행한 뒤 같은 경로를 지우고 다시 만들어 병합하면, 첫 부모 이력에는 병합 커밋의 기록만 남고 중간 삭제가 빠진다. 이 경우 과거 피드가 새 문서의 id를 읽는다. 피드 커밋 자체가 경로를 지운 경우에는 그 커밋의 첫 부모를 읽으므로 해당하지 않는다. [README 「id 를 고쳐야 할 때」](../../../README.md)
 - 갈라지기 전부터 있던 경로를 사이드가 지웠다가 다른 문서로 다시 만들어 피드(상태 `A`)를 내고 메인도 병합 전에 그 경로를 지운 경우, 메인의 삭제 커밋과 피드의 공통 조상에 경로가 살아 있으므로 그 삭제를 센다.
@@ -35,7 +35,7 @@ updated: 2026-12-06
 ## Git 환경 요건
 
 - 개행이 든 경로가 있으면 코드가 요청과 응답을 NUL로 구분하는 `-Z`를 `git cat-file --batch`와 `--batch-check`에 붙인다. 이 옵션은 Git 2.42 이상이 필요하고, 낮은 Git에서는 그 호출이 실패해 조회·생성·문서 집행이 중단된다. 이 저장소의 테스트도 개행이 든 경로 시나리오를 직접 만들어 실행하므로 테스트 환경에 Git 2.42 이상이 필요하다. [블롭 일괄 조회](../../../scripts/lib/feedDocIds.ts), [Git 2.42 릴리스 노트](https://raw.githubusercontent.com/git/git/v2.42.0/Documentation/RelNotes/2.42.0.txt)
-- 피드 이력 명령은 `--no-relative`로 하위 폴더에서도 저장소 루트 기준의 변경 경로를 읽고, `-O/dev/null`로 개인 설정 `diff.orderFile`의 순서를 무시한다. 계약 테스트는 `diff.relative`를 포함한 개인 설정에서 루트·하위 폴더의 문서 연결과 여러 문서의 칩 순서를 확인한다. Windows 호스트의 Git에서는 미검증이다([[windows-host-verification]]). [피드 이력 옵션](../../../scripts/lib/git.ts), [Git 설정 계약 테스트](../../../scripts/__tests__/feedDocIdResolution.contract.test.ts)
+- 피드 이력 명령은 `--no-relative`로 하위 폴더에서도 저장소 루트 기준의 변경 경로를 읽고, `-O/dev/null`로 개인 설정 `diff.orderFile`의 순서를 무시한다. 계약 테스트는 `diff.relative`를 포함한 개인 설정에서 루트·하위 폴더의 문서 연결과 여러 문서의 칩 순서를 확인한다. Windows 호스트의 Git에서는 미검증이다([windows-host-verification](windows-host-verification.md)). [피드 이력 옵션](../../../scripts/lib/git.ts), [Git 설정 계약 테스트](../../../scripts/__tests__/feedDocIdResolution.contract.test.ts)
 
 ## 라이브 조회와 산출물 생성의 이력 검사
 

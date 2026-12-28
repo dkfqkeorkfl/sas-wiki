@@ -24,11 +24,11 @@ updated: 2026-12-08
 우선순위는 낮다. 해당 코드를 손볼 때 함께 본다.
 
 - 라이브 조회와 `--out`에서 억제 목록을 읽는 파일 경로를 각각 푼다. 파일 읽기와 스키마 검증은 `loadIgnoreFeedsAt`을 공유한다. 억제 옵션을 손볼 때 경로 해석도 이 모듈에서 공유할 수 있는지 확인한다. 상대 경로는 vault 기준이고 절대 경로는 그대로 사용하며, 옵션을 생략하면 억제를 적용하지 않는 동작을 양쪽에서 대조한다. [라이브 조회](../../../scripts/feeds.ts), [산출물 생성](../../../scripts/lib/generator.ts), [억제 목록 처리](../../../scripts/lib/ignore.ts)
-- `--out`의 HEAD 조회를 정리할 때는 반환값과 페이로드의 `sourceCommit`이 쓰이는 곳을 먼저 확인한다. 조회 시점과 세대가 어긋나는 조건은 [[feed-history-limits]]에 있다.
+- `--out`의 HEAD 조회를 정리할 때는 반환값과 페이로드의 `sourceCommit`이 쓰이는 곳을 먼저 확인한다. 조회 시점과 세대가 어긋나는 조건은 [feed-history-limits](feed-history-limits.md)에 있다.
 - 문서 집행은 `parseVault`가 피드를 파싱한 뒤 드랍·억제 집계용으로 커밋 로그를 다시 읽어 `parseCommitForFeed`로 다시 파싱한다. [문서 집행](../../../harness/wiki-documents/documentIntegrity.ts)
 - `dropped-feed` 진단은 `inspectVault`가 성공한 뒤 문서 집행 테스트에서 출력된다. 정책 실패 전에 남기는 문서 보고서와 출력 시점이 다르다. 실패 판정 순서와 보고서 쓰기 실패 처리는 README에 있다. [README 「문서 검사」](../../../README.md), [드랍 진단 출력](../../../harness/enforce/__tests__/wikiDocuments.guard.test.ts)
 - 드랍 집계는 억제를 적용하기 전의 항목과 대조한다. 그래서 억제 목록에 있으면서 문서 id도 읽지 못한 피드는 드랍으로 보고되고, 진단 출력에 커밋 원문 제목이 남는다. 검사 보고서 파일에는 드랍 목록이 들어가지 않는다. [문서 집행](../../../harness/wiki-documents/documentIntegrity.ts), [드랍 집계](../../../harness/wiki-documents/droppedFeeds.ts)
 
 ## 산출물에 실리는 원문
 
-CI가 올리는 prod feeds 산출물에는 draft 문서를 가리키는 피드의 제목과 본문도 들어 있다. 피드는 draft를 판정하지 않고, 숨김은 소비자가 prod summary와 문서 id를 대조해 맡는다([[upstream-consumer-migration]]). secretlint는 빌드 전에 작업 트리를 검사하며 `cache/`는 gitignore 대상이다. 그래서 산출물에 실리는 과거 커밋 메시지 원문은 시크릿 검사를 거치지 않는다. 산출물의 공개 범위를 넓히거나 릴리스 자동화를 붙일 때 이 점을 확인한다. [CI 워크플로](../../../.github/workflows/ci.yml), [README 「누가 이걸 소비하나」](../../../README.md)
+CI가 올리는 prod feeds 산출물에는 draft 문서를 가리키는 피드의 제목과 본문도 들어 있다. 피드는 draft를 판정하지 않고, 숨김은 소비자가 prod summary와 문서 id를 대조해 맡는다([upstream-consumer-migration](upstream-consumer-migration.md)). secretlint는 빌드 전에 작업 트리를 검사하며 `cache/`는 gitignore 대상이다. 그래서 산출물에 실리는 과거 커밋 메시지 원문은 시크릿 검사를 거치지 않는다. 산출물의 공개 범위를 넓히거나 릴리스 자동화를 붙일 때 이 점을 확인한다. [CI 워크플로](../../../.github/workflows/ci.yml), [README 「누가 이걸 소비하나」](../../../README.md)

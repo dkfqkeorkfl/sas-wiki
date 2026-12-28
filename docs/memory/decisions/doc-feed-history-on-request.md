@@ -12,7 +12,7 @@ decided: 2026-11-22
 
 ## 이유
 
-문서마다 별도 이력을 만들어 저장하는 비용을 피한다. 빌드는 페이지를 만들기 전에 피드 이력을 전량 해석하지만, 산출물에는 최근 페이지 한 건만 쓴다. 입력 이력이 늘면 해석 비용은 늘 수 있다. 비용과 확인 방법은 [[feed-generation-maintenance]]에 있다. [산출물 생성](../../../scripts/lib/generator.ts)
+문서마다 별도 이력을 만들어 저장하는 비용을 피한다. 빌드는 페이지를 만들기 전에 피드 이력을 전량 해석하지만, 산출물에는 최근 페이지 한 건만 쓴다. 입력 이력이 늘면 해석 비용은 늘 수 있다. 비용과 확인 방법은 [feed-generation-maintenance](../follow-ups/feed-generation-maintenance.md)에 있다. [산출물 생성](../../../scripts/lib/generator.ts)
 
 ## 기각한 안
 

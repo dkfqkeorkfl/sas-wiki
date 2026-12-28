@@ -27,11 +27,11 @@ updated: 2026-12-08
 - 개발 서버는 요청 환경의 summary에 있는 문서 id와 피드의 `docs[].id`를 대조한다. 피드 캐시·라이브 응답·위키 본문의 피드 이력에서 일치하는 문서만 연결하고, 하나도 없으면 카드를 숨긴다. 공개·초안 문서를 함께 가리키는 카드는 제목·본문과 공개 문서 링크를 유지한다. 명부에 없는 id와 빈 `docs[]`를 다루는 계약 테스트가 있다. 새 포인터에서 실제 카드 화면은 다시 확인한다. [피드 공개 범위 계약 테스트](https://github.com/dkfqkeorkfl/sas-webfront/blob/873cee7975b5a9e1daa826e2d17378ff7ecd09d3/scripts/wiki-dev-server/__tests__/pluginFeedVisibility.contract.test.ts), [README 「피드의 문서 참조 규칙」](../../../README.md)
 - `feedArgs`와 브라우저의 `feedPageSchema`에서 피드 `env` 사용을 없앴다. 캐시의 `env` 잔재는 개발 서버의 출력 스키마 검사에서 거부한다. 환경 판정은 summary의 `env`로 한다. [개발 서버](https://github.com/dkfqkeorkfl/sas-webfront/blob/873cee7975b5a9e1daa826e2d17378ff7ecd09d3/scripts/wiki-dev-server/plugin.ts), [상류의 브라우저 피드 스키마](https://github.com/dkfqkeorkfl/sas-webfront/blob/873cee7975b5a9e1daa826e2d17378ff7ecd09d3/src/api/schemas/news.ts), [옛 캐시 거부 테스트](https://github.com/dkfqkeorkfl/sas-webfront/blob/873cee7975b5a9e1daa826e2d17378ff7ecd09d3/scripts/wiki-dev-server/__tests__/plugin.errors.test.ts)
 - 새 포인터의 환경별 빌드로 summary·feeds 캐시를 다시 만들고 두 산출물의 `sourceCommit`을 대조한다. `schemaVersion`은 `1`이므로 번호만으로 구세대 캐시를 가를 수 없다. `generatedAt`은 응답마다 따로 계산한다. 상류 테스트는 라이브 폴백과 캐시의 `sourceCommit`이 달라질 수 있음을 확인한다. 새 포인터로 빌드한 캐시와 라이브 응답은 미검증이다. [README 「계약 버전의 의미」](../../../README.md), [상류의 캐시·라이브 통합 테스트](https://github.com/dkfqkeorkfl/sas-webfront/blob/873cee7975b5a9e1daa826e2d17378ff7ecd09d3/scripts/wiki-dev-server/__tests__/plugin.integration.test.ts)
-- 삭제한 문서의 id를 새 공개 문서에 재사용했을 때 카드가 다시 보이는지는 소비자에서 미확인이다. 피드가 문서 id로 이어지는 규칙은 [[feed-document-resolution]]에 있다.
+- 삭제한 문서의 id를 새 공개 문서에 재사용했을 때 카드가 다시 보이는지는 소비자에서 미확인이다. 피드가 문서 id로 이어지는 규칙은 [feed-document-resolution](../decisions/feed-document-resolution.md)에 있다.
 
 ### 위키 렌더러 전환
 
-작성 규칙은 [README 「문서 간 링크와 제목」](../../../README.md)에 있고, 소비자 배포 조건은 [README 「본문 링크와 제목 id」](../../../README.md)에서 확인한다. 설계 이유는 [[wiki-markdown-link-contract]]에 있다.
+작성 규칙은 [README 「문서 간 링크와 제목」](../../../README.md)에 있고, 소비자 배포 조건은 [README 「본문 링크와 제목 id」](../../../README.md)에서 확인한다. 설계 이유는 [wiki-markdown-link-contract](../decisions/wiki-markdown-link-contract.md)에 있다.
 
 - 실제 `wiki` 응답의 `md`로 README의 링크 유형별 라우트와 제목 점프를 대조한다. 퍼센트 인코딩한 경로와 fragment도 포함한다. 배포 전에 옛 제목 ID가 들어간 외부 딥링크를 찾아 호환 처리가 필요한지 확인한다. [wiki 응답](../../../scripts/wiki.ts), [링크 판정](../../../harness/wiki-documents/documentLinks.ts)
 - 인라인 HTML이 든 제목의 링크에서 문서 검사를 통과한 `#` 값과 본문·목차의 ID가 일치하는지 확인한다. 문서 검사를 통과한 본문에도 렌더러의 HTML 살균과 URL 스킴 검사가 적용되는지 확인한다.
@@ -40,7 +40,7 @@ updated: 2026-12-08
 - README에 적힌 미확인 항목에 더해 내부 쿼리를 쓰는 기능이 있는지 확인한다. 참조 링크는 문서 집행을 통과한 fixture를 실제 소비자에서 렌더해 목적지로 이동하는지 확인한다. [본문과 참조 링크 파싱](../../../harness/wiki-documents/documentMarkdown.ts), [링크 판정](../../../harness/wiki-documents/documentLinks.ts)
 - 새 피드 본문에 링크를 쓰기 전에 카드에서 해당 문법이 렌더되는지 확인한다. 롤백을 준비할 때도 이미 발행한 문법을 읽을 수 있는지 확인한다. [피드 본문 파싱](../../../scripts/lib/feed.ts)
 
-Windows 호스트에서 확인할 때는 [[windows-host-verification]]의 실행 환경 점검도 따른다.
+Windows 호스트에서 확인할 때는 [windows-host-verification](windows-host-verification.md)의 실행 환경 점검도 따른다.
 
 ## sas-wiki 쪽 후속
 
@@ -49,7 +49,7 @@ Windows 호스트에서 확인할 때는 [[windows-host-verification]]의 실행
 - `scripts/contract.json` 의 `invocation.forms` 상태를 뒤집는다. 지금은 `node scripts/<name>.ts` 가 `current`, `pnpm run <name>` 이 `planned` 다. README 「빠른 시작」의 `contract:invocation` 블록도 함께 고친다.
 - `package.json` 스크립트의 고정 인자를 뺄지 정한다. `feeds` 스크립트는 `--count 40`, `wiki` 스크립트는 `--file wiki/KOSPI/삼성전자/삼성전자.md` 를 싣고 있다. 같은 옵션을 다시 주면 마지막 값이 적용되어 동작에는 문제가 없지만, 계약은 두 옵션을 필수로 선언하므로 스크립트가 기본값을 미리 채워 두는 것과 어긋난다.
 
-CLI 옵션을 계약에 빠뜨리지 않도록 [[contract-option-sync-by-convention]] 의 갱신 관례를 따른다.
+CLI 옵션을 계약에 빠뜨리지 않도록 [contract-option-sync-by-convention](../decisions/contract-option-sync-by-convention.md) 의 갱신 관례를 따른다.
 
 ## 확인 방법
 

@@ -4,7 +4,7 @@ tags: [follow-up, sas-devc, harness]
 status: waiting
 trigger: 항목별 조건
 decided: 2026-11-20
-updated: 2026-12-08
+updated: 2026-12-28
 ---
 
 # 보류한 공용 하네스 선택 기능
