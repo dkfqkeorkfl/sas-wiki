@@ -5,7 +5,7 @@
 //   · 모든 잡은 설치 전에 이벤트의 커밋과 전체 Git 이력을 받는다. static 은 변경 전 커밋과 비교하고,
 //     test 와 verify 는 문서 ID 판별(git blame)과 피드 생성에 이력을 쓴다.
 //   · 서드파티 action 은 전체 커밋 SHA 로 고정한다(태그는 옮겨질 수 있다).
-//   · CI 는 커밋·push 하지 않으므로 git 훅을 설치하지 않는다(HUSKY=0).
+//   · CI 는 git 훅 설치를 끄는 환경 변수를 두지 않는다(Lefthook 은 설치되지만 CI 는 커밋·push 하지 않는다).
 //   · static 과 test 는 병렬로 돈다. 단계마다 이름이 있고 설치는 잡마다, 검사·테스트·빌드는 전체에서 한 번씩 돈다.
 //   · static 은 훅을 건너뛴 커밋까지 잡도록 설치 직후에 시크릿을 검사한다.
 //     마지막 단계에서 PR·push 의 변경을 스테이징해 공용 표지 검사에 넘긴다. 수동 실행에서는 이 단계만 건너뛴다.
@@ -216,8 +216,10 @@ describe('CI 워크플로', () => {
     expect(workflow.match(/^\s*permissions:/gmu)).toHaveLength(1)
   })
 
-  it('git 훅을 설치하지 않는다(HUSKY=0)', () => {
-    expect(lines).toContain('HUSKY: 0')
+  it('git 훅 설치를 끄는 환경 변수를 두지 않는다', () => {
+    // Lefthook 설치 스크립트는 CI 에서도 돌아 훅을 등록하지만 CI 는 커밋·push 하지 않으므로 훅이 실행되지 않는다.
+    // 훅을 끄는 환경 변수(LEFTHOOK=0)를 두면 설치 확인 설정(assert_lefthook_installed)의 의도를 흐린다.
+    expect(workflow).not.toMatch(/\b(?:HUSKY|LEFTHOOK)\b/u)
   })
 
   it('PR 만 같은 그룹을 공유해 이전 실행을 취소한다 — main push 는 실행마다 자기 그룹이다', () => {

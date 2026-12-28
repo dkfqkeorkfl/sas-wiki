@@ -285,9 +285,9 @@ function readLastMessage(file) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Run log, in the same shape as the cc-suite runner's job log so that
-// The watcher reads both: runner events are "[<ISO timestamp>] message"
-// lines, and everything else is Codex's own output, appended as it arrives.
+// Run log. The watcher reads both kinds of lines: runner events are
+// "[<ISO timestamp>] message" lines, and everything else is Codex's own
+// output, appended as it arrives.
 function createRunLog(file) {
   let atLineStart = true;
   return {

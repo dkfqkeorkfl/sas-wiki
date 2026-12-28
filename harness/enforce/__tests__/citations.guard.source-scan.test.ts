@@ -116,12 +116,11 @@ describe('docs/memory 링크', () => {
     REPOSITORY_SCAN_TIMEOUT_MS,
   )
 
-  it('실재하는 파일·제목·위키링크를 가리키면 통과한다', async () => {
+  it('실재하는 파일·제목을 가리키는 표준 마크다운 링크는 통과한다', async () => {
     const result = await checkProbeMemory({
       'docs/memory/INDEX.md': memoryIndex(
         '[대상](follow-ups/note.md)',
-        '[제목](<follow-ups/note.md#남은 제약>)',
-        '[[note]]',
+        '[제목](follow-ups/note.md#남은-제약)',
       ),
       'docs/memory/follow-ups/note.md': linkedNote,
     })
@@ -131,8 +130,7 @@ describe('docs/memory 링크', () => {
 
   it.each([
     ['없는 파일을 가리키는 링크', '[옮긴 문서](follow-ups/moved.md)', 'missing-path'],
-    ['없는 제목을 가리키는 링크', '[바꾼 제목](<follow-ups/note.md#지난 제약>)', 'missing-heading'],
-    ['없는 문서를 가리키는 위키링크', '[[moved-note]]', 'missing-path'],
+    ['없는 제목을 가리키는 링크', '[바꾼 제목](follow-ups/note.md#지난-제약)', 'missing-heading'],
   ])('%s를 위반으로 본다', async (_label, link, kind) => {
     const result = await checkProbeMemory({
       'docs/memory/INDEX.md': memoryIndex(link),

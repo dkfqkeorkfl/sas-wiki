@@ -4,7 +4,7 @@ import { MAX_RESTRICTED_PATTERNS, restrictedPatternDiagnostics } from './restric
 import { parseTestFilename } from './naming.js';
 import { isReservedTestFilenameToken, validateTestFilenameOptionsWithDefaults, } from './namingValidation.js';
 import { emptyResult } from './result.js';
-import { compareText, createValidator, jsonPointerPath, schemaDiagnostics, sortDiagnostics, } from './validation.js';
+import { compareText, createValidator, jsonPointerPath, resultFromDiagnostics, schemaDiagnostics, sortDiagnostics, } from './validation.js';
 const hasCheckInput = createValidator({
     type: 'object',
     additionalProperties: false,
@@ -107,9 +107,7 @@ function documentTokens(input) {
                 tokens.push({ ...entry, key, path: jsonPointerPath(`${file}#`, key), table });
         }
     }
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value: tokens };
+    return resultFromDiagnostics(tokens, diagnostics);
 }
 function duplicateDiagnostics(tokens) {
     const diagnostics = [];

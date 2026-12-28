@@ -157,7 +157,7 @@ it('checks citations and forbidden expressions in tracked comments', async () =>
   };
   const read = await forEachComment(
     {
-      include: ['./{src,docs}/**', 'tsconfig*.json', '.husky/pre-push'],
+      include: ['./{src,docs}/**', 'tsconfig*.json', '.lefthook/pre-push/verify.sh'],
       exclude: ['**/dist/**'],
       collectors: [
         {
@@ -169,10 +169,7 @@ it('checks citations and forbidden expressions in tracked comments', async () =>
           collect: collectJsoncComments,
         },
         { match: (file) => /\.ya?ml$/u.test(file), collect: collectYamlComments },
-        {
-          match: (file) => file.endsWith('.sh') || file === '.husky/pre-push',
-          collect: collectShellComments,
-        },
+        { match: (file) => file.endsWith('.sh'), collect: collectShellComments },
         { match: (file) => file.endsWith('.css'), collect: collectCssComments },
         { match: (file) => file.endsWith('.md'), collect: collectMarkdownBodyComments },
       ],
@@ -220,7 +217,9 @@ require a nonempty fragment. Use a symbol name without call parentheses.
 
 For JSDoc linting with `jsdoc/check-tag-names`, list `fileRef`, `symbolRef` and
 `headingRef` in `definedTags`. `prepareMarkdownCitationCheck({ headingRoots })`
-returns the same kind of checker for Markdown links and wiki links. Register
+returns the same kind of checker for standard Markdown links. Use a GitHub
+anchor for a Markdown link to a heading and a title, title prefix or anchor in an
+`@headingRef` tag. Register
 one Markdown collector and prepare a checker for each set of heading roots.
 The visitor chooses a checker by the file's repository-relative path. In the
 example, documents under `docs/guides/` use `guideCitations` and other Markdown

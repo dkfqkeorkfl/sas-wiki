@@ -30,8 +30,6 @@ type CommentRepository = Extract<
 export const commentSources = [
   '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,css,jsonc,sh,yaml,yml}',
   '**/tsconfig*.json',
-  '.husky/pre-commit',
-  '.husky/pre-push',
   '{scripts,harness}/**/*.md',
 ]
 
@@ -54,7 +52,7 @@ const collectors = [
   },
   { match: (file) => /\.ya?ml$/u.test(file), collect: collectYamlComments },
   {
-    match: (file) => file.endsWith('.sh') || /^\.husky\/pre-(?:commit|push)$/u.test(file),
+    match: (file) => file.endsWith('.sh'),
     collect: collectShellComments,
   },
   { match: (file) => file.endsWith('.css'), collect: collectCssComments },

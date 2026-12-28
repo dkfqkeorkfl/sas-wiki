@@ -29,11 +29,11 @@ PRD 의 `## Implementation Phases` 표에서 모든 phase Status = `complete` �
 
 ## 책임 경계
 
-| 주체           | 담당                                                                                                                           | 비고            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| sas-audit-code | audit --full --regression all. 전체 브랜치 변경 감사와 전체 단위·통합·E2E 회귀. 실행 경로는 내부 규정을 따른다                 | 수정·커밋 불가  |
-| Codex          | 수정 코딩(이전 수정 세션이 있으면 `/cc-suite:continue`, 없으면 `/cc-suite:implement`. 읽기 전용인 감사 세션은 이어가지 않는다) | 커밋 불가       |
-| Claude         | 검증·판정·커밋·push·PR 생성, 도구 설치·환경 세팅                                                                               | Codex 위임 금지 |
+| 주체           | 담당                                                                                                                         | 비고            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| sas-audit-code | audit --full --regression all. 전체 브랜치 변경 감사와 전체 단위·통합·E2E 회귀. 실행 경로는 내부 규정을 따른다               | 수정·커밋 불가  |
+| Codex          | 수정 코딩(`sas-codex-chat`, 솔 medium, `--sandbox :workspace`. 이전 수정 세션은 `--resume`으로 잇고 감사 세션은 잇지 않는다) | 커밋 불가       |
+| Claude         | 검증·판정·커밋·push·PR 생성, 도구 설치·환경 세팅                                                                             | Codex 위임 금지 |
 
 외부 도구 없이 롤백할 수 있는 작은 일은 Claude 가 직접 해도 되지만, 애매하면 위임한다.
 
@@ -73,7 +73,7 @@ PRD 의 `## Implementation Phases` 표에서 모든 phase Status = `complete` �
 ## 절차
 
 ```text
-1. sas-audit-code --full --regression all — 기본 브랜치와의 merge-base 부터 HEAD 까지의 diff 를 스코프로 리뷰하고 전체 단위·통합·E2E 회귀를 실행한다. full 전용 추가 감사 3항목 중 다음 둘은 결과의 「추가 감사 (Full 전용)」 절에서 발견·미발견·해당 없음을 확인한다.
+1. sas-audit-code --full --regression all — 기본 브랜치와의 merge-base 부터 HEAD 까지의 diff 를 스코프로 리뷰하고 전체 단위·통합·E2E 회귀를 실행한다. 다음 두 가지는 결과의 테스트·문서화 관점에서 확인하고, 건너뛴 판별이 있으면 그 사유를 본다.
    · 테스트코드: 리팩토링·정책 변경으로 대상 패턴이 이미 사라졌는데 남아 있는 레거시 가드레일 테스트(과거 전환 검증용, 재발 가능성 없음). 재발 방지용 상시 가드레일 테스트와 구분한다. 병합할 수 있는 중복 테스트도 함께 식별한다.
    · 주석: 이 브랜치 변경분의 기존 주석이 「주석 규약」을 어겼는지.
 2. 감사 지적은 「지적 처리 기준」에 따라 Claude 가 판정하고, 처리하기로 한 것을 수정·개선한다. 레거시 가드레일 테스트 제거, 중복 테스트 병합, 주석 규약 위반 수정을 포함한다. 코드 수정은 책임 경계대로 Codex 에 맡기며, 사용자 확인은 그 기준이 요구하는 항목에만 받는다. 제외·후속으로 남긴 지적은 사유와 함께 보고한다.
@@ -146,12 +146,12 @@ PRP-Auto: true
 ## 용어
 
 - **PRD**: `/docs/prds/{feature-kebab}/prd.md`.
-- **최종 audit**: `sas-audit-code --full --regression all`. 모든 phase의 최종 변경을 9차원 + 추가 3항목으로 감사하고 전체 단위·통합·E2E 회귀를 실행한다. 내부에서 `/cc-suite:audit --full` 을 1차로 부르고, 불가 시 서브에이전트로 폴백한다.
+- **최종 audit**: `sas-audit-code --full --regression all`. 모든 phase의 최종 변경을 8관점으로 감사하고 전체 단위·통합·E2E 회귀를 실행한다. 실행 경로는 그 스킬이 정한다.
 
 ## 외부 의존
 
-- Skill `sas-audit-code` (audit --full --regression all. 내부에서 `/cc-suite:audit` 호출).
-- 슬래시 `/cc-suite:continue`, `/prp-pr`.
+- Skill `sas-audit-code` (audit --full --regression all).
+- Skill `sas-codex-chat`, 슬래시 `/prp-pr`.
   - `/prp-pr` 호출 방식: `Skill` 도구로 `prp-pr` 이름 그대로 먼저 호출한다. ECC 버전에 따라 스킬·커맨드 어느 쪽으로 등록됐든 호출할 수 있고, 노출된 스킬 목록에 없어도 시도한다. 미등록 오류로 실패할 때만 `~/.claude/commands/prp-pr.md` 를 Read 해 전문 그대로 수행한다. 요약·생략하지 않는다.
   - `/prp-pr` 내부 gh 대체: 커맨드 본문의 `gh pr list/create/view/checks` 같은 gh 전용 단계는 가능하면 GitHub MCP(`mcp__github__create_pull_request`, `mcp__github__pull_request_read` 등. 자격증명 노출 최소화)로 대신한다. MCP 를 쓸 수 없을 때만 원문 그대로 `gh` 를 쓴다.
 - CLI `gh` — GitHub MCP 를 쓸 수 없을 때만 폴백으로 사용.

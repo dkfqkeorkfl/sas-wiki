@@ -57,9 +57,7 @@ function normalizedExtensions(input, diagnostics) {
     return [...selected].toSorted(compareText);
 }
 function literalRoot(root) {
-    const literal = escape(root, { magicalBraces: true });
-    // Minimatch processes leading negation and comments before wildcard matching.
-    return /^[!#]/u.test(literal) ? `\\${literal}` : literal;
+    return escape(root, { magicalBraces: true });
 }
 export function createHarnessTestPatterns(input) {
     if (typeof input !== 'object' || input === null || Array.isArray(input))

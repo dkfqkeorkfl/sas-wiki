@@ -136,7 +136,7 @@ describe('주석 금지 패턴', () => {
       'eslint.config.ts': `// ${forbidden}\nexport {}\n`,
       'tsconfig.probe.json': `// ${forbidden}\n{}\n`,
       '.github/workflows/probe.yml': `# ${forbidden}\nname: probe\n`,
-      '.husky/pre-commit': `# ${forbidden}\ntrue\n`,
+      'lefthook.yml': `# ${forbidden}\ntrue\n`,
       'styles/probe.css': `/* ${forbidden} */\na {}\n`,
       'harness/guide.md': `${forbidden}\n`,
     }

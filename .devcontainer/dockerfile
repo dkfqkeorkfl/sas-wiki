@@ -58,6 +58,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     pkg-config \
     \
+    # Rust native deps (rdkafka sasl2-sys → libsasl2, bindgen → clang, prost-build → protoc,
+    # rdkafka-sys/librocksdb-sys → cmake, openssl-sys → libssl)
+    libsasl2-dev \
+    clang \
+    libclang-dev \
+    protobuf-compiler \
+    cmake \
+    libssl-dev \
+    \
     # Virtual display (headed 브라우저·GUI 앱을 컨테이너에서 구동; xvfb-run 포함)
     xvfb \
     \
@@ -74,6 +83,8 @@ RUN ln -sf "$(command -v fdfind)" /usr/local/bin/fd \
 
 RUN locale-gen en_US.UTF-8
 
+# cargo-deny 같은 Rust 도구는 이미지에 넣지 않는다. 필요한 프로젝트가 cargo install 로 직접 설치한다.
+
 # Claude Code 설치 (공식 네이티브 방식)
 USER vscode
 WORKDIR /home/vscode
@@ -83,6 +94,10 @@ ENV PATH="/home/vscode/.local/bin:/home/vscode/bin:/home/vscode/.bun/bin:${PATH}
 ENV BUN_INSTALL="/home/vscode/.bun"
 
 RUN curl -fsSL https://claude.ai/install.sh | bash
+
+# Antigravity CLI(agy) 설치 (공식 네이티브 방식, Go 단일 바이너리 → ~/.local/bin/agy)
+# Gemini CLI 는 2026-06-18 부터 개인·Google AI Pro/Ultra 계정 지원이 종료되어 agy 로 대체한다.
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash
 
 # bun 설치 (claude-mem 플러그인 필수 런타임)
 RUN curl -fsSL https://bun.sh/install | bash

@@ -417,7 +417,7 @@ describe('공개 제목 id 모듈은 조회·생성 실행에서 로드되지 �
   )
 
   it('같은 관측기는 공개 제목 id 모듈을 직접 실행하면 그 모듈과 허용 목록 밖 패키지의 로드를 본다', () => {
-    const anchor = runCliWithLoadLog('lib/headingIds.ts')
+    const anchor = runCliWithLoadLog('lib/headingIds.ts', [])
 
     expect(anchor.exitCode, anchor.stderr).toBe(0)
     expect(countUrls(anchor, HEADING_IDS)).toBeGreaterThan(0)

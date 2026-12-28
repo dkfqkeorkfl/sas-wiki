@@ -16,7 +16,7 @@
 //
 // ── 판정 규칙 ───────────────────────────────────────────────────────────────────────────────
 //   · 범위: 추적(과 무시되지 않은 미추적) 파일 중 `scripts/`, `harness/wiki-documents/`,
-//     `harness/test-utils/`, `harness/enforce/`, `.github/`, `.husky/`(`.husky/_` 제외), 루트의
+//     `harness/test-utils/`, `harness/enforce/`, `.github/`, `.lefthook/`, 루트의
 //     `README.md`·`AGENTS.md`·`package.json`·`tsconfig.json`·설정 파일(`*.config.ts`).
 //     `docs/`(작업 문서·메모리)·`wiki/`·서브모듈·공용 하네스 설치본은 밖이다.
 //   · 대상: 범위 안 파일의 모든 줄(주석 포함)과 파일 경로 자체. 경로 매치는 줄 번호 0 으로 적는다.
@@ -115,11 +115,12 @@ const SCOPE_DIRS = [
 
 /** 가드 범위. 경로는 저장소 루트 기준 `/` 구분 상대 경로다. */
 function inScope(rel: string) {
-  if (SCOPE_DIRS.some((dir) => rel.startsWith(dir))) return true
-  if (rel.startsWith('.husky/')) return !rel.startsWith('.husky/_/')
-  if (ROOT_FILES.has(rel)) return true
+  const listed =
+    SCOPE_DIRS.some((dir) => rel.startsWith(dir)) ||
+    rel.startsWith('.lefthook/') ||
+    ROOT_FILES.has(rel)
   // `vitest.config.strict.ts`·`stryker.config.harness.ts` 같은 변형 설정 파일도 범위다.
-  return /^[^/]+\.config(?:\.[^/]+)?\.ts$/u.test(rel)
+  return listed || /^[^/]+\.config(?:\.[^/]+)?\.ts$/u.test(rel)
 }
 
 /** `repoRoot` 의 범위 안 파일에서 경로와 내용의 옛 이름을 모두 찾는다. */
@@ -168,8 +169,7 @@ describe('바꾼 옛 이름 가드 — 코퍼스', () => {
         rel.startsWith('docs/') ||
         rel.startsWith('wiki/') ||
         rel.startsWith('harness/common-') ||
-        rel.startsWith('sas-devc/') ||
-        rel.startsWith('.husky/_/'),
+        rel.startsWith('sas-devc/'),
     )
     expect(outside).toEqual([])
   })

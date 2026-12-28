@@ -1,6 +1,6 @@
 import type { CitationFact, CitationFacts, CitationSourceFact } from '../pure/citations.js';
 import type { CommentFact } from '../pure/commentPatterns.js';
-import type { Diagnostic, ValidationResult } from '../pure/result.js';
+import type { Diagnostic } from '../pure/result.js';
 interface Span {
     start: number;
     end: number;
@@ -27,12 +27,12 @@ export type CitationTextResult = ParsedCitationText | {
     diagnostics: Diagnostic[];
 };
 export declare function markdownBodyRanges(source: string): Span[];
-export declare function collectMarkdownCitations(input: TextInput, resolveWiki?: (citation: CitationFact) => ValidationResult<CitationFact>, shouldCollectSources?: boolean): ParsedCitationText;
+export declare function collectMarkdownCitations(input: TextInput, shouldCollectSources?: boolean): ParsedCitationText;
 export declare function collectCommentCitations(input: TextInput, comments: readonly CommentFact[], { shouldDeferNumericReferences }?: {
     shouldDeferNumericReferences?: boolean | undefined;
 }): {
     citations: CitationFact[];
     diagnostics: Diagnostic[];
 };
-export declare function collectCitationHeadings(file: string, source: string, shouldIncludeWikiTitles?: boolean): CitationFacts['headings'][number];
+export declare function collectCitationHeadings(file: string, source: string, anchors?: string[]): CitationFacts['headings'][number];
 export {};

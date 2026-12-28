@@ -1,6 +1,6 @@
 # Common hooks
 
-Node.js에서 직접 실행하는 Claude Code·Codex용 LLM `PreToolUse` 훅이다. Git의 pre-commit/pre-push나 Husky에는 등록하지 않는다.
+Node.js에서 직접 실행하는 Claude Code·Codex용 LLM `PreToolUse` 훅이다. Git의 pre-commit/pre-push나 Lefthook에는 등록하지 않는다.
 
 | 진입점              | 역할                                                                        |
 | ------------------- | --------------------------------------------------------------------------- |

@@ -29,7 +29,8 @@
 
 패키지는 일반 설정용 `@sas/eslint-plugin-common-ts/text-requirements.default.json`과
 `package.json`용 `@sas/eslint-plugin-common-ts/text-requirements.package.default.json`을
-배포합니다. 패키지 정책에는 45개 항목이 있습니다. 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
+배포합니다. 두 공용 정책 파일의 `rules` 항목은 모두 107개입니다(일반 설정용 55개,
+`package.json`용 52개). 호출마다 패키지의 `schemas` 폴더에서 공용 정책 파일을 찾습니다.
 `text-requirements.default.json`을 먼저 읽고, `text-requirements.<kind>.default.json`
 형식의 파일을 `<kind>` 오름차순으로 읽습니다. 기본 규칙은 subject별로 다음 항목을 검사합니다.
 
@@ -54,15 +55,31 @@
   `import`, 스프레드로 설정을 조합해 해당 파일에 리터럴이 없으면 검사를 통과하지 못합니다.
   소비 프로젝트의 집행 테스트는 이 `id`의 요청을 ESLint 설정 파일에 연결합니다.
   활성 규칙에 요청이 없으면 `uncollected` 오류가 발생합니다.
+  `eslint`, `@eslint/markdown`, `eslint-plugin-jsonc`는 `devDependencies`에 선언해야 합니다.
   검사 명령은 경고를 실패로 처리합니다. 검사 전용 스크립트는 `--fix` 단독 표기와
   `--fix=true`처럼 값을 붙인 표기를 모두 금지합니다.
+- **Unicorn**은 ESLint 설정이 `unicorn.configs.unopinionated` 프리셋을 쓰기를 권장합니다
+  (`unicorn.preset`). `recommended` 프리셋은 취향이 갈리는 규칙을 함께 켜서 억제 승인과 코드
+  변경 부담이 커집니다. 소비 프로젝트는 ESLint 설정 파일에서 `unicorn.configs.<이름>`의
+  이름을 `value`로 캡처하는 요청을 연결합니다. `eslint-plugin-unicorn`을 쓰지 않는
+  프로젝트는 `unicorn` subject를 `disabledSubjects`에 넣습니다.
+- **Playwright**는 ESLint 설정에서 `playwright/prefer-native-locators`를 `warn` 또는
+  `error`(숫자 `1` 또는 `2`)로 켜기를 권장합니다(`playwright.prefer-native-locators`).
+  `eslint-plugin-playwright` 2.10.4의 `flat/recommended` 프리셋에는 이 규칙이 포함되지 않습니다.
+  이 규칙은 `getByRole`, `getByLabel`, `getByPlaceholder`, `getByTestId`로 바로 바꿀 수 있는
+  선택자를 위반으로 보고하며 CSS 경로 선택자까지 금지하지는 않습니다. 소비 프로젝트는
+  ESLint 설정 파일에서 규칙의 심각도를 `value`로 캡처하는 요청을 연결합니다. 문자열은
+  따옴표까지 캡처하고, 배열 설정에서는 첫 원소를 캡처합니다. 활성 규칙에 요청이 없으면
+  `uncollected` 오류가 발생하므로 Playwright를 쓰지 않는 프로젝트는 `playwright` subject를
+  `disabledSubjects`에 넣습니다.
 - **Stylelint**는 `.stylelintignore`와 경고를 실패로 처리하는 일반·스테이징 CSS 검사
   스크립트를 요구합니다. 일반 CSS 검사에도 같은 `--fix` 제한을 적용합니다.
   ESLint와 Stylelint의 필수 옵션은 해당 도구를 실행하는 한 명령 안에서 함께 충족해야 합니다.
   명령 범위는 도구 이름부터 다음 `;`, `&`, `|` 또는 스크립트 끝까지입니다.
   검사 전용 스크립트의 `--fix` 제한은 같은 도구를 실행하는 모든 명령에 적용합니다.
 - **Prettier**는 `endOfLine: lf`, `.prettierignore`, 저장소 전체 포맷 적용·검사 및
-  스테이징 파일 포맷 스크립트를 요구합니다.
+  스테이징 파일 포맷 스크립트를 요구합니다. `prettier`와 `eslint-config-prettier`는
+  `devDependencies`에 선언해야 합니다.
 - **Knip**은 사용하지 않는 파일·의존성·내보내기를 찾는 `knip` 스크립트를 요구하고,
   설정에서 문제 유형의 심각도나 검사 범위를 바꾸는 `rules`, `include`, `exclude`를 금지합니다.
 - **jscpd**는 `ignore`와 중복 코드 검사 스크립트 `dup:report`를 요구합니다.
@@ -77,15 +94,21 @@
   `disabled: true`를 금지합니다. 스테이징 변경에서 인라인 억제 표식을 차단하는
   `secretlint:inline-suppression:staged` 스크립트도 요구하며, 값은 `common-ts
 secretlint-inline-suppression check`이고 `--format json` 또는 `--format text`만
-  덧붙일 수 있습니다.
-- **Husky**는 훅을 설치하는 `prepare` 스크립트와 `.husky/pre-commit`의 lint-staged 직렬
-  실행을 요구합니다. `--concurrent false`, `--concurrent=false`, `-p false`, `-pfalse`를
-  허용합니다. `-p=false`를 쓰면 lint-staged가 `=false`를 값으로 읽어 직렬 실행 조건을
-  충족하지 못합니다. 직렬 실행은 겹치는 glob의 작업이 같은 파일을 동시에 수정하는 일을 막습니다.
-  같은 줄에서 lint-staged 호출 직후 `&&`로 `secretlint:inline-suppression:staged`
-  스크립트를 부르는 것도 요구합니다(`pnpm`·`yarn`은 `run` 생략 가능, `npm`은 `npm run` 필수). 포매터가 고친
-  최종 인덱스를 검사해야 하고, `&&`가 두 검사의 실패를 모두 전파하기 때문입니다.
-  `;`·`|`·`||`로 잇거나 순서를 바꾼 줄은 통과하지 못합니다.
+  덧붙일 수 있습니다. `secretlint`는 `devDependencies`에 선언해야 합니다.
+- **Lefthook**은 `assert_lefthook_installed: true`, `pre-commit`의 `piped: true`,
+  `commit-msg`의 억제 표식 검사 작업을 요구합니다. `lefthook`은 `devDependencies`에 선언하고,
+  `pnpm.allowBuilds.lefthook`은 YAML 불리언 `true`여야 합니다. 따옴표로 감싼 `"true"`는 허용하지 않습니다. `assert_lefthook_installed: true`가
+  없으면 Lefthook을 찾지 못한 훅이 성공으로 끝납니다. `pre-commit`의 `glob`에
+  `**/*.md`를 넣는 것은 권장합니다. Markdown 규칙은 ESLint 설정이 정합니다. `piped: true`는 작업을 순서대로 실행하고 첫 실패에서 멈춰, 겹치는 glob의
+  작업이 같은 파일을 동시에 수정하는 일을 막습니다. 포매터의 수정은 `pre-commit`이 끝난 뒤
+  인덱스에 반영되므로, 최종 인덱스를 검사하도록 `commit-msg`에서
+  `pnpm run secretlint:inline-suppression:staged`를 호출합니다. 이 작업에는 실행 조건, 파일
+  필터, 인자를 두지 않습니다. 요청 ID는 `lefthook.assert_lefthook_installed`,
+  `lefthook.pre-commit.markdown`, `lefthook.pre-commit.execution`,
+  `lefthook.commit-msg.secretlint-inline-suppression`이며, 소비 프로젝트의 집행 테스트는
+  각 훅 구역을 정규식으로 수집합니다.
+- **pnpm**은 `package.json`의 `packageManager`가 10.26 이상의 버전이 붙은 pnpm(`pnpm@12.0.0` 형식)이어야 한다고 요구합니다. `allowBuilds`는 10.26부터 지원합니다.
+  다른 패키지 관리자 이름이나 이름에 `pnpm`이 들어간 다른 값은 허용하지 않습니다.
 - **CI**는 CI 설정 파일의 `test:ci` 호출을 요구하고, `test:mutation:ci` 호출과
   `VITEST_MAX_WORKERS` 값 2를 권장합니다. [CI 설정 파일](#ci-설정-파일)
 - **Vitest와 Stryker**의 설정 파일과 스크립트에서는 작업자 수를 정수로 고정하는 표기를
@@ -100,8 +123,9 @@ Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구
 ### CI 설정 파일
 
 검사할 CI 설정 파일과 정규식은 프로젝트가 `ci.…` 요청으로 연결합니다. CI가 없는 프로젝트는
-`ci` 규칙을 [`ignore`](#규칙-무시)에 적어 사유를 남기거나, `disabledSubjects`에 `ci`를
-지정합니다. 작업자 수는 일반 테스트 단계의 `env`에 적습니다.
+`ci` 규칙(`ci.run.test:ci`, `ci.run.test:mutation:ci`, `ci.env.VITEST_MAX_WORKERS`,
+`ci.run.zizmor`, `ci.run.actionlint`, `ci.workflowLint.continueOnError`)을
+[`ignore`](#규칙-무시)에 적어 사유를 남기거나, `disabledSubjects`에 `ci`를 지정합니다. 작업자 수는 일반 테스트 단계의 `env`에 적습니다.
 
 ```yaml
 - run: pnpm run test:ci
@@ -113,6 +137,12 @@ Git 서브모듈은 자체 검사를 갖는 별도 저장소이므로 각 도구
 스크립트에 옵션으로 넣으면 이 스크립트를 부르는 로컬 실행까지 제한됩니다. 값 2는 CPU 2개
 실행 환경이 기준이며, CPU 수가 다른 프로젝트는 `ci.env.VITEST_MAX_WORKERS`를
 [프로젝트 정책에서 대체](#공용-항목-대체)합니다.
+
+워크플로 검사 도구도 같은 방식으로 요구합니다. `ci.run.zizmor`는 zizmor 호출을,
+`ci.run.actionlint`는 actionlint 호출을 요구합니다. 도구 설치와 옵션은 프로젝트가 정합니다.
+`ci.workflowLint.continueOnError`는 두 검사 단계에서 `continue-on-error`를 금지합니다.
+이 규칙은 다른 단계의 사용을 막지 않으므로, 소비 프로젝트는 요청 정규식을 zizmor와
+actionlint 검사 단계 블록으로 한정해 연결합니다.
 
 검사는 파일에 적힌 글자만 확인합니다. 단계가 실제로 실행되는지와 `env`가 어느 단계에
 적용되는지는 확인하지 않습니다. 주석 처리한 줄이 일치하지 않도록 정규식은 줄 시작부터
@@ -262,6 +292,9 @@ await inspectTextRequirements({
     'ci.run.test:ci': '이 저장소에는 CI 워크플로가 없습니다.',
     'ci.run.test:mutation:ci': '이 저장소에는 CI 워크플로가 없습니다.',
     'ci.env.VITEST_MAX_WORKERS': '이 저장소에는 CI 워크플로가 없습니다.',
+    'ci.run.zizmor': '이 저장소에는 CI 워크플로가 없습니다.',
+    'ci.run.actionlint': '이 저장소에는 CI 워크플로가 없습니다.',
+    'ci.workflowLint.continueOnError': '이 저장소에는 CI 워크플로가 없습니다.',
   },
   requests: projectRequests,
 });
@@ -345,14 +378,16 @@ it('checks the shared TypeScript rules', async () => {
       'vitest',
       'stryker',
       'eslint',
+      'playwright',
       'stylelint',
       'prettier',
       'knip',
       'jscpd',
       'secretlint',
-      'husky',
+      'lefthook',
       'scripts',
       'ci',
+      'pnpm',
     ],
     requests: {
       './tsconfig.json': [
@@ -367,6 +402,66 @@ it('checks the shared TypeScript rules', async () => {
   });
   expect(summarizeTextRequirements(details).errors).toEqual([]);
 });
+```
+
+TypeScript 코드와 테스트 러너가 없는 프로젝트(예: Rust)는 같은 검사를 Node 스크립트 하나로
+실행할 수 있습니다. `common-ts`와 `pnpm`, Lefthook을 설치한 뒤 `node check-requirements.mjs`로
+부릅니다. 아래 예시는 `lefthook`과 `pnpm` 규칙만 검사합니다. 다른 도구를 검사하려면
+`checked`에 subject를 더하고 그 규칙의 요청을 연결합니다. 요청하지 않은 활성 규칙은
+`uncollected` 오류가 됩니다.
+
+```js
+import { inspectTextRequirements } from '@sas/eslint-plugin-common-ts/core';
+import { summarizeTextRequirements } from '@sas/eslint-plugin-common-ts/core/pure';
+import policy from '@sas/eslint-plugin-common-ts/text-requirements.default.json' with { type: 'json' };
+import packagePolicy from '@sas/eslint-plugin-common-ts/text-requirements.package.default.json' with { type: 'json' };
+
+const requests = {
+  './lefthook.yml': [
+    {
+      id: 'lefthook.assert_lefthook_installed',
+      regex: /^assert_lefthook_installed:[ \t]*(?<value>\S+)/mu,
+    },
+    {
+      id: 'lefthook.pre-commit.execution',
+      regex: /(?<value>^pre-commit:(?:\r?\n {2}[^\r\n]*)+)/mu,
+    },
+    { id: 'lefthook.pre-commit.markdown', regex: /(?<value>^pre-commit:(?:\r?\n {2}[^\r\n]*)+)/mu },
+    {
+      id: 'lefthook.commit-msg.secretlint-inline-suppression',
+      regex: /(?<value>^commit-msg:(?:\r?\n {2}[^\r\n]*)+)/mu,
+    },
+  ],
+  './package.json': [
+    {
+      id: 'lefthook.devDependencies.lefthook',
+      regex: /(?<=^ {2}"devDependencies":[ \t]*\{(?:\r?\n {4}.*)*\r?\n) {4}"lefthook"[ \t]*:/mu,
+    },
+    {
+      id: 'pnpm.packageManager',
+      regex: /^ {2}"packageManager"[ \t]*:[ \t]*"(?<value>[^"\r\n]*)"/mu,
+    },
+  ],
+  './pnpm-workspace.yaml': [
+    {
+      id: 'pnpm.allowBuilds.lefthook',
+      regex:
+        /(?<=^["']?allowBuilds["']?:.*\r?\n(?:(?: {2}.*|[ \t]*)\r?\n)*) {2}["']?lefthook["']?[ \t]*:[ \t]*(?<value>[^ \t#\r\n]+)(?=[ \t]*(?:#.*)?$)/mu,
+    },
+  ],
+};
+const checked = new Set(['lefthook', 'pnpm']);
+const disabledSubjects = [
+  ...new Set([...policy.rules, ...packagePolicy.rules].map((rule) => rule.subject)),
+].filter((subject) => !checked.has(subject));
+
+const { errors } = summarizeTextRequirements(
+  await inspectTextRequirements({ requests, disabledSubjects }),
+);
+if (errors.length > 0) {
+  console.error(errors);
+  process.exitCode = 1;
+}
 ```
 
 ### 잠금 테스트로 사용

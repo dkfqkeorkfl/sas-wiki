@@ -1,12 +1,14 @@
 // 규칙을 끄거나 옵션을 바꾼 이유는 harness/enforce/rule-decisions.json 에 둔다.
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config'
 import js from '@eslint/js'
+import markdown from '@eslint/markdown'
 import eslintCommentsPlugin from '@eslint-community/eslint-plugin-eslint-comments'
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments/configs'
 import vitest from '@vitest/eslint-plugin'
 import prettier from 'eslint-config-prettier/flat'
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript'
 import { importX } from 'eslint-plugin-import-x'
+import jsonc from 'eslint-plugin-jsonc'
 import regexp from 'eslint-plugin-regexp'
 import sonarjs from 'eslint-plugin-sonarjs'
 import unicorn from 'eslint-plugin-unicorn'
@@ -156,13 +158,17 @@ export default defineConfig(
   globalIgnores([
     'wiki/',
     'sas-devc/',
-    'docs/',
+    // 끝난 작업의 기획 문서를 모아 둔 보관 폴더라 검사하지 않는다.
+    'docs/prds/_archive/',
+    // 리서치 프롬프트 원고라 .prettierignore 와 같이 검사에서 뺀다. 문서 하나가 H1 을 여러 번 쓰는 구성이다.
+    'docs/금융 리서치/',
+    // 읽기 실패를 보려고 일부러 닫지 않은 입력이다(.prettierignore 와 같은 이유).
+    'scripts/lib/__fixtures__/artifact/truncated.json',
     '.claude/',
     '.codex/',
     '.agents/',
     '.devcontainer/',
     '.serena/',
-    '.cc-suite/',
     'harness/common-ts/',
     'harness/common-hooks/',
     'harness/common-scripts/',
@@ -561,5 +567,32 @@ export default defineConfig(
     name: 'sas-wiki/alias-preference',
     files: ['eslint.config.ts'],
     rules: { 'common-ts/prefer-package-imports': 'error' },
+  },
+  {
+    name: 'sas-wiki/json-duplicate-keys',
+    files: ['{scripts,harness}/**/*.json', '*.json'],
+    // lint:strict 는 CLI 에서 모든 검사 대상 파일에 import-x/no-cycle 을 켜므로 JSON 에도 이 플러그인이 필요하다.
+    plugins: { jsonc, 'import-x': importX },
+    language: 'jsonc/x',
+    // JSON.parse 는 같은 키의 마지막 값만 남겨, 키가 겹치면 데이터가 조용히 사라진다.
+    // JSON 에는 import 가 없지만 명시적 규칙 결정 검사는 이 플러그인의 설정을 요구한다.
+    rules: { 'jsonc/no-dupe-keys': 'error', 'import-x/no-nodejs-modules': 'off' },
+  },
+  {
+    name: 'sas-wiki/markdown',
+    files: ['**/*.md'],
+    // 권장 규칙 no-missing-label-refs 는 GitHub 이 열지 못하는 [[위키링크]] 도 잡는다.
+    extends: [markdown.configs.recommended],
+    // lint:strict 는 CLI 에서 모든 검사 대상 파일에 import-x/no-cycle 을 켜므로 Markdown 에도 이 플러그인이 필요하다.
+    plugins: { 'import-x': importX },
+    language: 'markdown/gfm',
+    languageOptions: { frontmatter: 'yaml' },
+    rules: { 'import-x/no-nodejs-modules': 'off' },
+  },
+  {
+    name: 'sas-wiki/memory-markdown',
+    files: ['docs/memory/**/*.md'],
+    // 메모리 문서는 frontmatter 에 제목을 두고 본문에 같은 H1 을 둔다.
+    rules: { 'markdown/no-multiple-h1': ['error', { frontmatterTitle: '' }] },
   },
 )

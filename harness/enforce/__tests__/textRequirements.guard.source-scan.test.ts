@@ -86,8 +86,46 @@ const mutationScore = (script: string, name: string) =>
     'mu',
   )
 
-// lint-staged 를 실행하는 훅 줄 전체를 잡아 규칙이 모든 인자를 보게 한다. 주석 줄은 잡지 않는다.
-const lintStagedLine = /^(?![ \t]*#)(?<value>[^\r\n]*(?<![\w-])lint-staged(?![\w-])[^\r\n]*)$/mu
+const hookConfig = 'lefthook.yml'
+const pushScript = '.lefthook/pre-push/verify.sh'
+const preCommitExecutionId = 'lefthook.pre-commit.execution'
+const inlineSuppressionScript = 'secretlint:inline-suppression:staged'
+const inlineSuppressionHookId = 'lefthook.commit-msg.secretlint-inline-suppression'
+
+// 공용 규칙이 훅 작업과 훅 설정을 함께 판정하도록 훅 구역 전체를 잡는다.
+const lefthookSection = (hook: 'pre-commit' | 'commit-msg') =>
+  new RegExp(String.raw`^(?<value>${hook}:[^\r\n]*(?:\r?\n(?:[ \t#][^\r\n]*|(?=\r?\n)))*)`, 'mu')
+
+const pnpmWorkspace = 'pnpm-workspace.yaml'
+const packageManager = {
+  id: 'pnpm.packageManager',
+  regex: /^ {2}"packageManager"[ \t]*:[ \t]*"(?<value>[^"\r\n]*)"/mu,
+}
+const allowBuildsStart =
+  /^(?:allowBuilds|"allowBuilds"|'allowBuilds')[ \t]*:[ \t]*(?:#[^\r\n]*)?\r?\n/mu
+const allowBuildsEntry = / {2}[^ \t#\r\n][^\r\n]*/u
+const yamlBlankOrComment = /[ \t]*(?:#[^\r\n]*)?/u
+const allowBuildsLines = String.raw`(?:(?:${allowBuildsEntry.source}|${yamlBlankOrComment.source})\r?\n)*`
+const lefthookBuildLine =
+  / {2}(?:lefthook|"lefthook"|'lefthook')[ \t]*:[ \t]*(?<value>[^ \t#\r\n]+)(?:[ \t]+(?:#[^\r\n]*)?)?$/mu
+// allowBuilds 의 직계 항목만 읽고 따옴표를 남겨, YAML 문자열이 true 로 통과하지 못하게 한다.
+const lefthookBuild = {
+  id: 'pnpm.allowBuilds.lefthook',
+  regex: new RegExp(
+    `(?<=${allowBuildsStart.source}${allowBuildsLines})${lefthookBuildLine.source}`,
+    'mu',
+  ),
+}
+
+// 루트 매니페스트의 형식을 갖춘 devDependencies 객체 안의 선언만 잡는다.
+const developmentDependencyRequests = (subject: string, keys: readonly string[]) =>
+  keys.map((key): TextRequirementRequest => ({
+    id: `${subject}.devDependencies.${key}`,
+    regex: new RegExp(
+      String.raw`(?<=^ {2}"devDependencies"[ \t]*:[ \t]*\{(?:\r?\n {4}[^\r\n]*)*\r?\n) {4}"${key.replaceAll('.', '\\.')}"[ \t]*:[ \t]*"`,
+      'mu',
+    ),
+  }))
 
 // 줄 앞머리의 `key:` 선언을 찾는다. 제외 규칙은 선언의 존재만 보므로 콜론에서 멈춘다.
 const declarationKey = (key: string) =>
@@ -164,6 +202,28 @@ const mutationScripts = [
   'test:mutation:all',
 ]
 
+const ciZizmorStep = {
+  id: 'ci.run.zizmor',
+  regex: /^[ \t]*(?:-[ \t]+)?run:[^#\r\n]*[ \t]zizmor(?=[ \t]|$)[^\r\n]*$/mu,
+}
+const ciActionlintStep = {
+  id: 'ci.run.actionlint',
+  regex: /^[ \t]*(?:-[ \t]+)?run:[^#\r\n]*[ \t]actionlint(?=[ \t]|$)[^\r\n]*$/mu,
+}
+const ciWorkflowLintStepStart =
+  /^(?<indent> *)- name: Workflow (?:security \(zizmor\)|syntax \(actionlint\))[ \t]*\r?\n/u.source
+// 단계 본문에는 빈 줄이나 더 들여 쓴 줄이 올 수 있다. 다른 목록 항목이 오면 끝난다.
+const ciWorkflowLintStepBody = String.raw`(?: *\r?\n|\k<indent> +\S.*\r?\n)*?`
+const ciWorkflowLintContinueOnError = {
+  id: 'ci.workflowLint.continueOnError',
+  regex: new RegExp(
+    ciWorkflowLintStepStart +
+      ciWorkflowLintStepBody +
+      String.raw`\k<indent> {2}continue-on-error[ \t]*:[^\r\n]*`,
+    'mu',
+  ),
+}
+
 // 이 저장소가 쓰는 공용 subject 와 그 규칙을 수집하는 요청. 요청은 읽을 파일 아래에 적는다.
 const requestsBySubject = {
   ci: (): GuardRequests => ({
@@ -176,6 +236,14 @@ const requestsBySubject = {
         id: 'ci.env.VITEST_MAX_WORKERS',
         regex: /^[ \t]*VITEST_MAX_WORKERS:[ \t]*(?<value>[^#\s]+)[ \t]*(?:#[^\r\n]*)?$/mu,
       },
+      ciZizmorStep,
+      ciActionlintStep,
+      ciWorkflowLintContinueOnError,
+    ],
+  }),
+  unicorn: (): GuardRequests => ({
+    [repositoryFile('eslint.config.ts')]: [
+      { id: 'unicorn.preset', regex: /^[ \t]*unicorn\.configs\.(?<value>\w+)/mu },
     ],
   }),
   vitest: (): GuardRequests => ({
@@ -287,11 +355,10 @@ const requestsBySubject = {
   prettier: (): GuardRequests => ({
     [repositoryFile('.prettierrc.json')]: settingRequests({ 'prettier.endOfLine': 'endOfLine' }),
     [repositoryFile('.prettierignore')]: [ignoreFileRequest('prettier.ignoreFile')],
-    [repositoryFile(rootManifest)]: scriptRequests('prettier', [
-      'format',
-      'format:check',
-      'format:staged',
-    ]),
+    [repositoryFile(rootManifest)]: [
+      ...scriptRequests('prettier', ['format', 'format:check', 'format:staged']),
+      ...developmentDependencyRequests('prettier', ['prettier', 'eslint-config-prettier']),
+    ],
   }),
   eslint: (): GuardRequests => ({
     [repositoryFile('eslint.config.ts')]: [
@@ -299,6 +366,11 @@ const requestsBySubject = {
       { id: 'eslint.comments.no-use', regex: eslintNoUseSetting },
     ],
     [repositoryFile(rootManifest)]: [
+      ...developmentDependencyRequests('eslint', [
+        'eslint',
+        '@eslint/markdown',
+        'eslint-plugin-jsonc',
+      ]),
       ...scriptRequests('eslint', [
         'lint',
         'lint:strict',
@@ -352,6 +424,7 @@ const requestsBySubject = {
       { id: 'secretlint.rules.disabled', regex: disabledSwitch },
     ],
     [repositoryFile(rootManifest)]: [
+      ...developmentDependencyRequests('secretlint', ['secretlint']),
       ...scriptRequests('secretlint', [
         'secretlint',
         'secretlint:staged',
@@ -360,17 +433,26 @@ const requestsBySubject = {
       forbiddenOptionRequest('secretlint', 'secretlint'),
     ],
   }),
-  husky: (): GuardRequests => ({
-    [repositoryFile(rootManifest)]: scriptRequests('husky', ['prepare']),
-    [repositoryFile('.husky/pre-commit')]: [
-      { id: 'husky.pre-commit.lint-staged', regex: lintStagedLine },
-      { id: 'husky.pre-commit.secretlint-inline-suppression', regex: lintStagedLine },
+  lefthook: (): GuardRequests => ({
+    [repositoryFile(hookConfig)]: [
+      {
+        id: 'lefthook.assert_lefthook_installed',
+        regex: /^assert_lefthook_installed[ \t]*:[ \t]*(?<value>[^ \t#\r\n]+)/mu,
+      },
+      { id: preCommitExecutionId, regex: lefthookSection('pre-commit') },
+      { id: 'lefthook.pre-commit.markdown', regex: lefthookSection('pre-commit') },
+      { id: inlineSuppressionHookId, regex: lefthookSection('commit-msg') },
     ],
+    [repositoryFile(rootManifest)]: developmentDependencyRequests('lefthook', ['lefthook']),
+  }),
+  pnpm: (): GuardRequests => ({
+    [repositoryFile(rootManifest)]: [packageManager],
+    [repositoryFile(pnpmWorkspace)]: [lefthookBuild],
   }),
   scripts: (): GuardRequests => ({
     [repositoryFile(rootManifest)]: [failureSwallowing(scriptsWithFallback)],
-    [repositoryFile('.husky/pre-commit')]: [failureSwallowing(hookLinesWithFallback)],
-    [repositoryFile('.husky/pre-push')]: [failureSwallowing(hookLinesWithFallback)],
+    [repositoryFile(hookConfig)]: [failureSwallowing(hookLinesWithFallback)],
+    [repositoryFile(pushScript)]: [failureSwallowing(hookLinesWithFallback)],
   }),
 }
 
@@ -380,18 +462,20 @@ const guardedSubjects = Object.keys(requestsBySubject).filter((name): name is Gu
   Object.hasOwn(requestsBySubject, name),
 )
 /** 이 저장소가 쓰지 않는 도구의 subject. 요청 없이 꺼 둔다. */
-const unusedSubjects = ['stylelint']
+const unusedSubjects = ['stylelint', 'playwright']
+
+/** 이 저장소가 의도적으로 요청하지 않는 공용 규칙과 그 사유. 사유는 보고에 정보로 남는다. */
+const ignoredRules: Partial<Record<GuardedSubject, Record<string, string>>> = {
+  ci: {
+    'ci.run.test:mutation:ci': '뮤테이션은 PR 직전 수동으로 실행한다. CI 에서는 실행하지 않는다.',
+  },
+}
 
 /** 프로젝트 정책을 늘 함께 읽어 공용 검사를 부른다. 지정한 subject 밖은 모두 끈다. */
 function inspectSubject(subject: GuardedSubject, requests: GuardRequests) {
   return inspectTextRequirements({
     additionalFiles: [repositoryFile(projectPolicyFile)],
-    ...(subject === 'ci' && {
-      ignore: {
-        'ci.run.test:mutation:ci':
-          '뮤테이션은 PR 직전 수동으로 실행한다. CI 에서는 실행하지 않는다.',
-      },
-    }),
+    ...(ignoredRules[subject] !== undefined && { ignore: ignoredRules[subject] }),
     disabledSubjects: [...unusedSubjects, ...guardedSubjects.filter((other) => other !== subject)],
     requests,
   })
@@ -553,13 +637,24 @@ it(
 )
 
 it(
-  'Git 훅을 설치하고 lint-staged 작업을 순서대로 실행한다',
+  '워크스페이스의 훅에 공용 설치·실행·억제 표식 정책을 적용한다',
   changeDetectorTest({
     reason:
-      'prepare 스크립트가 없으면 Git 훅이 설치되지 않아 커밋 게이트가 돌지 않는다. lint-staged 는 기본으로 glob 을 동시에 돌려, 겹치는 glob 의 작업이 같은 파일을 고치며 경합할 수 있다. 훅을 실행해 보는 테스트는 없다.',
+      'Lefthook 이 devDependency 로 있어야 설치할 때 Git 훅이 등록되고, 훅 작업이 설정에 남아 있는 동안만 커밋이 억제 표식 검사를 받는다. 테스트는 워크스페이스를 설치하거나 훅을 실행하지 않는다.',
   }),
   async () => {
-    expect(await subjectErrors('husky')).toEqual([])
+    expect(await subjectErrors('lefthook')).toEqual([])
+  },
+)
+
+it(
+  '워크스페이스에 공용 pnpm 패키지 관리자·Lefthook 빌드 정책을 적용한다',
+  changeDetectorTest({
+    reason:
+      '개발 스크립트가 pnpm 을 쓰고, Git 훅을 등록하려면 Lefthook 의 설치 스크립트가 실행돼야 한다. 테스트는 워크스페이스를 설치하거나 훅을 등록하지 않는다.',
+  }),
+  async () => {
+    expect(await subjectErrors('pnpm')).toEqual([])
   },
 )
 
@@ -760,15 +855,45 @@ it.each([
   expect(capturedValues(packageScript(key), text)).toEqual([value])
 })
 
-it('주석 처리한 lint-staged 호출은 잡지 않는다', () => {
+const stagedSuppression = `pnpm run ${inlineSuppressionScript}`
+
+it('선택한 Lefthook 구역만 잡고 이웃한 훅은 잡지 않는다', () => {
+  const commitMessage = [
+    'commit-msg:',
+    '  jobs:',
+    `    - run: ${stagedSuppression}`,
+    '      skip: merge',
+  ].join('\n')
   const text = [
-    '# pnpm exec lint-staged --concurrent false',
-    '  # npx lint-staged -pfalse',
-    'pnpm exec lint-staged',
-    '',
+    '# commit-msg:',
+    'pre-commit:',
+    '  piped: true',
+    commitMessage,
+    'pre-push:',
+    '  jobs:',
+    '    - run: pnpm run typecheck',
   ].join('\n')
 
-  expect(capturedValues(lintStagedLine, text)).toEqual(['pnpm exec lint-staged'])
+  expect(capturedValues(lefthookSection('commit-msg'), text)).toEqual([commitMessage])
+})
+
+it.each([
+  [`  jobs:\n    - run: ${stagedSuppression}`, 'pass'],
+  [`  jobs:\n    - run: ${stagedSuppression} {1}`, 'mismatch'],
+  [`  jobs:\n    - run: ${stagedSuppression}\n      skip: merge`, 'mismatch'],
+  [`  jobs:\n    - args: 'file.md'\n      run: ${stagedSuppression}`, 'mismatch'],
+  [`  args: 'file.md'\n  jobs:\n    - run: ${stagedSuppression}`, 'mismatch'],
+  ['  jobs:\n    - run: pnpm run secretlint:staged', 'mismatch'],
+] as const)('스테이징 억제 표식 훅 %j 을 %s 로 판정한다', async (hook, status) => {
+  const found = await relocatedFindings('lefthook', new Set([inlineSuppressionHookId]), {
+    [hookConfig]: `commit-msg:\n${hook}\n`,
+  })
+  const hookFinding = { id: inlineSuppressionHookId, status, file: hookConfig }
+  expect(found).toEqual({
+    errors: status === 'mismatch' ? [hookFinding] : [],
+    warnings: [],
+    passed: status === 'pass' ? [hookFinding] : [],
+  })
 })
 
 it('한 줄이든 여러 줄이든 Secretlint 규칙마다 disabled 값을 잡는다', () => {
@@ -867,27 +992,36 @@ it.each([
 
 const failureSwallowingIds = new Set(['scripts.failureSwallowing'])
 
-it('패키지 스크립트와 두 Git 훅의 삼킨 실패를 금지한다', async () => {
-  const findings = await relocatedFindings('scripts', failureSwallowingIds, {
-    'package.json': fixturePackageJson({ lint: 'eslint . || true', test: 'vitest run' }),
-    '.husky/pre-commit': 'pnpm exec lint-staged --concurrent false || true\n',
-    '.husky/pre-push': 'git rev-parse HEAD || exit 1\npnpm run test || true\n',
-  })
+it.each(['pre-commit', 'commit-msg', 'pre-push'])(
+  '패키지 스크립트와 %s 훅의 삼킨 실패를 금지한다',
+  async (hook) => {
+    const findings = await relocatedFindings('scripts', failureSwallowingIds, {
+      'package.json': fixturePackageJson({ lint: 'eslint . || true', test: 'vitest run' }),
+      [hookConfig]: `${hook}:\n  jobs:\n    - run: pnpm run test || true\n`,
+      [pushScript]: 'pnpm run test || true\n',
+    })
 
-  expect(findings.errors).toEqual(
-    ['package.json', '.husky/pre-commit', '.husky/pre-push'].map((file) => ({
-      id: 'scripts.failureSwallowing',
-      status: 'prohibited',
-      file,
-    })),
-  )
-})
+    expect(findings.errors).toEqual(
+      ['package.json', hookConfig, pushScript].map((file) => ({
+        id: 'scripts.failureSwallowing',
+        status: 'prohibited',
+        file,
+      })),
+    )
+  },
+)
 
 it('실패를 지키는 대체 명령만 쓴 Git 훅은 통과한다', async () => {
   const findings = await relocatedFindings('scripts', failureSwallowingIds, {
     'package.json': fixturePackageJson({ lint: 'eslint .' }),
-    '.husky/pre-commit': '# pnpm exec lint-staged || true\npnpm exec lint-staged\n',
-    '.husky/pre-push': 'git rev-parse HEAD || exit 1\n',
+    [hookConfig]: [
+      'pre-push:',
+      '  jobs:',
+      '    # - run: pnpm run test || true',
+      '    - run: |',
+      '        git rev-parse HEAD || exit 1',
+    ].join('\n'),
+    [pushScript]: '# pnpm run test || true\ngit rev-parse HEAD || exit 1\n',
   })
 
   expect(findings.errors).toEqual([])

@@ -7,7 +7,7 @@
 // 않으므로 어떤 테스트도 red 를 내지 않는다** — 조용히 남아 다음 사람에게 죽은 규칙을 가르친다.
 // 실측 baseline(`d363cf4`): 추적 전역 **177줄 / 33파일**.
 //
-// ★ 이 가드는 vitest 에서 실행하며, `.husky/pre-push` 의 `pnpm run test` 에도 포함된다.
+// ★ 이 가드는 vitest 에서 실행하며, `.lefthook/pre-push/verify.sh` 의 `pnpm run test:strict` 에도 포함된다.
 //   CI(`.github/workflows/ci.yml`)도 PR·main push 마다 테스트를 돌려 위반을 드러낸다 —
 //   머지까지 막으려면 main 에 그 검사를 필수로 걸어야 한다.
 //

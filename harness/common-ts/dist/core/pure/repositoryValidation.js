@@ -1,5 +1,5 @@
 import { validatePatterns } from './paths.js';
-import { sortDiagnostics } from './validation.js';
+export { resultFromDiagnostics as repositoryResult } from './validation.js';
 export const stringListSchema = { type: 'array', items: { type: 'string', minLength: 1 } };
 export function repositoryDiagnostic(check, kind, path, message, line) {
     return {
@@ -8,11 +8,6 @@ export function repositoryDiagnostic(check, kind, path, message, line) {
         message,
         ...(line !== undefined && { line }),
     };
-}
-export function repositoryResult(value, diagnostics) {
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
 }
 export function isExactRepositoryPath(file) {
     return (file.length > 0 &&

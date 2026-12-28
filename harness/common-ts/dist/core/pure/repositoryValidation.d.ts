@@ -1,4 +1,5 @@
-import type { Diagnostic, ValidationResult } from './result.js';
+import type { Diagnostic } from './result.js';
+export { resultFromDiagnostics as repositoryResult } from './validation.js';
 export declare const stringListSchema: {
     type: string;
     items: {
@@ -7,6 +8,5 @@ export declare const stringListSchema: {
     };
 };
 export declare function repositoryDiagnostic(check: string, kind: string, path: string, message: string, line?: number): Diagnostic;
-export declare function repositoryResult<T>(value: T, diagnostics: Diagnostic[]): ValidationResult<T>;
 export declare function isExactRepositoryPath(file: string): boolean;
 export declare function validateRepositoryPatterns(groups: Readonly<Record<string, readonly string[]>>): Diagnostic[];

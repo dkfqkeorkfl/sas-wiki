@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs on each container attach: sync Codex policy, apply permissions.json
-# rules (host SSH sync and exec-bit fixes), then show version hints.
+# Runs on each container attach: sync Codex policy, merge the agy deny rules,
+# apply permissions.json rules (host SSH sync and exec-bit fixes), then show
+# version hints.
 
 set +e
 
@@ -18,6 +19,68 @@ if ! cmp -s -- "$codex_policy_source" "$codex_policy_destination"; then
   else
     printf '%s\n' '[post-attach] Updated the Codex permissions policy.'
   fi
+fi
+
+# Antigravity CLI(agy)는 관리자 정책 경로가 없고 사용자 설정 파일만 읽는다. 저장소의
+# deny 규칙을 ~/.gemini/antigravity-cli/settings.json 에 합친다. 기존 키와 사용자가 추가한 규칙은
+# 보존하고, 이전에 설치했지만 지금 정책에서 빠진 규칙은 지운다. 설치한 규칙은 같은 폴더의 관리 목록
+# 파일에 기록한다. 이 목록이 생기기 전에 설치된 옛 규칙은 알 수 없어 지우지 않는다.
+# 파일이 깨졌으면 덮어쓰지 않고 실패로 알린다. $HOME 만 환경변수로 확장한다.
+agy_policy_source="${SCRIPT_DIR}/agy-permissions.json"
+agy_settings="${HOME}/.gemini/antigravity-cli/settings.json"
+agy_managed="${HOME}/.gemini/antigravity-cli/sas-devc-managed-deny.json"
+agy_policy_exit_status=0
+write_agy_file() {
+  local target=$1 content=$2 temporary
+  mkdir -p -- "$(dirname "$target")" || return 1
+  temporary=$(mktemp "${target}.XXXXXX") || return 1
+  if ! { printf '%s\n' "$content" > "$temporary" && chmod 0600 "$temporary" && mv -f -- "$temporary" "$target"; }; then
+    rm -f -- "$temporary"
+    return 1
+  fi
+}
+merge_agy_policy() {
+  if ! command -v jq >/dev/null 2>&1 || ! command -v envsubst >/dev/null 2>&1; then
+    printf '%s\n' '[post-attach] ERROR: jq and envsubst are required for the agy permissions policy.' >&2
+    return 1
+  fi
+  local policy current previous managed merged updated=false
+  policy=$(envsubst '$HOME' < "$agy_policy_source") || return 1
+  current='{}'
+  if [[ -e "$agy_settings" ]]; then
+    current=$(cat -- "$agy_settings") || return 1
+    # 공백뿐인 파일은 빈 설정으로 본다. jq 는 빈 입력에 출력 없이 성공하므로 그대로 넘기면 규칙이 설치되지 않는다.
+    [[ "$current" =~ ^[[:space:]]*$ ]] && current='{}'
+  fi
+  # 설정은 JSON 객체 하나여야 한다. 그렇지 않으면 덮어쓰지 않고 실패로 알린다.
+  jq -e 'type == "object"' >/dev/null <<<"$current" || return 1
+  managed=$(jq -c '.permissions.deny // []' <<<"$policy") || return 1
+  previous='[]'
+  if [[ -e "$agy_managed" ]]; then
+    previous=$(cat -- "$agy_managed") || return 1
+    jq -e 'type == "array" and all(.[]; type == "string")' >/dev/null <<<"$previous" || return 1
+  fi
+  # 현재 규칙에서 "이전에 설치했지만 지금 정책에 없는" 규칙만 빼고, 정책에 새로 생긴 규칙을 붙인다.
+  merged=$(jq --argjson managed "$managed" --argjson previous "$previous" '
+    (.permissions.deny // []) as $current
+    | ($current - ($previous - $managed)) as $kept
+    | .permissions.deny = $kept + ($managed - $kept)
+  ' <<<"$current") || return 1
+  if [[ ! -e "$agy_settings" ]] || [[ "$(jq -S . <<<"$current")" != "$(jq -S . <<<"$merged")" ]]; then
+    write_agy_file "$agy_settings" "$merged" || return 1
+    updated=true
+  fi
+  if [[ ! -e "$agy_managed" ]] || [[ "$(jq -c . <<<"$previous")" != "$managed" ]]; then
+    write_agy_file "$agy_managed" "$managed" || return 1
+    updated=true
+  fi
+  if [[ "$updated" == true ]]; then
+    printf '%s\n' '[post-attach] Updated the agy permissions policy.'
+  fi
+}
+if ! merge_agy_policy; then
+  printf '%s\n' '[post-attach] ERROR: Failed to apply the agy permissions policy.' >&2
+  agy_policy_exit_status=1
 fi
 
 export HOST_SSH_MOUNT="${HOST_SSH_MOUNT:-/mnt/host-ssh}"
@@ -207,7 +270,12 @@ if command -v codex >/dev/null 2>&1; then
 else
   echo "codex: not on PATH"
 fi
+if command -v agy >/dev/null 2>&1; then
+  agy --version 2>&1
+else
+  echo "agy: not on PATH"
+fi
 node -v 2>&1
 npm -v 2>&1
 
-exit "$codex_policy_exit_status"
+exit $((codex_policy_exit_status | agy_policy_exit_status))

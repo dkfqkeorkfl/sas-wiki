@@ -1,4 +1,3 @@
-import { realpath } from 'node:fs/promises';
 import { validateHeadingRoots } from '../pure/citationValidation.js';
 import { prepareCitationLookup, } from '../pure/citations.js';
 import { lineAtOffset } from '../pure/textLines.js';
@@ -13,20 +12,19 @@ function prepareTargetReader(files) {
         const cached = targets.get(key);
         if (cached)
             return cached;
-        // One heading parse supplies both regular link and wiki link titles.
-        const collected = readCitationTarget(files, citation, target, true);
+        const collected = readCitationTarget(files, citation, target);
         targets.set(key, collected);
         return collected;
     };
 }
 const lookupsByRepository = new WeakMap();
-function getSharedTargetLookup(files, { headingRoots, vault, repository = files }) {
+function getSharedTargetLookup(files, { headingRoots, repository = files }) {
     let scopedLookups = lookupsByRepository.get(repository);
     if (!scopedLookups) {
         scopedLookups = new Map();
         lookupsByRepository.set(repository, scopedLookups);
     }
-    const scopeKey = JSON.stringify([files.prefix, vault, headingRoots]);
+    const scopeKey = JSON.stringify([files.prefix, headingRoots]);
     const cached = scopedLookups.get(scopeKey);
     if (cached)
         return cached;
@@ -60,16 +58,15 @@ export async function prepareCommentCitationCheck({ headingRoots }, repository) 
     const files = prepared.value;
     return {
         ok: true,
-        value: prepareFileCitationCheck(files, { headingRoots: roots.value, vault: files.root }, (input) => collectCommentCitations(input, input.comments, { shouldDeferNumericReferences: true })),
+        value: prepareFileCitationCheck(files, { headingRoots: roots.value, shouldMatchHeadingAnchors: false }, (input) => collectCommentCitations(input, input.comments, { shouldDeferNumericReferences: true })),
     };
 }
 export function prepareFileCitationCheck(files, scope, collect) {
-    const { headingRoots, vault } = scope;
-    const locations = { root: files.root, vault, resolvePath: realpath };
+    const { headingRoots, shouldMatchHeadingAnchors } = scope;
     const { lookup, readTarget } = getSharedTargetLookup(files, scope);
     const emptyFacts = { declarations: [], headings: [] };
     const appendCitationDiagnostics = async (citation, line, diagnostics) => {
-        const resolved = await resolveCitationTarget(files, headingRoots, citation, locations, line);
+        const resolved = resolveCitationTarget(files, headingRoots, citation, line);
         if (!resolved.ok) {
             diagnostics.push(...resolved.diagnostics);
             return;
@@ -81,7 +78,7 @@ export function prepareFileCitationCheck(files, scope, collect) {
             diagnostics.push(...facts.diagnostics);
             return;
         }
-        const diagnostic = lookup({ ...citation, line }, facts.value);
+        const diagnostic = lookup({ ...citation, line }, facts.value, shouldMatchHeadingAnchors);
         if (diagnostic)
             diagnostics.push(diagnostic);
     };

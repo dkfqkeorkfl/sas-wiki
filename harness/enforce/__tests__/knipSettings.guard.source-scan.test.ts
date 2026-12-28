@@ -2,8 +2,8 @@
 //   · 임시 작업공간에 실제 설정(knip.json)과 카나리 파일을 두고 Knip 을 돌려, JSON 보고로 검출 여부를 본다.
 //   · 문제 유형마다 하나씩 심어 보고되는지, 소유 코드 파일 자리마다 심은 미선언 의존성이 모두 보고되는지
 //     본다. project 등으로 소유 폴더를 빼면 실패한다.
-//   · Knip 이 보고를 줄이는 억제는 ignoreDependencies 하나만 두고, 그 값은 .secretlintrc.json 의 규칙 id 로만
-//     쓰이는 패키지뿐이어야 한다. Knip 은 그 id 를 의존성 사용으로 읽지 못한다.
+//   · Knip 이 보고를 줄이는 억제 설정은 하나도 두지 않는다. secretlint 14 부터 추천 프리셋은 본체에 내장돼
+//     별도 패키지가 없으므로 ignoreDependencies 예외도 필요 없다.
 //   · rules·include·exclude 선언 금지는 공용 텍스트 요구 조건(textRequirements 가드의 knip.rules·
 //     knip.include·knip.exclude)이 판정한다.
 import { pathToFileURL } from 'node:url'
@@ -21,13 +21,11 @@ import {
 } from '#harness/test-utils/knipCanary'
 import {
   indexNotice,
-  readRepositoryJson,
   repositoryRoot,
   selectOwnedPaths,
   worktreeRepositoryFiles,
 } from '#harness/test-utils/repositoryPolicy'
-import { secretlintConfigFile } from '#harness/test-utils/secretlintCanary'
-import { TOOL_TIMEOUT_MS, stringList } from '#harness/test-utils/toolWorkspace'
+import { TOOL_TIMEOUT_MS } from '#harness/test-utils/toolWorkspace'
 import { isPlainObject } from '#scripts/lib/schemaValidator'
 import { assertObjectRecord } from '#scripts/test-utils/payloadBuilders'
 
@@ -45,7 +43,7 @@ const scriptCanary = 'scripts/knipCanaryScript.mjs'
 // Knip 작업공간이 설정으로 읽는 이름이라 카나리 자리로 쓰지 않는다.
 const knipConfigName = /(?:^|\/)\.?knip(?:\.config)?\.(?:json|jsonc|[cm]?[jt]s)$/u
 
-// 보고를 줄이는 Knip 설정 키다. ignoreDependencies 만 허용하고, workspace 안에 두어도 같다.
+// 보고를 줄이는 Knip 설정 키다. 하나도 허용하지 않고, workspace 안에 두어도 같다.
 const suppressionKeys = [
   'ignore',
   'ignoreFiles',
@@ -73,7 +71,7 @@ function isEffective(value: unknown): boolean {
   return !isPlainObject(value) || Object.keys(value).length > 0
 }
 
-/** 최상위와 workspace 마다 효과가 있는 억제 키. 최상위 ignoreDependencies 는 따로 본다. */
+/** 최상위와 workspace 마다 효과가 있는 억제 키. */
 function knipSuppressions(knip: ToolConfig): string[] {
   const workspaces = isPlainObject(knip.workspaces) ? Object.entries(knip.workspaces) : []
   const levels: [string, ToolConfig][] = [
@@ -84,25 +82,8 @@ function knipSuppressions(knip: ToolConfig): string[] {
     ]),
   ]
   return levels.flatMap(([at, config]) =>
-    suppressionKeys
-      .filter((key) => isEffective(config[key]))
-      .filter((key) => at !== '' || key !== 'ignoreDependencies')
-      .map((key) => `${at}/${key}`),
+    suppressionKeys.filter((key) => isEffective(config[key])).map((key) => `${at}/${key}`),
   )
-}
-
-/** .secretlintrc.json 의 규칙 id 중 package.json 이 의존성으로 선언한 패키지. */
-function secretlintRulePackages(): string[] {
-  const rc = readRepositoryJson(secretlintConfigFile)
-  const manifest = readRepositoryJson('package.json')
-  assertObjectRecord(rc)
-  assertObjectRecord(manifest)
-  const declared = isPlainObject(manifest.devDependencies) ? manifest.devDependencies : {}
-  const rules: unknown[] = Array.isArray(rc.rules) ? rc.rules : []
-  return rules
-    .map((rule) => (isPlainObject(rule) ? rule.id : undefined))
-    .filter((id): id is string => typeof id === 'string' && Object.hasOwn(declared, id))
-    .toSorted()
 }
 
 describe('Knip 카나리', () => {
@@ -163,18 +144,11 @@ describe('Knip 억제 설정', () => {
     config = await loadKnipConfig()
   })
 
-  it('무시하는 의존성은 .secretlintrc.json 의 규칙 id 로만 쓰이는 패키지뿐이다', () => {
-    const packages = secretlintRulePackages()
-
-    expect(packages.length).toBeGreaterThan(0)
-    expect(stringList(config.ignoreDependencies).toSorted()).toEqual(packages)
-  })
-
   it(
-    'ignoreDependencies 밖에 보고를 줄이는 억제 설정이 없다',
+    '보고를 줄이는 억제 설정이 없다',
     changeDetectorTest({
       reason:
-        '필수(파급력이 큰 값): ignore·ignoreFiles·ignoreIssues 등은 임의 경로·유형의 미사용 항목을 보고에서 빼고, 카나리는 심은 자리만 보므로 다른 경로의 억제를 잡지 못한다. 공용 텍스트 요구 조건은 rules·include·exclude 만 판정한다.',
+        '필수(파급력이 큰 값): ignore·ignoreFiles·ignoreDependencies·ignoreIssues 등은 임의 경로·유형의 미사용 항목을 보고에서 빼고, 카나리는 심은 자리만 보므로 다른 경로의 억제를 잡지 못한다. 공용 텍스트 요구 조건은 rules·include·exclude 만 판정한다.',
     }),
     () => {
       expect(knipSuppressions(config)).toEqual([])
@@ -184,6 +158,7 @@ describe('Knip 억제 설정', () => {
   it.each([
     ['ignore', { ignore: ['scripts/lib/**'] }, '/ignore'],
     ['ignoreIssues', { ignoreIssues: { 'scripts/lib/**': ['exports'] } }, '/ignoreIssues'],
+    ['ignoreDependencies', { ignoreDependencies: ['yaml'] }, '/ignoreDependencies'],
     [
       'workspace 안 ignoreDependencies',
       { workspaces: { '.': { ignoreDependencies: ['yaml'] } } },

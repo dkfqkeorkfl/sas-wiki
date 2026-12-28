@@ -211,8 +211,8 @@ describe('자동 집행과 수동 회귀의 수집 계약', () => {
     assertObjectRecord(pkg.scripts)
     const { scripts } = pkg
     const automaticSources = [
-      '.husky/pre-push',
-      '.husky/pre-commit',
+      '.lefthook/pre-push/verify.sh',
+      'lefthook.yml',
       '.github/workflows/ci.yml',
     ].map((file) =>
       readFileSync(path.join(repoRoot, file), 'utf8')

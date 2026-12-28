@@ -11,11 +11,13 @@
 # Example .env: ECC_INSTALL_LANGUAGES=typescript,web
 # See everything-claude-code rules/README.md.
 #
-# post-create.sh order: Codex CLI (@openai/codex) → Serena 등록 → Codex 전역 MCP(exa, sequential-thinking) →
-#   ECC clone → install.sh --target claude --enable-hooks (훅 포함) →
+# post-create.sh order: Codex CLI (@openai/codex) → Serena 등록 →
+#   ECC verify → install.sh --target claude --enable-hooks (훅 포함) →
 #   Node: .devcontainer/post-create/ecc-mcp.mjs → ~/.claude.json mcpServers (ECC_DEVCONTAINER_MCP_*) →
-#   Claude plugins (e.g. claude-mem) → install.sh --target codex --profile → RTK.
-#   cc-suite 등 그 외 플러그인은 컨테이너 attach 후 /sas-setup-project 흐름에서 설치한다.
+#   Claude plugins (e.g. claude-mem) → install.sh --target codex --profile →
+#   Node: .devcontainer/post-create/codex-mcp.mjs → ~/.codex/config.toml mcp_servers (ECC_DEVCONTAINER_MCP_*) →
+#   Node: .devcontainer/post-create/agy-mcp.mjs → ~/.gemini/config/mcp_config.json mcpServers (ECC_DEVCONTAINER_MCP_*) → RTK.
+#   그 외 플러그인은 컨테이너 attach 후 /sas-setup-project 흐름에서 설치한다.
 #
 # Codex Linux sandbox uses bubblewrap (user namespaces). Docker's default seccomp profile can deny
 # unshare/clone; seccomp=unconfined lets bwrap run inside this dev container (dev tradeoff, not prod hardening).
@@ -58,12 +60,13 @@ services:
       # ECC 소스 컨테이너 마운트 지점 (위 volumes 항목과 일치해야 함).
       # 호스트 경로는 ECC_HOST_DIR 로 조정 (기본 ../../ECC).
       ECC_SRC_DIR: /mnt/ecc
-      # Claude MCP: 쉼표 allowlist(비우면 ecc-mcp.mjs는 ~/.claude.json mcpServers를 건드리지 않음). 카탈로그 키는 ~/.claude/mcp-configs/mcp-servers.json과 동일.
-      # 별칭: exa → type http + https://mcp.exa.ai/mcp (카탈로그의 exa-web-search와 별개; 사용자 ~/.claude.json에 이미 exa가 있으면 주입 생략)
+      # Claude·Codex·Antigravity CLI(agy) 전역 MCP 쉼표 allowlist(비우면 ecc-mcp.mjs·codex-mcp.mjs·agy-mcp.mjs 는 설정 파일을 건드리지 않음). 카탈로그 키는 ~/.claude/mcp-configs/mcp-servers.json과 동일.
+      # 별칭: exa → type http + https://mcp.exa.ai/mcp (카탈로그의 exa-web-search와 별개; 사용자 설정에 이미 exa가 있으면 주입 생략)
       # 카탈로그 키 예: browser-use, browserbase, clickhouse, cloudflare-docs, cloudflare-observability, cloudflare-workers-bindings, cloudflare-workers-builds, confluence, context7, devfleet, evalview, exa-web-search, fal-ai, filesystem, firecrawl, github, jira, laraplugins, magic, memory, omega-memory, playwright, railway, sequential-thinking, supabase, token-optimizer, vercel
       # context7 은 넣지 않는다: sas-setup-mcp 가 프로젝트 .mcp.json / .codex/config.toml 에
       # 토큰 헬퍼와 함께 등록하므로 user 범위에 중복 정의되면 범위 충돌이 난다.
-      # 이 값은 Claude(~/.claude.json) 전용이다. Codex 는 post-create.sh 가 `codex mcp add` 로 등록한다.
+      # Claude 는 ecc-mcp.mjs 가 ~/.claude.json 에, Codex 는 codex-mcp.mjs 가 ~/.codex/config.toml 에,
+      # agy 는 agy-mcp.mjs 가 ~/.gemini/config/mcp_config.json 에 직접 멱등 병합한다.
       ECC_DEVCONTAINER_MCP_SERVERS: "exa,sequential-thinking"
       # Staging path for host .ssh bind mount; post-attach.sh copies to $HOME/.ssh with strict perms.
       HOST_SSH_MOUNT: "/mnt/host-ssh"
@@ -71,7 +74,7 @@ services:
       # strict는 pre:bash:commit-quality(시크릿 스캔, 커밋 메시지 포맷, lint) 게이트를 활성화.
       # 잔소리성 strict 전용 훅(tmux/git-push 리마인더)은 ECC_DISABLED_HOOKS로 끔.
       ECC_HOOK_PROFILE: strict
-      ECC_DISABLED_HOOKS: "pre:bash:tmux-reminder,stop:evaluate-session,stop:desktop-notify"
+      ECC_DISABLED_HOOKS: "pre:bash:tmux-reminder,pre:bash:git-push-reminder,stop:evaluate-session,stop:desktop-notify"
 
 volumes:
   # container-only volume for node_modules (pnpm hardlink store 포함).

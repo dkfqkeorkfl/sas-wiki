@@ -56,10 +56,11 @@ const SCOPE_DIRS = ['scripts/', 'harness/wiki-documents/', 'harness/test-utils/'
 
 /** 가드 범위. 경로는 저장소 루트 기준 `/` 구분 상대 경로다. */
 function inScope(rel: string) {
-  if (SCOPE_DIRS.some((dir) => rel.startsWith(dir))) return true
-  if (rel.startsWith('.husky/')) return !rel.startsWith('.husky/_/')
-  if (ROOT_FILES.has(rel)) return true
-  return /^vitest[^/]*\.config\.ts$/u.test(rel) || /^eslint[^/]*\.config\.ts$/u.test(rel)
+  return SCOPE_DIRS.some((dir) => rel.startsWith(dir)) ||
+    rel.startsWith('.lefthook/') ||
+    ROOT_FILES.has(rel)
+    ? true
+    : /^vitest[^/]*\.config\.ts$/u.test(rel) || /^eslint[^/]*\.config\.ts$/u.test(rel)
 }
 
 interface ScanResult {
@@ -130,18 +131,15 @@ const CLI_ENTRY_SHELL_RE = new RegExp(
 
 const EXCEPTIONS: ScanException[] = [
   {
-    covers: (hit) => hit.text.includes('lint-staged') && hit.text.includes(`\`.${EXT}\``),
-    id: 'M-readme-lint-staged',
+    covers: (hit) => hit.text.includes('Lefthook') && hit.text.includes(`\`.${EXT}\``),
+    id: 'M-readme-lefthook',
     liveness: () => {
-      // lint-staged 코드 glob 이 옛 확장자를 담는 동안 README 설명도 그대로 맞다(glob 은 sas-devc 와 같다).
-      const pkg: unknown = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'))
-      const config =
-        typeof pkg === 'object' && pkg !== null && 'lint-staged' in pkg ? pkg['lint-staged'] : null
-      const globs = typeof config === 'object' && config !== null ? Object.keys(config) : []
-      return globs.some((glob) => glob.includes(EXT))
+      // Lefthook 코드 glob 이 옛 확장자를 담는 동안 README 설명도 그대로 맞다(glob 은 sas-devc 와 같다).
+      const config = readFileSync(path.join(REPO_ROOT, 'lefthook.yml'), 'utf8')
+      return config.split('\n').some((line) => line.includes('glob:') && line.includes(EXT))
     },
     path: 'README.md',
-    why: '커밋 훅이 처리하는 확장자 목록을 설명한다. lint-staged glob 이 그 확장자를 담는 동안 사실이다.',
+    why: '커밋 훅이 처리하는 확장자 목록을 설명한다. lefthook.yml 의 코드 glob 이 그 확장자를 담는 동안 사실이다.',
   },
   {
     covers: (hit) => CLI_ENTRY_SHELL_RE.test(hit.text),
@@ -246,7 +244,7 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
       'tsconfig.json',
       'vitest.config.ts',
       'eslint.config.ts',
-      '.husky/pre-push',
+      '.lefthook/pre-push/verify.sh',
       '.github/workflows/ci.yml',
       'scripts/lib/feed.ts',
       'harness/test-utils/vitestProbe.ts',
@@ -259,7 +257,6 @@ describe('옛 확장자 가드 — 코퍼스 비공허 (LX0)', () => {
         rel.startsWith('docs/') ||
         rel.startsWith('wiki/') ||
         rel.startsWith('harness/common-') ||
-        rel.startsWith('.husky/_/') ||
         rel.startsWith('sas-devc/'),
     )
     expect(outside).toEqual([])

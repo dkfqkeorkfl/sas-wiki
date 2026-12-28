@@ -13,8 +13,10 @@ export type ExportFactsResult = Extract<ValidationResult<never>, {
     value: FilenameExportFact[];
     unresolved?: readonly UnresolvedExport[];
 };
+type ExportProgram = Pick<ts.Program, 'getCompilerOptions' | 'getSourceFile' | 'getTypeChecker'>;
 export declare function canSupplyFilenameExport(unresolved: readonly UnresolvedExport[], stem: string): boolean;
 export declare function collectExportFacts(input: {
-    program: ts.Program;
+    program: ExportProgram;
     sourceFile: ts.SourceFile;
 }): ExportFactsResult;
+export {};

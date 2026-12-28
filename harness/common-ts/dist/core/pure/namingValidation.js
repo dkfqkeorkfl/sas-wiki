@@ -2,7 +2,7 @@ import { restrictedPatternDiagnostics } from './restrictedPatterns.js';
 import { sharedReservedTokens } from './sharedReservedTokens.js';
 import { validateFolderCaseEntries } from './folderFilenameCase.js';
 import { normalizedPatterns } from './paths.js';
-import { compareText, sortDiagnostics } from './validation.js';
+import { compareText, resultFromDiagnostics } from './validation.js';
 const reservedTokens = new Set(sharedReservedTokens());
 export function isReservedTestFilenameToken(token) {
     return reservedTokens.has(token);
@@ -66,11 +66,6 @@ function normalizedGuidanceMap(values, diagnostics) {
     }
     return Object.fromEntries(entries.toSorted(([left], [right]) => compareText(left, right)));
 }
-function resultFor(value, diagnostics) {
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
-}
 // Structural schemas run at public configuration and ESLint boundaries before semantic checks.
 export function validateTestFilenameOptionsWithDefaults(options) {
     return validateTestFilenameOptions(options);
@@ -88,7 +83,7 @@ export function validateTestFilenameOptions(options) {
             path: `/folderCases${item.path}`,
         })));
     const roleSuffixes = normalizedTokens(options.roleSuffixes, '/roleSuffixes', diagnostics, true);
-    return resultFor({
+    return resultFromDiagnostics({
         ...(options.extensions !== undefined && {
             extensions: [...options.extensions].toSorted(compareText),
         }),
@@ -105,7 +100,7 @@ export function validateSpecFilenameOptions(options) {
 export function validateDirectoryNameOptions(options) {
     const diagnostics = [];
     const forbiddenGuidance = normalizedGuidanceMap(options.forbiddenGuidance, diagnostics);
-    return resultFor({
+    return resultFromDiagnostics({
         roots: normalizedPatterns(options.roots, '/roots', diagnostics),
         allowTestUtils: normalizedPatterns(options.allowTestUtils, '/allowTestUtils', diagnostics),
         forbiddenNames: normalizedTokens(options.forbiddenNames, '/forbiddenNames', diagnostics, false),
@@ -114,7 +109,7 @@ export function validateDirectoryNameOptions(options) {
 }
 export function validateFilenameRoleOptions(options) {
     const diagnostics = [];
-    return resultFor({
+    return resultFromDiagnostics({
         roleSuffixes: normalizedTokens(options.roleSuffixes, '/roleSuffixes', diagnostics, true),
         allowFiles: normalizedPatterns(options.allowFiles, '/allowFiles', diagnostics),
         forbiddenPatterns: normalizedRegexes(options.forbiddenPatterns ?? [], diagnostics),

@@ -3,7 +3,7 @@ function isCurrentSourceText(programText, currentText) {
     return (programText === currentText ||
         (currentText.startsWith('#!') && programText === `//${currentText.slice(2)}`));
 }
-function hasTypeServices(value) {
+export function hasTypeServices(value, requiredProgramMethods) {
     if (typeof value !== 'object' ||
         value === null ||
         !('program' in value) ||
@@ -13,12 +13,7 @@ function hasTypeServices(value) {
     const map = value.esTreeNodeToTSNodeMap;
     return (typeof program === 'object' &&
         program !== null &&
-        'getSourceFile' in program &&
-        typeof program.getSourceFile === 'function' &&
-        'getCompilerOptions' in program &&
-        typeof program.getCompilerOptions === 'function' &&
-        'getModeForUsageLocation' in program &&
-        typeof program.getModeForUsageLocation === 'function' &&
+        requiredProgramMethods.every((method) => method in program && typeof Reflect.get(program, method) === 'function') &&
         typeof map === 'object' &&
         map !== null &&
         'get' in map &&
@@ -26,7 +21,12 @@ function hasTypeServices(value) {
 }
 export function requireTypeServices(sourceCode, compiler) {
     const services = sourceCode.parserServices;
-    if (!hasTypeServices(services))
+    if (!hasTypeServices(services, [
+        'getSourceFile',
+        'getCompilerOptions',
+        'getModeForUsageLocation',
+        'getRootFileNames',
+    ]))
         throw new Error('The relative-near-import rule requires parser services with a TypeScript program and AST map.');
     const sourceFile = services.esTreeNodeToTSNodeMap.get(sourceCode.ast);
     if (!sourceFile ||

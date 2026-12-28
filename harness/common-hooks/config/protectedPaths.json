@@ -99,11 +99,6 @@
       "reason": "레거시 MCP 인증 헬퍼(harness/common-scripts/mcpAuth.sh로 대체) — 이전 버전 설치본에 남아 있으면 실행 결과에 토큰이 찍힘"
     },
     {
-      "path": "./.claude/scripts/github-auth.sh",
-      "block": ["write", "bash"],
-      "reason": "레거시 MCP 인증 헬퍼(mcp-auth.sh로 대체) — 이전 버전 설치본에 남아 있으면 같은 토큰 파일을 읽어 실행 결과에 토큰이 찍힘"
-    },
-    {
       "path": "./.claude/scripts/protect-paths-hook.mjs",
       "block": ["write", "bash"],
       "reason": "레거시 경로 보호 훅 위치(harness/common-hooks로 이동) — 이전 버전 설치본에 남아 있는 훅 파일의 무결성 보호"
@@ -190,6 +185,26 @@
     },
     {
       "path": "~/.config/git/credentials",
+      "block": ["read", "write", "bash"],
+      "reason": "인증 정보 또는 개인키 저장 파일"
+    },
+    {
+      "path": "~/.cargo/credentials",
+      "block": ["read", "write", "bash"],
+      "reason": "인증 정보 또는 개인키 저장 파일"
+    },
+    {
+      "path": "~/.cargo/credentials.toml",
+      "block": ["read", "write", "bash"],
+      "reason": "인증 정보 또는 개인키 저장 파일"
+    },
+    {
+      "path": "/usr/local/cargo/credentials",
+      "block": ["read", "write", "bash"],
+      "reason": "인증 정보 또는 개인키 저장 파일"
+    },
+    {
+      "path": "/usr/local/cargo/credentials.toml",
       "block": ["read", "write", "bash"],
       "reason": "인증 정보 또는 개인키 저장 파일"
     },

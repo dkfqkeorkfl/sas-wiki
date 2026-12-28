@@ -1,5 +1,5 @@
 import { type AnySchema, type ErrorObject, type ValidateFunction } from 'ajv';
-import type { Diagnostic } from './result.js';
+import type { Diagnostic, ValidationResult } from './result.js';
 /**
  * Returns a validator that compiles the schema on its first call. Modules create
  * their validators at load time, so compiling there would make every import pay
@@ -10,5 +10,6 @@ export declare function compareText(left: string, right: string): number;
 export declare function isOrderedUnique(values: readonly string[]): boolean;
 export declare function isValidRelativePath(value: string): boolean;
 export declare function sortDiagnostics(diagnostics: Diagnostic[]): Diagnostic[];
+export declare function resultFromDiagnostics<T>(value: T, diagnostics: Diagnostic[]): ValidationResult<T>;
 export declare function jsonPointerPath(base: string, key: string): string;
 export declare function schemaDiagnostics(errors: ErrorObject[] | null | undefined, prefix: string): Diagnostic[];

@@ -1,5 +1,5 @@
 import { normalizedPatterns } from './paths.js';
-import { compareText, createValidator, sortDiagnostics, schemaDiagnostics } from './validation.js';
+import { compareText, createValidator, resultFromDiagnostics, schemaDiagnostics, } from './validation.js';
 import { featureDefinitions } from './featureSchemas.js';
 const hasDocumentationStructure = createValidator({
     $ref: '#/definitions/documentation',
@@ -18,9 +18,7 @@ export function validateDocumentation(input, patterns) {
         };
     const diagnostics = [];
     const value = normalizeDocumentation(input, patterns, diagnostics);
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return resultFromDiagnostics(value, diagnostics);
 }
 function configDiagnostic(path, message) {
     return { code: 'common-ts/citations/configuration', path, message };
@@ -53,9 +51,7 @@ export function validateHeadingRoots(headingRoots) {
         };
     const diagnostics = [];
     const value = normalizeHeadingRoots(input.headingRoots, diagnostics);
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return resultFromDiagnostics(value, diagnostics);
 }
 function normalizeDocumentation(input, patterns, diagnostics) {
     const documents = normalizedPatterns(input.documents, '/documentation/documents', diagnostics);
@@ -109,7 +105,7 @@ const hasFactsStructure = createValidator({
                         type: 'object',
                         additionalProperties: false,
                         required: ['file', 'start', 'end', 'target', 'historical', 'kind'],
-                        properties: { ...citationProperties, kind: { const: 'path' }, wiki: { const: true } },
+                        properties: { ...citationProperties, kind: { const: 'path' } },
                     },
                     {
                         type: 'object',
@@ -129,7 +125,6 @@ const hasFactsStructure = createValidator({
                             ...citationProperties,
                             kind: { const: 'heading' },
                             title: nonemptyTextSchema,
-                            wiki: { const: true },
                         },
                     },
                 ],
@@ -159,10 +154,10 @@ const hasFactsStructure = createValidator({
                 properties: {
                     file: nonemptyTextSchema,
                     titles: { type: 'array', items: nonemptyTextSchema },
-                    wikiTitles: { type: 'array', items: nonemptyTextSchema },
                 },
             },
         },
+        headingAnchors: { type: 'object', additionalProperties: stringsSchema },
         patterns: { type: 'array' },
     },
 });
@@ -195,10 +190,6 @@ function validateCitationSpans(input, diagnostics) {
     }
     const citationKeys = new Set();
     for (const citation of input.citations) {
-        if (citation.wiki && !citation.file.endsWith('.md')) {
-            diagnostics.push(configDiagnostic(citation.file, 'Wiki citations must come from Markdown documents.'));
-            continue;
-        }
         const key = JSON.stringify(citation);
         if (citation.end <= citation.start ||
             input.sources.every((source) => !(source.file === citation.file &&
@@ -219,6 +210,12 @@ function validateSemanticOwners(input, diagnostics) {
             seen.add(row.file);
         }
     }
+    const headingFiles = new Set(input.headings.map(({ file }) => file));
+    const anchoredFiles = Object.keys(input.headingAnchors ?? {});
+    for (const file of anchoredFiles) {
+        if (!headingFiles.has(file))
+            diagnostics.push(configDiagnostic(file, 'Heading anchors require a heading fact row.'));
+    }
     for (const row of input.declarations)
         if (Object.keys(row.members).some((owner) => !row.names.includes(owner)) ||
             row.opaqueOwners.some((owner) => !row.names.includes(owner)))
@@ -236,7 +233,5 @@ export function validateCitationFacts(input) {
     validateSourceFiles(input, diagnostics);
     validateCitationSpans(input, diagnostics);
     validateSemanticOwners(input, diagnostics);
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value: input };
+    return resultFromDiagnostics(input, diagnostics);
 }

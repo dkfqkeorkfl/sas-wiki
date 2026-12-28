@@ -31,7 +31,7 @@ allowed-tools: Read Write Edit Bash
 
 bearer 토큰을 받는 다른 원격 MCP도 서비스명·URL만 바꿔 같은 절차로 추가한다.
 
-```
+```text
 .mcp.json · .codex/config.toml (커밋)
         └─ 헬퍼 명령 ─► harness/common-scripts/mcpAuth.sh <서비스명>   (install.sh로 설치)
                          └─ 읽음 ─► .secret/claude/<서비스명>-token   (gitignore, 사용자 작성)
@@ -97,10 +97,8 @@ Read로 읽고 Edit(없으면 Write)로 선택한 서버를 추가·수정한다
 
 ### 3. Codex — `.codex/config.toml` (커밋)
 
-cc-suite 브리지는 `.mcp.json` 서버를 센티널 블록(`# >>> cc-suite-mcp >>>` ~ `# <<< cc-suite-mcp <<<`)
-안에 미러링하며 헬퍼 설정은 복사하지 않는다. 헬퍼로 등록하는 서버는 블록 **밖**에 직접 선언한다
-(브리지는 블록 밖 선언을 건너뛴다). 블록 안에 같은 `[mcp_servers.<서버>]`가 있으면 그 테이블만
-지운다(중복 키는 TOML을 깨뜨린다).
+헬퍼로 등록하는 서버는 이 파일에 직접 선언한다. 같은 이름의 `[mcp_servers.<서버>]` 테이블이
+둘이면 TOML이 깨지므로, 이미 있으면 새로 만들지 않고 그 테이블을 고친다.
 
 ```toml
 [mcp_servers.github]

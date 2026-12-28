@@ -1,5 +1,3 @@
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { toString } from 'mdast-util-to-string';
 import { checkPatternSources } from './commentPatterns.js';
 import { validateCitationFacts } from './citationValidation.js';
 import { lineAtOffset } from './textLines.js';
@@ -77,24 +75,27 @@ function checkSymbol(citation, target, facts) {
 function normalizedHeading(title) {
     return title.replaceAll('`', '').replaceAll(/\s+/gu, ' ').trim();
 }
-function checkHeading(citation, target, facts) {
+function hasHeadingTitle(titles, fragment) {
+    const requested = normalizedHeading(fragment);
+    return titles.some((title) => {
+        const normalized = normalizedHeading(title);
+        return (normalized === requested ||
+            (normalized.startsWith(requested) && /^[\s—(=]/u.test(normalized.slice(requested.length))));
+    });
+}
+function checkHeading(citation, target, facts, shouldMatchHeadingAnchors) {
     const headings = facts.headings.find((row) => row.file === target);
     if (!headings)
         return citationDiagnostic(citation, 'configuration', `Missing heading fact row for ${target}.`);
-    const title = citation.wiki
-        ? toString(fromMarkdown(`# ${citation.title.replaceAll(/[\r\n]+/gu, ' ')}`))
-        : citation.title;
-    const requested = normalizedHeading(title);
-    const titles = citation.wiki ? (headings.wikiTitles ?? []) : headings.titles;
-    if (titles.some((title) => {
-        const normalized = normalizedHeading(title);
-        return (normalized === requested ||
-            (!citation.wiki &&
-                normalized.startsWith(requested) &&
-                /^[\s—(=]/u.test(normalized.slice(requested.length))));
-    }))
-        return undefined;
-    return citationDiagnostic(citation, 'missing-heading', `No heading matches ${citation.title} in ${target}.`);
+    const anchors = shouldMatchHeadingAnchors && facts.headingAnchors && Object.hasOwn(facts.headingAnchors, target)
+        ? facts.headingAnchors[target]
+        : undefined;
+    const isMatched = anchors
+        ? anchors.includes(citation.title)
+        : hasHeadingTitle(headings.titles, citation.title);
+    return isMatched
+        ? undefined
+        : citationDiagnostic(citation, 'missing-heading', `No heading matches ${citation.title} in ${target}.`);
 }
 export function hasUnsupportedCitationLanguage(citation, targets) {
     if (citation.kind === 'path')
@@ -103,7 +104,7 @@ export function hasUnsupportedCitationLanguage(citation, targets) {
     return ((/\.[^/.]+$/u.test(citation.target) && !supported.test(citation.target)) ||
         (targets.length === 1 && !supported.test(targets[0])));
 }
-function checkCitation(citation, candidates, facts) {
+function checkCitation(citation, candidates, facts, shouldMatchHeadingAnchors) {
     if (citation.kind === 'symbol' &&
         !isSupportedCitationSymbol(citation.symbol.replace(/\(\)$/u, '')))
         return citationDiagnostic(citation, 'unsupported-citation', 'Use a lexical name or one direct named member.');
@@ -124,13 +125,12 @@ function checkCitation(citation, candidates, facts) {
     if (citation.kind === 'symbol')
         return checkSymbol(citation, target, facts);
     if (citation.kind === 'heading')
-        return checkHeading(citation, target, facts);
+        return checkHeading(citation, target, facts, shouldMatchHeadingAnchors);
     return undefined;
 }
 export function prepareCitationLookup(trackedPaths) {
     const candidates = pathCandidates(trackedPaths);
-    const tracked = new Set(trackedPaths);
-    return (citation, facts) => checkCitation(citation, citation.wiki ? tracked : candidates, facts);
+    return (citation, facts, shouldMatchHeadingAnchors = true) => checkCitation(citation, candidates, facts, shouldMatchHeadingAnchors);
 }
 export function checkCitations(facts) {
     const checked = validateCitationFacts(facts);

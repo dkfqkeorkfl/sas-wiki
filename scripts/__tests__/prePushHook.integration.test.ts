@@ -17,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+import { findLefthook } from '../test-utils/lefthookBin.ts'
 import { cleanup, commit, git, initVault, writeDoc } from '../test-utils/tmpGitVault.ts'
 import { isPlainObject } from '../lib/schemaValidator.ts'
 
@@ -79,36 +80,47 @@ function installFixtureHook(vault: string, bin: string) {
     `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quote(trace)}\n[ "$*" != "$WIKI_FAIL_GATE" ] || exit 1\ncase "$*" in\n  ${STATIC_GATES.map((gate) => quote(gate)).join(' | ')}) exit 0 ;;\n  ${quote(TEST_GATE)}) exec ${quote(process.execPath)} ${quote(vitest)} run --root ${quote(vault)} --config ${quote(config)} --maxWorkers=1 ;;\n  *) exit 2 ;;\nesac\n`,
   )
   chmodSync(pnpm, 0o755)
-  const hooks = path.join(vault, 'fixture-hooks')
-  mkdirSync(hooks)
-  copyFileSync(path.join(repo, '.husky/pre-push'), path.join(hooks, 'pre-push'))
-  chmodSync(path.join(hooks, 'pre-push'), 0o755)
-  return { hooks, trace }
+  // 실제 Lefthook 설정과 pre-push 스크립트를 복사해 fixture 저장소에 훅으로 설치한다.
+  copyFileSync(path.join(repo, 'lefthook.yml'), path.join(vault, 'lefthook.yml'))
+  cpSync(path.join(repo, '.lefthook'), path.join(vault, '.lefthook'), { recursive: true })
+  return { trace }
 }
 
+// 부모 프로세스의 Git 저장소 환경 변수를 물려받지 않게 한다.
+const withoutGitEnvironment = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+
 /**
- * 픽스처 훅을 설치하고 push 함수를 돌려준다. push 는 한 번의 결과와 그동안 훅이 부른 pnpm 인자 목록을
+ * 픽스처 훅을 `lefthook install` 로 설치하고 push 함수를 돌려준다. push 는 한 번의 결과와 그동안 훅이 부른 pnpm 인자 목록을
  * 낸다. `failGate` 와 인자가 같은 pnpm 호출은 1 로 끝난다.
  */
 function fixturePush(vault: string, remote: string, bin: string) {
-  const { hooks, trace } = installFixtureHook(vault, bin)
+  const { trace } = installFixtureHook(vault, bin)
+  const lefthook = findLefthook()
+  const environment = {
+    ...withoutGitEnvironment(),
+    PATH: [bin, path.dirname(lefthook), process.env.PATH].join(path.delimiter),
+  }
+  const installed = spawnSync(lefthook, ['install'], {
+    cwd: vault,
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: environment,
+  })
+  expect(installed.status, installed.stdout + installed.stderr).toBe(0)
+  // 이 시험은 pre-push 만 본다. fixture 저장소의 커밋 도우미가 commit 훅을 부르지 않게 pre-push 외의 훅은 지운다.
+  for (const hook of ['pre-commit', 'commit-msg']) {
+    rmSync(path.join(vault, '.git', 'hooks', hook), { force: true })
+  }
   return (failGate = '') => {
     rmSync(trace, { force: true })
-    const result = spawnSync(
-      'git',
-      ['-c', `core.hooksPath=${hooks}`, 'push', '-q', remote, 'HEAD:main'],
-      {
-        cwd: vault,
-        encoding: 'utf8',
-        timeout: 180_000,
-        killSignal: 'SIGKILL',
-        env: {
-          ...process.env,
-          PATH: `${bin}${path.delimiter}${String(process.env.PATH)}`,
-          WIKI_FAIL_GATE: failGate,
-        },
-      },
-    )
+    const result = spawnSync('git', ['push', '-q', remote, 'HEAD:main'], {
+      cwd: vault,
+      encoding: 'utf8',
+      timeout: 180_000,
+      killSignal: 'SIGKILL',
+      env: { ...environment, WIKI_FAIL_GATE: failGate },
+    })
     const calls = existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : []
     return { ...result, calls }
   }

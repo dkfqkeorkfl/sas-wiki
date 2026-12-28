@@ -33,7 +33,7 @@ function summaryArtifactPath(vault: string, env: Env = 'dev'): string {
  */
 export async function prebuildArtifacts(
   vault: string,
-  env: Env = 'dev',
+  env: Env,
   options: PrebuildOptions = {},
 ): Promise<PrebuiltArtifacts> {
   const artifactPath = options.artifactPath ?? summaryArtifactPath(vault, env)
