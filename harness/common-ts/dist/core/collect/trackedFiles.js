@@ -195,28 +195,43 @@ function parseWorktreePaths(stdout, repositoryRoot) {
         ? { ok: true, value: new Set(output.split('\0').filter(Boolean)) }
         : gitDiagnostic('common-ts/git/worktree', repositoryRoot, 'Git returned an invalid NUL-delimited list of worktree paths.');
 }
+const worktreeStatsConcurrency = 64;
+async function lookUpStats(reader, file) {
+    try {
+        return { stats: await reader.stats(file), error: undefined };
+    }
+    catch (error) {
+        return { stats: undefined, error };
+    }
+}
 async function selectWorktreeFiles(files, root, reader, shouldIncludeSymlinks) {
+    const candidates = [...files];
     const selected = [];
-    for (const file of files) {
-        try {
-            const stats = await reader.stats(path.join(root, file));
+    for (let offset = 0; offset < candidates.length; offset += worktreeStatsConcurrency) {
+        const batch = candidates.slice(offset, offset + worktreeStatsConcurrency);
+        // A failure becomes a value at once, so an early return leaves no rejection unhandled.
+        const lookups = batch.map((file) => ({
+            file,
+            outcome: lookUpStats(reader, path.join(root, file)),
+        }));
+        // Await in Git listing order so the first error gives the diagnostic.
+        for (const { file, outcome } of lookups) {
+            const { stats, error } = await outcome;
+            if (error !== undefined && !isMissingPathError(error)) {
+                return {
+                    ok: false,
+                    diagnostics: [
+                        {
+                            code: 'common-ts/git/worktree',
+                            path: file,
+                            message: 'Cannot determine the file type in the worktree.',
+                        },
+                    ],
+                };
+            }
             if (stats && (stats.isFile() || (shouldIncludeSymlinks && stats.isSymbolicLink()))) {
                 selected.push(file);
             }
-        }
-        catch (error) {
-            if (isMissingPathError(error))
-                continue;
-            return {
-                ok: false,
-                diagnostics: [
-                    {
-                        code: 'common-ts/git/worktree',
-                        path: file,
-                        message: 'Cannot determine the file type in the worktree.',
-                    },
-                ],
-            };
         }
     }
     return { ok: true, value: selected.toSorted(compareText) };

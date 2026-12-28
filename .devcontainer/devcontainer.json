@@ -9,10 +9,11 @@
       "version": "24",
       "pnpmVersion": "none"
     },
-    "ghcr.io/devcontainers/features/python:1": {
-      "version": "3.11"
-    },
-    "ghcr.io/devcontainers/features/git:1": {}
+    "ghcr.io/devcontainers/features/python:1": {},
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.100.1"
+    }
   },
   "customizations": {
     "vscode": {
@@ -43,7 +44,9 @@
         "gruntfuggly.todo-tree", // TODO/FIXME 트리뷰
         "ms-vscode.makefile-tools", // Makefile 지원
         // 히스토리 + 사용량 추적
-        "agsoft.claude-history-viewer" // ← 이게 Claude Code and Codex Assist
+        "agsoft.claude-history-viewer", // ← 이게 Claude Code and Codex Assist
+        // ✅ Antigravity (에이전트 패널·인라인 diff, agy 백엔드 사용)
+        "Google.google-antigravity"
       ]
     }
   },

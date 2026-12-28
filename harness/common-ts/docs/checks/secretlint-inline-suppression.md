@@ -49,8 +49,10 @@ contain.
 
 ## Consumer wiring
 
-Run the check once, after lint-staged has finished and re-staged its changes. A check inside a
-lint-staged task would read the index before formatters rewrite the files. Connect it in two places.
+Run the check once, after the formatters have run and their changes are staged again. Lefthook
+stages `stage_fixed` files after every `pre-commit` job has finished, so a job in that hook would
+read the index before the formatter changes. Run the check from `commit-msg`. Connect it in two
+places.
 
 ```json
 {
@@ -60,26 +62,25 @@ lint-staged task would read the index before formatters rewrite the files. Conne
 }
 ```
 
-```sh
-pnpm exec lint-staged --concurrent false && pnpm run secretlint:inline-suppression:staged
+```yaml
+commit-msg:
+  jobs:
+    - run: pnpm run secretlint:inline-suppression:staged
 ```
 
-The second block is the lint-staged line of `.husky/pre-commit`. The `&&` makes a failure of either
-command fail the hook, and the check runs even for a commit that lint-staged has no task for.
+The second block goes in `lefthook.yml`. Give the job no condition, file filter or argument, so
+that it runs for every commit.
 
-The [text requirements check](text-requirements.md) requires both the script and the same-line call
-after lint-staged. Registering the consumer's requests in its enforcement test is described on that
-page. Shipping the shared policy alone creates no requests.
+The [text requirements check](text-requirements.md) requires both the script and this job. That
+page describes how to register the requests in the consumer's enforcement test. Shipping the
+shared policy alone creates no requests.
 
 The hook uses the built `common-ts` package. Build it before the first commit in a fresh checkout,
 because a commit fails with a module-not-found error while the build output is missing, and rebuild
-it after updating the harness. `prepare` stays `husky` because the shared policy requires that
-exact value, so run the harness build in the project's own checkout setup.
+it after updating the harness. Run the harness build and `pnpm exec lefthook install` in the
+project's own checkout setup.
 
-Husky runs the hook with `sh -e`, and `sh -e` does not stop at a failed `&&` list that is not
-the last command. Keep the lint-staged line as the last command of the hook, or make every later
-command depend on its success. The shared policy reads only that line and cannot see commands added
-after it.
+A failing `commit-msg` job stops the commit.
 
 ## Limits
 
@@ -92,8 +93,8 @@ after it.
 
 ## Upstream behavior
 
-The pattern follows the marker parser of Secretlint 13.1.0
-([source](https://github.com/secretlint/secretlint/blob/v13.1.0/packages/%40secretlint/secretlint-rule-filter-comments/src/parse-comment.ts),
-[documentation](https://github.com/secretlint/secretlint/blob/v13.1.0/docs/configuration.md#ignoring-error-by-comments)).
-The parser is not part of the package's public API, so the check carries its own copy of the pattern. When
+The pattern follows the marker parser of Secretlint 14.1.0
+([source](https://github.com/secretlint/secretlint/blob/v14.1.0/packages/%40secretlint/core/src/builtin/rules/filter-comments/parse-comment.ts),
+[documentation](https://github.com/secretlint/secretlint/blob/v14.1.0/docs/configuration.md#ignoring-error-by-comments)).
+The parser is internal to Secretlint and is not public API, so the check carries its own copy of the pattern. When
 Secretlint is upgraded, compare the new parser with the pattern and the tests that pin it.

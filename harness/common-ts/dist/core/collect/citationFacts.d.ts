@@ -10,7 +10,7 @@ export interface CitationCollectionInput {
     documentation: NormalizedDocumentation;
     patterns: readonly ReferencePattern[];
 }
-type CitationSourceFiles = Pick<CitationFiles, 'prefix' | 'entries' | 'entriesAt' | 'read' | 'select' | 'inspectIndex'>;
+type CitationSourceFiles = Pick<CitationFiles, 'prefix' | 'entriesAt' | 'read' | 'select' | 'inspectIndex'>;
 export interface CitationReader {
     resolvePath(file: string): Promise<string>;
     listEntries(input: {
@@ -18,19 +18,12 @@ export interface CitationReader {
     }): Promise<ValidationResult<TrackedEntry[]>>;
     openFiles(root: string, prefix: string, entries: readonly TrackedEntry[]): CitationSourceFiles;
 }
-export declare function indexWikiNoteNames(files: CitationSourceFiles): Map<string, Set<string>>;
-export declare function resolveWikiCitation(files: CitationSourceFiles, noteNames: ReadonlyMap<string, ReadonlySet<string>>, citation: CitationFact, line: number): ValidationResult<CitationFact>;
 export interface ResolvedCitationTarget {
     file: string;
     isGitlink: boolean;
 }
-export declare function readCitationTarget(files: Pick<CitationSourceFiles, 'read'>, citation: CitationFact, { file, isGitlink }: ResolvedCitationTarget, shouldIncludeWikiTitles?: boolean): Promise<ValidationResult<CitationTargetFacts>>;
-interface CitationLocations {
-    root: string;
-    vault: string;
-    resolvePath(file: string): Promise<string>;
-}
-export declare function resolveCitationTarget(files: CitationSourceFiles, headingRoots: readonly string[], citation: CitationFact, locations: CitationLocations, line: number | undefined): Promise<ValidationResult<ResolvedCitationTarget | undefined>>;
+export declare function readCitationTarget(files: Pick<CitationSourceFiles, 'read'>, citation: CitationFact, { file, isGitlink }: ResolvedCitationTarget): Promise<ValidationResult<CitationTargetFacts>>;
+export declare function resolveCitationTarget(files: CitationSourceFiles, headingRoots: readonly string[], citation: CitationFact, line: number | undefined): ValidationResult<ResolvedCitationTarget | undefined>;
 export declare function trackedCitationPaths(entries: readonly TrackedEntry[]): string[];
 /**
 @sourceScan

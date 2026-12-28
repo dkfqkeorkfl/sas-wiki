@@ -23,4 +23,8 @@ indent_style = tab
 charset = unset
 end_of_line = crlf
 
+# rustfmt formats Rust with 4-space indents and does not read .editorconfig.
+[*.rs]
+indent_size = 4
+
 # project defined

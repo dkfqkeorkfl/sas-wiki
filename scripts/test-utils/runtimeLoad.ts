@@ -118,7 +118,7 @@ const FORCED_ENV_KEYS = [
 
 export function runCliWithLoadLog(
   scriptName: string,
-  args: readonly string[] = [],
+  args: readonly string[],
   options: CliRunOptions = {},
 ): CliObservation {
   const { cwd, env: extraEnv = {}, timeoutMs = 120_000, vault } = options

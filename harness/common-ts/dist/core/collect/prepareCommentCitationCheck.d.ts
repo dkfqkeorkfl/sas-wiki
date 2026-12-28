@@ -8,8 +8,8 @@ export type CheckCommentCitations = (input: CommentInput) => Promise<ValidationR
 }>>;
 interface CitationTargetScope {
     headingRoots: readonly string[];
-    vault: string;
     repository?: CitationFiles;
+    shouldMatchHeadingAnchors: boolean;
 }
 /**
  * Prepares tracked targets for citations found by a comment reader.

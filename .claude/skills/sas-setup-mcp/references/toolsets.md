@@ -88,7 +88,7 @@
 
 선택 결과를 콤마 구분 문자열로 만든다. 기본 5개를 포함해야 한다(헤더는 교체). 예:
 
-```
+```text
 context,repos,issues,pull_requests,users,actions,dependabot,labels
 ```
 

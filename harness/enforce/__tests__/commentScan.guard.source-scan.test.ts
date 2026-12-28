@@ -21,8 +21,8 @@ const requiredFiles = [
   'tsconfig.json',
   '.github/workflows/ci.yml',
   'pnpm-workspace.yaml',
-  '.husky/pre-commit',
-  '.husky/pre-push',
+  'lefthook.yml',
+  '.lefthook/pre-push/verify.sh',
 ]
 
 describe('주석 수집 범위', () => {
@@ -55,7 +55,7 @@ describe('주석 수집 범위', () => {
       'config/tsconfig.probe.json': `// ${marker}\n{ "text": "// ${decoy}" }\n`,
       'config/probe.jsonc': `/* ${marker} */\n{}\n`,
       '.github/workflows/probe.yaml': `# ${marker}\ntext: "# ${decoy}"\n`,
-      '.husky/pre-push': `#!/bin/sh\n# ${marker}\nprintf '%s' '# ${decoy}'\n`,
+      '.lefthook/pre-push/verify.sh': `#!/bin/sh\n# ${marker}\nprintf '%s' '# ${decoy}'\n`,
       'tools/run.sh': `# ${marker}\ncat <<'EOF'\n# ${decoy}\nEOF\n`,
       'styles/probe.css': `/* ${marker} */\na { content: "/* ${decoy} */"; }\n`,
       'harness/guide.md': [marker, '', '```text', decoy, '```', ''].join('\n'),

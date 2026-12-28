@@ -9,37 +9,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PREFIX, backupCopy, homeDir, log, readJsonFile, warn, writeAtomic } from './lib.mjs';
+import {
+  PREFIX,
+  backupCopy,
+  eccCatalogPath,
+  errorMessage,
+  homeDir,
+  isPlainObject,
+  log,
+  readJsonFile,
+  splitCsv,
+  trim,
+  uniquePreserveOrder,
+  warn,
+  writeAtomic,
+} from './lib.mjs';
 
-function trim(s) {
-  return String(s || '')
-    .replace(/^ +/, '')
-    .replace(/ +$/, '');
-}
-
-/** @param {string} csv */
-function splitCsv(csv) {
-  return trim(csv)
-    .split(',')
-    .map((x) => trim(x))
-    .filter(Boolean);
-}
-
+/**
+ * @param {string} csv
+ * @param {string} key
+ */
 function hasKeyCsv(csv, key) {
   return splitCsv(csv).some((x) => x === key);
-}
-
-/** @param {string[]} keys */
-function uniquePreserveOrder(keys) {
-  const seen = new Set();
-  /** @type {string[]} */
-  const out = [];
-  for (const k of keys) {
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(k);
-  }
-  return out;
 }
 
 /**
@@ -51,12 +42,12 @@ function uniquePreserveOrder(keys) {
  * @param {unknown} node
  */
 export function ensureStdioType(node) {
-  if (node == null || typeof node !== 'object' || Array.isArray(node)) return node;
+  if (!isPlainObject(node)) return node;
   const o = /** @type {Record<string, unknown>} */ ({ .../** @type {object} */ (node) });
   if ('command' in o && !('type' in o)) o.type = 'stdio';
   for (const k of Object.keys(o)) {
     const v = o[k];
-    if (v && typeof v === 'object' && !Array.isArray(v)) o[k] = ensureStdioType(v);
+    if (isPlainObject(v)) o[k] = ensureStdioType(v);
   }
   return o;
 }
@@ -147,21 +138,52 @@ export function buildMcpAllowlistSummary(p) {
 }
 
 /**
+ * Resolve the allowlist against one target tool's config: filter the catalog, add the `exa`
+ * HTTP alias unless the target already declares `exa`, and build the allowlist summary.
+ * Shared by ecc-mcp.mjs, codex-mcp.mjs and agy-mcp.mjs; each caller keeps user entries on merge.
+ *
+ * @param {object} p
+ * @param {Record<string, unknown>} p.catalog mcpServers object from ECC file
+ * @param {string} p.allowRaw ECC_DEVCONTAINER_MCP_SERVERS
+ * @param {(name: string) => boolean} p.isUserDefined whether the target config already declares `name`
+ * @returns {{ servers: Record<string, unknown>, summary: string }} catalog-format servers to add
+ */
+export function resolveMcpAllowlist({ catalog, allowRaw, isUserDefined }) {
+  const requested = uniquePreserveOrder(splitCsv(allowRaw));
+  /** @type {Record<string, unknown>} */
+  const userExisting = {};
+  for (const key of requested) {
+    if (isUserDefined(key)) userExisting[key] = true;
+  }
+
+  const { filtered: servers, exaResult } = maybeInjectHttpExa(
+    filterMcpCatalog(catalog, allowRaw),
+    allowRaw,
+    userExisting,
+  );
+  const summary = buildMcpAllowlistSummary({
+    requested,
+    catalog,
+    userMcp: userExisting,
+    filtered: servers,
+    exaResult,
+  });
+  return { servers, summary };
+}
+
+/**
  * jq: .mcpServers = ($ecc * ($user // {})) — user wins on same key (spread user last).
  * @param {Record<string, unknown>} eccFiltered
  * @param {Record<string, unknown>|undefined} userExisting
  */
 export function mergeMcpServers(eccFiltered, userExisting) {
-  const u =
-    userExisting && typeof userExisting === 'object' && !Array.isArray(userExisting)
-      ? userExisting
-      : {};
+  const u = isPlainObject(userExisting) ? userExisting : {};
   return { ...eccFiltered, ...u };
 }
 
 function main() {
   const home = homeDir();
-  const eccMcp = path.join(home, '.claude', 'mcp-configs', 'mcp-servers.json');
+  const eccMcp = eccCatalogPath(home);
   const claudeJson = path.join(home, '.claude.json');
 
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
@@ -181,16 +203,12 @@ function main() {
   try {
     eccRoot = readJsonFile(eccMcp);
   } catch (e) {
-    warn(`Cannot read ${eccMcp}:`, String(/** @type {Error} */ (e).message || e));
+    warn(`Cannot read ${eccMcp}:`, errorMessage(e));
     process.exit(0);
   }
 
   const catalog =
-    eccRoot &&
-    typeof eccRoot === 'object' &&
-    eccRoot.mcpServers &&
-    typeof eccRoot.mcpServers === 'object' &&
-    !Array.isArray(eccRoot.mcpServers)
+    isPlainObject(eccRoot) && isPlainObject(eccRoot.mcpServers)
       ? /** @type {Record<string, unknown>} */ (eccRoot.mcpServers)
       : null;
   if (!catalog) {
@@ -206,34 +224,20 @@ function main() {
   try {
     root = readJsonFile(claudeJson);
   } catch (e) {
-    console.error(
-      PREFIX,
-      `Cannot parse ${claudeJson}:`,
-      String(/** @type {Error} */ (e).message || e),
-    );
+    console.error(PREFIX, `Cannot parse ${claudeJson}:`, errorMessage(e));
     process.exit(1);
   }
-  if (!root || typeof root !== 'object' || Array.isArray(root)) {
+  if (!isPlainObject(root)) {
     console.error(PREFIX, `${claudeJson} must be a JSON object`);
     process.exit(1);
   }
 
-  const userMcp =
-    root.mcpServers && typeof root.mcpServers === 'object' && !Array.isArray(root.mcpServers)
-      ? /** @type {Record<string, unknown>} */ (root.mcpServers)
-      : {};
+  const userMcp = isPlainObject(root.mcpServers) ? root.mcpServers : {};
 
-  const requested = uniquePreserveOrder(splitCsv(allow));
-  let filtered = filterMcpCatalog(catalog, allow);
-  const { filtered: nextFiltered, exaResult } = maybeInjectHttpExa(filtered, allow, userMcp);
-  filtered = nextFiltered;
-
-  const summary = buildMcpAllowlistSummary({
-    requested,
+  const { servers: filtered, summary } = resolveMcpAllowlist({
     catalog,
-    userMcp,
-    filtered,
-    exaResult,
+    allowRaw: allow,
+    isUserDefined: (name) => Object.hasOwn(userMcp, name),
   });
 
   if (Object.keys(filtered).length === 0) {

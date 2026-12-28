@@ -3,25 +3,7 @@ import { checkFilenameExportMatch } from '#common-ts/core/pure/naming';
 import { loadCompiler } from '#common-ts/core/collect/compiler';
 import { canSupplyFilenameExport, collectExportFacts, } from '../exportFacts.js';
 import { documentationUrl, isCodeFilename, physicalFilename, reportDiagnostics, } from '../rulePaths.js';
-function hasTypeServices(value) {
-    if (typeof value !== 'object' ||
-        value === null ||
-        !('program' in value) ||
-        !('esTreeNodeToTSNodeMap' in value))
-        return false;
-    const program = value.program;
-    const map = value.esTreeNodeToTSNodeMap;
-    return (typeof program === 'object' &&
-        program !== null &&
-        'getTypeChecker' in program &&
-        typeof program.getTypeChecker === 'function' &&
-        'getSourceFile' in program &&
-        typeof program.getSourceFile === 'function' &&
-        typeof map === 'object' &&
-        map !== null &&
-        'get' in map &&
-        typeof map.get === 'function');
-}
+import { hasTypeServices } from '../typeServices.js';
 function unresolvedDiagnostic(entry) {
     const subject = entry.names === undefined
         ? 'the names exported through this re-export'
@@ -51,7 +33,7 @@ const rule = {
         if (filename === undefined || !isCodeFilename(filename))
             return {};
         const services = context.sourceCode.parserServices;
-        if (!hasTypeServices(services))
+        if (!hasTypeServices(services, ['getTypeChecker', 'getSourceFile', 'getCompilerOptions']))
             throw new Error('The filename-export-match rule requires parser services with a TypeScript program.');
         const compiler = loadCompiler();
         const sourceFile = services.esTreeNodeToTSNodeMap.get(context.sourceCode.ast);

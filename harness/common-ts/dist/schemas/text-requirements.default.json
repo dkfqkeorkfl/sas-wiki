@@ -160,20 +160,44 @@
             "reason": "Prettier 출력 줄바꿈을 LF로 고정한다. 기본값도 lf지만 .editorconfig의 end_of_line이 기본값을 바꿀 수 있어 명시한다."
         },
         {
-            "id": "husky.pre-commit.lint-staged",
-            "subject": "husky",
-            "key": "lint-staged",
+            "id": "lefthook.assert_lefthook_installed",
+            "subject": "lefthook",
+            "key": "assert_lefthook_installed",
             "level": "required",
-            "valuePattern": "^(?=(?:.* )?(?:--concurrent[ =]false|-p ?false)(?: |$))",
-            "reason": ".husky/pre-commit은 lint-staged를 병렬 실행 없이 돌린다. lint-staged는 glob마다 작업을 동시에 실행해, 겹치는 glob의 작업이 같은 파일을 고치면 경쟁 상태가 생긴다. 공식 문서가 제시하는 해결책 중 하나가 직렬 실행이고, 프로젝트마다 glob 구성이 달라 공용 정책은 직렬 실행으로 고정한다."
+            "valuePattern": "^true$",
+            "reason": "Lefthook을 찾지 못한 Git 훅은 기본값에서 성공으로 끝나 검사 없이 커밋과 push가 진행된다. 이 경우 훅이 실패하게 한다."
         },
         {
-            "id": "husky.pre-commit.secretlint-inline-suppression",
-            "subject": "husky",
-            "key": "lint-staged",
+            "id": "lefthook.pre-commit.markdown",
+            "subject": "lefthook",
+            "key": "pre-commit",
+            "level": "recommended",
+            "valuePattern": "(?:^|\\n)[ \\t]*(?:- +)?glob:(?:[^#\\r\\n]*\\*\\*/\\*\\.(?:md\\b|\\{[^}\\r\\n]*\\bmd\\b[^}\\r\\n]*\\})|[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n[ \\t]*- [^\\r\\n]*)*?\\r?\\n[ \\t]*- +[\"']?\\*\\*/\\*\\.(?:md\\b|\\{[^}\\r\\n]*\\bmd\\b[^}\\r\\n]*\\}))",
+            "reason": "pre-commit의 glob에 **/*.md를 넣어 커밋하는 Markdown 문서도 ESLint로 검사한다. 적용할 Markdown 규칙은 프로젝트의 ESLint 설정이 정하며, 이 검사는 glob 표기만 확인한다."
+        },
+        {
+            "id": "lefthook.pre-commit.execution",
+            "subject": "lefthook",
+            "key": "pre-commit",
             "level": "required",
-            "valuePattern": "^[ \\t]*(?:(?:(?:pnpm|npm|yarn)[ \\t]+exec|pnpm|yarn|npx)[ \\t]+)?lint-staged(?:[ \\t]+[^;&|#\\r\\n]*)?&&[ \\t]*(?:(?:pnpm|yarn)[ \\t]+(?:run[ \\t]+)?|npm[ \\t]+run[ \\t]+)secretlint:inline-suppression:staged[ \\t]*$",
-            "reason": "포매터가 고친 최종 인덱스를 검사하려면 lint-staged 성공 직후 같은 줄에서 검사 스크립트를 호출해야 한다. &&로 연결하면 두 검사 중 어느 쪽이 실패해도 훅이 실패한다."
+            "valuePattern": "^pre-commit:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?=(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*([ ]+)\\S)(?=(?:[^\\r\\n]*\\r?\\n)*?\\1piped:[ \\t]*true[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$))(?!(?:[^\\r\\n]*\\r?\\n)*?\\1parallel:(?![ \\t]*false[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n|$)))",
+            "reason": "Lefthook의 pre-commit은 piped: true로 작업을 순서대로 실행하고 첫 실패에서 멈춘다. 같은 파일에 적용하는 수정과 검사가 서로의 실행 순서에 의존한다."
+        },
+        {
+            "id": "lefthook.commit-msg.secretlint-inline-suppression",
+            "subject": "lefthook",
+            "key": "commit-msg",
+            "level": "required",
+            "valuePattern": "^commit-msg:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?=(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*([ ]+)\\S)(?!(?:[^\\r\\n]*\\r?\\n)*?\\1(?:skip|only|glob|exclude|exclude_tags|files|root|args)[ \\t]*:)(?:[^\\r\\n]*\\r?\\n)*?\\1jobs:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?=(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*(\\1 *)- +)(?:(?:\\2(?:- +| +)[^ \\t#\\r\\n][^\\r\\n]*|[ \\t]*(?:#[^\\r\\n]*)?)\\r?\\n)*?\\2-( +)(?!(?:skip|only|glob|exclude|exclude_tags|files|root|args)[ \\t]*:)(?![^\\r\\n]*\\r?\\n(?:(?:\\2 +[^ \\t#\\r\\n][^\\r\\n]*|[ \\t]*(?:#[^\\r\\n]*)?)\\r?\\n)*?\\2 \\3(?:skip|only|glob|exclude|exclude_tags|files|root|args)[ \\t]*:)(?:run|[^\\r\\n]*\\r?\\n(?:(?:\\2 +[^ \\t#\\r\\n][^\\r\\n]*|[ \\t]*(?:#[^\\r\\n]*)?)\\r?\\n)*?\\2 \\3run):[ \\t]*([\"']?)pnpm run secretlint:inline-suppression:staged\\4(?:[ \\t]+#[^\\r\\n]*)?[ \\t]*(?:\\r?\\n|$)",
+            "reason": "포매터가 수정한 파일이 인덱스에 반영된 뒤 commit-msg에서 억제 표식을 검사한다. 커밋할 변경 전체를 검사하도록 이 작업은 조건과 인자 없이 실행한다."
+        },
+        {
+            "id": "pnpm.allowBuilds.lefthook",
+            "subject": "pnpm",
+            "key": "lefthook",
+            "level": "required",
+            "valuePattern": "^(?:true|True|TRUE)$",
+            "reason": "pnpm이 Lefthook의 설치 스크립트를 실행하도록 allowBuilds에서 true로 허용한다. 이 설치가 Git 훅을 등록하므로 값이 없거나 false면 훅이 동작하지 않는다."
         },
         {
             "id": "eslint.globalIgnores",
@@ -189,6 +213,22 @@
             "level": "required",
             "valuePattern": "^\\s*\\[\\s*(['\"])error\\1\\s*,\\s*\\{\\s*(?:allow|'allow'|\"allow\")\\s*:\\s*\\[\\s*(['\"])eslint-disable-next-line\\2\\s*,\\s*(['\"])eslint-disable\\3\\s*,\\s*(['\"])eslint-enable\\4\\s*,?\\s*\\]\\s*,?\\s*\\}\\s*,?\\s*\\]\\s*$",
             "reason": "ESLint 인라인 규칙 재설정을 금지하고 eslint-disable-next-line, eslint-disable, eslint-enable만 허용한다."
+        },
+        {
+            "id": "unicorn.preset",
+            "subject": "unicorn",
+            "key": "unicorn.configs",
+            "level": "recommended",
+            "valuePattern": "^unopinionated$",
+            "reason": "eslint-plugin-unicorn은 의견이 갈리지 않는 규칙만 켜는 unopinionated 프리셋을 권장한다. recommended 프리셋은 취향이 갈리는 규칙을 함께 켜서 억제와 코드 변경 부담이 크다."
+        },
+        {
+            "id": "playwright.prefer-native-locators",
+            "subject": "playwright",
+            "key": "playwright/prefer-native-locators",
+            "level": "recommended",
+            "valuePattern": "^(?:[12]|([\"'`])(?:warn|error)\\1)$",
+            "reason": "Playwright의 내장 로케이터를 우선 사용하도록 권장한다. eslint-plugin-playwright 2.10.4의 flat/recommended 프리셋에는 이 규칙이 포함되지 않는다."
         },
         {
             "id": "vitest.exclude",
@@ -344,6 +384,27 @@
             "valuePattern": "^2$",
             "overridable": true,
             "reason": "CPU 2개 실행 환경을 기준으로 한 Vitest 작업자 수다. 작업자 수 설정이 없으면 Vitest는 CPU 2개에서 1개를 쓴다. 일반 테스트 단계의 env에 둔다. 작업 전체의 env에 두면 뮤테이션 단계의 작업자 수에도 영향을 줄 수 있고, test:ci 스크립트에 옵션으로 넣으면 로컬 실행까지 제한된다. CPU 수가 다른 실행 환경은 프로젝트 정책으로 값을 바꾼다."
+        },
+        {
+            "id": "ci.run.zizmor",
+            "subject": "ci",
+            "key": "zizmor",
+            "level": "required",
+            "reason": "CI 설정에서 zizmor를 부른다. zizmor는 GitHub Actions 워크플로의 보안 문제를 검사한다. CI가 부르지 않으면 워크플로를 검사하지 않는다. 검사는 파일에 적힌 호출만 확인하며, 그 단계가 실제로 실행되는지는 확인하지 않는다."
+        },
+        {
+            "id": "ci.run.actionlint",
+            "subject": "ci",
+            "key": "actionlint",
+            "level": "required",
+            "reason": "CI 설정에서 actionlint를 부른다. actionlint는 GitHub Actions 워크플로의 문법과 표현식을 검사한다. CI가 부르지 않으면 잘못된 워크플로가 검사 없이 통과할 수 있다. 검사는 파일에 적힌 호출만 확인하며, 그 단계가 실제로 실행되는지는 확인하지 않는다."
+        },
+        {
+            "id": "ci.workflowLint.continueOnError",
+            "subject": "ci",
+            "key": "continue-on-error",
+            "level": "forbidden",
+            "reason": "워크플로 검사 단계에 continue-on-error를 쓰면 zizmor나 actionlint가 실패해도 워크플로가 성공으로 끝나 차단이 풀린다. 소비 프로젝트는 요청 정규식을 zizmor와 actionlint 검사 단계 블록으로 한정해 연결한다. 다른 단계의 사용은 이 규칙이 막지 않는다."
         },
         {
             "id": "vitest.maxWorkers",

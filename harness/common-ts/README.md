@@ -138,7 +138,8 @@ require named breakpoints. The harness does not connect it.
 The shared `comment-restrictions.json` policy supplies patterns for comment
 checks and the `vitest/valid-title` lint rule. [Test title configuration](docs/configuration.md#comment-patterns-and-test-titles)
 
-The Markdown citation check verifies local references in tracked documents.
+The Markdown citation check verifies local destinations in standard Markdown
+links. A link to a heading in a Markdown file uses its exact GitHub anchor.
 [Documentation citation check](docs/checks/citations.md)
 
 The [Stryker checks](docs/stryker-checks.md) provide file-level mutation floors,
@@ -171,7 +172,7 @@ and reporting in ESLint and Stylelint.
 
 The [Secretlint inline suppression check](docs/checks/secretlint-inline-suppression.md)
 fails a commit when the staged content contains a Secretlint suppression marker. Run
-`common-ts secretlint-inline-suppression check` in the Git hook right after lint-staged.
+`common-ts secretlint-inline-suppression check` in the `commit-msg` hook.
 
 The [lint effective config check](docs/checks/lint-effective-config.md) compares
 actual ESLint and Stylelint rule severities with the expected minimums set in

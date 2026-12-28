@@ -90,7 +90,7 @@ PRD·plan.md·handoff 등 저장소 내부 임시 문서를 인용하지 않는�
 - **recipe+rubric 파일**: `<out>/<name>.md` (기본 `docs/qa/dev/<name>.md`).
 - **상태 노트**(호출자에게 반환, 고정 형식):
 
-  ```
+  ```text
   상태: 작성 완료 | 수정 완료 | BLOCKED
   경로: <out>/<name>.md
   변경 내용: 신규 | <수정한 항목. 요청 밖 처리(무효 인용 정리 등)가 있으면 함께 적는다>
@@ -101,7 +101,7 @@ PRD·plan.md·handoff 등 저장소 내부 임시 문서를 인용하지 않는�
 
 - **BLOCKED 리포트**(입력 미비·사양 없음 등으로 작성 불가할 때):
 
-  ```
+  ```text
   상태: BLOCKED
   막힌 이유: <무엇이/왜 막혔는지>
   누락 입력: <target/surfaces | states | rubric 기대값 | localeApply 근거 | ...>

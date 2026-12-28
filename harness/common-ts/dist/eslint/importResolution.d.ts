@@ -16,8 +16,10 @@ export interface NearImportResolution {
     canFix: boolean;
 }
 export declare function validateNearImportOptions(input: NearImportOptions): ValidationResult<NearImportOptions>;
+type EmissionProgram = Pick<ts.Program, 'getCompilerOptions' | 'getRootFileNames'>;
+type ImportResolutionProgram = EmissionProgram & Pick<ts.Program, 'getModeForUsageLocation'>;
 export declare function resolveNearImport(input: {
-    program: ts.Program;
+    program: ImportResolutionProgram;
     sourceFile: ts.SourceFile;
     node: ts.StringLiteralLike;
     specifier: string;
@@ -26,3 +28,4 @@ export declare function resolveNearImport(input: {
     compiler: typeof ts;
     hasCurrentRuntimeOrigin: boolean;
 }): NearImportResolution | undefined;
+export {};

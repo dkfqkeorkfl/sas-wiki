@@ -263,7 +263,7 @@ export function validateTextRequirementInput({ disabledSubjects, requests, }) {
     }
     return { diagnostics, disabled, prepared };
 }
-export function validateTextRequirementReferences({ disabledSubjects, requests, ignore }, evidence, disabled) {
+export function validateTextRequirementReferences({ disabledSubjects, requests = [], ignore }, evidence, disabled) {
     const diagnostics = [];
     const isComplete = evidence.incompleteLayers.size === 0;
     const names = isComplete && Array.isArray(disabledSubjects) ? disabledSubjects : [];
@@ -271,8 +271,7 @@ export function validateTextRequirementReferences({ disabledSubjects, requests, 
         if (isNonemptyString(subject) && !evidence.subjects.has(subject))
             diagnostics.push(textRequirementDiagnostic('subject', `/disabledSubjects/${String(index)}`, `Unknown subject ${subject}.`));
     }
-    const groups = requests ?? [];
-    for (const { items = [] } of groups) {
+    for (const { items = [] } of requests) {
         for (const { id, location } of items) {
             if (!isNonemptyString(id))
                 continue;

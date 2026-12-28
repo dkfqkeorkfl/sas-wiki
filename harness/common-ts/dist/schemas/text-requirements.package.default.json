@@ -158,6 +158,27 @@
             "reason": "커밋 대상 파일을 고치지 않고 경고까지 실패로 검사한다."
         },
         {
+            "id": "eslint.devDependencies.eslint",
+            "subject": "eslint",
+            "key": "eslint",
+            "level": "required",
+            "reason": "lint 스크립트가 호출하는 ESLint를 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
+        },
+        {
+            "id": "eslint.devDependencies.@eslint/markdown",
+            "subject": "eslint",
+            "key": "@eslint/markdown",
+            "level": "required",
+            "reason": "ESLint로 Markdown 파일을 검사하는 @eslint/markdown을 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
+        },
+        {
+            "id": "eslint.devDependencies.eslint-plugin-jsonc",
+            "subject": "eslint",
+            "key": "eslint-plugin-jsonc",
+            "level": "required",
+            "reason": "ESLint로 JSON·JSONC 파일을 검사하는 eslint-plugin-jsonc를 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
+        },
+        {
             "id": "stylelint.scripts.lint:css",
             "subject": "stylelint",
             "key": "lint:css",
@@ -196,6 +217,20 @@
             "level": "required",
             "valuePattern": "^prettier --write --ignore-unknown$",
             "reason": "커밋 대상 파일 포맷 적용. 지원하지 않는 파일은 건너뛴다."
+        },
+        {
+            "id": "prettier.devDependencies.prettier",
+            "subject": "prettier",
+            "key": "prettier",
+            "level": "required",
+            "reason": "format 스크립트가 호출하는 Prettier를 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
+        },
+        {
+            "id": "prettier.devDependencies.eslint-config-prettier",
+            "subject": "prettier",
+            "key": "eslint-config-prettier",
+            "level": "required",
+            "reason": "Prettier와 겹치는 ESLint 포맷 규칙을 끄는 eslint-config-prettier를 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
         },
         {
             "id": "knip.scripts.knip",
@@ -238,12 +273,11 @@
             "reason": "커밋 대상 파일의 비밀값 검사. --no-glob만으로는 .gitignore가 적용돼 강제로 추가한 무시 파일이 빠지므로 --no-gitignore를 함께 쓴다."
         },
         {
-            "id": "husky.scripts.prepare",
-            "subject": "husky",
-            "key": "prepare",
+            "id": "secretlint.devDependencies.secretlint",
+            "subject": "secretlint",
+            "key": "secretlint",
             "level": "required",
-            "valuePattern": "^husky$",
-            "reason": "설치 시 Git 훅을 준비한다."
+            "reason": "secretlint 스크립트가 호출하는 Secretlint를 devDependencies에 선언한다. 개발 도구이므로 런타임 의존성에는 두지 않는다."
         },
         {
             "id": "typescript.scripts.typecheck",
@@ -251,6 +285,21 @@
             "key": "typecheck",
             "level": "required",
             "reason": "타입 검사 진입점. 대상 분할은 프로젝트가 정한다."
+        },
+        {
+            "id": "lefthook.devDependencies.lefthook",
+            "subject": "lefthook",
+            "key": "lefthook",
+            "level": "required",
+            "reason": "Git 훅을 등록하는 Lefthook을 devDependencies에 선언한다. 훅 도구이므로 런타임 의존성에는 두지 않는다."
+        },
+        {
+            "id": "pnpm.packageManager",
+            "subject": "pnpm",
+            "key": "packageManager",
+            "level": "required",
+            "valuePattern": "^pnpm@(?:10\\.(?:2[6-9]|[3-9]\\d|\\d{3,})|(?:1[1-9]|[2-9]\\d|\\d{3,})\\.\\d+)\\.\\d+(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+            "reason": "개발 스크립트와 Lefthook 설치가 pnpm을 쓰므로 packageManager에 버전이 붙은 pnpm을 지정한다. 다른 패키지 관리자는 이 스크립트 규약과 맞지 않는다."
         },
         {
             "id": "eslint.scripts.forbiddenOptions",

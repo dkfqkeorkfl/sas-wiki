@@ -1,4 +1,4 @@
-// 게이트 스크립트가 실제 도구를 어떤 인자로 돌리는지, 훅·CI·lint-staged 가 그 스크립트를 어떻게 부르는지
+// 게이트 스크립트가 실제 도구를 어떤 인자로 돌리는지, 훅·CI 가 그 스크립트를 어떻게 부르는지
 // 집행한다. 스크립트 텍스트의 공통 규칙(필수 스크립트 모양·금지 옵션·`|| true`)은 textRequirements 가드가
 // 공용 정책으로 본다. 이 가드는 공용 정책이 보지 않는 이 저장소의 계약만 맡는다.
 //   · 스크립트 정의: 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지,
@@ -10,7 +10,7 @@
 //   · 동작: 사본 실행기가 실제 스크립트의 도구 인자와 실패를 그대로 전하는지, 뮤테이션 하한 검사가 Stryker
 //     성공 뒤에 보고서를 판정하는지, 실제 ESLint 인자가 경고와 순환 import 에서 실패하는지, 실제 tsc 인자가
 //     파일을 쓰지 않고 암묵적 any 를 거부하는지 작은 임시 프로젝트에서 실행해 본다.
-//   · 호출 지점: 훅·CI 의 `run`·lint-staged 가 게이트를 `pnpm run <스크립트>` 그대로 부르는지, 뒤의 셸
+//   · 호출 지점: 훅·CI 의 `run` 이 게이트를 `pnpm run <스크립트>` 그대로 부르는지, 뒤의 셸
 //     구분자와 감싼 블록이 실패를 전하는지, 분석기를 스크립트 없이 직접 부르지 않는지 본다. 훅을 실제로
 //     돌려 보는 검사는 gitHooks 계약 테스트와 prePushHook 통합 테스트가 맡는다.
 import assert from 'node:assert/strict'
@@ -167,7 +167,7 @@ const repositoryTarget = (argv: readonly string[]) => {
     : [`${targets.join(' ') || '(없음)'}: 저장소 전체(.) 하나만 대상으로 받아야 한다.`]
 }
 
-// 스테이징 작업은 lint-staged 가 넘긴 파일만 본다. 자체 대상을 더하면 넘겨받지 않은 파일까지 고치거나
+// 스테이징 작업은 Lefthook 이 넘긴 파일만 본다. 자체 대상을 더하면 넘겨받지 않은 파일까지 고치거나
 // 검사 범위가 스테이징 내용과 어긋난다.
 const ownTargets = (argv: readonly string[]) =>
   positionals(argv).map(
@@ -1171,7 +1171,7 @@ describe('실제 게이트 스크립트의 동작', () => {
   )
 })
 
-// ── 훅·CI·lint-staged 의 호출 지점 ────────────────────────────────────────────
+// ── 훅·CI 의 호출 지점 ────────────────────────────────────────────
 
 interface CallSite {
   source: string
@@ -1338,29 +1338,42 @@ function workflowRuns(file: string): string[] {
   })
 }
 
-function lintStagedTasks(): string[] {
-  const manifest = readRepositoryJson('package.json')
-  assertObjectRecord(manifest)
-  const config = manifest['lint-staged']
-  assertObjectRecord(config)
-  return Object.values(config)
-    .flat()
-    .filter((task): task is string => typeof task === 'string')
-}
-
-const hookFiles = ['.husky/pre-commit', '.husky/pre-push']
+const hookScripts = ['.lefthook/pre-push/verify.sh']
+const hookConfigFile = 'lefthook.yml'
 const workflowFile = '.github/workflows/ci.yml'
+
+/** Lefthook 설정의 모든 작업 `run` 본문. */
+function lefthookRuns(file: string): string[] {
+  const config: unknown = parse(readText(file))
+  assertObjectRecord(config)
+  return Object.values(config).flatMap((hook) => {
+    if (typeof hook !== 'object' || hook === null || !('jobs' in hook)) return []
+    const jobs: unknown = hook.jobs
+    assertObjectArray(jobs)
+    // 스테이징 파일 목록 자리 표시자는 셸 구분자로 오해되므로 뺀다. 인덱스에서 목록을 받아 secretlint 를
+    // 돌리는 작업은 한 줄 셸이 아니라서 호출 모양을 읽지 않는다. 그 작업의 존재와 모양은 textRequirements 가 본다.
+    return jobs
+      .map(({ run }) => run)
+      .filter((run): run is string => typeof run === 'string')
+      .filter((run) => !run.startsWith('bash -o pipefail -c'))
+      .map((run) => run.replaceAll(/(?:[ \t]+--)?[ \t]+\{staged_files\}/gu, ''))
+  })
+}
 
 /** 게이트를 부를 수 있는 셸 본문. 출처 이름과 본문의 쌍이다. */
 function callerSources(): [string, string][] {
   return [
-    ...hookFiles.map((file): [string, string] => [file, readText(file)]),
+    // `</dev/null` 은 pnpm 이 훅의 표준 입력을 읽지 않게 하는 리다이렉션이라 호출 모양에서 뺀다.
+    ...hookScripts.map((file): [string, string] => [
+      file,
+      readText(file).replaceAll(' </dev/null', ''),
+    ]),
+    ...lefthookRuns(hookConfigFile).map((run): [string, string] => [hookConfigFile, run]),
     ...workflowRuns(workflowFile).map((run): [string, string] => [workflowFile, run]),
-    ...lintStagedTasks().map((task): [string, string] => ['package.json lint-staged', task]),
   ]
 }
 
-describe('실제 훅·CI·lint-staged 의 게이트 호출', () => {
+describe('실제 훅·CI 의 게이트 호출', () => {
   it('호출 지점마다 스크립트를 정해진 모양으로 부르고 실패를 전한다', () => {
     const sites = callerSources().flatMap(([source, text]) => gateCalls(source, text))
 
@@ -1462,7 +1475,7 @@ describe('호출 지점의 약화를 잡는다', () => {
       'synthetic: node_modules/.bin/knip',
     ])
     expect(
-      directAnalyzerCalls('synthetic', 'pnpm exec lint-staged --concurrent false\npnpm run knip'),
+      directAnalyzerCalls('synthetic', 'pnpm run lint:staged -- {staged_files}\npnpm run knip'),
     ).toEqual([])
   })
 })

@@ -77,7 +77,7 @@ REFACTOR 를 한 번 한 뒤, plan 의 누적 변경을 PRD 에 반영하고 pha
 
 ## 작업 간 병렬
 
-phase 에 작업이 여럿이면 각 작업이 위 루프의 [RED → GREEN] 을 순서대로 반복한다. 작업 N 의 GREEN(3번)과 작업 N+1 의 RED(1번)는 서로 입출력·상태에 영향이 없으면 병렬로 진행하고, 작업 N+1 이 작업 N 의 산출물을 전제하는 등 영향이 있으면 순차로 간다. 이 판단은 매번 Claude 가 두 작업의 의존 관계를 보고 내린다.
+phase 에 작업이 여럿이면 각 작업이 위 루프의 RED → GREEN 을 순서대로 반복한다. 작업 N 의 GREEN(3번)과 작업 N+1 의 RED(1번)는 서로 입출력·상태에 영향이 없으면 병렬로 진행하고, 작업 N+1 이 작업 N 의 산출물을 전제하는 등 영향이 있으면 순차로 간다. 이 판단은 매번 Claude 가 두 작업의 의존 관계를 보고 내린다.
 
 병렬로 진행할 때는 `sas-tdd-implement` 를 `--green`(작업 N)과 `--red`(작업 N+1) 플래그로 한 번에 함께 호출한다. 두 결과를 받은 뒤 각자의 다음 단계(작업 N 은 4번부터, 작업 N+1 은 2번부터)를 진행한다.
 
@@ -188,5 +188,5 @@ PRP-Auto: true
 ## 외부 의존
 
 - Skill `sas-tdd-implement` (`.claude/skills/sas-tdd-implement/SKILL.md`).
-- Skill `sas-audit-code` (mini/full과 회귀 실행 선택. 내부에서 `/cc-suite:audit` 호출).
+- Skill `sas-audit-code` (mini/full과 회귀 실행 선택).
 - Skill `sas-visual-judge` (시각·상호작용 QA 판정).

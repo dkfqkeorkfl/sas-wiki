@@ -132,7 +132,7 @@ through that feature's existing tool configuration or CLI/API arguments.
 | Pinned-value test marker                    | [configuration](configuration.md#marking-pinned-value-tests), `/vitest/change-detector`                                                                   | Tests that pin a value and the reason for each                                      |
 | Fake installation lifetime                  | [vitest-fake-lifecycle](rules/vitest-fake-lifecycle.md), `createVitestConfig`                                                                             | Tests, official plugin and matching automatic runner restoration                    |
 | Text requirements                           | [text-requirements](checks/text-requirements.md), `inspectTextRequirements`, `summarizeTextRequirements`                                                  | Requests grouped by file, disabled subjects and optional project policy             |
-| Secretlint inline suppression block         | [secretlint inline suppression](checks/secretlint-inline-suppression.md)                                                                                  | Script name, the hook line after lint-staged and the enforcement test's requests    |
+| Secretlint inline suppression block         | [secretlint inline suppression](checks/secretlint-inline-suppression.md)                                                                                  | Script name, the Lefthook `commit-msg` job, and the enforcement test's requests     |
 | F1 tagged-call test layer                   | [source-scan](checks/source-scan.md)                                                                                                                      | Tests/helpers, JSDoc tags, filename grammar, tsconfig and pending ledger            |
 | F2 case ID uniqueness                       | [case IDs](repository-checks.md#static-case-id-ownership)                                                                                                 | ID grammar, call roots, selected tests and exact shared-owner ledger                |
 | F4 Stryker agreement                        | [Stryker config](checks/stryker-config.md)                                                                                                                | Actual Stryker values and coverage selections                                       |
@@ -185,7 +185,7 @@ Each condition belongs to exactly one feature, so two checks never judge it diff
 | ESLint or Stylelint rule severity against its minimum, and file ignore status                  | [lint-effective-config](checks/lint-effective-config.md)     |
 | A caller that turns protected ESLint rules off, observed by running ESLint                     | [lint bypass](repository-checks.md#lint-bypass-observations) |
 | Forbidden expressions and explicit citations in tracked source comments                        | [Source comment checks](checks/comments.md)                  |
-| Local link or wiki citation in tracked Markdown                                                | [Citation API](checks/citations.md)                          |
+| Local link in tracked Markdown                                                                 | [Citation API](checks/citations.md)                          |
 | Registered suppression marker in a file passed to the comment reader                           | [suppression grants](checks/suppression-grants.md)           |
 | Mutation score of an executed Stryker run                                                      | [mutation-floor](checks/mutation-floor.md)                   |
 
@@ -399,11 +399,10 @@ contains a matching approval. Each run reads the current ledger.
 
 ## Three working practices
 
-1. **Fix → format → check.** In lint-staged, commands for one glob run in array
-   order. A final lint catches a next-line directive displaced by formatting
-   when a consumer uses that native form. This is a project experience, not a
-   common-ts restriction to next-line comments. Different globs can run
-   concurrently; overlapping writers need a deliberate concurrency setting.
+1. **Fix → format → check.** In a Lefthook hook with `piped: true`, jobs run one
+   at a time in the listed order. A final lint catches a next-line directive
+   displaced by formatting when a consumer uses that native form. This is a
+   project experience, not a common-ts restriction to next-line comments.
 2. **Warnings fail the gate.** For analyzers supporting it, pass
    `--max-warnings=0` in the actual invocation. A warn-level rule then blocks
    success too. Consumers choose ordinary versus expensive strict checks and
@@ -415,7 +414,7 @@ contains a matching approval. Each run reads the current ledger.
    `=` spelling avoids the positional-argument mistake encountered in the
    original project. It is not a claim about every CLI parser/version.
 
-See [lint-staged sequencing](https://github.com/lint-staged/lint-staged#running-multiple-commands-in-a-sequence)
+See [Lefthook piped](https://github.com/evilmartians/lefthook/blob/master/docs/configuration/piped.md)
 and [Vitest list](https://vitest.dev/guide/cli#vitest-list).
 
 The [quality record](quality.md) separates synthetic pilot evidence, package

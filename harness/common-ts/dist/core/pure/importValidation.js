@@ -1,5 +1,5 @@
 import { normalizedPatterns } from './paths.js';
-import { compareText, sortDiagnostics, createValidator, schemaDiagnostics } from './validation.js';
+import { compareText, createValidator, resultFromDiagnostics, schemaDiagnostics, } from './validation.js';
 import { featureDefinitions } from './featureSchemas.js';
 const hasImportsStructure = createValidator({
     $ref: '#/definitions/imports',
@@ -13,9 +13,7 @@ export function validateImports(input) {
         };
     const diagnostics = [];
     const value = normalizeImports(input, diagnostics);
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return resultFromDiagnostics(value, diagnostics);
 }
 function normalizedPath(value, field, diagnostics) {
     const canonical = value
@@ -84,9 +82,7 @@ function normalizeBoundaries(input, field, diagnostics) {
 export function validateImportBoundaryOptions(input) {
     const diagnostics = [];
     const value = normalizeBoundaries(input, '', diagnostics);
-    return diagnostics.length > 0
-        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
-        : { ok: true, value };
+    return resultFromDiagnostics(value, diagnostics);
 }
 function normalizeImports(input, diagnostics) {
     const result = {};

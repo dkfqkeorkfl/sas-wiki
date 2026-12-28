@@ -70,7 +70,8 @@ harness/test-utils/      하네스 테스트의 공통 지원 코드
 cache/                  발행 아티팩트(gitignore)
 logs/                   생성 리포트(gitignore)
 ignore-feeds.json       잘못 발행한 피드를 억제하는 목록(tombstone). 아래 피드 발행법 참고
-.husky/                 git 훅 — 커밋 직전 문서 id·lint-staged(시크릿 검사 포함)·secretlint 억제 표지 검사, push 직전 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지
+lefthook.yml           git 훅 설정(Lefthook) — 커밋 직전 문서 id·스테이징 파일 린트·포맷·시크릿 검사, 커밋 메시지 단계의 secretlint 억제 표지 검사, push 직전 검사 호출
+.lefthook/pre-push/     push 직전 검사 스크립트(verify.sh) — 타입·린트·포맷·미사용 코드·중복·시크릿·테스트+커버리지
 .github/workflows/      CI — PR·main push 에서 시크릿·포맷·린트·미사용 코드·중복·타입·테스트·build
 ```
 
@@ -861,7 +862,7 @@ dev → prod 승격은 어떤 신호로 숨겼느냐에 따라 다르다.
 
 프로세스 경계를 계약 경계로 잡은 이유는 미래 때문이다. 실서버는 Rust 로 만들 예정이고, Rust 는 node 모듈을 import 할 수 없다 — CLI 나 HTTP 로만 부를 수 있다. 지금 개발 서버가 CLI 로 소비해두면 그 통합을 미리 연습하는 셈이고, stdout JSON 은 순수 함수의 반환값과 같은 모양이라 나중에 HTTP 로 승격해도 계약이 흔들리지 않는다.
 
-소비자 쪽에서 이 리포는 git submodule 이며 의존성을 자동 설치하지 않는다. 의존성이 필요한 기능을 쓰려면 서브모듈 루트에서 `pnpm install` 을 실행한다. `prepare`가 git 훅(husky)을 설치하므로 개발 의존성도 받아야 한다(`--prod` 설치는 `husky: not found` 로 실패한다).
+소비자 쪽에서 이 리포는 git submodule 이며 의존성을 자동 설치하지 않는다. 의존성이 필요한 기능을 쓰려면 서브모듈 루트에서 `pnpm install` 을 실행한다. 설치 때 Lefthook 의 설치 스크립트(`allowBuilds.lefthook`)가 git 훅을 등록하므로 개발 의존성도 받아야 한다(`--prod` 설치는 `lefthook` 이 없어 훅이 등록되지 않는다).
 
 - `summary`와 `wiki`, 억제 목록을 검증하지 않는 `feeds`는 외부 패키지 없이 실행할 수 있다. `feeds --ignore`가 JSON 억제 목록의 스키마를 검증할 때 `ajv`가 필요하다. Node가 상위 `node_modules`의 `ajv`를 찾을 수도 있으며, 어디서도 해석하지 못하면 CLI는 종료 코드 1을 반환한다.
 - 공개 제목 id 모듈은 `github-slugger`를 import 한다. 소비자는 서브모듈 루트에 설치된 의존성을 사용한다.
@@ -951,15 +952,15 @@ ESLint 설정은 타입 인식 설정 `eslint.config.ts` 하나다. 커밋 훅�
 
 문서 id 와 코드 품질을 커밋·push·CI 에서 확인한다.
 
-| 단계       | 언제                  | 하는 일                                                                                                                                                        |
-| ---------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pre-commit | `git commit`          | 문서 id 판단 → lint-staged(ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint) → secretlint 억제 표지 검사                                               |
-| pre-push   | `git push`            | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                        |
-| CI         | PR · main push · 수동 | `static`(시크릿·포맷·`lint:strict`·knip·jscpd·타입·억제 표지(수동 제외))과 `test`(`test:ci`)를 동시에 → `verify`(두 결과 확인 → `build` → prod 세트 확인·저장) |
+| 단계       | 언제                  | 하는 일                                                                                                                                                                           |
+| ---------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pre-commit | `git commit`          | 문서 id 판단 → 스테이징 파일 ESLint 자동 수정 → Prettier → ESLint 재검사 → secretlint, 이어서 commit-msg 에서 secretlint 억제 표지 검사                                           |
+| pre-push   | `git push`            | `typecheck` → `lint:strict` → `format:check` → `knip` → `dup:report` → `secretlint` → `test:strict`(기능·집행·커버리지)                                                           |
+| CI         | PR · main push · 수동 | `static`(워크플로 보안·문법·시크릿·포맷·`lint:strict`·knip·jscpd·타입·억제 표지(수동 제외))과 `test`(`test:ci`)를 동시에 → `verify`(두 결과 확인 → `build` → prod 세트 확인·저장) |
 
-두 훅 파일은 sas-devc 와 같은 부분을 「sas-devc 공통」, 이 저장소에만 있는 검사(문서 id·실패 안내)를 「sas-wiki 전용」 구역으로 나누고 줄마다 하는 일을 주석으로 적는다.
+`lefthook.yml` 과 `.lefthook/pre-push/verify.sh` 는 sas-devc 의 같은 이름 파일을 따른다. 이 저장소만의 차이는 파일 머리의 주석에 적는다: 코드 위치가 `src` 가 아니라 `scripts`, CSS 작업 없음, 첫 커밋 작업으로 문서 id 검사(`check-doc-ids`), push 직전 `lint:harness:docs` 없음·실패 안내 메시지.
 
-**설치** — `pnpm install` 이 `prepare` 스크립트로 husky 를 설치한다(`core.hooksPath` 를 `.husky/_` 로 둔다). 이후 `.husky/pre-commit`·`.husky/pre-push` 가 위 표의 검사를 실행한다. lint-staged 는 `pnpm exec lint-staged --concurrent false` 로 실행한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
+**설치** — `pnpm install` 이 Lefthook 의 설치 스크립트(`pnpm-workspace.yaml` 의 `allowBuilds.lefthook: true`)로 `.git/hooks` 에 훅을 등록한다. 이후 `lefthook.yml` 이 위 표의 검사를 실행한다. 훅이 등록되지 않았거나 다시 설치할 때는 `pnpm exec lefthook install` 을 실행한다. 예전 Husky 로 `core.hooksPath` 가 `.husky/_` 로 남은 저장소는 Lefthook 이 설치를 거부하므로 `pnpm exec lefthook install --reset-hooks-path` 로 한 번 정리한다. `lefthook.yml` 의 `assert_lefthook_installed: true` 가 Lefthook 이 없는 환경의 훅을 성공으로 넘기지 않게 한다. `test:harness` 는 훅·CI 에서 자동 실행하지 않는다.
 
 pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한다. 서브모듈에서 전달된 `GIT_DIR` 등이 임시 Git 저장소를 만드는 테스트에 영향을 주지 않도록 격리하며, 검사 실패 시에는 그대로 push를 차단한다.
 
@@ -973,23 +974,23 @@ pre-push는 테스트 실행 전에 Git의 저장소 환경변수를 해제한�
 - `git commit <경로>` 처럼 경로를 지정해 커밋하면 git 이 훅에 커밋 뒤 버려지는 임시 인덱스를 넘긴다. 그 인덱스에 쓰면 저장소 인덱스에 남지 않아 다음 커밋이 id 를 지우므로, 훅은 작업 트리에만 id 를 넣고 커밋을 멈춘다. `git add <경로>` 후 다시 커밋하면 된다.
 - `git commit --amend` 는 고치는 대상 커밋과 비교한다. 커밋을 고칠 때는 `git reset --soft` 로 되돌려 다시 커밋한다.
 
-문서 id 검사를 통과하면 lint-staged 가 스테이징 파일만 순차 처리한다. `scripts`·`harness` 아래 `.js`·`.mjs`·`.ts`·`.mts` 파일은 `lint:staged`(ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다(루트 설정 파일의 ESLint 는 push·CI 가 본다). 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. lint-staged 구성과 스크립트는 sas-devc 와 같다. `--no-gitignore` 로 `.gitignore` 를 적용하지 않으므로 `git add -f` 로 강제 추가한 무시 대상 파일도 커밋 전에 검사한다. 강제 추가 자체는 `trackedIgnores` 집행 테스트가 따로 막는다. 고친 내용은 다시 스테이징하며 고칠 수 없는 위반은 커밋을 막는다. 부분 스테이징 변경은 백업·복원한다. 자동 복원이 실패하면 `git stash list` 에서 `lint-staged automatic backup` 을 찾아 해당 백업으로 복구한다.
+문서 id 검사를 통과하면 Lefthook 이 스테이징 파일만 순서대로 처리한다(`pre-commit` 의 `piped: true` 라서 첫 실패에서 멈춘다). `scripts`·`harness` 아래 `.js`·`.mjs`·`.ts`·`.mts` 파일은 `lint:staged`(ESLint 자동 수정) → `format:staged`(Prettier) → `lint:staged:check`(ESLint 재검사) 순으로 돈다. 나머지 파일은 Prettier 만 적용한다(루트 설정 파일의 ESLint 는 push·CI 가 본다). 마지막으로 모든 스테이징 파일을 `secretlint:staged`(secretlint `--no-glob --no-gitignore`)로 검사해, 시크릿이 있으면 값을 가린 채 커밋을 막는다. 작업 구성과 스크립트는 sas-devc 와 같다. 심볼릭 링크는 작업 대상에서 뺀다. `--no-gitignore` 로 `.gitignore` 를 적용하지 않으므로 `git add -f` 로 강제 추가한 무시 대상 파일도 커밋 전에 검사한다. 강제 추가 자체는 `trackedIgnores` 집행 테스트가 따로 막는다. 고친 내용은 다시 스테이징하며(`stage_fixed`) 고칠 수 없는 위반은 커밋을 막는다. Lefthook 은 lint-staged 와 달리 실패 뒤 자동 복구를 하지 않으므로, 커밋이 거부된 뒤에도 포매터가 고친 내용이 작업 트리와 인덱스에 남을 수 있다.
 
-lint-staged 가 성공하면 공용 `secretlint:inline-suppression:staged` 검사가 최종 스테이징 내용에 억제 표지가 있는지 확인한다([검사 설명](harness/common-ts/docs/checks/secretlint-inline-suppression.md)). 커밋 훅과 PR·main push 의 CI 는 변경된 텍스트 파일 전체를 검사한다(수동 실행과 push 직전 훅에는 이 검사가 없다). 변경에 `docs/prds/` 가 들어가면 해당 파일도 검사하므로 문서에서 표지를 인용할 때는 `secretlint-` 접두사와 종류를 떼어 쓴다.
+`pre-commit` 이 성공하면 `commit-msg` 단계에서 공용 `secretlint:inline-suppression:staged` 검사가 최종 스테이징 내용에 억제 표지가 있는지 확인한다([검사 설명](harness/common-ts/docs/checks/secretlint-inline-suppression.md)). 커밋 훅과 PR·main push 의 CI 는 변경된 텍스트 파일 전체를 검사한다(수동 실행과 push 직전 훅에는 이 검사가 없다). 변경에 `docs/prds/` 가 들어가면 해당 파일도 검사하므로 문서에서 표지를 인용할 때는 `secretlint-` 접두사와 종류를 떼어 쓴다.
 
-억제 주석(`eslint-disable` 등)의 승인은 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.husky` 훅 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
+억제 주석(`eslint-disable` 등)의 승인은 push 직전과 CI 의 집행 테스트(`suppression`)가 본다. 테스트는 현재 작업 트리 파일의 억제 주석을 `harness/enforce/inline.grants.json` 의 승인(주석의 지시문과 설명 첫머리의 `id; 사유`)과 대조한다. 승인 대조·금지 표현·인용 검사는 같은 수집(`harness/test-utils/commentScan.ts`)을 쓴다. JS/TS·JSONC·YAML·셸(`.lefthook` 스크립트 포함)·CSS·Markdown 수집기가 설치본·서브모듈·산출물을 뺀 작업 트리 파일을 한 번씩 읽는다. 셸 수집기는 개발 의존성 `sh-syntax`(상류 common-ts 의 선택 피어, 정확 고정)가 필요하고, JS/TS·JSONC 는 `typescript`, YAML 은 `yaml` 을 쓴다. 구문 오류가 있는 JS/TS·CSS 파일은 수집이 실패한다.
 
 **문서 집행 테스트** — `harness/enforce/__tests__/wikiDocuments.guard.test.ts`는 실제 wiki 문서 전체를 검사하며 일반 `test`·`test:strict`에 포함된다. TREND·REPORT의 공통 경로(`YYYY-MM/DD. 제목.md`), 실제 날짜, `meta.asOf` 일치, `type: concept`, 본문 첫 줄 기준일 안내와 모든 문서의 frontmatter `title` 금지를 확인한다. 표시 제목은 확장자를 뺀 파일명 전체다. dev/prod의 문서·이력·참조·산출물 무결성도 검사한다. 전체 wiki 입력이 없으면 실패하지만, prod에서 draft를 제외한 결과가 0건이라는 이유만으로 실패하지는 않는다. 새 자료와 사실 정정의 구분처럼 본문 의미가 필요한 판단은 작성·리뷰 단계에서 확인한다.
 
 **공용 저장소 검사 집행 테스트** — 같은 `harness/enforce/__tests__/`가 공용 하네스 검사를 실제 저장소에 돌린다: test-targets·case-ids·rule-decisions·lint-bypass(`repositoryChecks`), 공용 기본 + 프로젝트 추가 파일 `restricted-messages.project.json` 의 금지 메시지 안내와 그 정책이 저장소 ESLint 의 활성 제약 규칙을 모두 덮는지(`restrictedMessages`), `docs/memory` 링크와 코드·설정·셸 주석의 인용이 실재하는 파일·제목·심볼을 가리키는지(`citations`), explicit-rules(`explicitRules`), 억제 승인 전체 검사(`suppression`), 주석 금지 패턴(`commentPatterns`), 주석 수집 범위(`commentScan`: 형식별 수집기가 저장소 작업 트리 파일을 빠짐없이 읽는지), 승인 파일 이름·`$schema`(`approvalFiles`), `minimumReleaseAgeExclude` 형식(`pnpmWorkspace`), 설정·스크립트·훅 텍스트의 공용 요구 조건(`textRequirements`), 게이트 스크립트의 실행 계약과 호출 배선(`gateScripts`), ESLint 실효 규칙 값과 검사 범위(`lintEffectiveConfig`), Stryker 뮤테이션 대상과 일반 커버리지의 관계(`strykerConfig`), Knip·jscpd·Secretlint 가 실제로 검출하는 범위(`knipSettings`·`jscpdSettings`·`secretlintSettings`), Prettier·tsc 의 검사 범위(`prettierTscScope`), 강제 추가된 무시 대상(`trackedIgnores`). 공용 check 의 입력 범위와 이름 규칙은 `eslint.config.ts`의 named export(`code`·`tests`·`testFilenameRules`·`commonPolicyConfig`)를 그대로 쓴다. 주석 검사(`suppression`·`citations`·`commentPatterns`·`commentScan`)의 범위 정본은 이 export 가 아니라 `harness/test-utils/commentScan.ts` 의 수집 범위다. 공용 수집기는 Git 이 무시하지 않는 미추적 파일도 검사하며, 작업 트리에서 지운 추적 파일과 서브모듈·디렉터리는 제외한다. `citations` 는 찾은 진단을 모두 보고한다.
 
 - `textRequirements` — sas-devc 공용 텍스트 요구 조건 정책(`text-requirements` 기본·패키지 정책)을 이 저장소의 package.json 분석기 스크립트 전부, 두 Git 훅, CI 워크플로·Vitest·Stryker·tsconfig·ESLint·Knip·jscpd·Prettier·Secretlint 설정과 ignore 파일에 연결해 판정한다. 필수 스크립트 모양, 도구별 금지 옵션, `|| true`, 설정의 필수·금지 키를 공용 정책이 정하고, 오류는 실패·권장 위반은 경고 출력이다. Stylelint 는 쓰지 않아 끈다. jscpd 의 공용 단일 명령 규칙에는 첫 중복 검사 명령을 넘기고, 두 설정의 연결 전체는 `gateScripts` 가 강제한다. 뮤테이션 점수 두 규칙은 공용 CLI 의 `--options` JSON 형태에 맞춰 `harness/enforce/text-requirements.project.json` 이 같은 값 조건으로 대체한다. 공용 규칙이 늘면 요청을 더하기 전까지 실패한다.
-- `gateScripts` — 공용 정책이 보지 않는 게이트 스크립트의 실행 계약을 본다. 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지, 테스트·뮤테이션이 사본 실행기 안에서 `run` 으로 도는지, 뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 단계·셸 문법(`|| :`·`|| exit 0`·`;`·선행 `exit 0`)이 없는지, tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch), ESLint 설정 교체·`--fix-dry-run`·CLI `--rule` 덮어쓰기·스테이징 자체 대상, Secretlint `--maskSecrets` 명시, 두 단계 커버리지 게이트의 첫 설정 계측 활성, 둘째 기본 설정의 집행 전용·순서 섞기와 두 단계 모두의 CLI 커버리지 옵션 금지를 본다. 작은 임시 프로젝트에서 사본 실행기의 인자·실패 전달, 하한 검사 연결, 실제 ESLint 인자의 경고·순환 import 실패, 실제 tsc 인자의 무출력·암묵적 any 거부를 실행해 확인한다. 훅·CI·lint-staged 의 호출은 `pnpm run <스크립트>` 그대로여야 하고바로 뒤가 `&&`·`||`·줄바꿈이어야 하며, AND 목록 중간 게이트의 실패는 감싼 블록 뒤 `|| { … exit 1 }` 가 받아야 한다.
+- `gateScripts` — 공용 정책이 보지 않는 게이트 스크립트의 실행 계약을 본다. 별칭(`typecheck → typecheck:node`, `jscpd → dup:report`)이 그 스크립트만 부르는지, 테스트·뮤테이션이 사본 실행기 안에서 `run` 으로 도는지, 뮤테이션이 Stryker 성공 뒤에만 하한 검사를 하는지, 검사 전에 성공으로 끝내거나 실패를 바꾸는 단계·셸 문법(`|| :`·`|| exit 0`·`;`·선행 `exit 0`)이 없는지, tsc 자신의 파서로 읽은 옵션(철자 변형·잘못된 인자·watch), ESLint 설정 교체·`--fix-dry-run`·CLI `--rule` 덮어쓰기·스테이징 자체 대상, Secretlint `--maskSecrets` 명시, 두 단계 커버리지 게이트의 첫 설정 계측 활성, 둘째 기본 설정의 집행 전용·순서 섞기와 두 단계 모두의 CLI 커버리지 옵션 금지를 본다. 작은 임시 프로젝트에서 사본 실행기의 인자·실패 전달, 하한 검사 연결, 실제 ESLint 인자의 경고·순환 import 실패, 실제 tsc 인자의 무출력·암묵적 any 거부를 실행해 확인한다. 훅·CI 의 호출은 `pnpm run <스크립트>` 그대로여야 하고(Lefthook 의 `{staged_files}` 자리 표시자와 `</dev/null` 은 뺀 형태로 본다) 바로 뒤가 `&&`·`||`·줄바꿈이어야 하며, AND 목록 중간 게이트의 실패는 감싼 블록 뒤 `|| { … exit 1 }` 가 받아야 한다.
 - `lintEffectiveConfig` — 공용 `lint-effective-config` 검사로 ESLint 가 실제로 계산한 규칙 값(제품·테스트 코드의 대표 파일마다 프리셋 규칙과 직접 켠 규칙 몇 개)이 가드에 따로 적은 기대값보다 약하지 않은지 본다. 옵션까지 보는 규칙은 ESLint 가 채운 기본 옵션까지 기대값에 적는다. 소유 코드 파일은 모두 ESLint 검사 대상이어야 하고(테스트 파일만 빼도 실패한다), sas-devc 설치본과 서브모듈은 실제로 무시해야 한다. 공용 검사는 「무시」 기대를 실제 검사해도 통과시키므로 관측값을 직접 비교한다.
 - `strykerConfig` — 공용 `stryker-config` 검사로 제품(`stryker.config.ts`↔`vitest.config.strict.ts`)·하네스(`stryker.config.harness.ts`↔`vitest.config.strict-harness.ts`)·전체(`stryker.config.all.ts`↔`vitest.config.mutation-all.ts`) 뮤테이션 대상이 모두 같은 범위의 일반 커버리지에 드는지, 원본 설정이 `testFiles` 를 선언하지 않았는지 본다. 짝을 바꾼 음성 대조군도 둔다.
-- `knipSettings`·`jscpdSettings`·`secretlintSettings` — 임시 작업공간에 실제 설정과 카나리를 두고 도구가 실제로 검출하는지 본다. Knip 은 문제 유형마다(미사용 파일·export·타입·의존성·미선언·바이너리·해석 불가) 보고하는지와 소유 코드 파일 자리마다 심은 미선언 의존성을 모두 보고하는지(`project` 로 소유 폴더를 빼면 실패), 보고를 줄이는 억제가 `.secretlintrc.json` 의 규칙 id 로만 쓰이는 패키지 하나의 `ignoreDependencies` 뿐인지 본다. jscpd 는 작은 중복 검출, 무중복 성공, 소유 코드 파일 자리마다 심은 중복 검출(검사 경로·패턴·ignore 축소 시 실패), 빈 분석 범위 실패를 본다. Secretlint 는 합성 토큰 검출, 추천 preset 을 그대로 쓰는지(규칙 항목의 allows·allowMessageIds·options·severity·preset 안 rules 금지), 추적 파일 자리마다 심은 토큰 중 서브모듈 안의 것만 빠지는지(`*.json` 같은 부분 제외는 실패) 본다. 설정 선언 자체(Knip 의 `rules`·`include`·`exclude`, jscpd 의 `baseline`·`failOnNewClones`·`baselineFromRef`·`exitCode: 0` 과 `ignore`·최소 크기, Secretlint 의 `disabled: true`)는 `textRequirements` 가 판정한다.
+- `knipSettings`·`jscpdSettings`·`secretlintSettings` — 임시 작업공간에 실제 설정과 카나리를 두고 도구가 실제로 검출하는지 본다. Knip 은 문제 유형마다(미사용 파일·export·타입·의존성·미선언·바이너리·해석 불가) 보고하는지와 소유 코드 파일 자리마다 심은 미선언 의존성을 모두 보고하는지(`project` 로 소유 폴더를 빼면 실패), 보고를 줄이는 억제 설정이 하나도 없는지 본다. jscpd 는 작은 중복 검출, 무중복 성공, 소유 코드 파일 자리마다 심은 중복 검출(검사 경로·패턴·ignore 축소 시 실패), 빈 분석 범위 실패를 본다. Secretlint 는 합성 토큰 검출, 추천 preset 을 그대로 쓰는지(규칙 항목의 allows·allowMessageIds·options·severity·preset 안 rules 금지), 추적 파일 자리마다 심은 토큰 중 서브모듈 안의 것만 빠지는지(`*.json` 같은 부분 제외는 실패) 본다. 설정 선언 자체(Knip 의 `rules`·`include`·`exclude`, jscpd 의 `baseline`·`failOnNewClones`·`baselineFromRef`·`exitCode: 0` 과 `ignore`·최소 크기, Secretlint 의 `disabled: true`)는 `textRequirements` 가 판정한다.
 - `prettierTscScope` — Prettier(`.prettierignore` 로 `getFileInfo`)와 tsc(`tsconfig.json` 이 고르는 파일 집합)가 sas-devc 설치본·서브모듈을 빼고 소유 코드를 모두 보는지 본다.
-- 설정 예외를 승인하는 표는 없다. 승인표(`harness/enforce/inline.grants.json`)는 인라인 억제 표지만 다루고, 위 가드는 예외(Knip 의 preset 의존성 하나, 설치본·서브모듈 제외)를 각자의 기대로 적는다.
+- 설정 예외를 승인하는 표는 없다. 승인표(`harness/enforce/inline.grants.json`)는 인라인 억제 표지만 다루고, 위 가드는 예외(설치본·서브모듈 제외)를 각자의 기대로 적는다.
 - `trackedIgnores` — 루트·하위 `.gitignore` 에 걸리는 파일을 `git add -f` 로 추적하지 않는다. 추적할 파일은 `.gitignore` 의 `!` 부정 패턴으로 연다. 저장소 전체 인덱스를 Git 으로 조회하고 걸리는 파일을 모두 보고한다.
 
 **하네스 회귀 테스트** — `harness/wiki-documents/__tests__/`의 테스트는 검사기·가드가 정상 입력을 허용하고 위반을 검출하는지, 검사 무력화·수집 누락·실패 전달을 잡는지 확인한다. 테스트 수집·Git 훅·CI 연결의 계약과 sas-devc 매니페스트 관계(공통 의존성의 버전 범위 만족, `packageManager`·`engines.node` 일치 — 서브모듈 작업 트리 필요)도 포함한다. `pnpm run test:harness` 로 하네스 설정·개발·변경과 sas-devc 포인터 갱신 때 집행과 자체 회귀를 함께 실행한다. 자체 회귀만 보려면 `test:harness:self`, 실제 wiki 전량 집행만 보려면 `test:harness:enforce` 를 쓴다. 자체 회귀는 임시 입력으로 시험하며, 일반 기능 테스트나 제품 coverage 에는 포함하지 않는다. 수집은 폴더로 나뉜다: `vitest.config.ts` 의 projects `scripts`(`scripts/`)·`harness-enforce`(`harness/enforce/`, 자동)·`harness-self`(`harness/wiki-documents/`, 수동)이며 공용 `createHarnessTestPatterns` 로 하네스 두 폴더의 패턴을 만든다. `test`·`test:strict`·`test:watch` 는 앞의 둘을, `test:harness`·`test:harness:strict` 는 뒤의 둘을 고른다. `test` 는 `harness-self` 를 넣지 않는다. 폴더명·파일명·종류의 의미는 부모 workspace 규칙을 따른다. 선택한 project 전체가 비면 실행이 실패하고, project 별 수집(각 1건 이상)은 수동 회귀의 수집 계약(testSelection)이 확인한다.
@@ -1021,10 +1022,10 @@ lint-staged 가 성공하면 공용 `secretlint:inline-suppression:staged` 검�
 
 릴리즈에 사용할 후보는 **main push의 성공한 verify 실행**에서 고르고 같은 실행의 두 파일을 함께 사용한다. PR과 수동 실행에서 저장된 산출물은 검증용으로만 사용한다. PR의 SHA는 일반적으로 head가 아닌 검증한 merge 커밋이다. 실제 릴리즈 발행·다운로드 자동화·배포 연결은 별도 작업이다.
 
-CI는 체크아웃한 커밋의 현재 파일과 그 커밋까지의 이력을 검사한다. [id 정정 1번](#id-를-고쳐야-할-때)(id 줄 삭제 → 새 id)은 허용하는 정정 절차다. action은 전체 커밋 SHA로 고정하고 토큰 권한은 읽기 전용으로 유지한다. CI는 커밋·push하지 않으므로 `HUSKY=0`으로 git 훅을 설치하지 않는다.
+CI는 체크아웃한 커밋의 현재 파일과 그 커밋까지의 이력을 검사한다. [id 정정 1번](#id-를-고쳐야-할-때)(id 줄 삭제 → 새 id)은 허용하는 정정 절차다. action은 전체 커밋 SHA로 고정하고 토큰 권한은 읽기 전용으로 유지한다. CI는 커밋·push하지 않으므로 설치된 훅이 실행되지 않는다. 훅 설치를 끄는 환경 변수는 두지 않는다.
 
 **CI 가 머지를 막으려면** GitHub 저장소 설정에서 main 에 `verify` 검사를 필수 상태 검사로 걸어야 한다. 걸지 않으면 CI 는 실패를 보여 줄 뿐 머지를 막지 않는다.
 
-git 훅을 건너뛴 변경(`--no-verify`, `HUSKY=0`)의 문서 ID는 push 직전과 CI의 문서 집행 테스트에서 다시 본다. secretlint 억제 표지는 PR·main push의 `static` 잡에서 검사한다.
+git 훅을 건너뛴 변경(`--no-verify`)의 문서 ID는 push 직전과 CI의 문서 집행 테스트에서 다시 본다. secretlint 억제 표지는 PR·main push의 `static` 잡에서 검사한다.
 
 git 날짜(`%aI`)는 git 2.45 부터 UTC 를 `+00:00` 대신 `Z` 로 쓴다. 스크립트가 `Z` 로 맞추므로 git 버전과 무관하게 결과가 같다.

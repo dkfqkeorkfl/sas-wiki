@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { inspectDocument } from '../documentRules.ts'
 
-function doc(asOf = '2026-08-28', extra: Record<string, unknown> = {}) {
+function doc({
+  asOf = '2026-08-28',
+  extra = {},
+}: { asOf?: string; extra?: Record<string, unknown> } = {}) {
   return {
     frontmatter: { type: 'concept', meta: { asOf }, ...extra },
     body: `이 분석은 **${asOf} 기준**이다.\n\n## 개요\n\n본문.\n`,
@@ -47,7 +50,7 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
   it.each(['2026-02/29', '2100-02/29', '2026-04/31', '2026-02/30'])(
     '실제 존재하지 않는 날짜 %s를 거부한다',
     (date) => {
-      const parsed = doc(date.replace('/', '-'))
+      const parsed = doc({ asOf: date.replace('/', '-') })
       expect(inspectDocument(`${kind}/${date}. 분석.md`, parsed).length).toBeGreaterThan(0)
     },
   )
@@ -55,7 +58,7 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
   it.each(['2024-02/29', '2000-02/29', '2026-04/30', '0099-08/28'])(
     '윤년·월말·네 자리 연도 %s를 허용한다',
     (date) => {
-      const parsed = doc(date.replace('/', '-'))
+      const parsed = doc({ asOf: date.replace('/', '-') })
       expect(inspectDocument(`${kind}/${date}. 분석.md`, parsed)).toEqual([])
     },
   )
@@ -63,20 +66,20 @@ describe.each(['TREND', 'REPORT'])('%s 공통 작성 규칙', (kind) => {
   it.each([undefined, null, 20_260_828, '2026-08-27', '2026-09-28', '2026-08-28T11:30:00+09:00'])(
     '경로와 다르거나 날짜 문자열이 아닌 asOf %s를 거부한다',
     (asOf) => {
-      const parsed = doc('2026-08-28', { meta: { asOf } })
+      const parsed = doc({ extra: { meta: { asOf } } })
       expect(inspectDocument(file, parsed).some((issue) => issue.code === 'AS_OF')).toBe(true)
     },
   )
 
   it.each([undefined, null, [], {}])('meta가 %s여도 검사 중 예외 없이 거부한다', (meta) => {
     expect(
-      inspectDocument(file, doc('2026-08-28', { meta })).some((issue) => issue.code === 'AS_OF'),
+      inspectDocument(file, doc({ extra: { meta } })).some((issue) => issue.code === 'AS_OF'),
     ).toBe(true)
   })
 
   it.each(['company', 'moc', undefined])('type %s를 거부한다', (type) => {
     expect(
-      inspectDocument(file, doc('2026-08-28', { type })).some((issue) => issue.code === 'TYPE'),
+      inspectDocument(file, doc({ extra: { type } })).some((issue) => issue.code === 'TYPE'),
     ).toBe(true)
   })
 

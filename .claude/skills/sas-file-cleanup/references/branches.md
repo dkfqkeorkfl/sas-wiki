@@ -58,7 +58,7 @@ git cherry <기본> "$tmp"     # 출력 첫 글자가 '-' 이면 스쿼시 머�
 
 ## 제시 형식
 
-```
+```text
 !git branch -d feat-a feat-b
 !git push origin --delete feat-a    # 원격에 남아 있음
 ```

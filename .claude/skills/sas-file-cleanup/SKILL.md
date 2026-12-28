@@ -69,7 +69,7 @@ allowed-tools: Read Write Edit Bash Grep Glob Agent AskUserQuestion
   필요한 브랜치는 근거와 함께 표에 남긴다. 사용자에게 실행을 넘기는 명령은 브랜치 삭제뿐이다.
   다른 영역에서 권한 규칙이나 보호 훅이 삭제를 거부한 항목은 건너뛰고 보고의 "남긴 것"에
   이유와 함께 적는다.
-  ```
+  ```text
   !git branch -d feat-a feat-b
   !git push origin --delete feat-a
   ```

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev container post-create: tool install + ECC + Claude/Codex plugins + RTK.
-# The MCP JSON merge lives in Node — see .devcontainer/post-create/ecc-mcp.mjs
+# The MCP config merges live in Node — see .devcontainer/post-create/{ecc-mcp.mjs,codex-mcp.mjs,agy-mcp.mjs}
 set -euo pipefail
 
 # -----------------------------------------------------------------------------
@@ -16,13 +16,21 @@ POST_CREATE_JS_DIR="${SCRIPT_DIR}/post-create"
 # ECC_INSTALL_LANGUAGES     (required) e.g. typescript
 # ECC_SRC_DIR               default /mnt/ecc (docker-compose bind-mount target; host: ECC_HOST_DIR or ../../ecc)
 # ECC_CODEX_PROFILE         default developer
-# ECC_DEVCONTAINER_MCP_SERVERS   comma allowlist (empty = ecc-mcp.mjs no-op; see docker-compose comments)
+# ECC_DEVCONTAINER_MCP_SERVERS   comma allowlist (empty = ecc-mcp.mjs / codex-mcp.mjs / agy-mcp.mjs no-op; see docker-compose comments)
 
 # -----------------------------------------------------------------------------
-# Node helper (MCP merge). 훅은 ECC install.sh --enable-hooks 가 설치한다.
+# Node helpers (MCP merge). 훅은 ECC install.sh --enable-hooks 가 설치한다.
 # -----------------------------------------------------------------------------
 run_merge_ecc_mcp() {
   node "${POST_CREATE_JS_DIR}/ecc-mcp.mjs"
+}
+
+run_merge_codex_mcp() {
+  node "${POST_CREATE_JS_DIR}/codex-mcp.mjs"
+}
+
+run_merge_agy_mcp() {
+  node "${POST_CREATE_JS_DIR}/agy-mcp.mjs"
 }
 
 # -----------------------------------------------------------------------------
@@ -78,27 +86,6 @@ if codex mcp get serena >/dev/null 2>&1; then
   echo "[post-create] serena: codex 에 이미 등록됨, 건너뜀"
 else
   serena setup codex
-fi
-
-# -----------------------------------------------------------------------------
-# 6-1) Codex 전역 MCP (exa, sequential-thinking)
-# -----------------------------------------------------------------------------
-# Claude 쪽은 docker-compose 의 ECC_DEVCONTAINER_MCP_SERVERS → ecc-mcp.mjs 가 ~/.claude.json 에
-# 주입한다. ecc-mcp.mjs 는 Claude 전용이라 Codex 는 여기서 공식 명령(`codex mcp add`)으로
-# 등록한다. context7·github 는 프로젝트 .codex/config.toml 이 토큰 헬퍼와 함께 선언하므로 제외.
-# 이미 있으면 건너뛴다(재실행 시 `add` 가 실패해 set -e 로 중단되는 것을 방지).
-echo "[post-create] codex mcp: exa"
-if codex mcp get exa >/dev/null 2>&1; then
-  echo "[post-create] codex mcp: exa 이미 등록됨, 건너뜀"
-else
-  codex mcp add exa --url https://mcp.exa.ai/mcp
-fi
-
-echo "[post-create] codex mcp: sequential-thinking"
-if codex mcp get sequential-thinking >/dev/null 2>&1; then
-  echo "[post-create] codex mcp: sequential-thinking 이미 등록됨, 건너뜀"
-else
-  codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking
 fi
 
 # -----------------------------------------------------------------------------
@@ -179,7 +166,6 @@ install_claude_plugins() {
   done
 }
 
-install_claude_plugins xiaolai/claude-plugin-marketplace cc-suite@xiaolai
 install_claude_plugins anthropics/claude-plugins-official \
   hookify@claude-plugins-official session-report@claude-plugins-official
 install_claude_plugins johnnyvizz/claude-kit savvy-progress@claude-kit
@@ -191,6 +177,22 @@ install_claude_plugins data-goblin/claude-code-filetree filetree@claude-code-fil
 ECC_CODEX_PROFILE="${ECC_CODEX_PROFILE:-developer}"
 echo "[post-create] ECC install.sh --target codex --profile ${ECC_CODEX_PROFILE} (reuse ECC_ROOT)"
 bash "${ECC_ROOT}/install.sh" --target codex --enable-hooks --profile "${ECC_CODEX_PROFILE}"
+
+# -----------------------------------------------------------------------------
+# 11-1) Merge ECC MCP into Codex config (Node)
+# -----------------------------------------------------------------------------
+# `codex mcp add` 는 원격 HTTP 서버에서 OAuth 로그인 프롬프트·키링 접근 등을 유발할 수 있어
+# 비대화형 devcontainer post-create 에서는 사용하지 않는다.
+# 대신 codex-mcp.mjs 가 ECC_DEVCONTAINER_MCP_SERVERS allowlist 를 ~/.codex/config.toml 에
+# 직접 멱등 병합한다. context7·github 는 프로젝트 .codex/config.toml 이 토큰 헬퍼와 함께 선언하므로 제외.
+echo "[post-create] merge ECC MCP catalog → ~/.codex/config.toml (Node)"
+run_merge_codex_mcp
+
+# -----------------------------------------------------------------------------
+# 11-2) Merge ECC MCP into Antigravity CLI config (Node)
+# -----------------------------------------------------------------------------
+echo "[post-create] merge ECC MCP catalog → ~/.gemini/config/mcp_config.json (Node)"
+run_merge_agy_mcp
 
 # -----------------------------------------------------------------------------
 # 12) RTK

@@ -90,8 +90,8 @@ describe('인라인 억제 승인', () => {
   it.each([
     ['JSONC 설정', 'tsconfig.probe.json', `// ${suppressionProbe}\n{}\n`],
     ['YAML 설정', '.github/workflows/probe.yml', `# ${suppressionProbe}\nname: probe\n`],
-    ['커밋 훅', '.husky/pre-commit', `# ${suppressionProbe}\ntrue\n`],
-    ['푸시 훅', '.husky/pre-push', `# ${suppressionProbe}\ntrue\n`],
+    ['훅 설정', 'lefthook.yml', `# ${suppressionProbe}\ntrue\n`],
+    ['푸시 훅', '.lefthook/pre-push/verify.sh', `# ${suppressionProbe}\ntrue\n`],
     ['셸 스크립트', 'tools/probe.sh', `# ${suppressionProbe}\ntrue\n`],
     ['CSS 파일', 'styles/probe.css', `/* ${suppressionProbe} */\na {}\n`],
   ])('%s의 승인 없는 억제도 위반으로 본다', async (_label, file, source) => {

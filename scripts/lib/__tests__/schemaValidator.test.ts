@@ -34,7 +34,7 @@ const comparable = (messages: readonly string[], byLocation: boolean) =>
   byLocation ? messages.map((message) => locationOf(message)) : messages
 
 it('스키마 검증 모듈을 열기만 하면 Ajv를 로드하지 않는다', () => {
-  const { exitCode, loadedUrls, stderr } = runCliWithLoadLog('lib/schemaValidator.ts')
+  const { exitCode, loadedUrls, stderr } = runCliWithLoadLog('lib/schemaValidator.ts', [])
 
   expect(exitCode, stderr).toBe(0)
   expect(loadedUrls.some((url) => url.endsWith('/lib/schemaValidator.ts'))).toBe(true)

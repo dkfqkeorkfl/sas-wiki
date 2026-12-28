@@ -38,6 +38,11 @@ export function sortDiagnostics(diagnostics) {
         compareText(left.code, right.code) ||
         compareText(left.message, right.message));
 }
+export function resultFromDiagnostics(value, diagnostics) {
+    return diagnostics.length > 0
+        ? { ok: false, diagnostics: sortDiagnostics(diagnostics) }
+        : { ok: true, value };
+}
 export function jsonPointerPath(base, key) {
     return `${base}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`;
 }
