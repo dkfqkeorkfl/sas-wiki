@@ -9,6 +9,11 @@
   ],
   "entries": [
     {
+      "path": "**/harness/**",
+      "block": ["write", "bash"],
+      "reason": "harness 폴더 잠금"
+    },
+    {
       "path": "**/harness/common-hooks/**",
       "block": ["write", "bash"],
       "reason": "공용 보호 훅·설정·헬퍼·테스트 무결성 보호"
